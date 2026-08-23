@@ -162,6 +162,9 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
     private boolean animatingOpen;
     private int[] location = new int[2];
     private int[] animateEnterViewFrom, animateEnterViewTo;
+    private final int[] containerLocation = new int[2];
+    private final int[] sourceButtonLocation = new int[2];
+    private final int[] targetButtonLocation = new int[2];
     private float animateOpenProgress = 1.0f;
     public RichEditor animateFrom(ChatActivity chatActivity) {
         animateInputView = chatActivity.chatInputViewsContainer;
@@ -170,13 +173,16 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
     }
 
     private void updateAnimatingLocations() {
+        container.getLocationInWindow(containerLocation);
         animateInputView.getLocationInWindow(location);
         if (animateFromRect == null) animateFromRect = new RectF();
-        animateFromRect = new RectF(animateInputBackground.getBounds());
-        animateFromRect.offset(location[0], location[1]);
+        animateFromRect.set(animateInputBackground.getBounds());
+        animateFromRect.offset(location[0] - containerLocation[0], location[1] - containerLocation[1]);
 
         if (animateEnterViewFrom == null) animateEnterViewFrom = new int[2];
         animateEnterView.getLocationInWindow(animateEnterViewFrom);
+        animateEnterViewFrom[0] -= containerLocation[0];
+        animateEnterViewFrom[1] -= containerLocation[1];
         if (animateEnterViewTo == null) animateEnterViewTo = new int[2];
         animateEnterViewTo[0] = listView.getPaddingLeft();
         animateEnterViewTo[1] = listView.getPaddingTop();
@@ -240,7 +246,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
                     ObjectAnimator.ofFloat(topPanel, View.ALPHA, 0f),
                     ObjectAnimator.ofFloat(topPanel, View.TRANSLATION_Y, -dp(16)),
                     ObjectAnimator.ofFloat(bottomInnerContainer, View.ALPHA, 0f),
-                    ObjectAnimator.ofFloat(bottomInnerContainer, View.TRANSLATION_Y, dp(16), 0),
+                    ObjectAnimator.ofFloat(bottomInnerContainer, View.TRANSLATION_Y, 0f, dp(16)),
                     ObjectAnimator.ofFloat(listView, View.ALPHA, 1f, 0f),
                     ObjectAnimator.ofFloat(topGradient, View.ALPHA, 1f, 0f),
                     ObjectAnimator.ofFloat(bottomGradient, View.ALPHA, 1f, 0f)
@@ -456,10 +462,23 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
                         canvas.restore();
 
                         canvas.save();
-                        canvas.translate(
-                            lerp(rect.right, bottomContainer.getX() + bottomInnerContainer.getX() + bottomPanel.getX() + sendButton.getX() + sendButton.getWidth(), animateOpenProgress) - animateEnterView.sendButtonContainer.getWidth(),
-                            lerp(rect.bottom, bottomContainer.getY() + bottomInnerContainer.getY() + bottomPanel.getY() + sendButton.getY() + sendButton.getHeight(), animateOpenProgress) - animateEnterView.sendButtonContainer.getHeight()
-                        );
+                        container.getLocationInWindow(containerLocation);
+                        final float sourceButtonX;
+                        final float sourceButtonY;
+                        if (animateEnterView.sendButtonContainer.isAttachedToWindow()) {
+                            animateEnterView.sendButtonContainer.getLocationInWindow(sourceButtonLocation);
+                            sourceButtonX = sourceButtonLocation[0] - containerLocation[0];
+                            sourceButtonY = sourceButtonLocation[1] - containerLocation[1];
+                        } else {
+                            sourceButtonX = rect.right - animateEnterView.sendButtonContainer.getWidth();
+                            sourceButtonY = rect.bottom - animateEnterView.sendButtonContainer.getHeight();
+                        }
+                        sendButton.getLocationInWindow(targetButtonLocation);
+                        final float targetButtonX = targetButtonLocation[0] - containerLocation[0] + sendButton.getWidth() / 2f + dp(20) - animateEnterView.sendButtonContainer.getWidth();
+                        final float targetButtonY = targetButtonLocation[1] - containerLocation[1] + (sendButton.getHeight() - animateEnterView.sendButtonContainer.getHeight()) / 2f;
+                        final float copyButtonX = lerp(sourceButtonX, targetButtonX, animateOpenProgress);
+                        final float copyButtonY = lerp(sourceButtonY, targetButtonY, animateOpenProgress);
+                        canvas.translate(copyButtonX, copyButtonY);
                         canvas.saveLayerAlpha(-dp(6), -dp(6), animateEnterView.sendButtonContainer.getWidth(), animateEnterView.sendButtonContainer.getHeight(), (int) (0xFF * (1.0f - animateOpenProgress)), Canvas.ALL_SAVE_FLAG);
                         animateEnterView.sendButtonContainer.draw(canvas);
                         canvas.restore();
