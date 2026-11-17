@@ -4340,8 +4340,12 @@ public class ChatActivity extends BaseFragment implements
                 } else if (id == export_image) {
                     MessageExport.open(ChatActivity.this, selectedMessagesIds);
                 } else if (id == open_direct) {
-                    if (currentChat == null) return;
-                    presentFragment(ChatActivity.of(-currentChat.linked_monoforum_id));
+                    if (!ChatObject.isChannel(currentChat) || ChatObject.isMonoForum(currentChat) || currentChat.linked_monoforum_id == 0) return;
+                    if (ChatObject.canManageMonoForum(currentAccount, currentChat)) {
+                        presentFragment(ChatActivity.of(-currentChat.linked_monoforum_id));
+                    } else {
+                        openSubscriberDirectMessages();
+                    }
                 } else if (id == charge_fee ) {
                     long user_id = dialog_id;
                     long parent_id = 0;
@@ -4943,7 +4947,7 @@ public class ChatActivity extends BaseFragment implements
             }
             if (currentChat != null) {
                 headerItem.lazilyAddSubItem(open_direct, R.drawable.msg_markunread, getString(R.string.ChannelOpenDirect));
-                headerItem.setSubItemShown(open_direct, ChatObject.isChannel(currentChat) && !ChatObject.isMonoForum(currentChat) && currentChat.linked_monoforum_id != 0 && ChatObject.canManageMonoForum(currentAccount, -currentChat.linked_monoforum_id));
+                updateDirectMessagesItem();
             }
             if (currentUser != null && chatMode != MODE_SAVED) {
                 headerItem.lazilyAddSubItem(call, R.drawable.msg_callback, LocaleController.getString(R.string.Call));
@@ -8973,17 +8977,7 @@ public class ChatActivity extends BaseFragment implements
             HintsController.Hint.ChannelGiftHint.doNotShowAgain();
             showDialog(new GiftSheet(getContext(), currentAccount, getDialogId(), null, null));
         });
-        bottomChannelButtonsLayout.setButtonOnClickListener(ChatActivityChannelButtonsLayout.BUTTON_DIRECT, v -> {
-            HintsController.Hint.ChannelSuggestHint.doNotShowAgain();
-            if (currentChat != null && currentChat.linked_monoforum_id != 0) {
-                getMessagesController().putMonoForumLinkedChat(currentChat.id, currentChat.linked_monoforum_id);
-                Bundle bundle = new Bundle();
-                bundle.putLong("chat_id", currentChat.linked_monoforum_id);
-                bundle.putInt("chatMode", MODE_SUGGESTIONS);
-                bundle.putBoolean("isSubscriberSuggestions", true);
-                presentFragment(new ChatActivity(bundle));
-            }
-        });
+        bottomChannelButtonsLayout.setButtonOnClickListener(ChatActivityChannelButtonsLayout.BUTTON_DIRECT, v -> openSubscriberDirectMessages());
         bottomChannelButtonsLayout.setButtonOnFullyVisibleListener(ChatActivityChannelButtonsLayout.BUTTON_GIFT, (v, id, firstTime) -> {
             if (bottomGiftHintView == null && firstTime && (bottomSuggestHintView == null || !bottomSuggestHintView.shown()) && HintsController.Hint.ChannelGiftHint.show()) {
                 AndroidUtilities.runOnUIThread(() -> {
@@ -25078,7 +25072,7 @@ public class ChatActivity extends BaseFragment implements
                 updateTopPanel(true);
             }
             if (headerItem != null) {
-                headerItem.setSubItemShown(open_direct, ChatObject.isChannel(currentChat) && !ChatObject.isMonoForum(currentChat) && currentChat.linked_monoforum_id != 0 && ChatObject.canManageMonoForum(currentAccount, -currentChat.linked_monoforum_id));
+                updateDirectMessagesItem();
             }
         } else if (id == NotificationCenter.didReceiveNewMessages) {
             FileLog.d("ChatActivity didReceiveNewMessages start");
@@ -31496,6 +31490,8 @@ public class ChatActivity extends BaseFragment implements
         bottomChannelButtonsLayout.showButton(ChatActivityChannelButtonsLayout.BUTTON_GIFT, showGiftButton && bottomChannelButtonsLayout.getVisibility() == View.VISIBLE, barAnimated);
         bottomChannelButtonsLayout.showButton(ChatActivityChannelButtonsLayout.BUTTON_GIGA_GROUP_INFO, showGigaGroupButton && bottomChannelButtonsLayout.getVisibility() == View.VISIBLE, barAnimated);
 
+        subscriberDirectAvailable = showSuggestButton;
+        updateDirectMessagesItem(showSuggestButton && bottomChannelButtonsLayout.getVisibility() == View.VISIBLE);
         checkRaiseSensors();
     }
 
@@ -52058,6 +52054,39 @@ public class ChatActivity extends BaseFragment implements
         }
 
         return !isThreadChat();
+    }
+
+    private boolean subscriberDirectAvailable;
+
+    private void openSubscriberDirectMessages() {
+        if (currentChat == null || currentChat.linked_monoforum_id == 0 || !currentChat.broadcast_messages_allowed) {
+            return;
+        }
+        HintsController.Hint.ChannelSuggestHint.doNotShowAgain();
+        getMessagesController().putMonoForumLinkedChat(currentChat.id, currentChat.linked_monoforum_id);
+        Bundle bundle = new Bundle();
+        bundle.putLong("chat_id", currentChat.linked_monoforum_id);
+        bundle.putInt("chatMode", MODE_SUGGESTIONS);
+        bundle.putBoolean("isSubscriberSuggestions", true);
+        presentFragment(new ChatActivity(bundle));
+    }
+
+    private void updateDirectMessagesItem() {
+        updateDirectMessagesItem(bottomChannelButtonsLayout != null
+                && bottomChannelButtonsLayout.getVisibility() == View.VISIBLE
+                && bottomChannelButtonsLayout.isButtonVisible(ChatActivityChannelButtonsLayout.BUTTON_DIRECT));
+    }
+
+    private void updateDirectMessagesItem(boolean bottomDirectVisible) {
+        if (headerItem == null) {
+            return;
+        }
+        headerItem.setSubItemShown(open_direct, currentChat != null
+                && ChatObject.isChannel(currentChat)
+                && !ChatObject.isMonoForum(currentChat)
+                && currentChat.linked_monoforum_id != 0
+                && (ChatObject.canManageMonoForum(currentAccount, currentChat)
+                || subscriberDirectAvailable && !bottomDirectVisible && currentChat.broadcast_messages_allowed));
     }
 
     private boolean shouldCollapseInputIsland(boolean targetState) {
