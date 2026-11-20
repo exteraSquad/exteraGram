@@ -380,6 +380,10 @@
     <string name="AppIconSunset">Sunset</string>
     <string name="AppIconAurora">Aurora</string>
     <string name="AppIconGoogle" translatable="false">Google</string>
+    <string name="AppIconSplash">Launch screen</string>
+    <string name="AppIconSplashAuto">Automatic</string>
+    <string name="AppIconSplashColor">Color icon</string>
+    <string name="AppIconSplashThemed">Themed icon</string>
     <string name="AppIconAmethyst">Amethyst</string>
     <string name="AppIconInvincible">Invincible</string>
     <string name="AppIconCyberpunk">Cyberpunk</string>

@@ -78,6 +78,12 @@ enum class IconPackType(override val prefId: Int) : PrefEnum {
     REMIX(2)
 }
 
+enum class SplashIconMode(override val prefId: Int) : PrefEnum {
+    AUTO(0),
+    COLOR(1),
+    THEMED(2)
+}
+
 enum class TabIconsMode(override val prefId: Int) : PrefEnum {
     ICONS_AND_TITLES(0),
     TITLES_ONLY(1),
@@ -442,6 +448,7 @@ var pluginsUnknownSources by BooleanPref(false)
 var pluginsStaticAnalysis by BooleanPref(true)
 var pinnedPlugins by StringSetPref(emptySet())
 var useSystemIconShape by BooleanPref(true)
+var splashIconMode by EnumPref(SplashIconMode.AUTO)
 
 fun init() {
     loadConfig()

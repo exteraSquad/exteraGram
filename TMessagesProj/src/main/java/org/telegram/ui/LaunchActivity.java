@@ -96,6 +96,7 @@ import com.exteragram.messenger.messageexport.ChatScreenshotExportBridge;
 import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.export.ui.ExportProgressSheet;
 import com.exteragram.messenger.export.ui.ExportUiHelper;
+import com.exteragram.messenger.appicons.AppIconController;
 import com.exteragram.messenger.player.PlayerLauncher;
 import com.exteragram.messenger.drawer.DrawerContainer;
 import com.exteragram.messenger.feed.ui.FeedActivity;
@@ -516,6 +517,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         setTheme(R.style.Theme_TMessages);
         getWindow().setBackgroundDrawable(new ActivityWindowEmptyBackgroundDrawable());
         getWindow().setFormat(PixelFormat.OPAQUE);
+        AppIconController.watchSplashScreen(this);
 
         flagSecureReason = new FlagSecureReason(getWindow(), () -> SharedConfig.passcodeHash.length() > 0 && !SharedConfig.allowScreenCapture);
         flagSecureReason.attach();
@@ -7239,6 +7241,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     protected void onStop() {
         super.onStop();
         GramWalletStorageAuth.onActivityStopped(this);
+        AppIconController.syncSplashScreen(this);
         isStarted = false;
         PipCoordinator.getInstance().onActivityStop(this);
         ChatScreenshotExportBridge.unregister(this);

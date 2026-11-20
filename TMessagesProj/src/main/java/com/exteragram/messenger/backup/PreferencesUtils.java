@@ -321,7 +321,7 @@ public class PreferencesUtils {
         return switch (key) {
             case "tabIcons", "tabletMode", "downloadSpeedBoost", "showIdAndDc", "stickerShape", "bottomButton",
                  "videoMessagesCamera", "cameraType", "iconPack", "bottomNavigationBarMode",
-                 "dividerStyle", "glassOutlineStyle", "stickerTimeMode", "transitionAnimation" ->
+                 "dividerStyle", "glassOutlineStyle", "stickerTimeMode", "transitionAnimation", "splashIconMode" ->
                     n >= 0 && n <= 2;
             case "translationProvider" -> n >= 0 && n <= TranslationProviders.getLastIndex();
             case "titleText", "doubleTapSeekDuration", "stickerCornerRoundness" -> n >= 0 && n <= 3;

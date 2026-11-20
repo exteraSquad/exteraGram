@@ -101,6 +101,12 @@ public final class AppIcon {
         return true;
     }
 
+    public int getSplashTheme(boolean themed) {
+        String splashId = isDefault() && BuildVars.isBetaApp() ? "beta" : id;
+        int theme = themed ? GeneratedAppIconSplashes.getThemedTheme(splashId) : GeneratedAppIconSplashes.getTheme(splashId);
+        return theme != 0 ? theme : R.style.Theme_TMessages_Start;
+    }
+
     public int getBackground() {
         return isDefault() && BuildVars.isBetaApp() ? R.mipmap.ic_launcher_beta_background : background;
     }

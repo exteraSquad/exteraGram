@@ -316,6 +316,10 @@
     <string name="AppIconSunset">Закат</string>
     <string name="AppIconAurora">Аврора</string>
     <string name="AppIconGoogle" translatable="false">Google</string>
+    <string name="AppIconSplash">Экран запуска</string>
+    <string name="AppIconSplashAuto">Автоматически</string>
+    <string name="AppIconSplashColor">Цветная иконка</string>
+    <string name="AppIconSplashThemed">Тематическая иконка</string>
     <string name="AppIconAmethyst">Аметист</string>
     <string name="AppIconInvincible">Неуязвимый</string>
     <string name="AppIconCyberpunk">Киберпанк</string>
