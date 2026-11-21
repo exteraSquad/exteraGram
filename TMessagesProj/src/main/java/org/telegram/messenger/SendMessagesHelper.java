@@ -1279,6 +1279,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     DelayedMessage message = arr.get(a);
                     if (message.type == 4) {
                         int index = message.messageObjects.indexOf(messageObject);
+                        if (index < 0) {
+                            continue;
+                        }
                         message.photoSize = (TLRPC.PhotoSize) message.extraHashMap.get(messageObject.messageOwner.attachPath + "_t");
                         if (message.extraHashMap.containsKey(messageObject.messageOwner.attachPath + "_ct")) {
                             message.coverPhotoSize = (TLRPC.PhotoSize) message.extraHashMap.get(messageObject.messageOwner.attachPath + "_ct");
