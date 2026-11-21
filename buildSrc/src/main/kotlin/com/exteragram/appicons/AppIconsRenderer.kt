@@ -153,8 +153,17 @@ internal class AppIconsRenderer(
             if (!file.canExecute()) throw GradleException("appicons.$tool points at $path, which is not executable")
             return file
         }
+        val isWindows = System.getProperty("os.name").lowercase().contains("win")
+        val extensions = if (isWindows) {
+            val pathExt = System.getenv("PATHEXT") ?: ".EXE;.BAT;.CMD"
+            listOf("") + pathExt.split(";").filter { it.isNotBlank() }.map { it.lowercase() }
+        } else {
+            listOf("")
+        }
         val candidates = (System.getenv("PATH") ?: "").split(File.pathSeparatorChar) + listOf("/opt/homebrew/bin", "/usr/local/bin")
-        val found = candidates.map { File(it, tool) }.firstOrNull { it.isFile && it.canExecute() }
+        val found = candidates.flatMap { dir ->
+            extensions.map { ext -> File(dir, "$tool$ext") }
+        }.firstOrNull { it.isFile && it.canExecute() }
         return found ?: throw GradleException(
             "$tool not found in PATH. Install it with \"brew install $brewPackage\" (or \"apt install $brewPackage\"), " +
                 "or point at it with -Pappicons.$tool=/path/to/$tool"
