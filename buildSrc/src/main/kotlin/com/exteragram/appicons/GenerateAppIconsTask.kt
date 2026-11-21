@@ -56,7 +56,9 @@ abstract class GenerateAppIconsTask : DefaultTask() {
     @TaskAction
     fun generate() {
         val source = sourceDir.get().asFile
-        val res = resDir.get().asFile
+        val res = File(temporaryDir, "res")
+        val manifest = File(temporaryDir, "AndroidManifest-appicons.xml")
+        val registry = File(temporaryDir, "GeneratedAppIcons.java")
         val icons = AppIconsSpec.parse(source)
         val colors = parseColors()
         val assets = HashMap<String, File>()
@@ -130,8 +132,54 @@ abstract class GenerateAppIconsTask : DefaultTask() {
         if (generatedColors.isNotEmpty()) {
             writeColors(generatedColors, File(res, "values/appicons.xml"))
         }
-        writeManifest(icons.filterNot { it.assetsOnly }, manifestFile.get().asFile)
-        writeRegistry(icons.filterNot { it.assetsOnly }, registryFile.get().asFile)
+        writeManifest(icons.filterNot { it.assetsOnly }, manifest)
+        writeRegistry(icons.filterNot { it.assetsOnly }, registry)
+
+        syncDirectory(res, resDir.get().asFile)
+        syncFile(manifest, manifestFile.get().asFile)
+        syncFile(registry, registryFile.get().asFile)
+    }
+
+    private fun syncDirectory(source: File, target: File) {
+        target.mkdirs()
+        target.walkBottomUp().forEach { file ->
+            if (file == target) {
+                return@forEach
+            }
+            val counterpart = File(source, file.relativeTo(target).path)
+            if (file.isFile && !counterpart.isFile || file.isDirectory && !counterpart.isDirectory) {
+                file.deleteRecursively()
+            }
+        }
+        source.walkTopDown().filter { it.isFile }.forEach { file ->
+            syncFile(file, File(target, file.relativeTo(source).path))
+        }
+    }
+
+    private fun syncFile(source: File, target: File) {
+        if (source.extension in TEXT_EXTENSIONS) {
+            syncText(source, target)
+            return
+        }
+        if (target.isFile && target.length() == source.length() && target.readBytes().contentEquals(source.readBytes())) {
+            return
+        }
+        target.parentFile.mkdirs()
+        source.copyTo(target, overwrite = true)
+    }
+
+    private fun syncText(source: File, target: File) {
+        val text = source.readText().replace("\r\n", "\n")
+        if (!target.isFile) {
+            target.parentFile.mkdirs()
+            target.writeText(text)
+            return
+        }
+        val existing = target.readText()
+        if (existing.replace("\r\n", "\n") == text) {
+            return
+        }
+        target.writeText(if (existing.contains("\r\n")) text.replace("\n", "\r\n") else text)
     }
 
     private fun resolveAsset(icon: Icon, layer: Layer, assets: Map<String, File>, kind: String): File = when (layer) {
@@ -283,5 +331,6 @@ abstract class GenerateAppIconsTask : DefaultTask() {
         const val DEFAULT_ID = "default"
         val ADAPTIVE = listOf("mdpi" to 108, "hdpi" to 162, "xhdpi" to 216, "xxhdpi" to 324, "xxxhdpi" to 432)
         val LEGACY = listOf("xxhdpi" to 144, "xxxhdpi" to 192)
+        val TEXT_EXTENSIONS = setOf("xml", "java")
     }
 }
