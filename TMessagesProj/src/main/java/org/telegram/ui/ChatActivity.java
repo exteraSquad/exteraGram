@@ -33451,6 +33451,14 @@ public class ChatActivity extends BaseFragment implements
         }, hideDimAfter ? () -> dimBehindView(false) : null, themeDelegate);
     }
 
+    public boolean createDeleteEditedMessageAlert(MessageObject messageObject, Runnable onDelete) {
+        if (!messageObject.canDeleteMessage(chatMode == MODE_SCHEDULED, currentChat)) {
+            return false;
+        }
+        AlertsCreator.createDeleteMessagesAlert(this, currentUser, currentChat, currentEncryptedChat, chatInfo, mergeDialogId, messageObject, selectedMessagesIds, null, (int) getTopicId(), chatMode, null, onDelete, null, themeDelegate);
+        return true;
+    }
+
     private void hideActionMode() {
         if (actionBar != null) {
             if (!actionBar.isActionModeShowed()) {

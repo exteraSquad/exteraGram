@@ -11950,6 +11950,9 @@ public class ChatActivityEnterView extends FrameLayout implements
         }
         CharSequence[] message = new CharSequence[]{text};
         if (TextUtils.isEmpty(message[0]) && (editingMessageObject.messageOwner.media instanceof TLRPC.TL_messageMediaWebPage || editingMessageObject.messageOwner.media instanceof TLRPC.TL_messageMediaEmpty || editingMessageObject.messageOwner.media == null)) {
+            if (parentFragment != null && parentFragment.createDeleteEditedMessageAlert(editingMessageObject, () -> setEditingMessageObject(null, null, false))) {
+                return;
+            }
             AndroidUtilities.shakeViewSpring(messageEditText, -3);
             BotWebViewVibrationEffect.APP_ERROR.vibrate();
             return;
