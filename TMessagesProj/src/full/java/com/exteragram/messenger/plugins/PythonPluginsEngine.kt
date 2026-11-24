@@ -107,7 +107,7 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
             .targetPolicy(ExtractionTargetPolicy.REPLACE)
             .build()
         private const val MAX_SDK_VERSION_BYTES = 64L * 1024L
-        private const val SAFE_MODE_ENABLE_ERROR =
+        const val SAFE_MODE_ENABLE_ERROR =
             "Plugins cannot be enabled while safe mode is active"
 
         var SDK_VERSION: String? = null

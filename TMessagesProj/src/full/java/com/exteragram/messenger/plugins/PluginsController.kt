@@ -47,6 +47,8 @@ import com.exteragram.messenger.preferences.utils.SettingsRegistry
 import com.exteragram.messenger.utils.chats.ChatUtils
 import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XposedBridge
+import org.json.JSONArray
+import org.json.JSONObject
 import org.simplifiles.SimpliFiles
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.ApplicationLoader
@@ -121,6 +123,8 @@ class PluginsController private constructor() : PluginsHooks {
 
     var pluginsDir: File = File(ApplicationLoader.getFilesDirFixed(), PluginsConstants.PLUGINS)
 
+    private val snapshotFile = File(ApplicationLoader.getFilesDirFixed(), "plugins_snapshot.json")
+
     var preferences: SharedPreferences =
         ApplicationLoader.applicationContext.getSharedPreferences(
             "plugin_settings",
@@ -130,6 +134,7 @@ class PluginsController private constructor() : PluginsHooks {
     val watchdog = PluginsWatchdog(this)
 
     private val updateNotificationRunnable = Runnable {
+        saveSnapshot()
         NotificationCenter.getGlobalInstance()
             .postNotificationName(NotificationCenter.pluginsUpdated)
         NotificationCenter.getGlobalInstance()
@@ -232,6 +237,11 @@ class PluginsController private constructor() : PluginsHooks {
             if (loadedEngines.incrementAndGet() == engines.size) {
                 if (lifecycleGeneration.get() == generation && !stopping) {
                     initialized = true
+                    if (pluginsSafeMode) {
+                        runOnPluginsQueue { loadSnapshot() }
+                    } else {
+                        notifyPluginsChanged()
+                    }
                 }
                 onDone?.run()
             }
@@ -339,6 +349,68 @@ class PluginsController private constructor() : PluginsHooks {
         }
     }
 
+    private fun saveSnapshot() {
+        if (!initialized || stopping || !pluginsEngine || pluginsSafeMode) {
+            return
+        }
+        val array = JSONArray()
+        for (plugin in plugins.values) {
+            if (plugin.getEngine() == PluginsConstants.PYTHON) {
+                continue
+            }
+            array.put(
+                JSONObject()
+                    .put("id", plugin.getId())
+                    .put("name", plugin.getName())
+                    .putOpt("engine", plugin.getEngine())
+                    .putOpt("author", plugin.getAuthor())
+                    .putOpt("description", plugin.getDescription())
+                    .putOpt("version", plugin.getVersion())
+                    .putOpt("icon", plugin.getIcon())
+            )
+        }
+        val json = array.toString()
+        Utilities.globalQueue.postRunnable {
+            try {
+                SimpliFiles.file(snapshotFile).writeTextAtomic(json)
+            } catch (e: Exception) {
+                FileLog.e("Failed to save plugins snapshot", e)
+            }
+        }
+    }
+
+    private fun loadSnapshot() {
+        ensurePreferences()
+        try {
+            if (snapshotFile.isFile) {
+                val array = JSONArray(snapshotFile.readText())
+                for (i in 0 until array.length()) {
+                    val item = array.optJSONObject(i) ?: continue
+                    val id = item.optString("id").ifEmpty { null } ?: continue
+                    val engine = item.optString("engine").ifEmpty { null } ?: continue
+                    if (plugins.containsKey(id) || getEngines().containsKey(engine)) {
+                        continue
+                    }
+                    plugins[id] = Plugin(id, item.optString("name").ifEmpty { id }).apply {
+                        setEngine(engine)
+                        item.optString("author").ifEmpty { null }?.let { setAuthor(it) }
+                        item.optString("description").ifEmpty { null }?.let { setDescription(it) }
+                        item.optString("version").ifEmpty { null }?.let { setVersion(it) }
+                        setIcon(item.optString("icon").ifEmpty { null })
+                        setEnabled(preferences.getBoolean(PREF_PLUGIN_ENABLED_KEY_PREFIX + id, false))
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            FileLog.e("Failed to load plugins snapshot", e)
+        }
+        notifyPluginsChanged()
+    }
+
+    private fun isSnapshotPlugin(pluginId: String?, engine: PluginsEngine?): Boolean {
+        return pluginsSafeMode && engine == null && pluginId != null && plugins.containsKey(pluginId)
+    }
+
     fun isInitialized(): Boolean {
         return initialized
     }
@@ -420,6 +492,16 @@ class PluginsController private constructor() : PluginsHooks {
                 return@runOnPluginsQueue
             }
             val engine = getPluginEngine(pluginId)
+            if (isSnapshotPlugin(pluginId, engine)) {
+                if (enabled) {
+                    AndroidUtilities.runOnUIThread { callback?.run(PythonPluginsEngine.SAFE_MODE_ENABLE_ERROR) }
+                } else {
+                    preferences.edit { putBoolean(PREF_PLUGIN_ENABLED_KEY_PREFIX + pluginId, false) }
+                    plugins[pluginId]?.setEnabled(false)
+                    AndroidUtilities.runOnUIThread { callback?.run(null) }
+                }
+                return@runOnPluginsQueue
+            }
             if (engine != null && pluginId != null) {
                 engine.setPluginEnabled(pluginId, enabled, callback)
                 interestedPluginsCache.clear()
@@ -430,6 +512,10 @@ class PluginsController private constructor() : PluginsHooks {
     fun deletePlugin(pluginId: String?, callback: Utilities.Callback<String>?) {
         runOnPluginsQueue {
             val engine = getPluginEngine(pluginId)
+            if (isSnapshotPlugin(pluginId, engine)) {
+                AndroidUtilities.runOnUIThread { callback?.run(LocaleController.getString(R.string.PluginsPySdkEngineDisabled)) }
+                return@runOnPluginsQueue
+            }
             if (engine != null && pluginId != null) {
                 engine.deletePlugin(pluginId, callback)
             }
