@@ -385,7 +385,7 @@ public class ApplicationLoader extends Application implements Provider {
                     // we cant check crash source, so we just check if plugins engine is enabled
                     if (ExteraConfig.getPluginsEngine()) {
                         var editor = PluginsController.getInstance().getPreferences().edit();
-                        editor.putBoolean("had_crash", true).apply();
+                        editor.putBoolean("had_crash", true);
 
                         String pluginId = null;
                         for (String id : PluginsController.getInstance().getPlugins().keySet()) {
@@ -394,9 +394,10 @@ public class ApplicationLoader extends Application implements Provider {
                             }
                         }
                         if (pluginId != null) {
-                            editor.putString("crashed_plugin_id", pluginId).apply();
+                            editor.putString("crashed_plugin_id", pluginId);
                             FileLog.e("Plugin crash detected for plugin: " + pluginId);
                         }
+                        editor.commit();
                     }
 
                     android.content.ClipboardManager clipboard = (android.content.ClipboardManager) ApplicationLoader.applicationContext.getSystemService(Context.CLIPBOARD_SERVICE);
