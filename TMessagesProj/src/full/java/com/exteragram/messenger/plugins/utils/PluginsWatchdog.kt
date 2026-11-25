@@ -175,6 +175,38 @@ class PluginsWatchdog(private val controller: PluginsController) {
     }
 
     companion object {
+        private const val PYTHON_FRAME_PREFIX = "<python>."
+        private const val ELYX_PLUGINS_PREFIX = "ElyxPlugins."
+
+        @JvmStatic
+        fun findPluginInTrace(error: Throwable, ids: Collection<String>): String? {
+            var current: Throwable? = error
+            var depth = 0
+            while (current != null && depth < 10) {
+                var outermost: String? = null
+                for (element in current.stackTrace) {
+                    val className = element.className
+                    if (!className.startsWith(PYTHON_FRAME_PREFIX)) {
+                        continue
+                    }
+                    val fileName = element.fileName
+                    val fileId = if (fileName != null && fileName.endsWith(".py")) fileName.dropLast(3) else null
+                    val moduleId = className.substring(PYTHON_FRAME_PREFIX.length).removePrefix(ELYX_PLUGINS_PREFIX).substringBefore('.')
+                    if (fileId != null && fileId in ids) {
+                        outermost = fileId
+                    } else if (moduleId in ids) {
+                        outermost = moduleId
+                    }
+                }
+                if (outermost != null) {
+                    return outermost
+                }
+                current = current.cause
+                depth++
+            }
+            return null
+        }
+
         @JvmStatic
         fun showNotRespondingAlert(plugin: Plugin) {
             val fragment = LaunchActivity.getSafeLastFragment() ?: return

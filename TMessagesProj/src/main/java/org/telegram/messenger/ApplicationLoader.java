@@ -44,6 +44,7 @@ import com.exteragram.messenger.debug.HeapMonitor;
 import com.exteragram.messenger.debug.LoadMonitor;
 import com.exteragram.messenger.icons.IconManager;
 import com.exteragram.messenger.plugins.utils.NativeCrashHandler;
+import com.exteragram.messenger.plugins.utils.PluginsWatchdog;
 import com.exteragram.messenger.plugins.PluginsController;
 import com.exteragram.messenger.security.SensitiveRequestConfirmation;
 import com.exteragram.messenger.security.SensitiveRequestSwitch;
@@ -387,12 +388,7 @@ public class ApplicationLoader extends Application implements Provider {
                         var editor = PluginsController.getInstance().getPreferences().edit();
                         editor.putBoolean("had_crash", true);
 
-                        String pluginId = null;
-                        for (String id : PluginsController.getInstance().getPlugins().keySet()) {
-                            if (stackTrace.contains(id)) {
-                                pluginId = id;
-                            }
-                        }
+                        String pluginId = PluginsWatchdog.findPluginInTrace(e, PluginsController.getInstance().getPlugins().keySet());
                         if (pluginId != null) {
                             editor.putString("crashed_plugin_id", pluginId);
                             FileLog.e("Plugin crash detected for plugin: " + pluginId);
