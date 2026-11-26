@@ -6545,6 +6545,10 @@ public class AlertsCreator {
     }
 
     public static BottomSheet.Builder createCalendarPickerDialog(Context context, long minDate, final MessagesStorage.IntCallback callback, Theme.ResourcesProvider resourcesProvider) {
+        return createCalendarPickerDialog(context, minDate, LocaleController.getString(R.string.JumpToDate), callback, resourcesProvider);
+    }
+
+    public static BottomSheet.Builder createCalendarPickerDialog(Context context, long minDate, CharSequence buttonText, final MessagesStorage.IntCallback callback, Theme.ResourcesProvider resourcesProvider) {
         if (context == null) {
             return null;
         }
@@ -6613,12 +6617,7 @@ public class AlertsCreator {
 
         long currentTime = System.currentTimeMillis();
 
-        TextView buttonTextView = new TextView(context) {
-            @Override
-            public CharSequence getAccessibilityClassName() {
-                return Button.class.getName();
-            }
-        };
+        ButtonWithCounterView buttonTextView = new ButtonWithCounterView(context, resourcesProvider).setRound();
 
         linearLayout.addView(dayPicker, LayoutHelper.createLinear(0, 54 * 5, 0.25f));
         dayPicker.setMinValue(1);
@@ -6674,13 +6673,7 @@ public class AlertsCreator {
 
         checkCalendarDate(minDate, dayPicker, monthPicker, yearPicker);
 
-        buttonTextView.setPadding(dp(34), 0, dp(34), 0);
-        buttonTextView.setGravity(Gravity.CENTER);
-        ThemeBind.textColor(buttonTextView, Theme.key_featuredStickers_buttonText, resourcesProvider);
-        buttonTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        buttonTextView.setTypeface(AndroidUtilities.bold());
-        buttonTextView.setText(LocaleController.getString(R.string.JumpToDate));
-        ThemeBind.selectorBackground(buttonTextView, Theme.createSimpleSelectorRoundRectDrawable(dp(8), Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider), Theme.getColor(Theme.key_featuredStickers_addButtonPressed, resourcesProvider)), ThemeBind.of(Theme.key_featuredStickers_addButton), ThemeBind.of(Theme.key_featuredStickers_addButtonPressed), resourcesProvider);
+        buttonTextView.setText(buttonText, false);
         container.addView(buttonTextView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, Gravity.LEFT | Gravity.BOTTOM, 16, 15, 16, 16));
         buttonTextView.setOnClickListener(v -> {
             checkCalendarDate(minDate, dayPicker, monthPicker, yearPicker);

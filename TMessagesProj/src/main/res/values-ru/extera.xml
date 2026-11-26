@@ -1409,4 +1409,16 @@
     <string name="MaximumReactionsGroupValue_many">%d реакций на сообщение</string>
     <string name="MaximumReactionsGroupValue_other">%d реакций на сообщение</string>
     <string name="MaximumReactionsGroupInfo">Ограничьте количество разных реакций, которые можно поставить на сообщение, включая уже отправленные.</string>
+
+    <!-- Удаление своих сообщений -->
+    <string name="DeleteMyMessages">Удалить мои сообщения</string>
+    <string name="DeleteMyMessagesInfo">Все **ваши сообщения** в этом чате будут удалены у всех участников.</string>
+    <string name="DeleteMyMessagesTopicInfo">Все **ваши сообщения** в этой теме будут удалены у всех участников.</string>
+    <string name="DeleteMyMessagesBeforeInfo">**Ваши сообщения до %1$s** будут удалены у всех участников.</string>
+    <string name="DeleteMyMessagesEmpty">Здесь нет ваших сообщений.</string>
+    <string name="DeleteMyMessagesDone">Все ваши сообщения удалены.</string>
+    <string name="DeleteMyMessagesDeleted_one">Удалено **%1$d** сообщение.</string>
+    <string name="DeleteMyMessagesDeleted_few">Удалено **%1$d** сообщения.</string>
+    <string name="DeleteMyMessagesDeleted_many">Удалено **%1$d** сообщений.</string>
+    <string name="DeleteMyMessagesDeleted_other">Удалено **%1$d** сообщения.</string>
 </resources>

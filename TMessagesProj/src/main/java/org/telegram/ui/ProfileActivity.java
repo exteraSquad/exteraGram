@@ -164,6 +164,7 @@ import com.exteragram.messenger.preferences.MainPreferencesActivity;
 import com.exteragram.messenger.preferences.utils.SettingsRegistry;
 import com.exteragram.messenger.utils.AppUtils;
 import com.exteragram.messenger.utils.PhoneCountryInfo;
+import com.exteragram.messenger.utils.chats.DeleteOwnMessagesAlert;
 import com.exteragram.messenger.utils.system.SystemUtils;
 import com.exteragram.messenger.utils.ui.ChatHeaderUiHelper;
 import com.exteragram.messenger.utils.ui.GlassUiHelper;
@@ -690,6 +691,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private final static int disable_no_forwards = 47;
     private final static int send_money = 48;
     private final static int export_history = 49;
+    private final static int delete_my_messages = 50;
 
     private final static int add_to_folder = 99;
 
@@ -3272,6 +3274,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     onWriteButtonClick();
                 } else if (id == add_to_folder) {
                     showAddCurrentChatToFolderSheet();
+                } else if (id == delete_my_messages) {
+                    DeleteOwnMessagesAlert.show(ProfileActivity.this, getMessagesController().getChat(chatId), isTopic ? topicId : 0, 0);
                 } else if (id == export_history) {
                     TLRPC.TL_forumTopic topic = isTopic ? getMessagesController().getTopicsController().findTopic(chatId, topicId) : null;
                     ExportActivity.open(ProfileActivity.this, getMessagesController().getInputPeer(getDialogId()), isTopic ? (int) topicId : 0, topic != null ? topic.title : null);
@@ -13242,6 +13246,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             otherItem.addSubItem(add_to_folder, R.drawable.msg_folders, LocaleController.getString(R.string.FilterAddTo));
                         }
                     }
+                    if (!ChatObject.isMonoForum(chat) && !ChatObject.isKickedFromChat(chat)) {
+                        otherItem.addSubItem(delete_my_messages, R.drawable.msg_clear, getString(R.string.DeleteMyMessages));
+                    }
                     if (chat.creator) {
                         otherItem.addColoredGap();
                         otherItem.addSubItem(leave_group, R.drawable.msg_leave, getString(R.string.LeaveMega));
@@ -13314,13 +13321,16 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         otherItem.addSubItem(add_to_folder, R.drawable.msg_folders, LocaleController.getString(R.string.FilterAddTo));
                     }
                 }
+                if (!ChatObject.isNotInChat(chat)) {
+                    otherItem.addSubItem(delete_my_messages, R.drawable.msg_clear, getString(R.string.DeleteMyMessages));
+                }
                 otherItem.addSubItem(leave_group, R.drawable.msg_leave, LocaleController.getString(R.string.DeleteAndExit));
                 leaveAction = true;
             }
         }
 
         if (!myProfile && currentEncryptedChat == null && ExportUiHelper.canExportHistory(chatId != 0 ? getMessagesController().getChat(chatId) : null, isTopic)) {
-            ExportUiHelper.addHistoryMenuItem(otherItem, export_history, isTopic, add_shortcut, delete_topic, leave_group, delete_group);
+            ExportUiHelper.addHistoryMenuItem(otherItem, export_history, isTopic, add_shortcut, delete_topic, delete_my_messages, leave_group, delete_group);
         }
 
         if (imageUpdater != null) {

@@ -1380,6 +1380,19 @@
     <string name="MaximumReactionsGroupValue_other">%d reactions per message</string>
     <string name="MaximumReactionsGroupInfo">Limit the number of different reactions that can be added to a message, including already sent ones.</string>
 
+    <!-- Delete My Messages -->
+    <string name="DeleteMyMessages">Delete My Messages</string>
+    <string name="DeleteMyMessagesInfo">All **your messages** in this chat will be deleted for everyone.</string>
+    <string name="DeleteMyMessagesTopicInfo">All **your messages** in this topic will be deleted for everyone.</string>
+    <string name="DeleteMyMessagesBeforeInfo">**Your messages sent before %1$s** will be deleted for everyone.</string>
+    <string name="DeleteMyMessagesEmpty">You have no messages here.</string>
+    <string name="DeleteMyMessagesDone">All your messages deleted.</string>
+    <string name="DeleteMyMessagesDeleted_one">**%1$d** message deleted.</string>
+    <string name="DeleteMyMessagesDeleted_two">**%1$d** messages deleted.</string>
+    <string name="DeleteMyMessagesDeleted_few">**%1$d** messages deleted.</string>
+    <string name="DeleteMyMessagesDeleted_many">**%1$d** messages deleted.</string>
+    <string name="DeleteMyMessagesDeleted_other">**%1$d** messages deleted.</string>
+
     <!-- Non-translatable -->
     <string name="PhotoEditorTypefaceImpact" translatable="false">Impact</string>
 
