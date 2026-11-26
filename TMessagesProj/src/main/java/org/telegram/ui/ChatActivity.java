@@ -134,6 +134,7 @@ import androidx.viewpager.widget.PagerAdapter;
 import androidx.viewpager.widget.ViewPager;
 
 import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.utils.PhoneCountryInfo;
 import com.exteragram.messenger.export.ui.ExportActivity;
 import com.exteragram.messenger.player.PlayerLauncher;
 import com.exteragram.messenger.player.mini.MiniPlayerUiHelper;
@@ -48878,6 +48879,8 @@ public class ChatActivity extends BaseFragment implements
                 });
             }
 
+            final String countryPhone = user != null && !TextUtils.isEmpty(user.phone) ? user.phone : phone != null && phone.trim().startsWith("+") ? phone : null;
+            PhoneCountryInfo.addTo(options, countryPhone, userInfo, themeDelegate);
             dialog.setItemOptions(options);
             if (link instanceof URLSpanReplacement) {
                 String formattedUrl = ((URLSpanReplacement) link).getURL();

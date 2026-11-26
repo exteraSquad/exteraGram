@@ -163,6 +163,7 @@ import com.exteragram.messenger.regdate.RegDateController;
 import com.exteragram.messenger.preferences.MainPreferencesActivity;
 import com.exteragram.messenger.preferences.utils.SettingsRegistry;
 import com.exteragram.messenger.utils.AppUtils;
+import com.exteragram.messenger.utils.PhoneCountryInfo;
 import com.exteragram.messenger.utils.system.SystemUtils;
 import com.exteragram.messenger.utils.ui.ChatHeaderUiHelper;
 import com.exteragram.messenger.utils.ui.GlassUiHelper;
@@ -8142,6 +8143,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     FileLog.e(e);
                 }
             });
+            if (position == phoneRow) {
+                PhoneCountryInfo.addTo(o, user.phone, userInfo, resourcesProvider);
+            }
             if (isFragmentPhoneNumber) {
                 final SpannableStringBuilder spanned = new SpannableStringBuilder(AndroidUtilities.replaceTags(LocaleController.getString(R.string.AnonymousNumberNotice)));
                 final int startIndex = TextUtils.indexOf(spanned, '*');
