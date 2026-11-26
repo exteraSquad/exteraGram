@@ -11,4 +11,17 @@
   <artifactId>shadowhook</artifactId>
   <version>2.0.1</version>
   <packaging>aar</packaging>
+  <name>ShadowHook</name>
+  <description>ShadowHook 2.0.1 built from source by exteraHook</description>
+  <url>https://github.com/bytedance/android-inline-hook</url>
+  <licenses>
+    <license>
+      <name>MIT License</name>
+      <url>https://github.com/exteraSquad/exteraHook/blob/main/third_party/shadowhook/LICENSE</url>
+    </license>
+  </licenses>
+  <scm>
+    <connection>scm:git:https://github.com/exteraSquad/exteraHook.git</connection>
+    <url>https://github.com/exteraSquad/exteraHook/tree/main/third_party/shadowhook</url>
+  </scm>
 </project>
