@@ -1088,6 +1088,7 @@
     <string name="PluginsSafeModeShortcut">Start with safe mode</string>
     <string name="PluginsSafeModeInfo">The Plugin Engine is disabled due to a crash. Disabling safe mode may lead to unpredictable consequences.</string>
     <string name="PluginsSafeModeInfo2">In Safe Mode, all plugins are inactive. This allows you to safely find and disable a problematic plugin.</string>
+    <string name="PluginsSafeModeEnableError">Plugins cannot be enabled in **Safe Mode**.</string>
     <string name="PluginsDevMode">Developer Mode</string>
     <string name="PluginsCompactView">Plugins Compact View</string>
     <string name="PluginsDocumentation">Documentation</string>

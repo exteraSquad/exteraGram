@@ -32,8 +32,10 @@ import com.exteragram.messenger.plugins.catalog.ui.PluginRepositoriesActivity
 import com.exteragram.messenger.plugins.ui.components.EmptyPluginsView
 import com.exteragram.messenger.plugins.ui.components.PluginCell
 import com.exteragram.messenger.plugins.ui.components.PluginCellDelegate
+import com.exteragram.messenger.plugins.ui.components.SafeModeBottomSheet
 import com.exteragram.messenger.plugins.utils.PluginsWatchdog
 import com.exteragram.messenger.pluginsEngine
+import com.exteragram.messenger.pluginsSafeMode
 import com.exteragram.messenger.preferences.BasePreferencesActivity
 import com.exteragram.messenger.utils.text.LocaleUtils
 import org.telegram.messenger.AndroidUtilities
@@ -331,6 +333,16 @@ class PluginsActivity : BasePreferencesActivity(), NotificationCenter.Notificati
 
                 val cell = view as PluginCell
                 val targetValue = !plugin.isEnabled()
+                if (targetValue && pluginsSafeMode) {
+                    BulletinFactory.of(this@PluginsActivity)
+                        .createSimpleBulletin(
+                            R.raw.error,
+                            LocaleController.getString(R.string.PluginsSafeModeEnableError),
+                            LocaleController.getString(R.string.Details),
+                        ) { SafeModeBottomSheet(this@PluginsActivity, false).show() }
+                        .show()
+                    return
+                }
                 PluginsController.getInstance()
                     .setPluginEnabled(plugin.getId(), targetValue) { error ->
                         AndroidUtilities.runOnUIThread {

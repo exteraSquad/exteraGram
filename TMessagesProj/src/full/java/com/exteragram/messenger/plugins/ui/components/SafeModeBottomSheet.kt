@@ -34,7 +34,7 @@ import org.telegram.ui.Components.LayoutHelper
 import org.telegram.ui.Components.StickerImageView
 import org.telegram.ui.Stories.recorder.ButtonWithCounterView
 
-class SafeModeBottomSheet(fragment: BaseFragment) :
+class SafeModeBottomSheet(fragment: BaseFragment, afterCrash: Boolean = true) :
     BottomSheet(fragment.parentActivity, false, fragment.resourceProvider) {
     init {
         val activity = fragment.parentActivity as Activity
@@ -82,7 +82,7 @@ class SafeModeBottomSheet(fragment: BaseFragment) :
             typeface = AndroidUtilities.regular()
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
             setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText))
-            text = LocaleController.getString(R.string.PluginsSafeModeInfo)
+            text = LocaleController.getString(if (afterCrash) R.string.PluginsSafeModeInfo else R.string.PluginsSafeModeInfo2)
         }
         linearLayout.addView(
             description,

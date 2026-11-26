@@ -771,6 +771,7 @@
     <string name="PluginsSafeModeShortcut">Запустить в безопасном режиме</string>
     <string name="PluginsSafeModeInfo">Система плагинов отключена из-за сбоя. Отключение безопасного режима может привести к непредсказуемым последствиям.</string>
     <string name="PluginsSafeModeInfo2">В безопасном режиме все плагины неактивны. Это позволяет безопасно найти и отключить проблемный плагин.</string>
+    <string name="PluginsSafeModeEnableError">В **безопасном режиме** плагины недоступны.</string>
     <string name="PluginsDevMode">Режим разработчика</string>
     <string name="PluginsCompactView">Компактный вид плагинов</string>
     <string name="PluginsDocumentation">Документация</string>
