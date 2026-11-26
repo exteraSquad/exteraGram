@@ -22,6 +22,7 @@ if (localPropsFile.exists()) {
 def configuredBuildPython = localBuildProperties.getProperty("python.build") ?: System.getenv("BUILD_PYTHON")
 
 gradle.ext.configuredBuildPython = configuredBuildPython
+gradle.ext.localAnalyzerDir = localBuildProperties.getProperty("extera.analyzer.dir") ?: System.getenv("EXTERA_ANALYZER_DIR")
 
 include ':TMessagesProj'
 include ':baselineprofile'

@@ -163,26 +163,32 @@ object PluginAnalyzer {
 
     private class Session(val remote: IBinder, val pid: Int, val catalog: AnalysisCatalog, val update: AnalyzerUpdate?)
 
-    internal fun getUpdateInfo(callback: (version: String?, pending: Boolean) -> Unit) {
-        if (!AnalyzerUpdate.enabled) {
-            callback(null, false)
-            return
-        }
+    internal class UpdateInfo(val version: String?, val pending: Boolean, val bundled: Boolean) {
+        val installed: Boolean
+            get() = bundled || pending || version != null
+    }
+
+    private val isInstalled: Boolean
+        get() = buildId != null || AnalyzerUpdate.enabled && updates.candidates().isNotEmpty()
+
+    internal fun getUpdateInfo(callback: (UpdateInfo) -> Unit) {
         queue.postRunnable {
             val candidates = updates.candidates()
             val pending = candidates.any(updates::isPending)
             val active = candidates.firstOrNull { !updates.isPending(it) }
-            AndroidUtilities.runOnUIThread { callback(active?.version, pending) }
+            val info = UpdateInfo(active?.version, pending, buildId != null)
+            AndroidUtilities.runOnUIThread { callback(info) }
         }
     }
 
     internal fun selectUpdate(
         response: TLRPC.messages_Messages,
-        callback: (kotlin.Result<AnalyzerUpdater.Candidate?>) -> Unit,
+        callback: (result: kotlin.Result<AnalyzerUpdater.Candidate?>, installed: Boolean) -> Unit,
     ) {
         queue.postRunnable {
             val result = runCatching { AnalyzerUpdater.select(response, updates::canStage) }.onFailure { FileLog.e(it) }
-            AndroidUtilities.runOnUIThread { callback(result) }
+            val installed = isInstalled
+            AndroidUtilities.runOnUIThread { callback(result, installed) }
         }
     }
 
@@ -281,6 +287,9 @@ object PluginAnalyzer {
         if (request.useCache && request.previousPath == null) {
             cachedReport(sha256, request.name)?.let { return Result(STATUS_DONE, snapshot, report = it, sha256 = sha256) }
         }
+        if (!isInstalled) {
+            return Result(STATUS_UNAVAILABLE, snapshot, sha256 = sha256)
+        }
 
         val previous = request.previousPath?.let { File(it) }?.takeIf { it.isFile && it.length() <= MAX_FILE_BYTES }
         val previousSha256 = try {
@@ -325,7 +334,8 @@ object PluginAnalyzer {
 
                     PluginAnalyzerService.STATUS_UNAVAILABLE -> {
                         recheck = session.update != null
-                        Result(STATUS_UNAVAILABLE, snapshot, message = reply.readString(), sha256 = sha256)
+                        val status = if (isInstalled) STATUS_FAILED else STATUS_UNAVAILABLE
+                        Result(status, snapshot, message = reply.readString(), sha256 = sha256)
                     }
                     else -> {
                         recheck = session.update != null

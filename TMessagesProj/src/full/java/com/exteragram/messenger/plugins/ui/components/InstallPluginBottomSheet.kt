@@ -48,6 +48,7 @@ import com.exteragram.messenger.plugins.Plugin
 import com.exteragram.messenger.plugins.PluginsConstants
 import com.exteragram.messenger.plugins.PluginsController
 import com.exteragram.messenger.plugins.analyzer.AnalyzerReport
+import com.exteragram.messenger.plugins.analyzer.AnalyzerUpdater
 import com.exteragram.messenger.plugins.analyzer.PluginAnalyzer
 import com.exteragram.messenger.plugins.pip.PipController
 import com.exteragram.messenger.pluginsSafeMode
@@ -141,7 +142,8 @@ class InstallPluginBottomSheet(
     private var analysisSnapshot: File? = null
     private var analysisSha256: String? = null
     private var dismissed = false
-    private val analysisSection = PluginAnalysisSection(resourcesProvider, ::onAnalysisChanged, ::openReport)
+    private val analysisSection =
+        PluginAnalysisSection(resourcesProvider, ::onAnalysisChanged, ::openReport, ::downloadAnalyzer)
 
     private var errorView: View? = null
     private var errorTextView: TextView? = null
@@ -456,6 +458,20 @@ class InstallPluginBottomSheet(
         }
     }
 
+    private fun downloadAnalyzer() {
+        if (installing) {
+            return
+        }
+        analysisSection.setDownloading()
+        AnalyzerUpdater.installMissing { success ->
+            when {
+                dismissed -> Unit
+                success && !installing -> restartAnalysis()
+                else -> analysisSection.setMissing(!success)
+            }
+        }
+    }
+
     private fun onAnalysisChanged() {
         applyButtonState(true)
         adapter?.update(true)
@@ -478,8 +494,13 @@ class InstallPluginBottomSheet(
                 analysisSection.openReport(fragment, confirmTitle, acknowledge)
             } else {
                 AlertDialog.Builder(context, resourcesProvider).apply {
-                    setTitle(LocaleController.getString(R.string.PluginAnalysisFailed))
-                    setMessage(LocaleController.getString(R.string.PluginAnalysisIncompleteConfirmInfo))
+                    val missing = analysisSection.isMissing
+                    setTitle(LocaleController.getString(if (missing) R.string.PluginAnalyzerMissing else R.string.PluginAnalysisFailed))
+                    setMessage(
+                        LocaleController.getString(
+                            if (missing) R.string.PluginAnalyzerMissingConfirmInfo else R.string.PluginAnalysisIncompleteConfirmInfo
+                        )
+                    )
                     setPositiveButton(confirmTitle) { _, _ -> acknowledge() }
                     setNegativeButton(LocaleController.getString(R.string.Cancel), null)
                 }.create().also {

@@ -56,6 +56,7 @@ internal object AnalyzerUpdater {
         get() = status == Status.CHECKING || status == Status.LOADING
     private var prompt: WeakReference<AnalyzerUpdateAlert>? = null
     private var nextCheck = 0L
+    private var waitingInstall: Runnable? = null
 
     fun check(force: Boolean = false, source: BaseFragment? = null, report: ((String) -> Unit)? = null) {
         if (!AnalyzerUpdate.enabled) {
@@ -81,13 +82,16 @@ internal object AnalyzerUpdater {
                     finish(false, if (force) Status.FAILED else Status.IDLE)
                     report?.invoke("Search failed: ${error?.text ?: "no response"}")
                 } else {
-                    PluginAnalyzer.selectUpdate(response) { result ->
+                    PluginAnalyzer.selectUpdate(response) { result, installed ->
                         val candidate = result.getOrNull()
                         if (account != UserConfig.selectedAccount || !wanted) {
                             finish(false)
                         } else if (result.isFailure) {
                             finish(false, if (force) Status.FAILED else Status.IDLE)
                             report?.invoke("Could not select an analyzer update")
+                        } else if (!installed && (!force || candidate == null)) {
+                            finish(!force, if (force) Status.FAILED else Status.IDLE)
+                            report?.invoke("The analyzer is not installed")
                         } else if (candidate == null) {
                             finish(true, Status.CURRENT)
                             report?.invoke("No compatible analyzer update in the channel")
@@ -96,7 +100,7 @@ internal object AnalyzerUpdater {
                             report?.invoke("Analyzer ${candidate.update.version} is snoozed")
                         } else if (!force && pluginsPySdkAutoUpdate) {
                             install(account, candidate)
-                        } else if (!offer(account, candidate, source)) {
+                        } else if (!offer(account, candidate, source, !installed)) {
                             report?.invoke("Could not show the update sheet")
                         }
                     }
@@ -105,7 +109,39 @@ internal object AnalyzerUpdater {
         }
     }
 
-    private fun offer(account: Int, candidate: Candidate, source: BaseFragment?): Boolean {
+    fun installMissing(callback: (Boolean) -> Unit) {
+        if (inProgress) {
+            waitingInstall = Runnable { installMissing(callback) }
+            return
+        }
+        val account = UserConfig.selectedAccount
+        if (!AnalyzerUpdate.enabled || !UserConfig.getInstance(account).isClientActivated) {
+            callback(false)
+            return
+        }
+        status = Status.CHECKING
+        TelegramUpdateSource.search(account, "plugin_analyzer") { response, error ->
+            if (error != null || response == null) {
+                finish(false, Status.FAILED)
+                callback(false)
+                return@search
+            }
+            PluginAnalyzer.selectUpdate(response) { result, installed ->
+                val candidate = result.getOrNull()
+                if (installed) {
+                    finish(true)
+                    callback(true)
+                } else if (candidate == null) {
+                    finish(false, Status.FAILED)
+                    callback(false)
+                } else {
+                    install(account, candidate, callback)
+                }
+            }
+        }
+    }
+
+    private fun offer(account: Int, candidate: Candidate, source: BaseFragment?, firstInstall: Boolean): Boolean {
         val fragment = source ?: LaunchActivity.getSafeLastFragment()
         val activity = fragment?.parentActivity
         if (account != UserConfig.selectedAccount || !wanted || fragment == null ||
@@ -117,7 +153,7 @@ internal object AnalyzerUpdater {
         }
 
         var confirmed = false
-        val alert = AnalyzerUpdateAlert(activity, account, candidate.update.version, candidate.document) {
+        val alert = AnalyzerUpdateAlert(activity, account, candidate.update.version, candidate.document, firstInstall) {
             if (!inProgress) {
                 confirmed = true
                 install(account, candidate)
@@ -133,26 +169,31 @@ internal object AnalyzerUpdater {
         return shown
     }
 
-    private fun install(account: Int, candidate: Candidate) {
-        if (account != UserConfig.selectedAccount || !wanted ||
+    private fun install(account: Int, candidate: Candidate, callback: ((Boolean) -> Unit)? = null) {
+        if (account != UserConfig.selectedAccount || callback == null && !wanted ||
             !UserConfig.getInstance(account).isClientActivated
         ) {
             finish(false)
+            callback?.invoke(false)
             return
         }
         status = Status.LOADING
         download.start(account, candidate.message, candidate.document) { file ->
             if (file == null) {
-                finishInstall(candidate.update, false)
+                finishInstall(candidate.update, false, callback)
             } else {
-                PluginAnalyzer.stageUpdate(candidate.update, file) { finishInstall(candidate.update, it) }
+                PluginAnalyzer.stageUpdate(candidate.update, file) { finishInstall(candidate.update, it, callback) }
             }
         }
     }
 
-    private fun finishInstall(update: AnalyzerUpdate, success: Boolean) {
+    private fun finishInstall(update: AnalyzerUpdate, success: Boolean, callback: ((Boolean) -> Unit)?) {
         if (!success) snooze(update)
         finish(success, if (success) Status.IDLE else Status.FAILED)
+        if (callback != null) {
+            callback(success)
+            return
+        }
         val fragment = LaunchActivity.getSafeLastFragment() ?: return
         if (fragment.isPaused || fragment.parentActivity == null) return
         val bulletin = BulletinFactory.of(fragment)
@@ -166,6 +207,10 @@ internal object AnalyzerUpdater {
     private fun finish(success: Boolean, result: Status = Status.IDLE) {
         nextCheck = SystemClock.elapsedRealtime() + TimeUnit.MINUTES.toMillis(if (success) 60 else 5)
         status = result
+        waitingInstall?.let {
+            waitingInstall = null
+            AndroidUtilities.runOnUIThread(it)
+        }
     }
 
     fun clearResult() {

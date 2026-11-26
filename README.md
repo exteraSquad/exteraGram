@@ -78,8 +78,10 @@ ARM build. `beta` is a universal ARM build with beta naming.
    The APK appears in `TMessagesProj/build/outputs/apk/`. Other variants follow the same pattern:
    `assembleLiteArm64Release`, `assembleFullAfatRelease`, `assembleFullBetaDebug`.
 
-A `full` build compiles the plugins SDK from `plugins-pysdk/` and downloads a prebuilt plugin
-analyzer from GitHub; the analyzer is cached in `Tools/temp` for offline builds.
+A `full` build compiles the plugins SDK from `plugins-pysdk/`.
+
+The plugin analyzer is a separate closed-source component. It is neither part of this repository nor
+bundled in the APK: the app offers to download it from the update channel and works without it.
 
 ## Translations
 

@@ -48,6 +48,7 @@ abstract class PluginAnalyzerBundleTask extends Exec {
 }
 
 def requiredPythonVersion = "3.11"
+def localAnalyzerDir = gradle.ext.has("localAnalyzerDir") ? gradle.ext.localAnalyzerDir : null
 def configuredBuildPython = gradle.ext.has("configuredBuildPython") ? gradle.ext.configuredBuildPython : System.getenv("BUILD_PYTHON")
 def buildPythonCommand = configuredBuildPython
         ? [configuredBuildPython]
@@ -121,14 +122,16 @@ androidComponents {
         }
         variant.sources.assets?.addGeneratedSourceDirectory(buildSdkTask, { it.assetsDir })
 
-        def analyzerTask = tasks.register("packagePluginAnalyzer${variantTaskName}", PluginAnalyzerBundleTask) {
-            libsDir.set(layout.buildDirectory.dir("generated/plugins/analyzer/${variant.name}/jniLibs"))
-            assetsDir.set(layout.buildDirectory.dir("generated/plugins/analyzer/${variant.name}/assets"))
-            outputs.upToDateWhen { false }
-            commandLine(*(buildPythonCommand + ["$rootDir/Tools/download_analyzer.py", libsDir.get().asFile.absolutePath, assetsDir.get().asFile.absolutePath, isBeta ? "1" : "0", abiList]))
+        if (localAnalyzerDir && variant.buildType == "debug") {
+            def analyzerTask = tasks.register("packagePluginAnalyzer${variantTaskName}", PluginAnalyzerBundleTask) {
+                libsDir.set(layout.buildDirectory.dir("generated/plugins/analyzer/${variant.name}/jniLibs"))
+                assetsDir.set(layout.buildDirectory.dir("generated/plugins/analyzer/${variant.name}/assets"))
+                outputs.upToDateWhen { false }
+                commandLine(*(buildPythonCommand + ["$rootDir/Tools/bundle_analyzer.py", localAnalyzerDir, libsDir.get().asFile.absolutePath, assetsDir.get().asFile.absolutePath, abiList]))
+            }
+            variant.sources.jniLibs?.addGeneratedSourceDirectory(analyzerTask, { it.libsDir })
+            variant.sources.assets?.addGeneratedSourceDirectory(analyzerTask, { it.assetsDir })
         }
-        variant.sources.jniLibs?.addGeneratedSourceDirectory(analyzerTask, { it.libsDir })
-        variant.sources.assets?.addGeneratedSourceDirectory(analyzerTask, { it.assetsDir })
 
         def installRequirementsTaskName = "install${variantTaskName}PythonRequirements"
         gradle.taskGraph.whenReady { graph ->

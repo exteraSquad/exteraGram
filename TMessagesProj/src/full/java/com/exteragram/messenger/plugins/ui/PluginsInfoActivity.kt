@@ -73,6 +73,7 @@ class PluginsInfoActivity : BasePreferencesActivity(),
 
     private var analyzerVersion: String? = null
     private var analyzerUpdatePending = false
+    private var analyzerInstalled = true
 
     override fun getTitle(): String = getString(R.string.PluginsEngine)
 
@@ -120,11 +121,13 @@ class PluginsInfoActivity : BasePreferencesActivity(),
     }
 
     private fun refreshAnalyzerInfo() {
-        PluginAnalyzer.getUpdateInfo { version, pending ->
+        if (!AnalyzerUpdate.enabled) return
+        PluginAnalyzer.getUpdateInfo { info ->
             if (fragmentView == null || finishing) return@getUpdateInfo
-            if (analyzerVersion != version || analyzerUpdatePending != pending) {
-                analyzerVersion = version
-                analyzerUpdatePending = pending
+            if (analyzerVersion != info.version || analyzerUpdatePending != info.pending || analyzerInstalled != info.installed) {
+                analyzerVersion = info.version
+                analyzerUpdatePending = info.pending
+                analyzerInstalled = info.installed
                 listView.adapter.update(true)
             }
         }
@@ -137,6 +140,7 @@ class PluginsInfoActivity : BasePreferencesActivity(),
             AnalyzerUpdater.Status.LOADING -> getString(R.string.LoadingUpdate)
             AnalyzerUpdater.Status.FAILED -> getString(R.string.PluginComponentUpdateFailed)
             AnalyzerUpdater.Status.CURRENT, AnalyzerUpdater.Status.IDLE -> when {
+                !analyzerInstalled -> getString(R.string.PluginAnalyzerMissing)
                 analyzerUpdatePending -> getString(R.string.PluginAnalyzerUpdatePending)
                 AnalyzerUpdater.status == AnalyzerUpdater.Status.CURRENT -> getString(R.string.LatestVersionInstalled) + (version?.let { " ($it)" } ?: "")
                 else -> version ?: getString(R.string.PluginAnalyzerBundled)

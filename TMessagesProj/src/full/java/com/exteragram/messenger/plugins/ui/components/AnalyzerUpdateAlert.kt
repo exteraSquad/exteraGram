@@ -25,16 +25,19 @@ internal class AnalyzerUpdateAlert(
     account: Int,
     analyzerVersion: String,
     updateDocument: TLRPC.Document,
+    private val firstInstall: Boolean = false,
     private val onConfirm: () -> Unit,
 ) : PluginUpdateAlert(activity, TLRPC.TL_help_appUpdate().apply {
     version = analyzerVersion
     document = updateDocument
-    text = getString(R.string.PluginAnalyzerUpdateInfo)
+    text = getString(if (firstInstall) R.string.PluginAnalyzerInstallInfo else R.string.PluginAnalyzerUpdateInfo)
 }, account) {
 
-    override fun getTitleText(): String = getString(R.string.PluginAnalyzerUpdateTitle)
+    override fun getTitleText(): String =
+        getString(if (firstInstall) R.string.PluginAnalyzerComponent else R.string.PluginAnalyzerUpdateTitle)
 
-    override fun getDoneButtonText(): String = getString(R.string.AppUpdateNow)
+    override fun getDoneButtonText(): String =
+        getString(if (firstInstall) R.string.AccActionDownload else R.string.AppUpdateNow)
 
     override fun addContentAfterDoneButton(container: FrameLayout) {
         addRemindLaterButton(container, ::dismiss, true)
