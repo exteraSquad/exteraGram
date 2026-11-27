@@ -85,7 +85,12 @@ runtime unpacks the archive into the app's files directory and appends that dire
 - Top-level SDK module names are taken in the flat namespace: a plugin id or a pip dependency with
   the same name is rejected, so a new top-level module can collide with a published plugin.
 - The runtime also installs signed SDK archives from the update channel. Their format is the one
-  `build_sdk.py` produces, and `SdkSignature.kt` pins the signing key.
+  `build_sdk.py` produces, and `SdkSignature.kt` pins the signing key. Archives are signed with
+  `plugins-pysdk/tools/sign-sdk.sh`; the private key never enters the repository, and the pinned key
+  is rotated only as a planned release step.
+- `plugins-pysdk/tools/build-stubs-package.sh` generates the `extera-pysdk-stubs` package that plugin
+  authors install for completion. It follows the SDK's public signatures, so a renamed or removed
+  public name breaks published plugins and their stubs alike.
 
 ## Chaquopy Interop Rules
 

@@ -91,6 +91,43 @@ subpackages; screens that belong to one feature (AI, PillStack) live next to tha
 5. Keep the row consistent with its neighbours: preserve `.setSearchable(this)` and a
    `.setLinkAlias(...)` when the surrounding rows use them, so search and deep links keep working.
 
+Kotlin screens build rows with the `uCheck` / `uButton` helpers of `BasePreferencesActivity`. The
+item enum's ids are `ordinal + 1`, `uCheck` registers the row as searchable by default, a boolean row
+is handled with `toggleBooleanSettingAndRefresh(item) { ... }`, and a change that needs a restart
+shows `showRestartBulletin()`.
+
+## Settings Search, Links And The New Badge
+
+- A link alias (`setLinkAlias(...)` or `linkAlias = ...`) registers the row in settings search and
+  makes it linkable as `https://t.me/exteraSettings?s=<alias>`. Aliases are a public contract: unique
+  across the app and not renamed without a compatibility path.
+- The search index is built by instantiating every screen listed in
+  `SettingsRegistry.categoriesIcons`. Rows of a screen missing from that map are found only after the
+  user has opened it once, so a new screen is added there with its icon and keeps a no-argument
+  constructor.
+- An alias listed in `SettingsRegistry.newFeatures` shows the "new" badge until the user has seen the
+  row for a day.
+
+## Backup Export And Import
+
+`PreferencesUtils.isExpectedValue` decides whether a key is exported and imported. A value it
+rejects is left out of the backup without any error.
+
+| Stored type          | Accepted when                                                  |
+|----------------------|----------------------------------------------------------------|
+| Boolean              | Always                                                         |
+| String               | `isExpectedString` accepts it (length limit, per-key formats)  |
+| Integer, `EnumPref`  | The key has a range in `isExpectedInteger`                     |
+| Float                | The key has a range in `isExpectedFloat`                       |
+| Long                 | Never                                                          |
+| String set           | Only `pinnedPlugins`                                           |
+
+- A new integer, enum or float option that should survive a backup gets its range in the matching
+  `switch`.
+- Keys that are not delegates need a `BackupItem` in `extraExteraKeys`.
+- Device-local state (plugin engine switches, safe mode, schedule timestamps) goes into
+  `excludedExteraKeys`.
+
 ## Change Checklist
 
 | Step | Check                                                                            |
@@ -102,7 +139,8 @@ subpackages; screens that belong to one feature (AI, PillStack) live next to tha
 | 5    | Wire UI reads and writes through the property                                    |
 | 6    | Add default strings/resources first if the option appears in UI                  |
 | 7    | For renames or type changes, handle old stored values deliberately               |
-| 8    | Inspect `backupKeys` behavior if the option must be backed up                    |
+| 8    | Give a numeric option a backup range (see "Backup Export And Import")            |
+| 9    | Add the link alias, and add it to `newFeatures` when the option is new           |
 
 ## Migration Notes
 

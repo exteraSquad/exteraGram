@@ -90,9 +90,10 @@ an animation. Read the section that matches the code you are about to change.
 - **`onInitializeAccessibilityNodeInfo` runs for every appearing view** even with no accessibility
   service enabled (the platform's content capture calls it during traversal). No I/O, parsing or
   layout building there.
-- **Code that runs during draw or bind must not create singletons, read the database or build
-  lists.** Lazily created controllers and "cheap" getters have blocked the UI thread from inside
-  `ChatMessageCell` drawing; see the API notes in `AGENTS.md`.
+- **Code that runs during draw or bind must not create singletons, read the database, build lists
+  or allocate `Paint`s, `RectF`s, layouts and formatted strings.** Lazily created controllers and
+  "cheap" getters have blocked the UI thread from inside `ChatMessageCell` drawing; see the API notes
+  in `AGENTS.md`.
 
 ## Design conventions
 
