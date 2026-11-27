@@ -22,7 +22,6 @@ import android.graphics.PorterDuffColorFilter
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -90,14 +89,14 @@ class CatalogPluginCell(
         visibility = GONE
     }
     private val titleRow = TitleRow(context)
-    private val descriptionView = LinksTextView(context).apply {
+    private val descriptionView = LinkSpanDrawable.LinksTextView(context, resourcesProvider).apply {
         setup(14f, Theme.key_windowBackgroundWhiteBlackText)
         setLineSpacing((dp(DESCRIPTION_LINE_HEIGHT) - paint.getFontMetricsInt(null)).toFloat(), 1f)
         includeFontPadding = false
         maxLines = 2
         ellipsize = TextUtils.TruncateAt.END
     }
-    private val authorView = LinksTextView(context).apply {
+    private val authorView = LinkSpanDrawable.LinksTextView(context, resourcesProvider).apply {
         setup(13f, Theme.key_windowBackgroundWhiteGrayText)
         isSingleLine = true
         includeFontPadding = false
@@ -298,16 +297,6 @@ class CatalogPluginCell(
             val left = if (LocaleController.isRTL) 0f else dp(TEXT_START).toFloat()
             val right = measuredWidth - if (LocaleController.isRTL) dp(TEXT_START).toFloat() else 0f
             canvas.drawLine(left, measuredHeight - 1f, right, measuredHeight - 1f, Theme.getThemePaint(Theme.key_paint_divider, resourcesProvider))
-        }
-    }
-
-    private inner class LinksTextView(context: Context) : LinkSpanDrawable.LinksTextView(context, resourcesProvider) {
-        @SuppressLint("ClickableViewAccessibility")
-        override fun onTouchEvent(event: MotionEvent): Boolean {
-            if (event.action == MotionEvent.ACTION_DOWN && hit(event.x.toInt(), event.y.toInt()) != null) {
-                parent?.requestDisallowInterceptTouchEvent(true)
-            }
-            return super.onTouchEvent(event)
         }
     }
 

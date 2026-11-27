@@ -76,6 +76,7 @@ class PluginCatalogActivity(private val repositoryId: Long) : BasePreferencesAct
     private val requested = HashSet<Int>()
     private val installing = HashSet<Int>()
     private var repository: PluginRepositoryEntity? = null
+    private var searchItem: ActionBarMenuItem? = null
     private var otherItem: ActionBarMenuItem? = null
     private var avatarContainer: ChatAvatarContainer? = null
     private var filterTabsView: FilterTabsView? = null
@@ -101,7 +102,7 @@ class PluginCatalogActivity(private val repositoryId: Long) : BasePreferencesAct
     override fun createView(context: Context): View {
         val contentView = super.createView(context)
 
-        actionBar.menu
+        searchItem = actionBar.menu
             .addItem(SEARCH_ITEM_ID, R.drawable.outline_header_search)
             .setIsSearchField(true)
             .setActionBarMenuItemSearchListener(object : ActionBarMenuItem.ActionBarMenuItemSearchListener() {
@@ -136,10 +137,24 @@ class PluginCatalogActivity(private val repositoryId: Long) : BasePreferencesAct
             }
         avatarContainer = object : ChatAvatarContainer(context, null, false, resourceProvider) {
             override fun useAnimatedSubtitle(): Boolean = true
+
+            override fun canSearch(): Boolean = !PluginRepositoryEntity.isGitId(repositoryId)
+
+            override fun openSearch() {
+                searchItem?.openSearch(true)
+            }
+
+            override fun openProfile(byAvatar: Boolean) {
+                presentFragment(ChatActivity.of(-repositoryId))
+            }
         }.apply {
             ChatHeaderUiHelper.setupGlassAvatarContainer(this)
             setOccupyStatusBar(!AndroidUtilities.isTablet())
-            isEnabled = false
+            if (PluginRepositoryEntity.isGitId(repositoryId)) {
+                isEnabled = false
+            } else {
+                setOnClickListener { openProfile(false) }
+            }
         }
         actionBar.setTitle(null)
         actionBar.addView(
@@ -161,12 +176,20 @@ class PluginCatalogActivity(private val repositoryId: Long) : BasePreferencesAct
             }
         })
 
-        listView.setOnScrollListener(object : RecyclerView.OnScrollListener() {
+        listView.onScrollListener = object : RecyclerView.OnScrollListener() {
             override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
                 if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
                     AndroidUtilities.hideKeyboard(parentActivity.currentFocus)
                 }
             }
+        }
+        listView.addOnChildAttachStateChangeListener(object : RecyclerView.OnChildAttachStateChangeListener {
+            override fun onChildViewAttachedToWindow(view: View) {
+                val plugin = listView.adapter.getItem(listView.getChildAdapterPosition(view))?.`object` as? CatalogPlugin ?: return
+                controller.countView(plugin)
+            }
+
+            override fun onChildViewDetachedFromWindow(view: View) {}
         })
 
         fragmentView = contentView

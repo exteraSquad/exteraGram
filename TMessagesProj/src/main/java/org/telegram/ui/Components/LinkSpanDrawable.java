@@ -512,7 +512,7 @@ public class LinkSpanDrawable<S extends CharacterStyle> {
         }
     }
 
-    public static class LinksTextView extends TextView {
+    public static class LinksTextView extends TextView implements RecyclerListView.HitTestable {
         public interface OnLinkPress {
             public void run(ClickableSpan span);
         }
@@ -606,6 +606,11 @@ public class LinkSpanDrawable<S extends CharacterStyle> {
                 y += Math.max(0, ((getHeight() - getPaddingTop() - getPaddingBottom()) - getLayout().getHeight()) / 2);
             }
             return y;
+        }
+
+        @Override
+        public boolean hasClickableNodeAt(float x, float y) {
+            return hit((int) x, (int) y) != null;
         }
 
         public ClickableSpan hit(int x, int y) {
@@ -825,7 +830,7 @@ public class LinkSpanDrawable<S extends CharacterStyle> {
         }
     }
 
-    public static class LinksSimpleTextView extends SimpleTextView {
+    public static class LinksSimpleTextView extends SimpleTextView implements RecyclerListView.HitTestable {
         private Theme.ResourcesProvider resourcesProvider;
         public LinksSimpleTextView(Context context) {
             this(context, null);
@@ -850,6 +855,11 @@ public class LinkSpanDrawable<S extends CharacterStyle> {
         }
 
         private LinkSpanDrawable pressedLink;
+
+        @Override
+        public boolean hasClickableNodeAt(float x, float y) {
+            return hit((int) x, (int) y) != null;
+        }
 
         public ClickableSpan hit(int x, int y) {
             Layout textLayout = getLayout();

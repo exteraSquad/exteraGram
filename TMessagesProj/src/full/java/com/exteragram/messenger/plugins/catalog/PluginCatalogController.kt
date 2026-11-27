@@ -70,6 +70,11 @@ class PluginCatalogController private constructor(private val account: Int) :
     private var activeMetadataJobs = 0
     private var metadataUnavailable = false
 
+    private val countedViews = HashSet<Pair<Long, Int>>()
+    private val pendingViews = HashMap<Long, ArrayList<Int>>()
+    private var viewsScheduled = false
+    private val sendViewsRunnable = Runnable { sendViews() }
+
     private val pendingUpdates = HashSet<Long>()
     private val postUpdatesRunnable = Runnable {
         val repositories = ArrayList(pendingUpdates)
@@ -713,6 +718,30 @@ class PluginCatalogController private constructor(private val account: Int) :
         }
     }
 
+    fun countView(plugin: CatalogPlugin) {
+        if (!ChatObject.isChannel(messagesController.getChat(plugin.repositoryId)) || !countedViews.add(plugin.repositoryId to plugin.entryId)) {
+            return
+        }
+        pendingViews.getOrPut(plugin.repositoryId) { ArrayList() }.add(plugin.entryId)
+        if (!viewsScheduled) {
+            viewsScheduled = true
+            AndroidUtilities.runOnUIThread(sendViewsRunnable, VIEWS_DELAY)
+        }
+    }
+
+    private fun sendViews() {
+        viewsScheduled = false
+        for ((repositoryId, ids) in pendingViews) {
+            val req = TLRPC.TL_messages_getMessagesViews().apply {
+                peer = messagesController.getInputPeer(-repositoryId)
+                id = ids
+                increment = true
+            }
+            ConnectionsManager.getInstance(account).sendRequest(req) { _, _ -> }
+        }
+        pendingViews.clear()
+    }
+
     fun downloadPlugin(plugin: CatalogPlugin, callback: (File?, MessageObject?) -> Unit) {
         catalogQueue.postRunnable {
             val entry = dao.getEntry(plugin.repositoryId, plugin.entryId)
@@ -896,6 +925,7 @@ class PluginCatalogController private constructor(private val account: Int) :
         private const val SYNC_INTERVAL = 10 * 60 * 1000L
         private const val FOLDER_REFRESH_INTERVAL = 5 * 60 * 1000L
         private const val UPDATE_DEBOUNCE_MS = 100L
+        private const val VIEWS_DELAY = 1000L
         private const val KEY_FOLDER_RESOLVED_AT = "folderResolvedAt"
         private const val KEY_SORT_ORDER = "sortOrder"
         private const val KEY_LAST_GIT_REPOSITORY_ID = "lastGitRepositoryId"
