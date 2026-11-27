@@ -152,8 +152,12 @@ class PluginAnalysisSection(
     )
 
     private fun missingSummary(failed: Boolean) = AnalysisSummary(
-        iconRes = R.drawable.plugin_analysis_question,
-        color = analysisSeverityColor(AnalyzerReport.SEVERITY_CAUTION, resourcesProvider),
+        iconRes = R.drawable.plugin_analysis_download,
+        color = if (failed) {
+            analysisSeverityColor(AnalyzerReport.SEVERITY_DANGER, resourcesProvider)
+        } else {
+            color(Theme.key_featuredStickers_addButton)
+        },
         title = LocaleController.getString(R.string.PluginAnalyzerMissing),
         subtitle = LocaleController.getString(if (failed) R.string.PluginAnalyzerDownloadFailed else R.string.PluginAnalyzerMissingInfo),
     )

@@ -1118,10 +1118,10 @@
     <string name="PluginAnalyzerBundled">Bundled version</string>
     <string name="PluginComponentUpdateFailed">Update failed. Try again.</string>
     <string name="PluginAnalyzerMissing">Analyzer not installed</string>
-    <string name="PluginAnalyzerMissingInfo">Tap to download it. It\'s a separate closed-source component that isn\'t part of the app.</string>
+    <string name="PluginAnalyzerMissingInfo">Tap to download</string>
     <string name="PluginAnalyzerMissingConfirmInfo">The plugin\'s code wasn\'t checked. Continue only if you trust its source.</string>
     <string name="PluginAnalyzerDownloading">Downloading analyzer…</string>
-    <string name="PluginAnalyzerDownloadFailed">Couldn\'t download the analyzer. Tap to try again.</string>
+    <string name="PluginAnalyzerDownloadFailed">Couldn\'t download. Tap to retry</string>
     <string name="PluginAnalyzerInstallInfo">The analyzer checks plugin code before installation. It\'s a separate closed-source component that isn\'t part of the app and is downloaded from the exteraGram update channel.</string>
     <string name="PluginAnalyzerUpdateTitle">Analyzer Update</string>
     <string name="PluginAnalyzerUpdateInfo">A new version of the plugin analyzer is available.</string>

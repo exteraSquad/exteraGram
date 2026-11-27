@@ -183,19 +183,48 @@ object PluginAnalyzer {
 
     internal fun selectUpdate(
         response: TLRPC.messages_Messages,
+        retryRejected: Boolean,
+        skipped: MutableList<String>? = null,
         callback: (result: kotlin.Result<AnalyzerUpdater.Candidate?>, installed: Boolean) -> Unit,
     ) {
         queue.postRunnable {
-            val result = runCatching { AnalyzerUpdater.select(response, updates::canStage) }.onFailure { FileLog.e(it) }
+            val result = runCatching {
+                AnalyzerUpdater.select(response, { updates.canOffer(it, retryRejected) }, retryRejected, skipped)
+            }.onFailure { FileLog.e(it) }
             val installed = isInstalled
             AndroidUtilities.runOnUIThread { callback(result, installed) }
         }
     }
 
-    internal fun stageUpdate(update: AnalyzerUpdate, file: File, callback: (Boolean) -> Unit) {
+    internal enum class StageResult { STAGED, FAILED, INVALID }
+
+    internal fun stageUpdate(
+        candidate: AnalyzerUpdater.Candidate,
+        file: File,
+        retryRejected: Boolean,
+        callback: (result: StageResult, problem: String?) -> Unit,
+    ) {
         queue.postRunnable {
-            val staged = runCatching { updates.stage(update, file) }.onFailure { FileLog.e(it) }.getOrDefault(false)
-            AndroidUtilities.runOnUIThread { callback(staged) }
+            val (result, problem) = runCatching {
+                if (file.length() != candidate.document.size) {
+                    return@runCatching StageResult.FAILED to "downloaded ${file.length()} of ${candidate.document.size} bytes at ${file.path}"
+                }
+                val update = AnalyzerUpdate.read(file)
+                if (update != null && retryRejected) updates.forgetRejection(update)
+                val invalid = when {
+                    update == null -> AnalyzerUpdate.diagnose(file)
+                    update.version != candidate.version -> "manifest version is ${update.version}"
+                    updates.isRejected(update) -> "it failed to start earlier"
+                    else -> update.incompatibility()
+                }
+                when {
+                    invalid != null -> StageResult.INVALID to invalid
+                    updates.stage(requireNotNull(update), file) -> StageResult.STAGED to null
+                    else -> StageResult.FAILED to "not newer than the staged release or the archive does not verify"
+                }
+            }.getOrElse { StageResult.FAILED to (it.message ?: it.javaClass.simpleName) }
+            if (problem != null) FileLog.e("Analyzer package ${candidate.version}: $problem")
+            AndroidUtilities.runOnUIThread { callback(result, problem) }
         }
     }
 

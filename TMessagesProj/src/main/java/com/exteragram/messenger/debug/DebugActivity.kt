@@ -268,8 +268,15 @@ class DebugActivity : BasePreferencesActivity() {
             DebugItem.SHOW_PYTHON_SDK_UPDATE_PREVIEW -> PythonSdkUpdateDebug.showPreview(this)
             DebugItem.SHOW_ANALYZER_UPDATE_PREVIEW -> AnalyzerUpdateDebug.showPreview(this)
             DebugItem.CHECK_ANALYZER_UPDATE -> AnalyzerUpdateDebug.checkNow { message ->
-                if (parentActivity == null || finishing) return@checkNow
-                BulletinFactory.of(this).createSimpleBulletin(R.raw.info, message).show()
+                val activity = parentActivity
+                if (activity == null || finishing) return@checkNow
+                showDialog(
+                    AlertDialog.Builder(activity)
+                        .setTitle("Analyzer update")
+                        .setMessage(message)
+                        .setPositiveButton("OK", null)
+                        .create()
+                )
             }
         }
     }

@@ -800,10 +800,10 @@
     <string name="PluginAnalyzerBundled">Встроенная версия</string>
     <string name="PluginComponentUpdateFailed">Ошибка обновления. Попробуйте ещё раз.</string>
     <string name="PluginAnalyzerMissing">Анализатор не установлен</string>
-    <string name="PluginAnalyzerMissingInfo">Нажмите, чтобы скачать. Это отдельный компонент с закрытым кодом, он не входит в приложение.</string>
+    <string name="PluginAnalyzerMissingInfo">Нажмите, чтобы скачать</string>
     <string name="PluginAnalyzerMissingConfirmInfo">Код плагина не проверен. Продолжайте, только если доверяете его источнику.</string>
     <string name="PluginAnalyzerDownloading">Загрузка анализатора…</string>
-    <string name="PluginAnalyzerDownloadFailed">Не удалось скачать анализатор. Нажмите, чтобы повторить.</string>
+    <string name="PluginAnalyzerDownloadFailed">Не удалось скачать. Нажмите ещё раз</string>
     <string name="PluginAnalyzerInstallInfo">Анализатор проверяет код плагина перед установкой. Это отдельный компонент с закрытым кодом: он не входит в приложение и загружается из канала обновлений exteraGram.</string>
     <string name="PluginAnalyzerUpdateTitle">Обновление анализатора</string>
     <string name="PluginAnalyzerUpdateInfo">Доступна новая версия анализатора плагинов.</string>

@@ -20,6 +20,7 @@ import org.telegram.messenger.DownloadController
 import org.telegram.messenger.FileLoader
 import org.telegram.messenger.FileLog
 import org.telegram.messenger.MessageObject
+import org.telegram.messenger.Utilities
 import org.telegram.tgnet.TLRPC
 import java.io.File
 
@@ -37,16 +38,36 @@ internal object TelegramUpdateSource {
 
     class Download {
         private var listener: DownloadController.FileDownloadProgressListener? = null
+        private var locating = false
 
         fun start(account: Int, message: TLRPC.Message, document: TLRPC.Document, callback: (File?) -> Unit) {
-            if (listener != null) return
+            if (listener != null || locating) return
             val loader = FileLoader.getInstance(account)
-            val file = loader.getPathToAttachForAccount(document)
-            if (file.isFile) {
-                callback(file)
-                return
+            locating = true
+            locate(loader, document, byName = false) { file ->
+                locating = false
+                if (file != null) callback(file) else load(account, loader, message, document, callback)
             }
+        }
 
+        private fun locate(loader: FileLoader, document: TLRPC.Document, byName: Boolean, callback: (File?) -> Unit) {
+            Utilities.globalQueue.postRunnable {
+                val name = FileLoader.getDocumentFileName(document)
+                val file = listOfNotNull(
+                    loader.getPathToAttachForAccount(document),
+                    name.takeIf { byName && it.isNotEmpty() }?.let { File(FileLoader.checkDirectory(FileLoader.MEDIA_DIR_FILES), it) },
+                ).firstOrNull { it.isFile && it.length() == document.size }
+                AndroidUtilities.runOnUIThread { callback(file) }
+            }
+        }
+
+        private fun load(
+            account: Int,
+            loader: FileLoader,
+            message: TLRPC.Message,
+            document: TLRPC.Document,
+            callback: (File?) -> Unit,
+        ) {
             val controller = DownloadController.getInstance(account)
             val messageObject = MessageObject(account, message, false, true)
             val tag = controller.generateObserverTag()
@@ -72,7 +93,14 @@ internal object TelegramUpdateSource {
                 }
 
                 override fun onFailedDownload(fileName: String, canceled: Boolean) = finish(null)
-                override fun onSuccessDownload(fileName: String) = finish(loader.getPathToAttachForAccount(document))
+                override fun onSuccessDownload(fileName: String) {
+                    if (listener !== this) return
+                    AndroidUtilities.cancelRunOnUIThread(stalled)
+                    locate(loader, document, byName = true) { file ->
+                        if (file == null) FileLog.e("Update download finished without a file: ${FileLoader.getAttachFileName(document)}")
+                        finish(file)
+                    }
+                }
                 override fun onProgressDownload(fileName: String, downloadSize: Long, totalSize: Long) {
                     if (listener === this) resetStallTimer()
                 }

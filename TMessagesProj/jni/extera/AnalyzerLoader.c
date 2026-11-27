@@ -6,7 +6,6 @@
 #include <jni.h>
 #include <linux/memfd.h>
 #include <string.h>
-#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 
@@ -89,8 +88,7 @@ Java_com_exteragram_messenger_plugins_analyzer_AnalyzerNative_loadUpdate(
         offset += size;
     }
 
-    if (fchmod(fd, 0500) != 0 ||
-            fcntl(fd, F_ADD_SEALS, F_SEAL_WRITE | F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL) != 0) {
+    if (fcntl(fd, F_ADD_SEALS, F_SEAL_WRITE | F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL) != 0) {
         close(fd);
         return JNI_FALSE;
     }

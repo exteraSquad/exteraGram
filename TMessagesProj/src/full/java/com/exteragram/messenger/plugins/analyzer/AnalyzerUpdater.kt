@@ -25,6 +25,8 @@ import com.exteragram.messenger.pluginsPySdkBetaVersions
 import com.exteragram.messenger.pluginsStaticAnalysis
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.ApplicationLoader
+import org.telegram.messenger.BuildConfig
+import org.telegram.messenger.FileLoader
 import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.R
@@ -57,6 +59,7 @@ internal object AnalyzerUpdater {
     private var prompt: WeakReference<AnalyzerUpdateAlert>? = null
     private var nextCheck = 0L
     private var waitingInstall: Runnable? = null
+    private var lastFailure: String? = null
 
     fun check(force: Boolean = false, source: BaseFragment? = null, report: ((String) -> Unit)? = null) {
         if (!AnalyzerUpdate.enabled) {
@@ -77,13 +80,17 @@ internal object AnalyzerUpdater {
                 return@runOnUIThread
             }
             status = Status.CHECKING
-            TelegramUpdateSource.search(account, "plugin_analyzer") { response, error ->
+            searchPackages(account) { response, error ->
                 if (error != null || response == null) {
                     finish(false, if (force) Status.FAILED else Status.IDLE)
                     report?.invoke("Search failed: ${error?.text ?: "no response"}")
                 } else {
-                    PluginAnalyzer.selectUpdate(response) { result, installed ->
+                    val skipped = if (report != null) mutableListOf<String>() else null
+                    PluginAnalyzer.selectUpdate(response, force, skipped) { result, installed ->
                         val candidate = result.getOrNull()
+                        val noUpdate = "No compatible analyzer update among ${response.messages.size} channel files" +
+                            skipped.orEmpty().joinToString("") { "\n$it" } +
+                            lastFailure?.let { "\nLast install failure: $it" }.orEmpty()
                         if (account != UserConfig.selectedAccount || !wanted) {
                             finish(false)
                         } else if (result.isFailure) {
@@ -91,15 +98,22 @@ internal object AnalyzerUpdater {
                             report?.invoke("Could not select an analyzer update")
                         } else if (!installed && (!force || candidate == null)) {
                             finish(!force, if (force) Status.FAILED else Status.IDLE)
-                            report?.invoke("The analyzer is not installed")
+                            report?.invoke(if (candidate == null) noUpdate else "The analyzer is not installed")
                         } else if (candidate == null) {
                             finish(true, Status.CURRENT)
-                            report?.invoke("No compatible analyzer update in the channel")
-                        } else if (!force && isSnoozed(candidate.update)) {
+                            report?.invoke(noUpdate)
+                        } else if (!force && isSnoozed(candidate)) {
                             finish(true)
-                            report?.invoke("Analyzer ${candidate.update.version} is snoozed")
+                            report?.invoke("Analyzer ${candidate.version} is snoozed")
+                        } else if (report != null) {
+                            install(account, candidate, retryRejected = true) { staged ->
+                                report(
+                                    if (staged) "Analyzer ${candidate.version} is staged"
+                                    else "Analyzer ${candidate.version} was not installed\n${lastFailure ?: "unknown failure"}"
+                                )
+                            }
                         } else if (!force && pluginsPySdkAutoUpdate) {
-                            install(account, candidate)
+                            install(account, candidate, retryRejected = false)
                         } else if (!offer(account, candidate, source, !installed)) {
                             report?.invoke("Could not show the update sheet")
                         }
@@ -120,13 +134,13 @@ internal object AnalyzerUpdater {
             return
         }
         status = Status.CHECKING
-        TelegramUpdateSource.search(account, "plugin_analyzer") { response, error ->
+        searchPackages(account) { response, error ->
             if (error != null || response == null) {
                 finish(false, Status.FAILED)
                 callback(false)
-                return@search
+                return@searchPackages
             }
-            PluginAnalyzer.selectUpdate(response) { result, installed ->
+            PluginAnalyzer.selectUpdate(response, retryRejected = true) { result, installed ->
                 val candidate = result.getOrNull()
                 if (installed) {
                     finish(true)
@@ -135,10 +149,25 @@ internal object AnalyzerUpdater {
                     finish(false, Status.FAILED)
                     callback(false)
                 } else {
-                    install(account, candidate, callback)
+                    install(account, candidate, retryRejected = true, callback)
                 }
             }
         }
+    }
+
+    private fun searchPackages(account: Int, callback: (TLRPC.messages_Messages?, TLRPC.TL_error?) -> Unit) {
+        TelegramUpdateSource.search(account, SEARCH_QUERY) { response, error ->
+            if (response != null && response.messages.none(::isPackage)) {
+                TelegramUpdateSource.search(account, "", callback)
+            } else {
+                callback(response, error)
+            }
+        }
+    }
+
+    private fun isPackage(message: TLRPC.Message): Boolean {
+        val document = (message.media as? TLRPC.TL_messageMediaDocument)?.document ?: return false
+        return FileLoader.getDocumentFileName(document)?.startsWith(SEARCH_QUERY) == true
     }
 
     private fun offer(account: Int, candidate: Candidate, source: BaseFragment?, firstInstall: Boolean): Boolean {
@@ -153,14 +182,14 @@ internal object AnalyzerUpdater {
         }
 
         var confirmed = false
-        val alert = AnalyzerUpdateAlert(activity, account, candidate.update.version, candidate.document, firstInstall) {
+        val alert = AnalyzerUpdateAlert(activity, account, candidate.version, candidate.document, firstInstall) {
             if (!inProgress) {
                 confirmed = true
-                install(account, candidate)
+                install(account, candidate, retryRejected = true)
             }
         }
         val shown = fragment.showDialog(alert) {
-            if (!confirmed) snooze(candidate.update)
+            if (!confirmed) snooze(candidate)
             prompt = null
             refreshInfo()
         } != null
@@ -169,7 +198,12 @@ internal object AnalyzerUpdater {
         return shown
     }
 
-    private fun install(account: Int, candidate: Candidate, callback: ((Boolean) -> Unit)? = null) {
+    private fun install(
+        account: Int,
+        candidate: Candidate,
+        retryRejected: Boolean,
+        callback: ((Boolean) -> Unit)? = null,
+    ) {
         if (account != UserConfig.selectedAccount || callback == null && !wanted ||
             !UserConfig.getInstance(account).isClientActivated
         ) {
@@ -180,15 +214,20 @@ internal object AnalyzerUpdater {
         status = Status.LOADING
         download.start(account, candidate.message, candidate.document) { file ->
             if (file == null) {
-                finishInstall(candidate.update, false, callback)
+                lastFailure = "${candidate.version}: download failed"
+                finishInstall(candidate, false, callback)
             } else {
-                PluginAnalyzer.stageUpdate(candidate.update, file) { finishInstall(candidate.update, it, callback) }
+                PluginAnalyzer.stageUpdate(candidate, file, retryRejected) { result, problem ->
+                    if (result == PluginAnalyzer.StageResult.INVALID) reject(candidate)
+                    lastFailure = problem?.let { "${candidate.version}: $it" }
+                    finishInstall(candidate, result == PluginAnalyzer.StageResult.STAGED, callback)
+                }
             }
         }
     }
 
-    private fun finishInstall(update: AnalyzerUpdate, success: Boolean, callback: ((Boolean) -> Unit)?) {
-        if (!success) snooze(update)
+    private fun finishInstall(candidate: Candidate, success: Boolean, callback: ((Boolean) -> Unit)?) {
+        if (!success) snooze(candidate)
         finish(success, if (success) Status.IDLE else Status.FAILED)
         if (callback != null) {
             callback(success)
@@ -225,41 +264,75 @@ internal object AnalyzerUpdater {
         ApplicationLoader.applicationContext.getSharedPreferences("plugin_analyzer_updates", Context.MODE_PRIVATE)
     }
 
-    private fun snooze(update: AnalyzerUpdate) {
+    private fun snooze(candidate: Candidate) {
         preferences.edit {
-            putString(KEY_SNOOZED_ID, update.id)
+            putString(KEY_SNOOZED_ID, candidate.key)
             putLong(KEY_SNOOZED_UNTIL, System.currentTimeMillis() + SNOOZE_MS)
         }
     }
 
-    private fun isSnoozed(update: AnalyzerUpdate): Boolean {
-        if (preferences.getString(KEY_SNOOZED_ID, null) != update.id) return false
+    private fun isSnoozed(candidate: Candidate): Boolean {
+        if (preferences.getString(KEY_SNOOZED_ID, null) != candidate.key) return false
         val until = preferences.getLong(KEY_SNOOZED_UNTIL, 0)
         return System.currentTimeMillis() in (until - SNOOZE_MS)..<until
     }
 
+    private fun reject(candidate: Candidate) {
+        val rejected = rejectedKeys().plus(candidate.key).distinct().takeLast(MAX_REJECTED)
+        preferences.edit {
+            putString(KEY_REJECTED, rejected.joinToString(","))
+            putInt(KEY_REJECTED_APP, BuildConfig.EXTERA_ANALYZER_APP_VERSION_CODE)
+        }
+    }
+
+    private fun rejectedKeys(): List<String> {
+        if (preferences.getInt(KEY_REJECTED_APP, 0) != BuildConfig.EXTERA_ANALYZER_APP_VERSION_CODE) return emptyList()
+        return preferences.getString(KEY_REJECTED, null)?.split(',')?.filter(String::isNotEmpty).orEmpty()
+    }
+
     private const val KEY_SNOOZED_ID = "snoozed_id"
     private const val KEY_SNOOZED_UNTIL = "snoozed_until"
+    private const val KEY_REJECTED = "rejected_documents"
+    private const val KEY_REJECTED_APP = "rejected_app_version"
+    private const val MAX_REJECTED = 16
     private val SNOOZE_MS = TimeUnit.DAYS.toMillis(1)
+    private const val SEARCH_QUERY = "extera-analyzer"
+    private val FILE_NAME = Regex("extera-analyzer-([0-9][0-9A-Za-z.-]{4,31})\\.zip")
 
-    internal class Candidate(val update: AnalyzerUpdate, val message: TLRPC.Message, val document: TLRPC.Document)
+    internal class Candidate(
+        val version: String,
+        val release: Long,
+        val message: TLRPC.Message,
+        val document: TLRPC.Document,
+    ) {
+        val key: String = "${document.id}:$version"
+    }
 
-    fun select(response: TLRPC.messages_Messages, canStage: (AnalyzerUpdate) -> Boolean): Candidate? =
-        response.messages.asSequence().mapNotNull { message ->
+    fun select(
+        response: TLRPC.messages_Messages,
+        canOffer: (Long) -> Boolean,
+        retryRejected: Boolean,
+        skipped: MutableList<String>? = null,
+    ): Candidate? {
+        val rejected = rejectedKeys().toSet()
+        return response.messages.asSequence().mapNotNull { message ->
             val document = (message.media as? TLRPC.TL_messageMediaDocument)?.document ?: return@mapNotNull null
-            if (document.size !in 1..AnalyzerUpdate.MAX_ARCHIVE_BYTES) return@mapNotNull null
-            val lines = message.message?.lineSequence()?.map(String::trim) ?: return@mapNotNull null
-            val metadata = lines.dropWhile { it != "plugin_analyzer_stable" && it != "plugin_analyzer_beta" }.take(3).toList()
-            if (metadata.size != 3 || !metadata[1].startsWith("manifest=") || !metadata[2].startsWith("signature=")) {
-                return@mapNotNull null
+            val name = FileLoader.getDocumentFileName(document) ?: return@mapNotNull null
+            fun skip(reason: String): Candidate? {
+                if (name.startsWith("extera-analyzer")) skipped?.add("$name: $reason")
+                return null
             }
-            val update = AnalyzerUpdate.parse(metadata[1].removePrefix("manifest="), metadata[2].removePrefix("signature="))
-                ?: return@mapNotNull null
-            if (metadata[0] != "plugin_analyzer_${update.channel}" ||
-                (update.channel == "beta" && !pluginsPySdkBetaVersions) || !canStage(update)
-            ) {
-                return@mapNotNull null
+            if (document.size !in 1..AnalyzerUpdate.MAX_ARCHIVE_BYTES) return@mapNotNull skip("size ${document.size}")
+            val version = FILE_NAME.matchEntire(name)?.groupValues?.get(1) ?: return@mapNotNull skip("name")
+            val release = AnalyzerUpdate.versionCode(version) ?: return@mapNotNull skip("version")
+            val channel = AnalyzerUpdate.channelOf(version)
+            when {
+                !AnalyzerUpdate.isChannelAllowed(channel) -> skip("$channel builds only")
+                channel == "beta" && !pluginsPySdkBetaVersions -> skip("beta versions are off")
+                !canOffer(release) -> skip("not newer than the installed release, or it failed to start")
+                !retryRejected && "${document.id}:$version" in rejected -> skip("rejected earlier")
+                else -> Candidate(version, release, message, document)
             }
-            Candidate(update, message, document)
-        }.maxByOrNull { it.update.release }
+        }.maxWithOrNull(compareBy<Candidate> { it.release }.thenBy { it.message.id })
+    }
 }
