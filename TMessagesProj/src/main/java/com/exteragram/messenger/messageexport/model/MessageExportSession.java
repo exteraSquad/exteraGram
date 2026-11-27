@@ -87,6 +87,13 @@ public final class MessageExportSession {
         notifyChanged();
     }
 
+    public void setDateExact(MessageObject dateObject, boolean exact) {
+        beforeChange();
+        document.setDateExact(dateObject, exact);
+        document.rebuild();
+        notifyChanged();
+    }
+
     public void toggleMediaSpoiler(MessageObject message) {
         beforeChange();
         TLRPC.Message owner = message.messageOwner;

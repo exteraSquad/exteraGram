@@ -28,6 +28,8 @@ import com.exteragram.messenger.plugins.PythonSdkUpdateDebug
 import com.exteragram.messenger.plugins.analyzer.AnalyzerUpdateDebug
 import com.exteragram.messenger.components.SupporterBottomSheet
 import com.exteragram.messenger.components.SupporterWelcomeSheet
+import com.exteragram.messenger.messageexport.debug.MessageExportDebugActivity
+import com.exteragram.messenger.messageexport.debug.MessageExportMonitor
 import com.exteragram.messenger.preferences.BasePreferencesActivity
 import com.exteragram.messenger.utils.network.RemoteUtils
 import org.telegram.messenger.AndroidUtilities
@@ -69,6 +71,9 @@ class DebugActivity : BasePreferencesActivity() {
         FREEZE_MONITOR,
         SHARE_FREEZE_REPORT,
         DELETE_FREEZE_REPORTS,
+        MESSAGE_EXPORT_CHECK,
+        SHARE_MESSAGE_EXPORT_ISSUES,
+        DELETE_MESSAGE_EXPORT_ISSUES,
         SHOW_ANALYZER_UPDATE_PREVIEW,
         CHECK_ANALYZER_UPDATE,
         SHOW_PYTHON_SDK_UPDATE_PREVIEW;
@@ -159,6 +164,14 @@ class DebugActivity : BasePreferencesActivity() {
         val freezeReportsSize = FreezeMonitor.getReportsSize()
         if (freezeReportsSize > 0) {
             items.add(UItem.asButton(DebugItem.DELETE_FREEZE_REPORTS.getId(), "Delete freeze reports", AndroidUtilities.formatFileSize(freezeReportsSize)))
+        }
+        items.add(UItem.asShadow())
+
+        items.add(UItem.asButton(DebugItem.MESSAGE_EXPORT_CHECK.getId(), "Message export check"))
+        val messageExportIssuesSize = MessageExportMonitor.getReportSize()
+        if (messageExportIssuesSize > 0) {
+            items.add(UItem.asButton(DebugItem.SHARE_MESSAGE_EXPORT_ISSUES.getId(), "Share message export issues", AndroidUtilities.formatFileSize(messageExportIssuesSize)))
+            items.add(UItem.asButton(DebugItem.DELETE_MESSAGE_EXPORT_ISSUES.getId(), "Delete message export issues"))
         }
         items.add(UItem.asShadow())
     }
@@ -263,6 +276,15 @@ class DebugActivity : BasePreferencesActivity() {
                 BulletinFactory.of(this).createSimpleBulletin(
                     R.raw.contact_check,
                     "Freeze reports deleted."
+                ).show()
+            }
+            DebugItem.MESSAGE_EXPORT_CHECK -> presentFragment(MessageExportDebugActivity())
+            DebugItem.SHARE_MESSAGE_EXPORT_ISSUES -> parentActivity?.let { MessageExportMonitor.shareReport(it) }
+            DebugItem.DELETE_MESSAGE_EXPORT_ISSUES -> MessageExportMonitor.deleteReport {
+                listView.adapter.update(true)
+                BulletinFactory.of(this).createSimpleBulletin(
+                    R.raw.contact_check,
+                    "Message export issues deleted."
                 ).show()
             }
             DebugItem.SHOW_PYTHON_SDK_UPDATE_PREVIEW -> PythonSdkUpdateDebug.showPreview(this)

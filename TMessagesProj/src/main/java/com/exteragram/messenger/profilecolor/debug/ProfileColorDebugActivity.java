@@ -24,10 +24,12 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 
 import com.exteragram.messenger.debug.DebugConfig;
+import com.exteragram.messenger.messageexport.debug.MessageExportDebugActivity;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.NotificationCenter;
+import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.LayoutHelper;
@@ -60,7 +62,9 @@ public final class ProfileColorDebugActivity extends UniversalFragment {
         button.setPadding(AndroidUtilities.dp(12), 0, AndroidUtilities.dp(12), 0);
         button.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4));
         button.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), Theme.RIPPLE_MASK_ROUNDRECT_6DP));
-        button.setOnClickListener(v -> fragment.presentFragment(new ProfileColorDebugActivity()));
+        button.setOnClickListener(v -> new AlertDialog.Builder(v.getContext())
+                .setItems(new CharSequence[]{"Profile colors", "Message export check"}, (dialog, which) -> fragment.presentFragment(which == 0 ? new ProfileColorDebugActivity() : new MessageExportDebugActivity()))
+                .show());
         container.addView(button, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 40, Gravity.TOP | Gravity.LEFT, 8, 0, 0, 0));
         anchor.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
                 button.setTranslationY(top + (bottom - top - AndroidUtilities.dp(40)) / 2f));

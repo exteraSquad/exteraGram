@@ -571,12 +571,16 @@ public class MessageExportSheet extends BottomSheet implements MessageExportSess
             return;
         }
         selectionHelper.clear(true);
-        showWithNavDim(ItemOptions.makeOptions(container, resourcesProvider, view)
-            .add(R.drawable.msg_calendar2, getString(R.string.MessageExportHideDate), () -> {
-                session.setDateHidden(dateObject, true);
-                BulletinFactory.of(container, resourcesProvider).createUndoBulletin(getString(R.string.MessageExportDateHidden), () -> session.setDateHidden(dateObject, false), null).show();
-            })
-            .setGravity(Gravity.CENTER_HORIZONTAL), null);
+        ItemOptions options = ItemOptions.makeOptions(container, resourcesProvider, view);
+        if (session.document.isRelativeDate(dateObject)) {
+            boolean exact = session.document.isExactDate(dateObject);
+            options.add(R.drawable.msg_calendar, exact ? formatString(R.string.MessageExportShowRelativeDate, LocaleController.formatDateChat(dateObject.messageOwner.date)) : getString(R.string.MessageExportShowExactDate), () -> session.setDateExact(dateObject, !exact));
+        }
+        options.add(R.drawable.msg_calendar2, getString(R.string.MessageExportHideDate), () -> {
+            session.setDateHidden(dateObject, true);
+            BulletinFactory.of(container, resourcesProvider).createUndoBulletin(getString(R.string.MessageExportDateHidden), () -> session.setDateHidden(dateObject, false), null).show();
+        });
+        showWithNavDim(options.setGravity(Gravity.CENTER_HORIZONTAL), null);
     }
 
     private void setWatermarkEnabled(boolean enabled) {

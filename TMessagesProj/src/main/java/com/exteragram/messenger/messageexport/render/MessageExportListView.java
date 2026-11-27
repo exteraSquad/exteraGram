@@ -37,6 +37,7 @@ import androidx.recyclerview.widget.GridLayoutManagerFixed;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.exteragram.messenger.messageexport.debug.MessageExportMonitor;
 import com.exteragram.messenger.messageexport.model.MessageExportChatContext;
 import com.exteragram.messenger.messageexport.model.MessageExportDocument;
 import com.exteragram.messenger.messageexport.model.MessageExportSession;
@@ -49,12 +50,15 @@ import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ChatActionCell;
 import org.telegram.ui.Cells.ChatMessageCell;
+import org.telegram.ui.Cells.ChatMessageUnsupportedCell;
 import org.telegram.ui.Cells.TextSelectionHelper;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
+import org.telegram.ui.Components.AnimatedEmojiSpan;
 import org.telegram.ui.Components.AvatarsDrawable;
 import org.telegram.ui.Components.RLottieDrawable;
 import org.telegram.ui.Components.Reactions.ReactionsLayoutInBubble;
 import org.telegram.ui.Components.RecyclerListView;
+import org.telegram.ui.Components.ReplyMessageLine;
 import org.telegram.ui.Components.spoilers.SpoilerEffect;
 import org.telegram.ui.Components.ThanosEffect;
 import org.telegram.ui.recyclerview.ChatListItemAnimator;
@@ -75,6 +79,7 @@ public final class MessageExportListView extends RecyclerListView {
 
     private static final int VIEW_TYPE_MESSAGE = 0;
     private static final int VIEW_TYPE_ACTION = 1;
+    private static final int VIEW_TYPE_UNSUPPORTED = 2;
 
     private static final class Item {
         final MessageObject message;
@@ -94,6 +99,7 @@ public final class MessageExportListView extends RecyclerListView {
     private final ArrayList<MessageObject.GroupedMessages> drawingGroups = new ArrayList<>(2);
     private final IdentityHashMap<MessageObject, Boolean> pendingSnaps = new IdentityHashMap<>();
     private final IdentityHashMap<ChatMessageCell, Rect> ownBackgroundBounds = new IdentityHashMap<>();
+    private final IdentityHashMap<ChatMessageCell, Runnable> pendingFits = new IdentityHashMap<>();
     private final ChatListItemAnimator itemAnimator;
 
     private List<MessageExportDocument.Block> blocks;
@@ -200,7 +206,7 @@ public final class MessageExportListView extends RecyclerListView {
                 if (item != null && item.block.group != null) {
                     MessageObject.GroupedMessagePosition groupedPosition = item.block.group.getPosition(item.message);
                     if (groupedPosition != null) {
-                        return groupedPosition.spanSize;
+                        return getAlbumSpan(item.block.group, groupedPosition, item.message);
                     }
                 }
                 return 1000;
@@ -655,6 +661,43 @@ public final class MessageExportListView extends RecyclerListView {
         }
     }
 
+    private int getAlbumSpan(MessageObject.GroupedMessages group, MessageObject.GroupedMessagePosition position, MessageObject message) {
+        int width = getMeasuredWidth();
+        int compensation = MessageExportChatContext.getWidthCompensation(message);
+        if (position.spanSize >= 1000 || compensation == 0 || width <= 0 || group.isDocuments) {
+            return position.spanSize;
+        }
+        float scale = (width + compensation) / (float) width;
+        if (position.spanSize <= position.pw) {
+            return Math.round(position.spanSize * scale);
+        }
+        int used = 0;
+        for (int a = 0, count = group.posArray.size(); a < count; a++) {
+            MessageObject.GroupedMessagePosition other = group.posArray.get(a);
+            if (other != position && other.minY == position.minY && other.spanSize < 1000) {
+                used += Math.round(other.spanSize * scale);
+            }
+        }
+        return Math.max(1, 1000 - used);
+    }
+
+    private int getCellParentWidth(MessageObject message) {
+        if (MessageExportChatContext.isFittedToCard(message) && message.parentWidth > 0) {
+            return message.parentWidth;
+        }
+        return getMeasuredWidth() + MessageExportChatContext.getWidthCompensation(message);
+    }
+
+    private int getCellParentHeight() {
+        return Math.max(getMeasuredHeight(), AndroidUtilities.displaySize.y);
+    }
+
+    private static void setLayoutWidth(MessageObject message, int width) {
+        message.parentWidth = width;
+        message.resetLayout();
+        message.forceUpdate = true;
+    }
+
     void measureAndLayout(int width) {
         if (getMeasuredWidth() == width && !isLayoutRequested()) {
             return;
@@ -679,13 +722,15 @@ public final class MessageExportListView extends RecyclerListView {
                 if (!hasFirstFrame(cell.getPhotoImage()) || !cell.isTranscribeIconReady()) {
                     return false;
                 }
-                if (cell.animatedEmojiStack != null) {
-                    for (int j = 0; j < cell.animatedEmojiStack.holders.size(); j++) {
-                        AnimatedEmojiDrawable emoji = cell.animatedEmojiStack.holders.get(j).drawable;
-                        if (emoji != null && !isEmojiReady(emoji)) {
-                            return false;
-                        }
-                    }
+                if (!isEmojiReady(cell.animatedEmojiStack) || !isEmojiReady(cell.animatedEmojiReplyStack)
+                        || !isStatusReady(cell.currentNameStatusDrawable) || !isStatusReady(cell.currentNameEmojiStatusDrawable)) {
+                    return false;
+                }
+                if (cell.replyNameLayout != null && (isLoading(cell.replyImageReceiver) || !hasFirstFrame(cell.replyImageReceiver) || !isLineReady(cell.replyLine))) {
+                    return false;
+                }
+                if (!isLineReady(cell.linkLine) || !isLineReady(cell.quoteLine) || !isLineReady(cell.contactLine) || !isLineReady(cell.summaryLine)) {
+                    return false;
                 }
                 PreviewTapHandler.ensureSpoilerBlur(cell);
                 if (PreviewTapHandler.isSpoilerBlurMissing(cell)) {
@@ -703,6 +748,38 @@ public final class MessageExportListView extends RecyclerListView {
             receiver.setAllowStartLottieAnimation(false);
             receiver.setCrossfadeAlpha((byte) 0);
         }
+    }
+
+    private static boolean isEmojiReady(AnimatedEmojiSpan.EmojiGroupedSpans stack) {
+        if (stack == null) {
+            return true;
+        }
+        for (int i = 0; i < stack.holders.size(); i++) {
+            AnimatedEmojiDrawable emoji = stack.holders.get(i).drawable;
+            if (emoji != null && !isEmojiReady(emoji)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isStatusReady(AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable status) {
+        return status == null || !(status.getDrawable() instanceof AnimatedEmojiDrawable emoji) || isEmojiReady(emoji);
+    }
+
+    private static boolean isLineReady(ReplyMessageLine line) {
+        if (line == null) {
+            return true;
+        }
+        AnimatedEmojiDrawable emoji = line.getEmojiDrawable();
+        AnimatedEmojiDrawable sticker = line.getStickerDrawable();
+        if (emoji != null && !isEmojiReady(emoji) || sticker != null && !isEmojiReady(sticker)) {
+            return false;
+        }
+        if (emoji != null) {
+            line.emojiLoadedT.set(1f, true);
+        }
+        return true;
     }
 
     private static boolean isEmojiReady(AnimatedEmojiDrawable emoji) {
@@ -812,10 +889,12 @@ public final class MessageExportListView extends RecyclerListView {
             View child = getChildAt(i);
             float top = serviceOrigin + child.getY();
             if (child instanceof ChatMessageCell cell) {
-                cell.setParentViewSize(getMeasuredWidth() + MessageExportChatContext.getWidthCompensation(cell.getMessageObject()), Math.max(getMeasuredHeight(), AndroidUtilities.displaySize.y));
+                cell.setParentViewSize(getCellParentWidth(cell.getMessageObject()), getCellParentHeight());
                 cell.viewTop = top;
             } else if (child instanceof ChatActionCell actionCell) {
                 actionCell.setVisiblePart(top, getMeasuredHeight());
+            } else if (child instanceof ChatMessageUnsupportedCell unsupportedCell) {
+                unsupportedCell.setVisiblePart(top, getMeasuredHeight());
             }
         }
         drawGroupBackgrounds(canvas);
@@ -832,6 +911,9 @@ public final class MessageExportListView extends RecyclerListView {
                 contentBottom = Math.max(contentBottom, bottom);
             }
             watermark.draw(canvas, getWidth(), contentBottom, provider);
+        }
+        if (itemAnimator == null || !itemAnimator.isRunning()) {
+            MessageExportMonitor.check(this, getMeasuredWidth());
         }
     }
 
@@ -919,6 +1001,12 @@ public final class MessageExportListView extends RecyclerListView {
 
     @Override
     public boolean drawChild(@NonNull Canvas canvas, View child, long drawingTime) {
+        if (child instanceof ChatMessageUnsupportedCell unsupportedCell) {
+            canvas.save();
+            canvas.translate(child.getX(), child.getY());
+            unsupportedCell.drawBackground(canvas);
+            canvas.restore();
+        }
         if (!(child instanceof ChatMessageCell cell)) {
             return super.drawChild(canvas, child, drawingTime);
         }
@@ -931,6 +1019,7 @@ public final class MessageExportListView extends RecyclerListView {
         canvas.translate(cell.getX(), cell.getY());
         canvas.save();
         canvas.scale(cell.getScaleX(), cell.getScaleY(), cell.getPivotX(), cell.getPivotY());
+        canvas.translate(0, cell.getPaddingTopAnimated());
         installReactionAvatarDrawer(cell);
         drawCellLayers(canvas, cell, itemAnimator != null && itemAnimator.isRunning());
         if (ownBounds != null) {
@@ -1144,7 +1233,7 @@ public final class MessageExportListView extends RecyclerListView {
 
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
-            return interactive && holder.itemView instanceof ChatActionCell;
+            return interactive && !(holder.itemView instanceof ChatMessageCell);
         }
 
         @Override
@@ -1156,7 +1245,10 @@ public final class MessageExportListView extends RecyclerListView {
         @Override
         public int getItemViewType(int position) {
             Item item = itemAt(position);
-            return item != null && item.block.type != MessageExportDocument.BLOCK_MESSAGES ? VIEW_TYPE_ACTION : VIEW_TYPE_MESSAGE;
+            if (item == null || item.block.type == MessageExportDocument.BLOCK_MESSAGES) {
+                return VIEW_TYPE_MESSAGE;
+            }
+            return item.message.isUnsupported() ? VIEW_TYPE_UNSUPPORTED : VIEW_TYPE_ACTION;
         }
 
         @NonNull
@@ -1173,10 +1265,28 @@ public final class MessageExportListView extends RecyclerListView {
                 prepareImage(actionCell.getPhotoImage());
                 return new Holder(actionCell);
             }
+            if (viewType == VIEW_TYPE_UNSUPPORTED) {
+                return new Holder(new ChatMessageUnsupportedCell(parent.getContext(), provider) {
+                    @SuppressLint("ClickableViewAccessibility")
+                    @Override
+                    public boolean onTouchEvent(MotionEvent event) {
+                        return false;
+                    }
+                });
+            }
             ChatMessageCell cell = new ChatMessageCell(parent.getContext(), session.document.context.account, false, session.sharedResources, provider) {
                 @Override
                 public void setPressed(boolean pressed) {
                     super.setPressed(false);
+                }
+
+                @Override
+                protected void onAttachedToWindow() {
+                    super.onAttachedToWindow();
+                    Runnable fit = pendingFits.remove(this);
+                    if (fit != null) {
+                        fit.run();
+                    }
                 }
 
                 private final PreviewTapHandler tapHandler = interactive ? new PreviewTapHandler(this, session) : null;
@@ -1230,14 +1340,24 @@ public final class MessageExportListView extends RecyclerListView {
                 }
 
                 @Override
-                protected int getBotButtonsParentWidth() {
-                    return MessageExportListView.this.getMeasuredWidth();
+                protected int limitBotButtonsWidth(int width) {
+                    return MessageExportChatContext.limitKeyboardWidth(this, width, MessageExportListView.this.getMeasuredWidth());
+                }
+
+                @Override
+                protected int fitReactionsWidth(int width) {
+                    return MessageExportChatContext.fitReactionsWidth(this, width, MessageExportListView.this.getMeasuredWidth());
+                }
+
+                @Override
+                public int getMaxNameWidth() {
+                    return MessageExportChatContext.limitHeaderWidth(this, super.getMaxNameWidth(), MessageExportListView.this.getMeasuredWidth());
                 }
 
                 @Override
                 protected boolean isNeedAuthorName() {
                     MessageObject message = getMessageObject();
-                    if (message != null && message.forceAvatar) {
+                    if (message != null && session.document.context.namesAuthor(message)) {
                         return !isPinnedTop();
                     }
                     return super.isNeedAuthorName();
@@ -1260,7 +1380,10 @@ public final class MessageExportListView extends RecyclerListView {
                     super.draw(canvas);
                     if (interactive && drawingToBitmap) {
                         installReactionAvatarDrawer(this);
+                        canvas.save();
+                        canvas.translate(0, getPaddingTopAnimated());
                         drawCellLayers(canvas, this, false);
+                        canvas.restore();
                     }
                 }
 
@@ -1380,6 +1503,9 @@ public final class MessageExportListView extends RecyclerListView {
                 actionCell.setMessageObject(item.message);
                 return;
             }
+            if (!(holder.itemView instanceof ChatMessageCell)) {
+                return;
+            }
             ChatMessageCell cell = (ChatMessageCell) holder.itemView;
             MessageExportDocument.Block block = item.block;
             session.document.context.apply(cell, item.message);
@@ -1397,13 +1523,34 @@ public final class MessageExportListView extends RecyclerListView {
                     }
                 }
             }
-            cell.setParentViewSize(getMeasuredWidth() + MessageExportChatContext.getWidthCompensation(item.message), Math.max(getMeasuredHeight(), AndroidUtilities.displaySize.y));
+            int parentWidth = getMeasuredWidth() + MessageExportChatContext.getWidthCompensation(item.message);
+            boolean fitted = block.group == null && getMeasuredWidth() > 0 && MessageExportChatContext.isFittedToCard(item.message);
+            if (fitted && item.message.parentWidth != parentWidth) {
+                setLayoutWidth(item.message, parentWidth);
+            }
+            cell.setParentViewSize(parentWidth, getCellParentHeight());
             if (itemAnimator == null || !itemAnimator.isRunning()) {
                 cell.getTransitionParams().resetAnimation();
             }
             cell.setSlidingOffset(0);
             cell.setAlpha(1f);
             cell.setMessageObject(item.message, block.group, pinnedBottom, pinnedTop, false, false);
+            pendingFits.remove(cell);
+            if (fitted) {
+                boolean top = pinnedTop;
+                boolean bottom = pinnedBottom;
+                int cardWidth = getMeasuredWidth();
+                Runnable fit = () -> MessageExportChatContext.fitToCard(cell, cardWidth, width -> {
+                    setLayoutWidth(item.message, width);
+                    cell.setParentViewSize(width, getCellParentHeight());
+                    cell.setMessageObject(item.message, null, bottom, top, false, false);
+                });
+                if (cell.isAttachedToWindow()) {
+                    fit.run();
+                } else {
+                    pendingFits.put(cell, fit);
+                }
+            }
             session.ensureHiddenSpans(item.message);
             if (session.isReplyAuthorHidden(item.message)) {
                 if (cell.replyNameSpoiler == null) {

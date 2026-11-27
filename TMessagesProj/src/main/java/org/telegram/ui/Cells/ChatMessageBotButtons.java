@@ -85,7 +85,7 @@ class ChatMessageBotButtons {
             if (AndroidUtilities.isTablet()) {
                 maxButtonWidth += AndroidUtilities.getMinTabletSide();
             } else {
-                maxButtonWidth += Math.min(cell.getBotButtonsParentWidth(), AndroidUtilities.displaySize.y) - dp(5);
+                maxButtonWidth += Math.min(cell.getParentWidth(), AndroidUtilities.displaySize.y) - dp(5);
             }
             cell.widthForButtons = Math.max(botButtonsBackgroundWidth, Math.min(messageObject.wantedBotKeyboardWidth, maxButtonWidth));
         }
@@ -94,6 +94,7 @@ class ChatMessageBotButtons {
             // buttons fill widthForButtons minus 2dp, so add it back to end exactly at the target edge
             cell.widthForButtons = (cell.mediaBackground ? cell.backgroundWidth - dp(8) : cell.getCompactContentWidth()) + dp(2);
         }
+        cell.widthForButtons = cell.limitBotButtonsWidth(cell.widthForButtons);
 
         int maxButtonsWidth = 0;
         HashMap<String, BotButton> oldByData = new HashMap<>(buttonsByData);

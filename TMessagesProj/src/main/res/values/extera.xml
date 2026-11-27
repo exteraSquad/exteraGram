@@ -1450,6 +1450,8 @@
     <string name="MessageExportCopied">Image copied to clipboard.</string>
     <string name="MessageExportWatermark">Watermark</string>
     <string name="MessageExportSource">Show Source</string>
+    <string name="MessageExportShowExactDate">Show Exact Date</string>
+    <string name="MessageExportShowRelativeDate">Show as %1$s</string>
     <string name="MessageExportHideDate">Hide Date</string>
     <string name="MessageExportHideMessage">Hide Message</string>
     <string name="MessageExportDateHidden">Date hidden.</string>

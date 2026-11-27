@@ -415,6 +415,7 @@ public class ReactionsLayoutInBubble {
                         reactionButtons.get(k).x += thisLineOffset;
                     }
                     fromP = i;
+                    startY = reactionButtons.get(i).y;
                 }
             }
             int last = reactionButtons.size() - 1;

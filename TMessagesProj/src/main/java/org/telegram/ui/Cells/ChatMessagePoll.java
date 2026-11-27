@@ -312,6 +312,7 @@ class ChatMessagePoll {
                 } else {
                     votes = formatPluralStringComma("TodoCompleted", media.todo.list.size(), MessageObject.getCompletionsCount(media));
                 }
+                votes = TextUtils.ellipsize(votes, textPaint, w, TextUtils.TruncateAt.END);
             } else if (quiz) {
                 votes = TextUtils.ellipsize(total_voters == 0 ? getString(R.string.NoVotesQuiz) : formatPluralString("Answer", total_voters), textPaint, w, TextUtils.TruncateAt.END);
             } else {
@@ -365,6 +366,7 @@ class ChatMessagePoll {
             cell.animatedInfoLayout.setText(votes, !messageIdChanged);
             cell.infoLayout = null;
         }
+        cell.availableTimeWidth = maxWidth;
         cell.measureTime(messageObject);
 
         createPollUI(todo ? 30 : MessagesController.getInstance(cell.currentAccount).config.pollAnswersMax.get());

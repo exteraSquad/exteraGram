@@ -164,14 +164,18 @@ public final class ProfileColorDebugData {
         return user;
     }
 
-    public static void open(BaseFragment fragment, int kind, Preset preset, boolean media, boolean photo) {
-        final int account = fragment.getCurrentAccount();
-        final MessagesController controller = MessagesController.getInstance(account);
-        installPalette(account);
+    public static void ensureSelf(int account) {
         final UserConfig userConfig = UserConfig.getInstance(account);
         if (!userConfig.isClientActivated()) {
             userConfig.setCurrentUser(user(SELF_ID, "Debug", "Self", null, null));
         }
+    }
+
+    public static void open(BaseFragment fragment, int kind, Preset preset, boolean media, boolean photo) {
+        final int account = fragment.getCurrentAccount();
+        final MessagesController controller = MessagesController.getInstance(account);
+        installPalette(account);
+        ensureSelf(account);
         final Bundle args = new Bundle();
         final long dialogId;
         if (kind == KIND_USER || kind == KIND_BOT) {

@@ -1351,6 +1351,7 @@ public class MessageObject {
         public MessageObject captionMessage;
         public boolean isDocuments;
         public boolean captionAbove;
+        public boolean shareHidden;
 
         public int cachedWidthForCaption = -1;
 
@@ -1440,7 +1441,7 @@ public class MessageObject {
                 if (a == (reversed ? count - 1 : 0)) {
                     messageObject.isOutOwnerCached = null;
                     isOut = messageObject.isOutOwner();
-                    needShare = !isOut && (
+                    needShare = !shareHidden && !isOut && (
                             messageObject.messageOwner.fwd_from != null && messageObject.messageOwner.fwd_from.saved_from_peer != null ||
                                     messageObject.messageOwner.from_id instanceof TLRPC.TL_peerUser && (messageObject.messageOwner.peer_id.channel_id != 0 || messageObject.messageOwner.peer_id.chat_id != 0 ||
                                             getMedia(messageObject.messageOwner) instanceof TLRPC.TL_messageMediaGame || getMedia(messageObject.messageOwner) instanceof TLRPC.TL_messageMediaInvoice)
@@ -1878,7 +1879,11 @@ public class MessageObject {
         }
 
         // same width ChatMessageCell#getGroupPhotosWidth lays albums out in
-        private static int getCompactListWidth() {
+        private int getCompactListWidth() {
+            final MessageObject message = messages.get(0);
+            if (message.preview && message.parentWidth > 0) {
+                return message.parentWidth;
+            }
             final int width = AndroidUtilities.displaySize.x;
             if (!AndroidUtilities.isInMultiwindow && AndroidUtilities.isTablet() && (!AndroidUtilities.isSmallTablet() || ApplicationLoader.applicationContext.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE)) {
                 return width - AndroidUtilities.getTabletLeftFragmentSize(width, 0, 0);
@@ -8813,7 +8818,7 @@ public class MessageObject {
                 maxWidth = generatedWithMinSize - dp(COMPACT_IN_HORIZONTAL_PADDING * 2) - compactSideMenuWidth;
             } else if (sideMenuEnabled) {
                 maxWidth -= dp(64);
-            } else if (needDrawAvatarInternal() && !isOutOwner() && !messageOwner.isThreadMessage) {
+            } else if (needDrawAvatarInternal() && !isOutOwner()) {
                 maxWidth -= dp(52);
             }
         } else if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaWebPage && getMedia(messageOwner).webpage != null && "telegram_background".equals(getMedia(messageOwner).webpage.type)) {
@@ -8841,7 +8846,7 @@ public class MessageObject {
                 // A rich message fills this width: the side menu shifts its bubble as far as the cell
                 // does (ChatMessageCell#getBackgroundDrawableLeft), one dp more as for the avatar.
                 maxWidth -= dp(type == TYPE_ARTICLE ? ChatActivity.SIDE_MENU_WIDTH + 52 - 48 : 64);
-            } else if (needDrawAvatarInternal && !isOutOwner() && !messageOwner.isThreadMessage) {
+            } else if (needDrawAvatarInternal && !isOutOwner()) {
                 maxWidth -= dp(52);
             }
             if (needDrawShareButton() && (isSaved || !isOutOwner())) {
@@ -9478,7 +9483,7 @@ public class MessageObject {
             }
         }
 
-        hasWideCode = hasCode && textWidth > generatedWithMinSize - dp(80 + (needDrawAvatarInternal() && !isOutOwner() && !messageOwner.isThreadMessage ? 52 : 0));
+        hasWideCode = hasCode && textWidth > generatedWithMinSize - dp(80 + (needDrawAvatarInternal() && !isOutOwner() ? 52 : 0));
         factCheckText = null;
         if (widePostsTextWidth > 0) {
             textWidth = widePostsTextWidth;

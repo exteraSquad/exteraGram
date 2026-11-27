@@ -1396,6 +1396,8 @@
     <string name="MessageExportCopied">Изображение скопировано в буфер обмена.</string>
     <string name="MessageExportWatermark">Водяной знак</string>
     <string name="MessageExportSource">Показывать источник</string>
+    <string name="MessageExportShowExactDate">Показать точную дату</string>
+    <string name="MessageExportShowRelativeDate">Показать как «%1$s»</string>
     <string name="MessageExportHideDate">Скрыть дату</string>
     <string name="MessageExportHideMessage">Скрыть сообщение</string>
     <string name="MessageExportDateHidden">Дата скрыта.</string>

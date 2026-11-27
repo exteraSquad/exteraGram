@@ -32,7 +32,7 @@ import java.util.Collections;
 import java.util.List;
 
 @SuppressLint("ViewConstructor")
-final class MessageExportRenderHost extends FrameLayout {
+public final class MessageExportRenderHost extends FrameLayout {
 
     private static final int POOL_SIZE = 24;
 
@@ -40,14 +40,14 @@ final class MessageExportRenderHost extends FrameLayout {
     private final ArrayList<MessageExportListView> pool = new ArrayList<>(POOL_SIZE);
     private int providerGeneration = -1;
 
-    MessageExportRenderHost(Context ctx, MessageExportSession session) {
+    public MessageExportRenderHost(Context ctx, MessageExportSession session) {
         super(ctx);
         this.session = session;
         setWillNotDraw(true);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
     }
 
-    MessageExportListView obtain(MessageExportDocument.Block block, int width) {
+    public MessageExportListView obtain(MessageExportDocument.Block block, int width) {
         if (providerGeneration != session.getProviderGeneration()) {
             clear();
             providerGeneration = session.getProviderGeneration();
@@ -75,7 +75,7 @@ final class MessageExportRenderHost extends FrameLayout {
         return view;
     }
 
-    void clear() {
+    public void clear() {
         pool.clear();
         removeAllViews();
     }

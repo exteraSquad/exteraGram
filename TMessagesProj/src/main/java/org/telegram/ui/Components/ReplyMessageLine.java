@@ -66,6 +66,7 @@ public class ReplyMessageLine {
 
     private long emojiDocumentId;
     private long stickerDocumentId;
+    private boolean stickerHidden;
     public int backgroundColor, nameColor, color1, color2, color3, emojiColor;
     private final View parentView;
     public final AnimatedColor backgroundColorAnimated;
@@ -556,6 +557,22 @@ public class ReplyMessageLine {
         return stickerDocumentId != 0;
     }
 
+    public void setStickerHidden(boolean hidden) {
+        stickerHidden = hidden;
+    }
+
+    public boolean drawsSticker() {
+        return stickerDocumentId != 0 && !stickerHidden;
+    }
+
+    public AnimatedEmojiDrawable getEmojiDrawable() {
+        return emojiDocumentId != 0 && emoji != null && emoji.getDrawable() instanceof AnimatedEmojiDrawable drawable ? drawable : null;
+    }
+
+    public AnimatedEmojiDrawable getStickerDrawable() {
+        return drawsSticker() && sticker != null && sticker.getDrawable() instanceof AnimatedEmojiDrawable drawable ? drawable : null;
+    }
+
     public int setFactCheck(Theme.ResourcesProvider resourcesProvider) {
         themedDefault = false;
         nameColor = Theme.getColor(Theme.key_text_RedBold, resourcesProvider);
@@ -789,7 +806,7 @@ public class ReplyMessageLine {
 
                 emoji.setColor(emojiColor);
                 for (int i = 0; i < iconCoords.length; ++i) {
-                    final AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable drawable = i == 0 && sticker != null && stickerDocumentId != 0 ? sticker : emoji;
+                    final AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable drawable = i == 0 && sticker != null && drawsSticker() ? sticker : emoji;
                     IconCoords c = iconCoords[i];
                     if (c.q && !hasQuote) {
                         continue;

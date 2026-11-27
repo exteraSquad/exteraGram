@@ -10815,6 +10815,11 @@ public class ChatActivity extends BaseFragment implements
         return topicsPanel != null && topicsPanel.isOpen();
     }
 
+    public boolean isSearchCoveringChat() {
+        return messagesSearchListContainer != null && messagesSearchListContainer.getVisibility() == View.VISIBLE
+            || searchViewPager != null && searchViewPager.getVisibility() == View.VISIBLE && searchViewPager.getPositionAnimated() > 0;
+    }
+
     private void openTopicsPanel() {
         if (!isTopicsSidebarEnabled() || ensureTopicsPanel() == null) return;
         AndroidUtilities.hideKeyboard(contentView);

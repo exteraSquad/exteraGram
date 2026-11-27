@@ -177,6 +177,7 @@ class BotButton {
 
         canvas.save();
         int iconWithMarginPx = iconDrawable != null || animatedEmojiDrawable != null ? dp(24 + 2) : 0;
+        title.ellipsize(Math.max(1, rect.width() - dp(15) - iconWithMarginPx));
         float titleX = rect.left + (rect.width() - (title.getWidth() + (iconDrawable != null ? dp(4): 0)) - iconWithMarginPx) / 2f;
         if (animatedEmojiDrawable != null) {
             final int top = (int) (rect.centerY() - dp(20) / 2f);
@@ -201,7 +202,6 @@ class BotButton {
             iconDrawable.draw(canvas);
             titleX += iconWithMarginPx;
         }
-        title.ellipsize(Math.max(1, rect.width() - dp(15) - iconWithMarginPx));
         title.draw(canvas, titleX, rect.centerY(), isLocked ? 0.5f: 1f);
         canvas.restore();
 

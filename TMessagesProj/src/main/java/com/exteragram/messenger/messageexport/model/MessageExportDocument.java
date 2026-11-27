@@ -84,6 +84,7 @@ public final class MessageExportDocument {
     private final IdentityHashMap<MessageObject, Entry> entryByMessage = new IdentityHashMap<>();
     private final SparseArray<MessageObject> dateObjects = new SparseArray<>();
     private final HashSet<Integer> hiddenDays = new HashSet<>();
+    private final HashSet<Integer> exactDays = new HashSet<>();
     private final LongSparseArray<MessageObject.GroupedMessages> groups = new LongSparseArray<>();
     private final ArrayList<MessageObject.GroupedMessages> changedGroups = new ArrayList<>();
     private int revision;
@@ -152,6 +153,11 @@ public final class MessageExportDocument {
         for (int i = 0; i < entries.size(); i++) {
             applyParentWidth(entries.get(i).message);
         }
+        for (int i = 0; i < blocks.size(); i++) {
+            if (blocks.get(i).group != null) {
+                blocks.get(i).group.calculate();
+            }
+        }
         revision++;
     }
 
@@ -218,6 +224,24 @@ public final class MessageExportDocument {
     void setDateHidden(MessageObject dateObject, boolean hidden) {
         int day = dateObject.messageOwner.date;
         if (hidden ? hiddenDays.add(day) : hiddenDays.remove(day)) {
+            revision++;
+        }
+    }
+
+    public boolean isRelativeDate(MessageObject dateObject) {
+        int day = dateObject.messageOwner.date;
+        int today = startOfDay((int) (System.currentTimeMillis() / 1000));
+        return day == today || day == startOfDay(today - 1);
+    }
+
+    public boolean isExactDate(MessageObject dateObject) {
+        return exactDays.contains(dateObject.messageOwner.date);
+    }
+
+    void setDateExact(MessageObject dateObject, boolean exact) {
+        int day = dateObject.messageOwner.date;
+        if (exact ? exactDays.add(day) : exactDays.remove(day)) {
+            dateObjects.remove(day);
             revision++;
         }
     }
@@ -309,6 +333,7 @@ public final class MessageExportDocument {
         if (group == null) {
             group = new MessageObject.GroupedMessages();
             group.groupId = groupId;
+            group.shareHidden = true;
             groups.put(groupId, group);
         }
         if (previousSizes.indexOfKey(groupId) < 0) {
@@ -325,7 +350,7 @@ public final class MessageExportDocument {
             return object;
         }
         TLRPC.Message owner = new TLRPC.TL_message();
-        owner.message = LocaleController.formatDateChat(base.messageOwner.date);
+        owner.message = exactDays.contains(day) ? LocaleController.getInstance().getChatDate().format(base.messageOwner.date * 1000L) : LocaleController.formatDateChat(base.messageOwner.date);
         owner.id = 0;
         owner.date = day;
         object = new MessageObject(context.account, owner, false, false);
@@ -348,7 +373,7 @@ public final class MessageExportDocument {
     }
 
     public static boolean isAction(MessageObject message) {
-        return message.contentType == 1 && !message.isDateObject;
+        return message.contentType == 1 && !message.isDateObject || message.isUnsupported();
     }
 
     private static MessageObject snapshot(int account, MessageObject source) {
@@ -409,6 +434,9 @@ public final class MessageExportDocument {
             return false;
         }
         if (next.messageOwner.paid_message_stars > 0) {
+            return false;
+        }
+        if (context.hidesAvatar(prev) != context.hidesAvatar(next)) {
             return false;
         }
         boolean join;
