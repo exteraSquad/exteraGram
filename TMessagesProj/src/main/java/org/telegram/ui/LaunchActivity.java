@@ -7350,7 +7350,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             unregisterReceiver(debugThemeReceiver);
             debugThemeReceiver = null;
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && activeInstanceCount == 0) {
             MonetUtils.unregisterReceiver(this);
         }
         PluginsController.getInstance().executeOnAppEvent(PluginsConstants.APP_STOP);

@@ -629,6 +629,15 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         }
 
         @Override
+        protected void onDetachedFromWindow() {
+            super.onDetachedFromWindow();
+            if (onScrollChangedListener != null) {
+                getViewTreeObserver().removeOnScrollChangedListener(onScrollChangedListener);
+                onScrollChangedListener = null;
+            }
+        }
+
+        @Override
         public boolean hasOverlappingRendering() {
             return false;
         }

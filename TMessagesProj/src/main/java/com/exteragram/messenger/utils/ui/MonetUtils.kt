@@ -215,13 +215,13 @@ object MonetUtils {
             val packageFilter = IntentFilter(ACTION_OVERLAY_CHANGED)
             packageFilter.addDataScheme("package")
             packageFilter.addDataSchemeSpecificPart("android", PatternMatcher.PATTERN_LITERAL)
-            context.registerReceiver(this, packageFilter)
+            context.applicationContext.registerReceiver(this, packageFilter)
             isRegistered = true
         }
 
         fun unregister(context: Context) {
             if (!isRegistered) return
-            context.unregisterReceiver(this)
+            context.applicationContext.unregisterReceiver(this)
             isRegistered = false
         }
 

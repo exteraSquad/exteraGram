@@ -454,9 +454,18 @@ public class MessageExportSheet extends BottomSheet implements MessageExportSess
         ItemOptions sendOptions = options.makeSwipeback()
             .add(R.drawable.ic_ab_back, getString(R.string.Back), options::closeSwipeback)
             .addGap()
-            .add(R.drawable.msg_photos, getString(R.string.MessageExportAsPhoto), () -> share(ACTION_SEND_PHOTO))
-            .add(R.drawable.msg_filehq, getString(R.string.MessageExportAsDocument), () -> share(ACTION_SEND_FILE))
-            .add(R.drawable.msg_sticker, getString(R.string.MessageExportAsSticker), () -> share(ACTION_SEND_STICKER));
+            .add(R.drawable.msg_photos, getString(R.string.MessageExportAsPhoto), () -> {
+                options.dismiss();
+                share(ACTION_SEND_PHOTO);
+            })
+            .add(R.drawable.msg_filehq, getString(R.string.MessageExportAsDocument), () -> {
+                options.dismiss();
+                share(ACTION_SEND_FILE);
+            })
+            .add(R.drawable.msg_sticker, getString(R.string.MessageExportAsSticker), () -> {
+                options.dismiss();
+                share(ACTION_SEND_STICKER);
+            });
         options.add(R.drawable.msg_send, getString(R.string.MessageExportSendAs), () -> options.openSwipeback(sendOptions));
         if (options.getLastView() instanceof ActionBarMenuSubItem item) {
             item.setRightIcon(R.drawable.msg_arrowright);
