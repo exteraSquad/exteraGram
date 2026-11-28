@@ -57,7 +57,7 @@
 
 ## CI accounting and device status
 
-Task dispatches: 0/6. Do not cancel or attribute existing runs on other branches.
+Task dispatches: 1/6. Do not cancel or attribute existing runs on other branches.
 No device checks performed; host tests and CI are not on-device validation.
 
 ## Step 1 — official arm64 core dependency
@@ -72,3 +72,29 @@ No device checks performed; host tests and CI are not on-device validation.
   runs before, and separately from, private build preparation and signing.
   Full application builds retain their signing steps unchanged.
 - Runtime integration is not started until that CI gate succeeds.
+
+Dependency gate **46193709482** (#30), SHA
+`aa294df7ea8f3af426f5c7fcf9aa25151a1afb7b`: **success**, watched with
+`gh run watch 46193709482 --exit-status`. Release/signing job intentionally
+skipped; this is not an APK build. ARM64 AAR: **11,841,064 bytes**, SHA-256
+`ba791f03e9ac20c5975e9ed1f4129a96b896cf9cc0150cddfc0d818d587ebf37`.
+
+## Step 2 — dedicated runtime
+
+- Bound-only, non-exported `:xray` service; no foreground service added.
+  Early process guards cover both ApplicationLoader entry points.
+- Minimal generated configuration: password-authenticated TCP SOCKS bound only
+  to `127.0.0.1`, fresh random credentials and an ephemeral port on each start;
+  three bounded attempts if the bind races. No mux, stats, routing or geodata.
+  Warning level, disabled access/error sinks; no subscription/core error values
+  are returned to logs. Native stdout/stderr are discarded in dedicated processes.
+- Before any reflective native class loading, configure the embedded Go runtime
+  with `GOMEMLIMIT=64MiB` and `GOMAXPROCS=2`. GOMEMLIMIT is a Go soft memory limit,
+  not an RSS cap; libXray's Android helper itself does not enforce it.
+- Important official API constraint: v26.11.9 `pingBatch` refuses to run while
+  a managed Xray instance exists in the same process. A separate short-lived
+  bound-only `:xray_probe` process is therefore required for probes/updates;
+  never stop active Telegram transport just to measure candidates. Both process
+  names are excluded from Telegram initialization. Probe implementation follows.
+- Service binding and kernel startup are wired only with node selection in the
+  integration step. No runtime/device success is claimed by this commit.

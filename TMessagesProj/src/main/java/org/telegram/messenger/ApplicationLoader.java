@@ -194,6 +194,7 @@ public class ApplicationLoader extends Application implements Provider {
     }
 
     public static void postInitApplication() {
+        if (org.icegram.messenger.xray.XrayProcess.isDedicated()) return;
         if (applicationInited || applicationContext == null) {
             return;
         }
@@ -311,6 +312,7 @@ public class ApplicationLoader extends Application implements Provider {
 
         }
         super.onCreate();
+        if (org.icegram.messenger.xray.XrayProcess.isDedicated()) return;
         if (AppProcess.isPluginAnalyzer()) {
             return;
         }
