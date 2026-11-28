@@ -175,3 +175,21 @@ skipped; this is not an APK build. ARM64 AAR: **11,841,064 bytes**, SHA-256
   proxy. ABI support detection is case-insensitive for generated flavor names.
 - No Keystore access, socket binding, ciphertext behavior or process-recovery
   behavior has yet been exercised on a physical device.
+
+## Step 7 — executable tests
+
+- Added source-level regression checks for process guards, no defaults,
+  bounded probes, URL masking/encryption, ownership and absence of logging APIs.
+  These are explicitly structural checks, not Android runtime proof.
+- JVM harness compiles the actual production config and subscription classes.
+  A pinned/checksummed JSON library is test-only, not an APK dependency.
+- Native CI mode uses a second SHA-256-pinned official Linux libXray release,
+  exercising the actual Java parser against real native conversion/validation:
+  vless/vmess/trojan/ss, raw/base64/unpadded/url-safe lists, duplicates/ownership,
+  invalid input, no default routing/geodata, authenticated loopback SOCKS,
+  wrong/no-auth rejection, lifecycle and the five-probe/isolation constraint.
+  All fixture servers are loopback or reserved `.invalid`; no live subscription.
+- Actual-APK mode checks the packaged native bytes against the verified AAR,
+  arm64-only ABI, retained bindings/services and required license assets.
+- Host Java checks and all pre-existing checks are run separately; Android
+  process behavior and Keystore implementation still require manual validation.

@@ -34,3 +34,5 @@ jobs:
         run: python3 Tools/icegram/test-sponsor.py
       - name: Test APK verification checks with fixtures
         run: python3 Tools/icegram/test-apk.py
+      - name: Test Xray policy and actual Java configuration generation
+        run: python3 Tools/icegram/test-xray.py --java

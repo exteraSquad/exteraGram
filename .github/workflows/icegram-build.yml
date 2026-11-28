@@ -39,6 +39,12 @@ jobs:
           python-version: '3.11'
       - name: Verify official libXray and arm64 ELF
         run: python3 Tools/icegram/prepare-xray.py
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Test actual parser and configs with official native core
+        run: python3 Tools/icegram/test-xray.py --native
       - uses: actions/upload-artifact@v4
         with:
           name: icegram-xray-core-${{ github.run_number }}
@@ -98,6 +104,7 @@ jobs:
           python3 Tools/icegram/test-ultra-economy.py
           python3 Tools/icegram/check-source.py
           python3 Tools/icegram/test-apk.py
+          python3 Tools/icegram/test-xray.py --java
       - name: Prepare verified arm64 Xray dependency
         if: ${{ inputs.abi == 'arm64' && !inputs.r8_diagnostics_only }}
         run: python3 Tools/icegram/prepare-xray.py
