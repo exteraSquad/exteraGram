@@ -53,6 +53,7 @@ import androidx.core.util.Consumer;
 
 import com.exteragram.messenger.ExteraConfig;
 import org.icegram.messenger.IcegramConfig;
+import org.icegram.messenger.DeletedMessageTracker;
 import org.icegram.messenger.GhostModeController;
 import com.exteragram.messenger.plugins.hooks.PluginsHooks;
 import com.exteragram.messenger.plugins.PluginsController;
@@ -9466,6 +9467,12 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                 }
             }
+            if (!cacheOnly && !scheduled && !quickReplies && !welcomeMessages && dialogId != 0 && !DialogObject.isEncryptedDialog(dialogId) && toSend != null) {
+                DeletedMessageTracker tracker = DeletedMessageTracker.getInstance();
+                for (int messageId : toSend) {
+                    tracker.markLocalDelete(currentAccount, dialogId, messageId);
+                }
+            }
             if (scheduled) {
                 getMessagesStorage().markMessagesAsDeleted(dialogId, messages, true, false, ChatActivity.MODE_SCHEDULED, 0);
             } else if (quickReplies) {
@@ -18813,6 +18820,7 @@ public class MessagesController extends BaseController implements NotificationCe
         LongSparseArray<ArrayList<Integer>> markContentAsReadMessages = null;
         SparseIntArray markAsReadEncrypted = null;
         LongSparseArray<ArrayList<Integer>> deletedMessages = null;
+        LongSparseArray<ArrayList<Integer>> externalDeletedMessages = null;
         LongSparseArray<ArrayList<Integer>> deletedQuickReplyMessages = null;
         LongSparseArray<ArrayList<Integer>> scheduledDeletedMessages = null;
         LongSparseArray<ArrayList<Integer>> scheduledDeletedMessagesSent = null;
@@ -19219,6 +19227,22 @@ public class MessagesController extends BaseController implements NotificationCe
                     deletedMessages.put(0, arrayList);
                 }
                 arrayList.addAll(update.messages);
+                for (int messageId : update.messages) {
+                    if (!DeletedMessageTracker.getInstance().consumeLocalDeleteForUpdate(currentAccount, 0, messageId)) {
+                        if (externalDeletedMessages == null) {
+                            externalDeletedMessages = new LongSparseArray<>();
+                        }
+                        ArrayList<Integer> externalIds = externalDeletedMessages.get(0);
+                        if (externalIds == null) {
+                            externalIds = new ArrayList<>();
+                            externalDeletedMessages.put(0, externalIds);
+                        }
+                        externalIds.add(messageId);
+                        if (IcegramConfig.isDeletedMessageMarkingEnabled()) {
+                            DeletedMessageTracker.getInstance().markExternalDelete(currentAccount, 0, messageId);
+                        }
+                    }
+                }
             } else if (baseUpdate instanceof TL_update.TL_updateDeleteQuickReplyMessages) {
                 TL_update.TL_updateDeleteQuickReplyMessages update = (TL_update.TL_updateDeleteQuickReplyMessages) baseUpdate;
                 if (deletedQuickReplyMessages == null) {
@@ -19749,6 +19773,22 @@ public class MessagesController extends BaseController implements NotificationCe
                     deletedMessages.put(dialogId, arrayList);
                 }
                 arrayList.addAll(update.messages);
+                for (int messageId : update.messages) {
+                    if (!DeletedMessageTracker.getInstance().consumeLocalDeleteForUpdate(currentAccount, dialogId, messageId)) {
+                        if (externalDeletedMessages == null) {
+                            externalDeletedMessages = new LongSparseArray<>();
+                        }
+                        ArrayList<Integer> externalIds = externalDeletedMessages.get(dialogId);
+                        if (externalIds == null) {
+                            externalIds = new ArrayList<>();
+                            externalDeletedMessages.put(dialogId, externalIds);
+                        }
+                        externalIds.add(messageId);
+                        if (IcegramConfig.isDeletedMessageMarkingEnabled()) {
+                            DeletedMessageTracker.getInstance().markExternalDelete(currentAccount, dialogId, messageId);
+                        }
+                    }
+                }
             } else if (baseUpdate instanceof TL_update.TL_updateChannel) {
                 if (BuildVars.LOGS_ENABLED) {
                     TL_update.TL_updateChannel update = (TL_update.TL_updateChannel) baseUpdate;

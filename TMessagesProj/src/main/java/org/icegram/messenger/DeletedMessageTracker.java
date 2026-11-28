@@ -11,6 +11,7 @@ public final class DeletedMessageTracker {
     private static final DeletedMessageTracker INSTANCE = new DeletedMessageTracker();
 
     private final Map<Key, Long> localDeletes = new HashMap<>();
+    private final Map<Key, Long> externalDeletes = new HashMap<>();
 
     private DeletedMessageTracker() {
     }
@@ -24,7 +25,7 @@ public final class DeletedMessageTracker {
     }
 
     synchronized void markLocalDelete(int accountId, long dialogId, int messageId, long nowMs) {
-        pruneExpired(nowMs);
+        pruneExpired(localDeletes, nowMs);
         localDeletes.put(new Key(accountId, dialogId, messageId), nowMs + LOCAL_DELETE_TTL_MS);
     }
 
@@ -33,13 +34,48 @@ public final class DeletedMessageTracker {
     }
 
     synchronized boolean consumeLocalDelete(int accountId, long dialogId, int messageId, long nowMs) {
-        pruneExpired(nowMs);
+        pruneExpired(localDeletes, nowMs);
         Long expiresAt = localDeletes.remove(new Key(accountId, dialogId, messageId));
         return expiresAt != null && expiresAt > nowMs;
     }
 
-    private void pruneExpired(long nowMs) {
+    public synchronized boolean consumeLocalDeleteForUpdate(int accountId, long dialogId, int messageId) {
+        long nowMs = System.currentTimeMillis();
+        pruneExpired(localDeletes, nowMs);
+        if (dialogId != 0) {
+            return consumeLocalDelete(accountId, dialogId, messageId, nowMs);
+        }
+        boolean matched = false;
         Iterator<Map.Entry<Key, Long>> iterator = localDeletes.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<Key, Long> entry = iterator.next();
+            Key key = entry.getKey();
+            if (key.accountId == accountId && key.messageId == messageId) {
+                iterator.remove();
+                matched = true;
+            }
+        }
+        return matched;
+    }
+
+    public synchronized void markExternalDelete(int accountId, long dialogId, int messageId) {
+        long nowMs = System.currentTimeMillis();
+        pruneExpired(externalDeletes, nowMs);
+        externalDeletes.put(new Key(accountId, dialogId, messageId), nowMs + LOCAL_DELETE_TTL_MS);
+    }
+
+    public synchronized boolean consumeExternalDelete(int accountId, long dialogId, int messageId) {
+        long nowMs = System.currentTimeMillis();
+        pruneExpired(externalDeletes, nowMs);
+        Long expiresAt = externalDeletes.remove(new Key(accountId, dialogId, messageId));
+        if (expiresAt == null && dialogId != 0) {
+            expiresAt = externalDeletes.remove(new Key(accountId, 0, messageId));
+        }
+        return expiresAt != null && expiresAt > nowMs;
+    }
+
+    private void pruneExpired(Map<Key, Long> values, long nowMs) {
+        Iterator<Map.Entry<Key, Long>> iterator = values.entrySet().iterator();
         while (iterator.hasNext()) {
             if (iterator.next().getValue() <= nowMs) {
                 iterator.remove();
