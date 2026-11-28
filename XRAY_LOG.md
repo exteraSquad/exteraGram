@@ -238,3 +238,78 @@ Build-scope follow-up: declare the AAR only when the existing ABI-selection
 logic creates an arm64 flavor. This avoids breaking armv7-only Gradle requests.
 Arm64 R8-only diagnostic jobs also prepare the dependency before resolving it;
 no changes to signing or private-configuration preparation.
+
+## Step 9 — reproducible device measurements and acceptance checks
+
+**Not measured on an Android app/device during this task.** No numeric jank,
+RSS/PSS or battery improvement is claimed. Host OpenJDK tests on this workstation
+are not Telegram Android runtime/device tests. The following commands are the
+required reproducible manual method, not fabricated results.
+
+Use an authorized ADB device (`adb devices -l`, optionally `ANDROID_SERIAL`),
+the same device/refresh rate/network, and comparable chat/cache state. Do not
+clear an existing account's application data. Use a separate test profile for
+first-install/default-state checks. Install only the APK whose SHA and run ID
+match the final artifact record below; installation is not performed implicitly.
+
+### Smoothness, main/core memory and battery
+
+Before each comparable two-minute run, reset only the graphics counters:
+
+```sh
+adb shell dumpsys gfxinfo org.icegram.messenger reset
+# Or: sh Tools/icegram/measure-xray.sh reset
+```
+
+For each run, scroll the same chat list/chat, open Network settings, and scroll
+nodes while updating a real personal subscription. Compare Xray off, selected
+Xray steady-state, and refresh-in-progress. Record total/janky frames and the
+90th/95th/99th frame percentiles, not just one attractive percentage.
+
+```sh
+adb shell dumpsys gfxinfo org.icegram.messenger framestats
+adb shell dumpsys meminfo org.icegram.messenger
+adb shell dumpsys meminfo org.icegram.messenger:xray
+adb shell dumpsys meminfo org.icegram.messenger:xray_probe
+adb shell dumpsys batterystats --charged org.icegram.messenger
+# Non-overwriting capture helper (choose a NEW output directory):
+sh Tools/icegram/measure-xray.sh "$HOME/storage/shared/Download/IceGram-xray-measurements-<new-id>"
+```
+
+Capture main/core/probe PSS, private dirty and total RSS after 30 seconds steady
+state and at peak refresh. The probe process should disappear after work; core
+should stop after disabling/switching to another proxy. The Go memory setting
+is soft and does not imply a 64-MiB process RSS ceiling.
+
+For battery, keep screen/network/message workload fixed and record before/after
+charged batterystats over an adequately long period (e.g. 30 minutes), noting
+device power state and unrelated activity. Do not reset global battery history
+or infer power savings from CI duration. If the device refuses DUMP access,
+record the exact permission failure rather than inventing a number.
+
+### Functional/security manual matrix
+
+- Clean **test profile**: no subscriptions/nodes/selected endpoint; empty input.
+- Add a personal HTTPS v2rayN/base64 list of each requested link type. Confirm
+  Unicode names, pings, refresh summary, selection and actual Telegram traffic.
+  Verify HTTP/insecure TLS and malformed or oversized data fail neutrally.
+- During refresh and failed fetch, continue scrolling and using the selected
+  proxy; the active kernel must not be stopped merely to ping candidates.
+- Add a manual SOCKS/MTProto proxy first. Refresh/delete Xray subscriptions and
+  confirm manual entries and automatic markers remain intact. Selecting another
+  proxy or the existing disable action must stop the Xray core.
+- Confirm `:xray` / `:xray_probe` do not initialize accounts, plugins, push or
+  Telegram native client libraries. Check app background/foreground and OS
+  process reclamation/rebinding without silently falling back to a direct route.
+- Inspect bound local sockets with authorized device tools: only `127.0.0.1`,
+  fresh port/credentials each start; no unauthenticated SOCKS or LAN listener.
+  Native Linux auth tests do not substitute for this Android check.
+- Use a controlled **fake canary**, never a real token in commands or bug logs,
+  to inspect scoped logcat for accidental subscription leakage. Check both UI
+  masking and input-state/autofill behavior. Do not publish raw account logcat.
+- Verify the encrypted no-backup store and Keystore failure/restart behavior in
+  an authorized debuggable test build; do not root or export production secrets.
+- Open About IceGram → Xray acknowledgments and all primary license texts;
+  verify scrolling, long node names, dark/light themes and large font settings.
+
+The helper creates a new directory and does not overwrite prior measurements.
