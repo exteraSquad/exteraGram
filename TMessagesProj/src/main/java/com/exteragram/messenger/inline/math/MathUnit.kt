@@ -14,7 +14,7 @@
 
 package com.exteragram.messenger.inline.math
 
-enum class UnitKind { CURRENCY, LENGTH, MASS, VOLUME, AREA, TEMPERATURE, SPEED, DURATION }
+enum class UnitKind { CURRENCY, LENGTH, MASS, VOLUME, AREA, TEMPERATURE, SPEED, DURATION, DATA }
 
 class MathUnit(
     val code: String,
