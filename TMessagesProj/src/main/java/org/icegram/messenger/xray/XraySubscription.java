@@ -82,20 +82,14 @@ final class XraySubscription {
         if (text.length() > MAX_BYTES) throw new IllegalArgumentException("Subscription too large");
         Object decoded = core.call("decodeSubscriptionText", new JSONObject().put("text", text));
         String content = ((JSONObject) decoded).getString("text");
+        Object converted = core.call("convertShareLinksToXrayJson", new JSONObject().put("text", content));
+        JSONObject source = converted instanceof JSONObject ? (JSONObject) converted : new JSONObject(converted.toString());
+        JSONArray outbounds = source.getJSONArray("outbounds");
         JSONArray nodes = new JSONArray();
         HashSet<String> identities = new HashSet<>();
-        int attempted = 0;
-        for (String candidate : content.split("\\r?\\n")) {
-            String line = candidate.trim();
-            String scheme = line.toLowerCase(Locale.ROOT);
-            if (!scheme.startsWith("vless://") && !scheme.startsWith("vmess://")
-                    && !scheme.startsWith("trojan://") && !scheme.startsWith("ss://")) continue;
-            if (++attempted > 120 || nodes.length() >= MAX_NODES) break;
-            if (line.length() > 16384) continue;
+        for (int index = 0; index < Math.min(outbounds.length(), 120) && nodes.length() < MAX_NODES; index++) {
             try {
-                Object converted = core.call("convertShareLinksToXrayJson", new JSONObject().put("text", line));
-                JSONObject source = converted instanceof JSONObject ? (JSONObject) converted : new JSONObject(converted.toString());
-                JSONObject original = source.getJSONArray("outbounds").getJSONObject(0);
+                JSONObject original = outbounds.getJSONObject(index);
                 String name = safeName(original.optString("tag"), original.getString("protocol"));
                 JSONObject outbound = XrayConfig.outbound(original);
                 if (outbound.toString().length() > 32768) continue;

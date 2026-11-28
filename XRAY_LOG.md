@@ -193,3 +193,11 @@ skipped; this is not an APK build. ARM64 AAR: **11,841,064 bytes**, SHA-256
   arm64-only ABI, retained bindings/services and required license assets.
 - Host Java checks and all pre-existing checks are run separately; Android
   process behavior and Keystore implementation still require manual validation.
+
+Native-contract follow-up: upstream `decodeSubscriptionText` only unwraps Age,
+not base64. Base64/v2rayN conversion belongs to `convertShareLinksToXrayJson`.
+The production parser now passes the complete bounded text to that converter,
+then filters/deduplicates/validates the four supported outbound protocols.
+This avoids an Android-version-dependent secondary decoder and preserves names.
+Local result: **41 executable Java assertions** and source invariants passed;
+native assertions remain a distinct CI gate, not claimed as a local pass.
