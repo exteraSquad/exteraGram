@@ -19,7 +19,7 @@
 
 - Прошли Java-тесты классификации локального/внешнего удаления и фильтров (выключенная опция, исключённый диалог, secret, TTL, account scope, срок жизни маркера).
 - Прошли `test-policy.sh`, `test-ghost.py`, `test-history.py`, `test-sponsor.py`, `test-ultra-economy.py`, `check-source.py` и `test-apk.py`; `git diff --check` без ошибок.
-- Локальная Android-сборка не запускалась: в окружении отсутствует Android SDK. Сборка, R8 и проверка APK ожидают GitHub Actions.
+- Локальная Android-сборка не запускалась: в окружении отсутствует Android SDK. GitHub Actions выполнил arm64 release, R8 и проверку настоящего APK; детали и run ID приведены ниже.
 - Проверка на устройстве не проводилась.
 
 ## Доставка
@@ -27,7 +27,7 @@
 - SHA реализации, собранный CI: `84eaab211d1ffbbeefd017e149d9491d29a4d775`.
 - CI: run ID `46165197735`, workflow `Build icegram APK`, ветка `codex/night2`, SHA `84eaab211d1ffbbeefd017e149d9491d29a4d775`, итог `success` (27m36s). Шаги source/policy, release-сборка и проверка APK прошли.
 - APK скачан в `~/storage/shared/Download/IceGram-night4-arm64-46165197735.apk` без перезаписи существующего файла. SHA-256: `07afccc6e4836f2eb8544a72f05c9a58a22ee6a433076131d3049591a23926de`; совпадает с `ICEGRAM_APK_VERIFICATION.json` (`signature_v2_verified: true`, ABI `arm64-v8a`, source revision совпадает).
-- Публикация: реализация закоммичена `84eaab21` с `[skip ci]` и отправлена только в `codex/night2` до запуска CI; force-push не использовался. После получения результата отдельным `[skip ci]` коммитом фиксируется этот журнал.
+- Публикация: реализация закоммичена `84eaab21` с `[skip ci]` и отправлена только в `codex/night2` до запуска CI; итог записан отдельным `[skip ci]` коммитом журнала. Force-push не использовался.
 
 ## Ручные проверки
 
