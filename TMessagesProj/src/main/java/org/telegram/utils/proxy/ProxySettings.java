@@ -183,6 +183,10 @@ public final class ProxySettings {
     }
 
     public void toSharedPreferences(SharedPreferences.Editor editor) {
+        if (org.icegram.messenger.xray.XrayController.isEndpoint(this)) {
+            ProxySettings.builder().setAddress("127.0.0.1").setPort(9).build().toSharedPreferences(editor);
+            return;
+        }
         editor.putInt("proxy_type", ProxySettings.typeToInt(type));
         editor.putString("proxy_ip", address);
         switch (type) {

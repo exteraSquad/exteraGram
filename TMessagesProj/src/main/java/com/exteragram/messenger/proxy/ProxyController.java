@@ -107,6 +107,7 @@ public final class ProxyController {
     public synchronized void saveProxyList() {
         ensureLoaded();
         ArrayList<SharedConfig.ProxyInfo> infoToSerialize = new ArrayList<>(proxyList);
+        infoToSerialize.removeIf(info -> info.xray);
         Collections.sort(infoToSerialize, (o1, o2) -> {
             long bias1 = currentProxy == o1 ? -200000 : 0;
             if (!o1.available) {
@@ -145,6 +146,20 @@ public final class ProxyController {
 
     public synchronized SharedConfig.ProxyInfo addAutomaticProxy(SharedConfig.ProxyInfo proxyInfo) {
         return addProxy(proxyInfo, true);
+    }
+
+    public synchronized void addXrayProxy(SharedConfig.ProxyInfo proxyInfo) {
+        ensureLoaded();
+        proxyList.removeIf(info -> info.xray);
+        proxyList.add(0, proxyInfo);
+        syncProxyList();
+    }
+
+    public synchronized void removeXrayProxies() {
+        ensureLoaded();
+        proxyList.removeIf(info -> info.xray);
+        if (currentProxy != null && currentProxy.xray) currentProxy = null;
+        syncProxyList();
     }
 
     public synchronized boolean isAutomaticProxy(SharedConfig.ProxyInfo proxyInfo) {
@@ -240,6 +255,7 @@ public final class ProxyController {
     }
 
     public synchronized String getDisplayName(SharedConfig.ProxyInfo proxyInfo) {
+        if (proxyInfo != null && proxyInfo.xray) return "Xray";
         if (proxyInfo == null) {
             return "";
         }

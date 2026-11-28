@@ -378,6 +378,7 @@ public class SharedConfig {
         public long ping;
         public boolean checking;
         public boolean available;
+        public boolean xray;
         public long availableCheckTime;
 
         public ProxyInfo(@NonNull ProxySettings proxySettings) {

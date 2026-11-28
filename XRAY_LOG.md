@@ -120,3 +120,25 @@ skipped; this is not an APK build. ARM64 AAR: **11,841,064 bytes**, SHA-256
   never resets itself. Public labels do not expose URL hosts, paths or queries.
 - Five-minute refresh caching and 15-minute best-node freshness bounds avoid
   probing while merely redrawing settings. WorkManager wiring follows in step 4.
+
+## Step 4 — Telegram and existing scheduler integration
+
+- Added asynchronous, bounded Messenger clients. Subscription IPC contains
+  masked snapshots; only explicit selection transfers an outbound in memory.
+  Bound core stays alive only while Xray is selected; probe binding is released
+  when its work finishes. No new foreground service or scheduler was added.
+- Local `ProxyInfo` is transient, explicitly marked Xray, displayed as Xray,
+  and excluded from the persisted proxy list. Global preference serialization
+  writes a closed loopback placeholder, never ephemeral SOCKS credentials.
+  Startup restores an explicitly enabled selection without silently going direct.
+- Manual selection and the existing proxy-disable action stop Xray through the
+  transport hook. Only Xray-owned transient entries are removed; ordinary
+  proxies and automatic ownership remain unchanged. Generic proxy rotation
+  does not rotate an Xray selection into unrelated proxies.
+- Reused the existing connected-network WorkManager interval and worker, also
+  when only personal Xray subscriptions are configured. Background refresh
+  respects ultra-economy suspension. Automatic best-node changes are limited
+  to an active Xray selection and throttled to five minutes.
+- Core death leaves an unavailable loopback proxy (no silent direct fallback)
+  and schedules at most three bounded reconnect attempts. Real process death,
+  background lifetime and restart behavior still require device validation.

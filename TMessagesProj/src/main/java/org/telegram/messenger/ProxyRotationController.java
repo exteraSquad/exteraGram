@@ -59,6 +59,7 @@ public class ProxyRotationController implements NotificationCenter.NotificationC
 
     @SuppressWarnings("ComparatorCombinators")
     private void switchToAvailable() {
+        if (SharedConfig.currentProxy != null && SharedConfig.currentProxy.xray) return;
         isCurrentlyChecking = false;
 
         if (!SharedConfig.proxyRotationEnabled) {
@@ -95,6 +96,7 @@ public class ProxyRotationController implements NotificationCenter.NotificationC
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
+        if (SharedConfig.currentProxy != null && SharedConfig.currentProxy.xray) return;
         if (id == NotificationCenter.proxyCheckDone) {
             if (!SharedConfig.isProxyEnabled() || !SharedConfig.proxyRotationEnabled || SharedConfig.proxyList.size() <= 1 || !isCurrentlyChecking) {
                 return;

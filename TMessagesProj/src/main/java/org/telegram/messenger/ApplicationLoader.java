@@ -423,6 +423,7 @@ public class ApplicationLoader extends Application implements Provider {
 
         AppIconController.fixLauncherIconIfNeeded();
         ProxyRotationController.init();
+        org.icegram.messenger.xray.XrayController.getInstance().init();
         ProxyPingController.init();
         com.exteragram.messenger.proxy.AutoProxyScheduler.sync();
 
