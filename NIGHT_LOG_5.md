@@ -39,12 +39,26 @@
 - `10a041dd`: подготовлена миграция 183→184, BLOB `TLRPC.Message`, чтение снимков диапазона. Это ещё не рабочий этап Б.
 - `d7036d80`: чистый helper выбора/сортировки и JVM-тесты. До отката `sh Tools/icegram/test-policy.sh` прошёл: `ImageCachePolicy: 20418 checks passed`, `Deleted-message projection tests passed`. Покрыты сортировка, дубли, ID/date boundaries, выключенная опция, secret, TTL, исключённый/другой диалог и представимость старого текстового снимка. Эти тесты **не проверяют интеграцию с ChatActivity**.
 - `efe3a281`: подготовлены поля `MessageObject`, fallback старых строк, удаление одного снимка и поля `ChatActivity`; проектор не был подключён.
-- План отката: убрать только три незакоммиченные строки текущей работы; затем отдельными revert-коммитами отменить подготовку объектов, helper/тесты и миграцию. Не переписывать историю git, не трогать сохранённую на устройстве историю и не удалять данные через SQL.
+- Откат выполнен: убраны только три незакоммиченные строки текущей работы; затем отдельными revert-коммитами отменены подготовка объектов, helper/тесты и миграция. История git не переписывалась, сохранённая на устройстве история не затрагивалась, SQL удаления данных не выполнялся.
+- `fd6a363017378344f625244d22b75fbaffc19122` — отмена заготовки объектов.
+- `30c737188aa7aaf1f93da4d73b4c990cd87c45e3` — отмена helper и неинтегрированных тестов.
+- `b8518195b5e42f7197303ef786c783cfb095d1b2` — возврат схемы/захвата этапа A.
 - Не сделано и не заявляется: восстановление в ленте, индикатор времени удаления, специальное безопасное меню/действие «Убрать из истории», local-only media viewer, интеграционные/устройственные проверки этапа Б. Сериализация/миграция этапа Б также не остаётся в выпускаемом коде.
 
 ## Проверки после отката
 
-Результаты точного сравнения исходников этапа A, локальных тестов и diff будут записаны после выполнения. Локальная Android-сборка не планируется: окружение без Android SDK; полноценную release-сборку и проверку APK выполняет существующий GitHub Actions workflow без изменения подписи.
+- `git diff --exit-code --ignore-submodules=all stable-stageA -- . ':!NIGHT_LOG_5.md'` — без различий. **Все отслеживаемые файлы, кроме этого журнала, побайтно совпадают с `stable-stageA`**: Java/Kotlin, ресурсы, тесты, CI, подпись/конфигурация и лицензионные заголовки не отличаются. Это подтверждение исходного кода, не runtime-проверка.
+- Структурно проверены `LAST_DB_VERSION = 183`, отсутствие projection-loader/marker/helper в выпускаемых исходниках. Проекция не записывает в `messages_v2`/dialogs и не влияет на `pts/seq`, unread/read/counters/пагинацию, потому что код этапа Б полностью удалён, а не потому что эти свойства нового проектора проверены тестами.
+- `sh Tools/icegram/test-policy.sh` — `ImageCachePolicy: 20418 checks passed`.
+- `python3 Tools/icegram/test-ghost.py` — 68 policy checks и интеграционные guards callback/delayed-read прошли.
+- `python3 Tools/icegram/test-history.py` — retention, per-chat clear, порядок версий и privacy integration прошли.
+- `python3 Tools/icegram/test-sponsor.py` — visibility/default/RPC/list guards прошли.
+- `python3 Tools/icegram/test-ultra-economy.py` — 25 snapshot/restoration checks, независимость/обратимость настроек и send-button safety прошли.
+- `python3 Tools/icegram/check-source.py` — 7152 structural checks, разобраны 1774 XML-файла.
+- `python3 Tools/icegram/test-apk.py` — 11 тестов на искусственных APK-архивах прошли; это не проверка настоящего APK.
+- `git diff --check --ignore-submodules=all stable-stageA` — без ошибок.
+- До публикации проверено наличие `[skip ci]` во всех коммитах night5.
+- Локальная Android-сборка не запускалась: нет настроенного Android SDK. Полноценную release-сборку/R8/native/plugin packaging и проверку настоящего APK выполняет существующий CI workflow без изменения подписи.
 
 ## Доставка night5
 
