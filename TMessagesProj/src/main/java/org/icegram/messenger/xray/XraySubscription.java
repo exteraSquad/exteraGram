@@ -38,6 +38,7 @@ final class XraySubscription {
         URL url = validateUrl(address);
         long deadline = System.nanoTime() + 30_000_000_000L;
         for (int redirect = 0; redirect <= 3; redirect++) {
+            if (System.nanoTime() > deadline) throw new IllegalStateException("Subscription deadline exceeded");
             HttpURLConnection connection = (HttpURLConnection) url.openConnection(Proxy.NO_PROXY);
             connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(10_000);
@@ -113,7 +114,8 @@ final class XraySubscription {
 
     private static String safeName(String name, String protocol) {
         if (name == null || name.isEmpty() || name.contains("://")) return protocol.toUpperCase(Locale.ROOT);
-        return name.replaceAll("[\\p{Cntrl}\\p{Cf}]", " ").substring(0, Math.min(name.length(), 64));
+        String sanitized = name.replaceAll("[\\p{Cntrl}\\p{Cf}]", " ");
+        return sanitized.substring(0, Math.min(sanitized.length(), 64));
     }
 
     private static String identity(String value) throws Exception {

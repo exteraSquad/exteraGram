@@ -27,7 +27,7 @@ public abstract class XrayBoundService extends Service {
             runtimeReady = false;
         }
         messenger = new Messenger(new Handler(Looper.getMainLooper(), request -> {
-            if (request.replyTo == null) return true;
+            if (request.replyTo == null || request.sendingUid != android.os.Process.myUid()) return true;
             int identifier = request.arg1;
             Messenger reply = request.replyTo;
             Bundle input = new Bundle(request.getData());

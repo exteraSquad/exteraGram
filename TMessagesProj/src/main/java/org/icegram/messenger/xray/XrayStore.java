@@ -30,11 +30,12 @@ final class XrayStore {
     }
 
     JSONObject read() throws Exception {
-        if (!file.getBaseFile().exists()) {
+        File backup = new File(file.getBaseFile().getPath() + ".bak");
+        if (!file.getBaseFile().exists() && !backup.exists()) {
             return new JSONObject().put("subscriptions", new JSONArray()).put("nodes", new JSONArray())
                     .put("lastRefresh", 0).put("status", "empty");
         }
-        if (file.getBaseFile().length() > 4 * 1024 * 1024) throw new IllegalStateException("Store too large");
+        if (Math.max(file.getBaseFile().length(), backup.length()) > 4 * 1024 * 1024) throw new IllegalStateException("Store too large");
         byte[] data = file.readFully();
         if (data.length < 29) throw new IllegalStateException("Invalid store");
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");

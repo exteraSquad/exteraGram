@@ -13,6 +13,11 @@ final class XrayConfig {
             throw new IllegalArgumentException("Unsupported node");
         }
         JSONObject result = new JSONObject(source.toString());
+        JSONObject stream = result.optJSONObject("streamSettings");
+        if (stream != null) {
+            JSONObject tls = stream.optJSONObject("tlsSettings");
+            if (tls != null && tls.optBoolean("allowInsecure")) throw new IllegalArgumentException("Verified TLS required");
+        }
         result.put("tag", "proxy");
         result.put("mux", new JSONObject().put("enabled", false));
         result.remove("proxySettings");

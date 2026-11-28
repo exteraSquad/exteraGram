@@ -44,7 +44,7 @@ public final class XrayController {
     private XrayController() {}
 
     public static XrayController getInstance() { return INSTANCE; }
-    public static boolean isSupported() { return BuildConfig.FLAVOR.contains("arm64"); }
+    public static boolean isSupported() { return BuildConfig.FLAVOR.toLowerCase(java.util.Locale.ROOT).contains("arm64"); }
     public boolean isEnabled() { return wanted; }
     public boolean isBusy() { return operations > 0; }
     public String getSelectedId() { return selectedId; }
@@ -179,8 +179,10 @@ public final class XrayController {
     }
 
     private void activationFailed() {
-        wanted = false;
-        preferences().edit().putBoolean("enabled", false).apply();
+        SharedConfig.ProxyInfo current = ProxyController.getInstance().getCurrentProxy();
+        wanted = current != null && current.xray;
+        if (wanted) current.available = false;
+        preferences().edit().putBoolean("enabled", wanted).apply();
         if (core != null) { XrayIpc previous = core; core = null; previous.close(); }
         changed();
     }
@@ -222,7 +224,7 @@ public final class XrayController {
 
     public static void onProxyChanged(boolean enabled, ProxySettings settings) {
         if (!INSTANCE.wanted || enabled && isEndpoint(settings)) return;
-        INSTANCE.handler.post(() -> {
+        Runnable stop = () -> {
             if (enabled && isEndpoint(settings)) return;
             INSTANCE.generation++;
             INSTANCE.wanted = false;
@@ -231,7 +233,9 @@ public final class XrayController {
             if (INSTANCE.core != null) { XrayIpc previous = INSTANCE.core; INSTANCE.core = null; previous.close(); }
             ProxyController.getInstance().removeXrayProxies();
             INSTANCE.changed();
-        });
+        };
+        if (Looper.myLooper() == Looper.getMainLooper()) stop.run();
+        else INSTANCE.handler.post(stop);
     }
 
     private boolean containsNode(String identifier) {

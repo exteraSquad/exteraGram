@@ -155,3 +155,23 @@ skipped; this is not an APK build. ARM64 AAR: **11,841,064 bytes**, SHA-256
 - UI receives lightweight cached snapshots; fetch/parse/validation/probes remain
   on dedicated process executors. Control is asynchronous and requests bounded.
 - No rendering or touch behavior has been verified on a device yet.
+
+## Step 6 — security review and hardening
+
+- Subscription URLs and outbound credentials remain only in the Keystore-backed
+  AES-GCM no-backup store; public preferences contain booleans and opaque IDs.
+  AtomicFile backup recovery is retained, including interrupted writes.
+- Bound IPC additionally verifies sender UID. Core failures return a generic
+  boolean, never exception text, subscription contents or configuration.
+- Temporary SOCKS credentials are never persisted in proxy settings, lists or
+  proxy metadata keys. Local listener is IPv4 loopback only, authenticated;
+  unverifiable TLS (`allowInsecure`) is rejected rather than enabled silently.
+- Input uses password IME semantics as well as masking/no-autofill/no-state.
+  Fetches remain HTTPS-only across redirects with finite body/time budgets.
+- Manual proxy/disable cancellation is immediate on the main thread, invalidating
+  in-flight activation before it can overwrite a user's newer selection.
+- An activation failure with an existing Xray selection leaves it unavailable
+  and enabled, not silently routed direct; initial failure preserves a manual
+  proxy. ABI support detection is case-insensitive for generated flavor names.
+- No Keystore access, socket binding, ciphertext behavior or process-recovery
+  behavior has yet been exercised on a physical device.

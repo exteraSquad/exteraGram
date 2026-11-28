@@ -715,6 +715,7 @@ public final class ProxyController {
     }
 
     private String getProxyKey(SharedConfig.ProxyInfo proxyInfo) {
+        if (proxyInfo != null && proxyInfo.xray) return "icegram:xray:local";
         return proxyInfo == null || TextUtils.isEmpty(proxyInfo.settings.getLink()) ? null : proxyInfo.settings.getLink();
     }
 

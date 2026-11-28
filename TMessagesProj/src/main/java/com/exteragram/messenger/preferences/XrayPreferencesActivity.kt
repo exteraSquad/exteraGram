@@ -118,7 +118,7 @@ class XrayPreferencesActivity : BasePreferencesActivity() {
         val input = EditText(context).apply {
             setSingleLine(true)
             hint = getString(R.string.IcegramXrayUrlHint)
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
             transformationMethod = PasswordTransformationMethod.getInstance()
             isSaveEnabled = false
