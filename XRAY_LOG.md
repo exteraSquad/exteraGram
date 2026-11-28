@@ -98,3 +98,25 @@ skipped; this is not an APK build. ARM64 AAR: **11,841,064 bytes**, SHA-256
   names are excluded from Telegram initialization. Probe implementation follows.
 - Service binding and kernel startup are wired only with node selection in the
   integration step. No runtime/device success is claimed by this commit.
+
+## Step 3 — subscriptions and isolated checks
+
+- Added direct HTTPS-only subscription fetching with `Proxy.NO_PROXY`, bounded
+  redirects, verified TLS, gzip/body limits and connection/read deadlines.
+  No hardcoded subscription URL or proxy node exists. Explicit HTTP URLs are
+  rejected rather than sending subscription bearer tokens unencrypted.
+- Official libXray decodes base64/v2rayN text, parses the four requested schemes
+  and validates each generated outbound. Work stays on service executors.
+- Short-lived `:xray_probe` performs official libXray ping batches of at most
+  five, five-second probe timeouts, a 90-second refresh budget, at most eight
+  subscriptions/60 cached nodes. HTTPS reachability probe: `telegram.org`;
+  this is a measurement endpoint, not a default proxy or subscription.
+- Failed fetch/parse preserves that subscription's cached nodes; successful
+  replacement only affects its own owner ID. Manual/MTProto proxies are never
+  passed to this code. Snapshot contains names, latency and opaque IDs only.
+- URLs and outbound credentials are persisted solely in an AES-256-GCM
+  Android-Keystore-encrypted AtomicFile under `noBackupFilesDir`. No plaintext
+  subscription preferences or default values. An unreadable store fails closed,
+  never resets itself. Public labels do not expose URL hosts, paths or queries.
+- Five-minute refresh caching and 15-minute best-node freshness bounds avoid
+  probing while merely redrawing settings. WorkManager wiring follows in step 4.

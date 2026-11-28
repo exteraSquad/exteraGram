@@ -396,6 +396,10 @@
             android:process=":xray"
             android:exported="false" />
         <service
+            android:name="org.icegram.messenger.xray.XrayProbeService"
+            android:process=":xray_probe"
+            android:exported="false" />
+        <service
             android:name="org.telegram.utils.twidget.WidgetEngineService"
             android:process=":widgets"
             android:isolatedProcess="true"
