@@ -235,8 +235,6 @@ public class MessageObject {
     public boolean deleted;
     public boolean deletedByThanos;
     public boolean deletedExternally;
-    public long deletedMessageProjectionEntryId;
-    public int deletedMessageProjectionAt;
     public float audioProgress;
     public float forceSeekTo = -1;
     public int audioProgressMs;
@@ -12321,10 +12319,6 @@ public class MessageObject {
 
     public boolean isWallpaper() {
         return getMedia(messageOwner) instanceof TLRPC.TL_messageMediaWebPage && getMedia(messageOwner).webpage != null && "telegram_background".equals(getMedia(messageOwner).webpage.type);
-    }
-
-    public boolean isDeletedMessageProjection() {
-        return deletedMessageProjectionEntryId != 0;
     }
 
     public boolean isTheme() {

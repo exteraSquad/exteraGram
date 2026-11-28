@@ -359,9 +359,7 @@ public class MessagesStorage extends BaseController {
                 }
                 while (cursor.next()) {
                     TLRPC.Message message = deserializeDeletedMessage(cursor.byteBufferValue(10));
-                    if (message == null) {
-                        message = createDeletedMessageFallback(cursor.longValue(2), cursor.intValue(3), cursor.intValue(4), cursor.stringValue(7), cursor.longValue(6));
-                    } else {
+                    if (message != null) {
                         message.dialog_id = cursor.longValue(2);
                     }
                     result.add(new DeletedMessageEntry(cursor.longValue(0), cursor.intValue(1), cursor.longValue(2),
@@ -402,9 +400,7 @@ public class MessagesStorage extends BaseController {
                         currentAccount, dialogId, safeMinId, safeMaxId, safeMinDate, safeMaxDate);
                 while (cursor.next()) {
                     TLRPC.Message message = deserializeDeletedMessage(cursor.byteBufferValue(10));
-                    if (message == null) {
-                        message = createDeletedMessageFallback(cursor.longValue(2), cursor.intValue(3), cursor.intValue(4), cursor.stringValue(7), cursor.longValue(6));
-                    } else {
+                    if (message != null) {
                         message.dialog_id = cursor.longValue(2);
                     }
                     result.add(new DeletedMessageEntry(cursor.longValue(0), cursor.intValue(1), cursor.longValue(2),
@@ -439,63 +435,6 @@ public class MessagesStorage extends BaseController {
         } finally {
             data.reuse();
         }
-    }
-
-    private TLRPC.Message createDeletedMessageFallback(long dialogId, int messageId, int messageDate, String text, long senderId) {
-        TLRPC.TL_message message = new TLRPC.TL_message();
-        message.id = messageId;
-        message.date = messageDate;
-        message.dialog_id = dialogId;
-        message.message = text == null ? "" : text;
-        message.unread = false;
-        if (dialogId > 0) {
-            TLRPC.TL_peerUser peer = new TLRPC.TL_peerUser();
-            peer.user_id = dialogId;
-            message.peer_id = peer;
-        } else if (dialogId < 0) {
-            TLRPC.Chat chat = getMessagesController().getChat(-dialogId);
-            if (chat != null && ChatObject.isChannel(chat)) {
-                TLRPC.TL_peerChannel peer = new TLRPC.TL_peerChannel();
-                peer.channel_id = -dialogId;
-                message.peer_id = peer;
-            } else {
-                TLRPC.TL_peerChat peer = new TLRPC.TL_peerChat();
-                peer.chat_id = -dialogId;
-                message.peer_id = peer;
-            }
-        }
-        if (senderId > 0) {
-            TLRPC.TL_peerUser from = new TLRPC.TL_peerUser();
-            from.user_id = senderId;
-            message.from_id = from;
-        } else if (senderId < 0) {
-            TLRPC.TL_peerChannel from = new TLRPC.TL_peerChannel();
-            from.channel_id = -senderId;
-            message.from_id = from;
-        }
-        return message;
-    }
-
-    public void deleteDeletedMessageSnapshot(long dialogId, int messageId, Runnable callback) {
-        executeInStorageQueue(() -> {
-            SQLitePreparedStatement state = null;
-            try {
-                state = database.executeFast("DELETE FROM icegram_deleted_messages WHERE account_id = ? AND dialog_id = ? AND mid = ?");
-                state.bindInteger(1, currentAccount);
-                state.bindLong(2, dialogId);
-                state.bindInteger(3, messageId);
-                state.step();
-            } catch (Exception e) {
-                checkSQLException(e);
-            } finally {
-                if (state != null) {
-                    state.dispose();
-                }
-            }
-            if (callback != null) {
-                AndroidUtilities.runOnUIThread(callback);
-            }
-        });
     }
 
     public void captureExternallyDeletedMessages(long dialogId, ArrayList<Integer> messageIds) {

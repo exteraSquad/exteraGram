@@ -197,8 +197,6 @@ import org.telegram.PhoneFormat.PhoneFormat;
 import org.icegram.messenger.IcegramConfig;
 import org.icegram.messenger.DeletedMessageTracker;
 import org.icegram.messenger.DeletedMessageCapturePolicy;
-import org.icegram.messenger.DeletedMessageEntry;
-import org.icegram.messenger.DeletedMessageProjection;
 import org.telegram.messenger.AccountInstance;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
@@ -1017,8 +1015,6 @@ public class ChatActivity extends BaseFragment implements
     private SparseArray<MessageObject> waitingForReplies = new SparseArray<>();
     private LongSparseArray<ArrayList<MessageObject>> polls = new LongSparseArray<>();
     private LongSparseArray<MessageObject.GroupedMessages> groupedMessagesMap = new LongSparseArray<>();
-    private final ArrayList<MessageObject> deletedMessageProjectionObjects = new ArrayList<>();
-    private int deletedMessageProjectionGeneration;
     private int[] maxMessageId = new int[]{Integer.MAX_VALUE, Integer.MAX_VALUE};
     private int[] minMessageId = new int[]{Integer.MIN_VALUE, Integer.MIN_VALUE};
     private int[] maxDate = new int[]{Integer.MIN_VALUE, Integer.MIN_VALUE};
