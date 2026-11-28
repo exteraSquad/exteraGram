@@ -115,6 +115,7 @@ def java_tests(native):
     classes.mkdir(exist_ok=True)
     subprocess.run(["javac", "-encoding", "UTF-8", "-cp", str(jar), "-d", str(classes),
                     str(XRAY / "XrayConfig.java"), str(XRAY / "XraySubscription.java"),
+                    str(ROOT / "Tools/icegram/tests/android/util/Base64.java"),
                     str(ROOT / "Tools/icegram/tests/XrayJvmTest.java")], check=True, timeout=60)
     command = ["java", "-cp", str(classes) + os.pathsep + str(jar), "org.icegram.messenger.xray.XrayJvmTest"]
     if native:

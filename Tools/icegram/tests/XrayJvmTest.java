@@ -45,6 +45,7 @@ public final class XrayJvmTest {
         boolean rejected = false;
         try { XrayConfig.outbound(new JSONObject().put("protocol", "freedom")); } catch (Exception expected) { rejected = true; }
         check(rejected);
+        check(XraySubscription.normalize(base64("vless://fixture@127.0.0.1:1")).startsWith("vless://"));
     }
 
     private static String base64(String value) {
@@ -61,7 +62,7 @@ public final class XrayJvmTest {
                 String line = reader.readLine();
                 if (line == null) throw new IllegalStateException("Native bridge unavailable");
                 JSONObject response = new JSONObject(line);
-                if (!response.optBoolean("success")) throw new IllegalStateException("Native operation rejected");
+                if (!response.optBoolean("success")) throw new IllegalStateException("Native operation rejected (" + method + ")");
                 return response.opt("data");
             };
             JSONObject vmess = new JSONObject().put("v", "2").put("ps", "VMess node").put("add", "127.0.0.1")
@@ -75,6 +76,7 @@ public final class XrayJvmTest {
             };
             JSONArray all = new JSONArray();
             for (String link : links) {
+                System.out.println("Testing native fixture protocol: " + link.substring(0, link.indexOf(":")));
                 JSONArray nodes = XraySubscription.parse(link, "owner-one", core);
                 check(nodes.length() == 1);
                 check(!nodes.getJSONObject(0).getString("name").contains("://"));
@@ -86,6 +88,7 @@ public final class XrayJvmTest {
                 check(XraySubscription.parse(encoded, "owner-one", core).length() == 4);
             }
             check(XraySubscription.parse(links[0] + "\n" + links[0], "owner-one", core).length() == 1);
+            check(XraySubscription.parse("ss://" + base64("aes-128-gcm:canary-password@127.0.0.1:1") + "#legacy", "owner-one", core).length() == 1);
             check(!XraySubscription.parse(links[0], "owner-two", core).getJSONObject(0).getString("id")
                     .equals(all.getJSONObject(0).getString("id")));
             boolean rejected = false;

@@ -1,5 +1,7 @@
 package org.icegram.messenger.xray;
 
+import android.util.Base64;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -7,7 +9,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.Proxy;
+import java.net.URI;
 import java.net.URL;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HashSet;
@@ -82,7 +86,7 @@ final class XraySubscription {
         if (text.length() > MAX_BYTES) throw new IllegalArgumentException("Subscription too large");
         Object decoded = core.call("decodeSubscriptionText", new JSONObject().put("text", text));
         String content = ((JSONObject) decoded).getString("text");
-        Object converted = core.call("convertShareLinksToXrayJson", new JSONObject().put("text", content));
+        Object converted = core.call("convertShareLinksToXrayJson", new JSONObject().put("text", normalize(content)));
         JSONObject source = converted instanceof JSONObject ? (JSONObject) converted : new JSONObject(converted.toString());
         JSONArray outbounds = source.getJSONArray("outbounds");
         JSONArray nodes = new JSONArray();
@@ -104,6 +108,76 @@ final class XraySubscription {
         }
         if (nodes.length() == 0) throw new IllegalArgumentException("No supported nodes");
         return nodes;
+    }
+
+    static String normalize(String text) throws Exception {
+        String content = text.trim();
+        if (content.startsWith("\uFEFF")) content = content.substring(1);
+        if (!content.contains("://")) content = decodeBase64(content);
+        StringBuilder result = new StringBuilder();
+        int attempted = 0;
+        for (String candidate : content.split("\\r?\\n")) {
+            String line = candidate.trim();
+            int separator = line.indexOf("://");
+            if (separator < 0 || line.length() > 16384) continue;
+            String scheme = line.substring(0, separator).toLowerCase(Locale.ROOT);
+            if (!scheme.equals("vless") && !scheme.equals("vmess") && !scheme.equals("trojan") && !scheme.equals("ss")) continue;
+            if (++attempted > 120) break;
+            line = scheme + line.substring(separator);
+            try {
+                if (scheme.equals("vmess") && !line.substring(8).contains("@")) line = legacyVmess(line);
+                if (scheme.equals("ss") && !line.substring(5).split("#", 2)[0].contains("@")) line = legacyShadowsocks(line);
+                result.append(line).append('\n');
+            } catch (Exception ignored) {
+            }
+        }
+        if (result.length() == 0) throw new IllegalArgumentException("No supported nodes");
+        return result.toString();
+    }
+
+    private static String decodeBase64(String value) {
+        return new String(Base64.decode(value.replace('-', '+').replace('_', '/'), Base64.DEFAULT), StandardCharsets.UTF_8);
+    }
+
+    private static String legacyVmess(String line) throws Exception {
+        JSONObject node = new JSONObject(decodeBase64(line.substring(8).split("#", 2)[0]));
+        String id = node.getString("id");
+        String host = node.getString("add");
+        int port = node.getInt("port");
+        if (id.isEmpty() || host.isEmpty() || port < 1 || port > 65535 || node.optInt("aid", 0) != 0
+                || node.optBoolean("allowInsecure") || node.optString("allowInsecure").equals("1")) {
+            throw new IllegalArgumentException("Unsupported legacy VMess settings");
+        }
+        StringBuilder query = new StringBuilder();
+        parameter(query, "encryption", node.optString("scy", "auto"));
+        String transport = node.optString("net", "tcp");
+        parameter(query, "type", transport);
+        String tls = node.optString("tls");
+        parameter(query, "security", tls.equals("tls") || tls.equals("true") ? "tls" : "none");
+        parameter(query, "sni", node.optString("sni"));
+        parameter(query, "fp", node.optString("fp"));
+        parameter(query, "alpn", node.optString("alpn"));
+        parameter(query, "host", node.optString("host"));
+        parameter(query, "path", node.optString("path"));
+        parameter(query, "headerType", node.optString("type"));
+        if (transport.equals("grpc")) parameter(query, "serviceName", node.optString("serviceName", node.optString("path")));
+        String address = new URI("vmess", id, host, port, null, null, null).toASCIIString();
+        return address + "?" + query + "#" + URLEncoder.encode(node.optString("ps"), "UTF-8").replace("+", "%20");
+    }
+
+    private static void parameter(StringBuilder query, String name, String value) throws Exception {
+        if (value.isEmpty()) return;
+        if (query.length() > 0) query.append('&');
+        query.append(name).append('=').append(URLEncoder.encode(value, "UTF-8"));
+    }
+
+    private static String legacyShadowsocks(String line) {
+        String[] parts = line.substring(5).split("#", 2);
+        String decoded = decodeBase64(parts[0]);
+        int separator = decoded.lastIndexOf('@');
+        if (separator < 1) throw new IllegalArgumentException("Invalid legacy Shadowsocks settings");
+        String auth = Base64.encodeToString(decoded.substring(0, separator).getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP | Base64.URL_SAFE | Base64.NO_PADDING);
+        return "ss://" + auth + "@" + decoded.substring(separator + 1) + (parts.length == 2 ? "#" + parts[1] : "");
     }
 
     private static String safeName(String name, String protocol) {

@@ -57,7 +57,7 @@
 
 ## CI accounting and device status
 
-Task dispatches: 2/6. Do not cancel or attribute existing runs on other branches.
+Task dispatches: 3/6. Do not cancel or attribute existing runs on other branches.
 No device checks performed; host tests and CI are not on-device validation.
 
 ## Step 1 — official arm64 core dependency
@@ -313,3 +313,26 @@ record the exact permission failure rather than inventing a number.
   verify scrolling, long node names, dark/light themes and large font settings.
 
 The helper creates a new directory and does not overwrite prior measurements.
+
+## Full-build gate recovery
+
+- Full dispatch **46195919202** (#32), source
+  `f619e8ee28ae4b355457f1851166840dfaf61c44`, failed in native parser tests
+  before the Android/signing job. Watched with `--exit-status`; inspected its
+  `--log-failed`. No APK was produced and no successful build is claimed.
+- Source audit found that this libXray API accepts URI-style VMess but does not
+  itself convert legacy v2rayN `vmess://base64(JSON)` nodes. Added a bounded
+  local adapter for legacy VMess QR fields (including WS/TLS/name), and legacy
+  fully-base64 Shadowsocks; official conversion and validation remain mandatory.
+  Outer base64 is normalized before per-node adaptation. Nonzero legacy alterId
+  and explicitly insecure TLS are rejected rather than misconfigured silently.
+- JVM tests use a small Android Base64 API fixture backed by OpenJDK's codec;
+  this does not claim Android runtime verification. Native test diagnostics
+  print only fixture protocol/method names, never links or credential contents.
+- Starting-revision baseline is now available: run **46191521136** (#29), exact
+  starting SHA `c7ea4dda9dca9de3c6d2c05c4e62122331b53f30`, successful.
+  Downloaded to ignored build output: **84,791,940 bytes**, SHA-256
+  `91f725ef163c6603b426b650083f6a8e09be5a5d86f9e3b8b96eed73c2c781be`.
+  Use this exact baseline, not the older #28 file, for the final size delta.
+- ADB is not installed in this environment. All documented graphics/memory/
+  battery/Android process checks remain manual and unmeasured.
