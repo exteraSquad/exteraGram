@@ -233,3 +233,8 @@ remove network access for that test dependency. No signing configuration changed
 - One multi-file patch failed at its final log hunk after applying earlier
   files. Inspected the actual state before resuming; removed its empty workflow
   step and did not replay completed additions.
+
+Build-scope follow-up: declare the AAR only when the existing ABI-selection
+logic creates an arm64 flavor. This avoids breaking armv7-only Gradle requests.
+Arm64 R8-only diagnostic jobs also prepare the dependency before resolving it;
+no changes to signing or private-configuration preparation.

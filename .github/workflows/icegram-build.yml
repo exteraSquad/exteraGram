@@ -108,7 +108,7 @@ jobs:
           python3 Tools/icegram/test-apk.py
           python3 Tools/icegram/test-xray.py --java
       - name: Prepare verified arm64 Xray dependency
-        if: ${{ inputs.abi == 'arm64' && !inputs.r8_diagnostics_only }}
+        if: ${{ inputs.abi == 'arm64' }}
         run: python3 Tools/icegram/prepare-xray.py
       - name: Generate icegram icons and build single-ABI full release
         if: ${{ !inputs.r8_diagnostics_only }}

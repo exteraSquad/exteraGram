@@ -321,7 +321,9 @@ repositories {
 }
 
 dependencies {
-    arm64Implementation files(rootProject.file('build/icegram-xray/libXray-arm64.aar'))
+    if (enabledAbiConfig.containsKey('arm64')) {
+        arm64Implementation files(rootProject.file('build/icegram-xray/libXray-arm64.aar'))
+    }
     implementation "org.jetbrains.kotlin:kotlin-stdlib:2.3.20"
     implementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0"
     implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0"
