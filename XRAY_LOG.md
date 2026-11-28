@@ -59,3 +59,16 @@
 
 Task dispatches: 0/6. Do not cancel or attribute existing runs on other branches.
 No device checks performed; host tests and CI are not on-device validation.
+
+## Step 1 — official arm64 core dependency
+
+- Added a fixed release lock and SHA-256-checked preparation script. Only the
+  official XTLS release is fetched. The arm64 AAR is generated in ignored build
+  output, not committed; all other native ABIs are removed without modifying
+  official native code, classes or embedded consumer rules.
+- The gate verifies AArch64 ELF identity, 16-KiB LOAD-segment alignment and the
+  expected invoke API. It fails closed on any checksum or format discrepancy.
+- Added a dependency-only dispatch option to the existing build workflow; it
+  runs before, and separately from, private build preparation and signing.
+  Full application builds retain their signing steps unchanged.
+- Runtime integration is not started until that CI gate succeeds.

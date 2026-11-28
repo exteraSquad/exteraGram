@@ -17,12 +17,36 @@ on:
         required: false
         type: boolean
         default: false
+      xray_core_only:
+        description: Validate the pinned official arm64 Xray dependency without signing an APK
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
+  xray-core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify official libXray and arm64 ELF
+        run: python3 Tools/icegram/prepare-xray.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: icegram-xray-core-${{ github.run_number }}
+          retention-days: 7
+          path: build/icegram-xray/verification.json
   release:
+    needs: xray-core
+    if: ${{ !inputs.xray_core_only }}
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
@@ -74,6 +98,9 @@ jobs:
           python3 Tools/icegram/test-ultra-economy.py
           python3 Tools/icegram/check-source.py
           python3 Tools/icegram/test-apk.py
+      - name: Prepare verified arm64 Xray dependency
+        if: ${{ inputs.abi == 'arm64' && !inputs.r8_diagnostics_only }}
+        run: python3 Tools/icegram/prepare-xray.py
       - name: Generate icegram icons and build single-ABI full release
         if: ${{ !inputs.r8_diagnostics_only }}
         env:
