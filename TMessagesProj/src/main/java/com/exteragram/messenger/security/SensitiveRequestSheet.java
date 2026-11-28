@@ -42,6 +42,7 @@ import android.view.accessibility.AccessibilityManager;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.TableRow;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -155,7 +156,19 @@ public class SensitiveRequestSheet extends BottomSheet {
         subtitle.setVisibility(TextUtils.isEmpty(category) ? View.GONE : View.VISIBLE);
         linearLayout.addView(subtitle, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 24, 6, 24, 0));
 
-        tableView = new TableView(context, resourcesProvider);
+        tableView = new TableView(context, resourcesProvider) {
+            @Override
+            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                final int maxTitleWidth = (MeasureSpec.getSize(widthMeasureSpec) - getPaddingLeft() - getPaddingRight()) / 2;
+                for (int i = 0; i < getChildCount(); i++) {
+                    if (getChildAt(i) instanceof TableRow row && row.getChildCount() > 1 && row.getChildAt(0) instanceof TableRowTitle title && title.getMaxWidth() != maxTitleWidth) {
+                        title.setMaxWidth(maxTitleWidth);
+                    }
+                }
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+            }
+        };
+        tableView.setColumnShrinkable(1, true);
         fillTable();
         linearLayout.addView(tableView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 16, 20, 16, 0));
 
