@@ -1,5 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="IcegramXray">Xray / подписки</string>
+    <string name="IcegramXrayEnabled">Использовать Xray</string>
+    <string name="IcegramXrayInfo">Своя подписка как прокси для Telegram. По умолчанию ничего не добавлено.</string>
+    <string name="IcegramXrayAdd">Добавить подписку</string>
+    <string name="IcegramXrayUrlHint">HTTPS-ссылка вашей подписки</string>
+    <string name="IcegramXrayDelete">Удалить подписку</string>
+    <string name="IcegramXrayDeleteConfirm">Удалить эту подписку и только её узлы Xray?</string>
+    <string name="IcegramXrayRefresh">Обновить сейчас</string>
+    <string name="IcegramXrayBusy">Обновление…</string>
+    <string name="IcegramXrayNever">Обновлений пока нет.</string>
+    <string name="IcegramXrayUpdated">Обновлено</string>
+    <string name="IcegramXrayPartial">Часть подписок не удалось обновить</string>
+    <string name="IcegramXrayFailed">Действие недоступно. Проверьте ссылку подписки и соединение.</string>
+    <string name="IcegramXrayDone">Готово</string>
+    <string name="IcegramXrayEmpty">Своих подписок пока нет.</string>
+    <string name="IcegramXraySubscriptions">Подписки</string>
+    <string name="IcegramXrayNodes">Узлы · нажмите для выбора</string>
+    <string name="IcegramXrayPing">%1$d мс</string>
+    <string name="IcegramXrayUnavailable">Не измерено или недоступно</string>
+    <string name="IcegramXraySummary">%1$s · %2$s\nДоступно: %3$d · Ошибок подписок: %4$d</string>
+    <string name="IcegramXrayArm64Only">Xray доступен только в сборке arm64.</string>
+    <string name="IcegramXrayPrivacy">Ссылки зашифрованы и скрыты. Подписки загружаются напрямую по HTTPS. Задержка измеряется через каждый узел до telegram.org. Готовых серверов и подписок нет.</string>
     <string name="ExteraGramSettings">Настройки ExteraGram</string>
     <string name="AyugramSettings">Настройки AyuGram</string>
     <string name="AyugramPrivacy">Приватность</string>

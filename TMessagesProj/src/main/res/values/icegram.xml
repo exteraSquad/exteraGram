@@ -1,5 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="IcegramXray">Xray / subscriptions</string>
+    <string name="IcegramXrayEnabled">Use Xray</string>
+    <string name="IcegramXrayInfo">Use your own subscription as a Telegram proxy. Nothing is added by default.</string>
+    <string name="IcegramXrayAdd">Add subscription</string>
+    <string name="IcegramXrayUrlHint">Your HTTPS subscription URL</string>
+    <string name="IcegramXrayDelete">Delete subscription</string>
+    <string name="IcegramXrayDeleteConfirm">Remove this subscription and only its Xray nodes?</string>
+    <string name="IcegramXrayRefresh">Update now</string>
+    <string name="IcegramXrayBusy">Updating…</string>
+    <string name="IcegramXrayNever">No updates yet.</string>
+    <string name="IcegramXrayUpdated">Updated</string>
+    <string name="IcegramXrayPartial">Some subscriptions could not be updated</string>
+    <string name="IcegramXrayFailed">Action unavailable. Check your subscription URL and connection.</string>
+    <string name="IcegramXrayDone">Done</string>
+    <string name="IcegramXrayEmpty">No personal subscriptions.</string>
+    <string name="IcegramXraySubscriptions">Subscriptions</string>
+    <string name="IcegramXrayNodes">Nodes · tap to select</string>
+    <string name="IcegramXrayPing">%1$d ms</string>
+    <string name="IcegramXrayUnavailable">Not measured or unavailable</string>
+    <string name="IcegramXraySummary">%1$s · %2$s\nAvailable: %3$d · Failed subscriptions: %4$d</string>
+    <string name="IcegramXrayArm64Only">Xray is available in the arm64 build only.</string>
+    <string name="IcegramXrayPrivacy">URLs are encrypted and masked. Subscriptions are fetched directly over HTTPS. Latency is measured through each node to telegram.org. No default servers or subscriptions.</string>
     <color name="icegram_icon_background">#102C46</color>
     <string name="ExteraGramSettings">ExteraGram Settings</string>
     <string name="AyugramSettings">AyuGram Settings</string>

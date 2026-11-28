@@ -43,7 +43,7 @@ class IcegramFeaturesPreferencesActivity : BasePreferencesActivity() {
         MESSAGE_HISTORY_ENABLED, MESSAGE_HISTORY, HISTORY_EXCEPTIONS,
         DELETED_MESSAGE_MARKING, DELETED_MESSAGES,
         GHOST_QUICK, GHOST_OPTIONS, GHOST_EXCEPTIONS, READ_ON_SEND, SILENT_SEND,
-        AUTO_PROXY,
+        AUTO_PROXY, XRAY,
         UPSTREAM, PLUGINS, HIDE_CHANNEL_SPONSORED;
 
         val id: Int = ordinal + 1
@@ -100,6 +100,8 @@ class IcegramFeaturesPreferencesActivity : BasePreferencesActivity() {
         items.add(UItem.asShadow())
 
         items.add(UItem.asHeader(getString(R.string.IcegramNetwork)))
+        items.add(uButton(Item.XRAY, getString(R.string.IcegramXray), R.drawable.proxy_check,
+            subtext = getString(R.string.IcegramXrayInfo), linkAlias = "xraySubscriptions"))
         items.add(uButton(Item.AUTO_PROXY, getString(R.string.IcegramAutoProxy), R.drawable.proxy_check,
             subtext = getString(R.string.IcegramAutoProxyInfo), linkAlias = "autoProxy"))
         items.add(UItem.asShadow())
@@ -167,6 +169,7 @@ class IcegramFeaturesPreferencesActivity : BasePreferencesActivity() {
             Item.SILENT_SEND.id -> toggleBooleanSettingAndRefresh(item) { IcegramConfig.setSilentSendEnabled(it) }
             Item.HIDE_CHANNEL_SPONSORED.id -> toggleBooleanSettingAndRefresh(item) { IcegramConfig.setHideChannelSponsoredMessagesEnabled(it) }
             Item.AUTO_PROXY.id -> presentFragment(AutoProxyPreferencesActivity())
+            Item.XRAY.id -> presentFragment(XrayPreferencesActivity())
             Item.UPSTREAM.id -> Browser.openUrl(parentActivity, IcegramConfig.UPSTREAM_URL)
             Item.PLUGINS.id -> presentFragment(PluginsActivity())
         }

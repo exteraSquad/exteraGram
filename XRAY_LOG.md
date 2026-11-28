@@ -142,3 +142,16 @@ skipped; this is not an APK build. ARM64 AAR: **11,841,064 bytes**, SHA-256
 - Core death leaves an unavailable loopback proxy (no silent direct fallback)
   and schedules at most three bounded reconnect attempts. Real process death,
   background lifetime and restart behavior still require device validation.
+
+## Step 5 — personal subscriptions UI
+
+- Added Network → Xray / subscriptions, using existing preference rows and
+  localized neutral ru/en resources. Includes enable/disable, an initially empty
+  HTTPS input, masked subscription labels/deletion, node names/latencies and
+  selection, update-now, timestamp and a neutral last-update summary.
+- Input is password-masked, not saved in view state, excluded from autofill and
+  personalized IME learning, and cleared after dismissal. URLs never appear
+  in list rows or bulletins. No provider names, recommendations or advertisements.
+- UI receives lightweight cached snapshots; fetch/parse/validation/probes remain
+  on dedicated process executors. Control is asynchronous and requests bounded.
+- No rendering or touch behavior has been verified on a device yet.

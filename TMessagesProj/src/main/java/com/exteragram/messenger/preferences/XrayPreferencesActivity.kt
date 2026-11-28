@@ -1,0 +1,149 @@
+package com.exteragram.messenger.preferences
+
+import android.os.Build
+import android.text.InputType
+import android.text.method.PasswordTransformationMethod
+import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
+import org.icegram.messenger.xray.XrayController
+import org.telegram.messenger.AndroidUtilities
+import org.telegram.messenger.LocaleController.formatString
+import org.telegram.messenger.LocaleController.getString
+import org.telegram.messenger.R
+import org.telegram.ui.ActionBar.AlertDialog
+import org.telegram.ui.ActionBar.Theme
+import org.telegram.ui.Components.BulletinFactory
+import org.telegram.ui.Components.UItem
+import org.telegram.ui.Components.UniversalAdapter
+import java.text.DateFormat
+import java.util.ArrayList
+import java.util.Date
+
+class XrayPreferencesActivity : BasePreferencesActivity() {
+    private enum class Item { ENABLED, ADD, REFRESH }
+    private val controller = XrayController.getInstance()
+    private val subscriptions = ArrayList<String>()
+    private val nodes = ArrayList<String>()
+    private val listener = Runnable { if (fragmentView != null) listView.adapter?.update(true) }
+
+    override fun getTitle(): String = getString(R.string.IcegramXray)
+
+    override fun onResume() {
+        super.onResume()
+        controller.addListener(listener)
+        controller.command("state", "", false) { success ->
+            if (!success && fragmentView != null) showResult(false)
+        }
+    }
+
+    override fun onPause() {
+        controller.removeListener(listener)
+        super.onPause()
+    }
+
+    override fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
+        val state = controller.snapshot
+        items.add(uCheck(Item.ENABLED, getString(R.string.IcegramXrayEnabled), controller.isEnabled,
+            getString(R.string.IcegramXrayInfo)))
+        items.add(uButton(Item.ADD, getString(R.string.IcegramXrayAdd)))
+        items.add(uButton(Item.REFRESH, getString(R.string.IcegramXrayRefresh),
+            value = if (controller.isBusy) getString(R.string.IcegramXrayBusy) else null))
+        val last = state.optLong("lastRefresh")
+        val summary = if (!XrayController.isSupported()) getString(R.string.IcegramXrayArm64Only)
+        else if (last <= 0) getString(R.string.IcegramXrayNever)
+        else formatString(R.string.IcegramXraySummary,
+            DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(last)),
+            getString(when (state.optString("status")) {
+                "ok" -> R.string.IcegramXrayUpdated
+                "partial" -> R.string.IcegramXrayPartial
+                "empty" -> R.string.IcegramXrayEmpty
+                else -> R.string.IcegramXrayFailed
+            }), state.optInt("available"), state.optInt("failed"))
+        items.add(UItem.asShadow(summary))
+
+        items.add(UItem.asHeader(getString(R.string.IcegramXraySubscriptions)))
+        subscriptions.clear()
+        state.optJSONArray("subscriptions")?.let { values ->
+            for (index in 0 until values.length()) {
+                val subscription = values.optJSONObject(index) ?: continue
+                subscriptions.add(subscription.optString("id"))
+                items.add(uButton(1000 + subscriptions.lastIndex, subscription.optString("label"),
+                    subtext = getString(R.string.IcegramXrayDelete), searchable = false))
+            }
+        }
+        if (subscriptions.isEmpty()) items.add(UItem.asShadow(getString(R.string.IcegramXrayEmpty)))
+        else items.add(UItem.asShadow())
+
+        items.add(UItem.asHeader(getString(R.string.IcegramXrayNodes)))
+        nodes.clear()
+        state.optJSONArray("nodes")?.let { values ->
+            for (index in 0 until values.length()) {
+                val node = values.optJSONObject(index) ?: continue
+                val id = node.optString("id")
+                val ping = node.optLong("ping", -1)
+                nodes.add(id)
+                items.add(uCheck(2000 + nodes.lastIndex, node.optString("name"),
+                    controller.isEnabled && id == controller.selectedId,
+                    if (ping > 0) formatString(R.string.IcegramXrayPing, ping)
+                    else getString(R.string.IcegramXrayUnavailable), searchable = false))
+            }
+        }
+        items.add(UItem.asShadow(getString(R.string.IcegramXrayPrivacy)))
+    }
+
+    override fun onClick(item: UItem, view: View, position: Int, x: Float, y: Float) {
+        if (controller.isBusy && !(item.id == Item.ENABLED.ordinal + 1 && controller.isEnabled)) return
+        when {
+            item.id == Item.ENABLED.ordinal + 1 -> controller.setEnabled(!controller.isEnabled, ::showResult)
+            item.id == Item.ADD.ordinal + 1 -> addSubscription()
+            item.id == Item.REFRESH.ordinal + 1 -> controller.refresh(false, ::showResult)
+            item.id in 1000 until 1000 + subscriptions.size -> {
+                val id = subscriptions[item.id - 1000]
+                val context = parentActivity ?: return
+                showDialog(AlertDialog.Builder(context)
+                    .setTitle(getString(R.string.IcegramXrayDelete))
+                    .setMessage(getString(R.string.IcegramXrayDeleteConfirm))
+                    .setPositiveButton(getString(R.string.Delete)) { _, _ ->
+                        controller.command("delete", id, false, ::showResult)
+                    }.setNegativeButton(getString(R.string.Cancel), null).create())
+            }
+            item.id in 2000 until 2000 + nodes.size -> controller.select(nodes[item.id - 2000], ::showResult)
+        }
+    }
+
+    private fun addSubscription() {
+        val context = parentActivity ?: return
+        if (!XrayController.isSupported()) { showResult(false); return }
+        val input = EditText(context).apply {
+            setSingleLine(true)
+            hint = getString(R.string.IcegramXrayUrlHint)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+            transformationMethod = PasswordTransformationMethod.getInstance()
+            isSaveEnabled = false
+            if (Build.VERSION.SDK_INT >= 26) importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+            setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
+            setHintTextColor(Theme.getColor(Theme.key_dialogTextHint))
+            setPadding(AndroidUtilities.dp(24f), AndroidUtilities.dp(12f), AndroidUtilities.dp(24f), AndroidUtilities.dp(12f))
+        }
+        val dialog = AlertDialog.Builder(context).setTitle(getString(R.string.IcegramXrayAdd))
+            .setView(input)
+            .setPositiveButton(getString(R.string.Add)) { _, _ ->
+                val address = input.text.toString().trim()
+                input.text.clear()
+                controller.command("add", address, false) { success ->
+                    if (success) controller.refresh(false, ::showResult) else showResult(false)
+                }
+            }.setNegativeButton(getString(R.string.Cancel)) { _, _ -> input.text.clear() }.create()
+        dialog.setOnDismissListener { input.text.clear() }
+        showDialog(dialog)
+    }
+
+    private fun showResult(success: Boolean) {
+        if (fragmentView == null || parentActivity == null) return
+        listView.adapter?.update(true)
+        BulletinFactory.of(this).createSimpleBulletin(R.raw.info,
+            getString(if (success) R.string.IcegramXrayDone else R.string.IcegramXrayFailed)).show()
+    }
+}
