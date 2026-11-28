@@ -11,7 +11,6 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
 
@@ -110,12 +109,8 @@ def native_library():
 
 def java_tests(native):
     CACHE.mkdir(parents=True, exist_ok=True)
-    jar = CACHE / "json.jar"
-    if not jar.exists() or hashlib.sha256(jar.read_bytes()).hexdigest() != JSON_SHA256:
-        data = urllib.request.urlopen(
-            "https://repo.maven.apache.org/maven2/org/json/json/20250517/json-20250517.jar", timeout=45).read()
-        assert hashlib.sha256(data).hexdigest() == JSON_SHA256
-        jar.write_bytes(data)
+    jar = ROOT / "Tools/icegram/tests/vendor/json-20250517.jar"
+    assert hashlib.sha256(jar.read_bytes()).hexdigest() == JSON_SHA256
     classes = CACHE / "classes"
     classes.mkdir(exist_ok=True)
     subprocess.run(["javac", "-encoding", "UTF-8", "-cp", str(jar), "-d", str(classes),

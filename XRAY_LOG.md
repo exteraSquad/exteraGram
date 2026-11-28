@@ -57,7 +57,7 @@
 
 ## CI accounting and device status
 
-Task dispatches: 1/6. Do not cancel or attribute existing runs on other branches.
+Task dispatches: 2/6. Do not cancel or attribute existing runs on other branches.
 No device checks performed; host tests and CI are not on-device validation.
 
 ## Step 1 — official arm64 core dependency
@@ -201,3 +201,11 @@ then filters/deduplicates/validates the four supported outbound protocols.
 This avoids an Android-version-dependent secondary decoder and preserves names.
 Local result: **41 executable Java assertions** and source invariants passed;
 native assertions remain a distinct CI gate, not claimed as a local pass.
+
+Native gate attempt **46195133950** (#31), SHA
+`1437cf3ee452faa23ae2f38783661a492b79cd60`: failed before native execution
+because Maven Central returned HTTP **429** for the test-only JSON JAR.
+Inspected with `gh run view 46195133950 --log-failed`. This is not a core build
+failure or a native-test pass. Recovery: vendor the unchanged 82,710-byte,
+SHA-256-pinned official test JAR with its original license/source attribution;
+remove network access for that test dependency. No signing configuration changed.
