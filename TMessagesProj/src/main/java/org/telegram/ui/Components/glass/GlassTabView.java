@@ -32,6 +32,7 @@ import androidx.dynamicanimation.animation.SpringAnimation;
 import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.IconPackType;
 import com.exteragram.messenger.icons.IconManager;
+import com.exteragram.messenger.utils.ui.material.FloatingToolbarItem;
 import com.exteragram.messenger.utils.ui.tabs.MainTabsUiHelper;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -114,6 +115,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     private SpringAnimation colorSpring;
     private float indicatorSizeProgress;
     private float colorProgress;
+    private FloatingToolbarItem toolbarItem;
 
     private TabAnimation tabAnimation;
     private TLRPC.TL_attachMenuBot tabAnimationBot;
@@ -196,7 +198,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         final float viewWidth = hasVisualWidth ? visualWidth : getWidth();
         final float selectedFactor = hasGestureSelectedOverride ? gestureSelectedOverride : isSelectedAnimator.getFloatValue();
         final float indicatorFactor = useMainTabSelectedIndicator ? indicatorSizeProgress : selectedFactor;
-        if (indicatorFactor > 0 && !skipDrawSelector) {
+        if (indicatorFactor > 0 && !skipDrawSelector && toolbarItem == null) {
             final float scale;
             if (useMainTabSelectedIndicator) {
                 paintCounterBackground.setColor(MainTabsUiHelper.getMainTabSelectedIndicatorColor(colorSelected, MathUtils.clamp(indicatorFactor, 0, 1)));
@@ -228,8 +230,8 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
             canvas.save();
 
             final float gap = dpf2(1.33f);
-            final float cx = viewWidth / 2f + dpf2(11);
-            final float cy = MainTabsUiHelper.getMainTabCounterCenterY(mainNavigationTab);
+            final float cx = toolbarItem != null ? toolbarItem.getCounterCenterX() : viewWidth / 2f + dpf2(11);
+            final float cy = toolbarItem != null ? toolbarItem.getCounterCenterY() : MainTabsUiHelper.getMainTabCounterCenterY(mainNavigationTab);
             final float height = dpf2(16);
             final float width = Math.max(height, counter.getCurrentWidth() + dp(8));
             final float rOuter = dpf2(9.333f);
@@ -317,6 +319,12 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     }
 
     public void setSelected(boolean selected, boolean animated) {
+        if (toolbarItem != null) {
+            isSelectedAnimator.setValue(selected, false);
+            toolbarItem.setSelected(selected, animated);
+            checkPlayAnimation(animated);
+            return;
+        }
         if (useMainTabSelectedIndicator) {
             isSelectedAnimator.setValue(selected, false);
             final float target = selected ? 1f : 0f;
@@ -356,7 +364,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     private boolean needUpdateBackupViewColor;
 
     private void applyColors() {
-        final float factor = useMainTabSelectedIndicator ? colorProgress : isSelectedAnimator.getFloatValue();
+        final float factor = toolbarItem != null ? toolbarItem.getColorProgress() : useMainTabSelectedIndicator ? colorProgress : isSelectedAnimator.getFloatValue();
         final int color = ColorUtils.blendARGB(colorDefault, colorSelected, factor);
         final int colorText = ColorUtils.blendARGB(colorDefault, colorSelectedText, factor);
 
@@ -378,6 +386,12 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     @Override
     public void updateColors() {
         // every theme frame: applyColors allocates a color filter, so only when a color changed
+        if (toolbarItem != null) {
+            if (toolbarItem.updateColors()) {
+                updateColorsLottie();
+            }
+            return;
+        }
         if (colorDefault != Theme.getColor(Theme.key_glass_tabUnselected, resourcesProvider) ||
             colorSelected != Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider) ||
             colorSelectedText != Theme.getColor(Theme.key_glass_tabSelectedText, resourcesProvider)) {
@@ -387,6 +401,10 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     @Override
     public void addColorKeys(java.util.HashSet<Integer> colors) {
+        if (toolbarItem != null) {
+            toolbarItem.addColorKeys(colors);
+            return;
+        }
         colors.add(Theme.key_glass_tabUnselected);
         colors.add(Theme.key_glass_tabSelected);
         colors.add(Theme.key_glass_tabSelectedText);
@@ -396,6 +414,9 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         colorDefault = Theme.getColor(Theme.key_glass_tabUnselected, resourcesProvider);
         colorSelected = Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider);
         colorSelectedText = Theme.getColor(Theme.key_glass_tabSelectedText, resourcesProvider);
+        if (toolbarItem != null) {
+            colorSelected = colorSelectedText = toolbarItem.getSelectedContentColor();
+        }
         applyColors();
         invalidate();
     }
@@ -652,6 +673,16 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         return tab;
     }
 
+    public void setToolbarStyle() {
+        toolbarItem = new FloatingToolbarItem(this, textView, resourcesProvider, this::applyColors);
+        colorSelected = colorSelectedText = toolbarItem.getSelectedContentColor();
+        applyColors();
+    }
+
+    public FloatingToolbarItem getToolbarItem() {
+        return toolbarItem;
+    }
+
     public BackupImageView getBackupImageView() {
         return backupImageView;
     }
@@ -665,6 +696,9 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     }
 
     public float measureAttachTabWidth() {
+        if (toolbarItem != null) {
+            return toolbarItem.getWidth();
+        }
         final float textWidth = measureTextWidth();
         final float padding = lerp(dpf2(16), dp(8), MathUtils.clamp((textWidth - dp(40)) / dp(16), 0, 1));
         return Math.min(dp(84), (int) (textWidth + padding * 2));
@@ -681,6 +715,9 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
             backupImageView.setScaleY(scale);
         }
         attachScale = scale;
+        if (toolbarItem != null) {
+            toolbarItem.setAttachScale(scale);
+        }
         invalidate();
     }
 
@@ -691,6 +728,14 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
             super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), heightMeasureSpec);
         } else {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+        }
+    }
+
+    @Override
+    protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        if (toolbarItem != null) {
+            toolbarItem.layout(imageView, backupImageView);
         }
     }
 
@@ -826,7 +871,9 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         tabAnimationBot = null;
         lastIconAnimationRaw = 0;
         lastBotIconId = 0;
+        lastIsSelected = false;
         staticIconDrawable = null;
+        imageView.stopAnimation();
         imageView.clearAnimationDrawable();
         checkPlayAnimation(false);
     }

@@ -92,6 +92,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.components.TranslateBeforeSendWrapper;
 import com.exteragram.messenger.utils.system.SystemUtils;
+import com.exteragram.messenger.utils.ui.material.FloatingToolbarLayout;
 import com.exteragram.messenger.utils.text.LocaleUtils;
 import com.exteragram.messenger.translator.TranslatorUtils;
 
@@ -1129,6 +1130,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
     private View bottomFadeView;
     protected FrameLayout buttonsRecyclerViewWrapper;
     protected RecyclerListView buttonsRecyclerView;
+    private FloatingToolbarLayout attachToolbar;
 
     private LinearLayoutManager buttonsLayoutManager;
     private ButtonsAdapter buttonsAdapter;
@@ -1203,6 +1205,9 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
             setFocusable(true);
 
             glassTabView = GlassTabView.createAttachTab(context, resourcesProvider);
+            if (attachToolbar != null) {
+                glassTabView.setToolbarStyle();
+            }
             addView(glassTabView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         }
 
@@ -1218,9 +1223,10 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         }
 
         public void setTextAndIcon(int id, CharSequence text, GlassTabView.TabAnimation tabAnimation) {
+            currentId = id;
+            updateCheckedState(false);
             glassTabView.setText(text);
             glassTabView.setTabAnimation(tabAnimation);
-            currentId = id;
         }
 
         @Override
@@ -1241,6 +1247,9 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
             setFocusableInTouchMode(true);
 
             glassTabView = GlassTabView.createAttachBotTab(context, resourcesProvider);
+            if (attachToolbar != null) {
+                glassTabView.setToolbarStyle();
+            }
             glassTabView.getBackupImageView().imageReceiver.setDelegate((imageReceiver1, set, thumb, memCache) -> {
                 Drawable drawable = imageReceiver1.getDrawable();
                 if (drawable instanceof RLottieDrawable) {
@@ -1593,7 +1602,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
 
                     ignoreLayout = true;
                     if (currentAttachLayout.occupyNavigationBar) {
-                        currentAttachLayout.listPaddingBottom = p2 + dp(48 + 7 + 7);
+                        currentAttachLayout.listPaddingBottom = p2 + dp(attachToolbar != null ? FloatingToolbarLayout.RESERVED_HEIGHT_DP : 48 + 7 + 7);
                         currentAttachLayout.onPreMeasure(widthSize, heightSize);
                     } else {
                         currentAttachLayout.listPaddingBottom = AndroidUtilities.navigationBarHeight;
@@ -1601,7 +1610,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                     }
                     if (nextAttachLayout != null) {
                         if (nextAttachLayout.occupyNavigationBar) {
-                            nextAttachLayout.listPaddingBottom = p2 + dp(48 + 7 + 7);
+                            nextAttachLayout.listPaddingBottom = p2 + dp(attachToolbar != null ? FloatingToolbarLayout.RESERVED_HEIGHT_DP : 48 + 7 + 7);
                             nextAttachLayout.onPreMeasure(widthSize, heightSize);
                         } else {
                             nextAttachLayout.listPaddingBottom = AndroidUtilities.navigationBarHeight;
@@ -2598,10 +2607,13 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         //actionBarShadow.setBackgroundColor(getThemedColor(Theme.key_dialogShadowLine));
         //containerView.addView(actionBarShadow, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 1));
 
+        if (ExteraConfig.getNewAttachToolbarStyle()) {
+            attachToolbar = new FloatingToolbarLayout(context, resourcesProvider);
+        }
         buttonsRecyclerViewWrapper = new FrameLayout(context) {
             @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                if (isPollAttach && pollAllowedLayouts != 0) {
+                if (isPollAttach && pollAllowedLayouts != 0 && attachToolbar == null) {
                     final int width = MeasureSpec.getSize(widthMeasureSpec);
                     final int tWidth = Integer.bitCount(pollAllowedLayouts) * dp(80) + dp(36);
                     super.onMeasure(MeasureSpec.makeMeasureSpec(Math.min(width, tWidth), MeasureSpec.EXACTLY), heightMeasureSpec);
@@ -2650,6 +2662,9 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
 
             @Override
             public boolean drawChild(Canvas canvas, View child, long drawingTime) {
+                if (attachToolbar != null) {
+                    return super.drawChild(canvas, child, drawingTime);
+                }
                 final float left = child.getX();
                 final float right = left + child.getWidth();
                 final boolean isFadedLeft = left < dp(10);
@@ -2706,7 +2721,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                     }
                 }
 
-                final int add = targetWidth > totalWidth && N > 0 ? (int) Math.floor((targetWidth - totalWidth) / N) : 0;
+                final int add = attachToolbar == null && targetWidth > totalWidth && N > 0 ? (int) Math.floor((targetWidth - totalWidth) / N) : 0;
                 for (int a = 0; a < N; a++) {
                     final View child = getChildAt(a);
                     if (child instanceof AttachButtonBase) {
@@ -2754,18 +2769,24 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
 
         containerView.addView(bottomFadeView, LayoutHelper.createFrameMatchParent());
 
-        BlurredBackgroundDrawable tabsViewBackground = iBlur3FactoryLiquidGlass.create(buttonsRecyclerViewWrapper, BlurredBackgroundProviderImpl.mainTabs(resourcesProvider));
-        tabsViewBackground.setRadius(dp((BUTTONS_PANEL_HEIGHT_DP - BUTTONS_PANEL_INSET_DP * 2) / 2f));
-        tabsViewBackground.setPadding(dp(BUTTONS_PANEL_INSET_DP));
-        buttonsRecyclerViewWrapper.setBackground(tabsViewBackground);
+        if (attachToolbar == null) {
+            BlurredBackgroundDrawable tabsViewBackground = iBlur3FactoryLiquidGlass.create(buttonsRecyclerViewWrapper, BlurredBackgroundProviderImpl.mainTabs(resourcesProvider));
+            tabsViewBackground.setRadius(dp((BUTTONS_PANEL_HEIGHT_DP - BUTTONS_PANEL_INSET_DP * 2) / 2f));
+            tabsViewBackground.setPadding(dp(BUTTONS_PANEL_INSET_DP));
+            buttonsRecyclerViewWrapper.setBackground(tabsViewBackground);
+        }
         buttonsRecyclerView.setPadding(dp(11), dp(11), dp(11), dp(11));
         buttonsRecyclerView.setClipToOutline(true);
         buttonsRecyclerView.setOutlineProvider(ViewOutlineProviderImpl.boundsWithPaddingRoundRect(dp(11), dp(56 / 2f)));
 
         buttonsRecyclerView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         buttonsRecyclerView.setOverScrollMode(RecyclerListView.OVER_SCROLL_NEVER);
-        buttonsRecyclerViewWrapper.addView(buttonsRecyclerView, LayoutHelper.createFrameMatchParent());
-        containerView.addView(buttonsRecyclerViewWrapper, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, BUTTONS_PANEL_HEIGHT_DP, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+        if (attachToolbar != null) {
+            attachToolbar.setBackgroundFactory(iBlur3FactoryLiquidGlass);
+            attachToolbar.setListView(buttonsRecyclerView);
+        }
+        buttonsRecyclerViewWrapper.addView(attachToolbar != null ? attachToolbar : buttonsRecyclerView, LayoutHelper.createFrameMatchParent());
+        containerView.addView(buttonsRecyclerViewWrapper, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, attachToolbar != null ? FloatingToolbarLayout.PANEL_HEIGHT_DP : BUTTONS_PANEL_HEIGHT_DP, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
         buttonsRecyclerView.setOnItemClickListener((view, position) -> {
             BaseFragment lastFragment = baseFragment;
             if (lastFragment == null) {
@@ -2937,6 +2958,9 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                 }
             }
 
+            if (attachToolbar != null) {
+                return;
+            }
             int left = view.getLeft();
             int right = view.getRight();
             int extra = dp(70);
@@ -2986,21 +3010,30 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
 
         cameraFloatingButton = new FragmentFloatingButton(context, resourcesProvider);
         cameraFloatingButton.setImageResource(R.drawable.camera);
-        cameraFloatingButton.setOnClickListener(v -> {
+        final View.OnClickListener cameraClickListener = v -> {
             if (currentAttachLayout == photoLayout && photoLayout != null) {
                 photoLayout.checkCamera(false);
                 photoLayout.openCamera(true);
             }
-        });
-        cameraFloatingButton.setOnLongClickListener(v -> {
+        };
+        final View.OnLongClickListener cameraLongClickListener = v -> {
             if (delegate != null) {
                 delegate.didPressedButton(0, false, true, 0, 0, 0, false, false, 0);
             }
             return true;
-        });
-        var fabParams = FragmentFloatingButton.createDefaultLayoutParams();
-        fabParams.bottomMargin += dp(BUTTONS_PANEL_HEIGHT_DP - BUTTONS_PANEL_INSET_DP);
-        containerView.addView(cameraFloatingButton, fabParams);
+        };
+        if (attachToolbar != null) {
+            attachToolbar.setFabIcon(R.drawable.outline_attach_camera_24);
+            attachToolbar.getFabButton().setContentDescription(getString(R.string.AccDescrTakePhoto));
+            attachToolbar.getFabButton().setOnClickListener(cameraClickListener);
+            attachToolbar.getFabButton().setOnLongClickListener(cameraLongClickListener);
+        } else {
+            cameraFloatingButton.setOnClickListener(cameraClickListener);
+            cameraFloatingButton.setOnLongClickListener(cameraLongClickListener);
+            var fabParams = FragmentFloatingButton.createDefaultLayoutParams();
+            fabParams.bottomMargin += dp(BUTTONS_PANEL_HEIGHT_DP - BUTTONS_PANEL_INSET_DP);
+            containerView.addView(cameraFloatingButton, fabParams);
+        }
 
         moveCaptionButton = new ImageView(context);
         moveCaptionButton.setScaleType(ImageView.ScaleType.CENTER);
@@ -6091,6 +6124,11 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                 !photoLayout.cameraOpened &&
                 !isPhotoPicker && photoLayout.getSelectedItemsCount() == 0;
 
+        if (attachToolbar != null) {
+            attachToolbar.setFabVisible(shouldShow, true);
+            return;
+        }
+
         float buttonsAlpha = buttonsRecyclerViewWrapper.getAlpha();
         if (buttonsRecyclerViewWrapper.getVisibility() != View.VISIBLE) {
             buttonsAlpha = 0;
@@ -6635,7 +6673,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
 
     /** Height (px) occupied by the bottom attach-type buttons row, or 0 when unavailable. */
     public int getTypeButtonsHeight() {
-        return typeButtonsAvailable ? dp(48 + 7 + 7) : 0;
+        return typeButtonsAvailable ? dp(attachToolbar != null ? FloatingToolbarLayout.RESERVED_HEIGHT_DP : 48 + 7 + 7) : 0;
     }
 
     /** Hide/show the bottom attach-type buttons row without affecting the write/send button. */
