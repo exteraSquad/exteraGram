@@ -64,6 +64,9 @@ import org.telegram.ui.EditWidgetActivity;
 import org.telegram.ui.Stories.StoriesController;
 import org.icegram.messenger.IcegramConfig;
 import org.icegram.messenger.MessageHistoryEntry;
+import org.icegram.messenger.DeletedMessageEntry;
+import org.icegram.messenger.DeletedMessageCapturePolicy;
+import org.icegram.messenger.DeletedMessageTracker;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -128,7 +131,7 @@ public class MessagesStorage extends BaseController {
         }
     }
 
-    public final static int LAST_DB_VERSION = 182;
+    public final static int LAST_DB_VERSION = 183;
     private boolean databaseMigrationInProgress;
     public boolean showClearDatabaseAlert;
 
@@ -298,7 +301,10 @@ public class MessagesStorage extends BaseController {
     public void clearMessageHistory(Runnable callback) {
         executeInStorageQueue(() -> {
             try {
+                database.beginTransaction();
                 database.executeFast("DELETE FROM icegram_message_history").stepThis().dispose();
+                database.executeFast("DELETE FROM icegram_deleted_messages WHERE account_id = " + currentAccount).stepThis().dispose();
+                database.commitTransaction();
             } catch (Exception e) {
                 checkSQLException(e);
             }
@@ -315,6 +321,11 @@ public class MessagesStorage extends BaseController {
                 state = database.executeFast("DELETE FROM icegram_message_history WHERE dialog_id = ?");
                 state.bindLong(1, dialogId);
                 state.step();
+                state.dispose();
+                state = database.executeFast("DELETE FROM icegram_deleted_messages WHERE account_id = ? AND dialog_id = ?");
+                state.bindInteger(1, currentAccount);
+                state.bindLong(2, dialogId);
+                state.step();
             } catch (Exception e) {
                 checkSQLException(e);
             } finally {
@@ -326,6 +337,164 @@ public class MessagesStorage extends BaseController {
                 AndroidUtilities.runOnUIThread(callback);
             }
         });
+    }
+
+    public void loadDeletedMessagesPage(int offset, int limit, long dialogId, Consumer<ArrayList<DeletedMessageEntry>> callback) {
+        if (callback == null) {
+            return;
+        }
+        int safeOffset = Math.max(0, offset);
+        int safeLimit = Math.max(1, Math.min(limit, 100));
+        executeInStorageQueue(() -> {
+            ArrayList<DeletedMessageEntry> result = new ArrayList<>();
+            SQLiteCursor cursor = null;
+            try {
+                String query = "SELECT id, account_id, dialog_id, mid, message_date, deleted_at, sender_id, text, media_type, media_path " +
+                        "FROM icegram_deleted_messages WHERE account_id = ?" + (dialogId == 0 ? "" : " AND dialog_id = ?") +
+                        " ORDER BY deleted_at DESC, id DESC LIMIT ? OFFSET ?";
+                if (dialogId == 0) {
+                    cursor = database.queryFinalized(query, currentAccount, safeLimit, safeOffset);
+                } else {
+                    cursor = database.queryFinalized(query, currentAccount, dialogId, safeLimit, safeOffset);
+                }
+                while (cursor.next()) {
+                    result.add(new DeletedMessageEntry(cursor.longValue(0), cursor.intValue(1), cursor.longValue(2),
+                            cursor.intValue(3), cursor.intValue(4), cursor.intValue(5), cursor.longValue(6),
+                            cursor.stringValue(7), cursor.stringValue(8), cursor.stringValue(9)));
+                }
+            } catch (Exception e) {
+                checkSQLException(e);
+            } finally {
+                if (cursor != null) {
+                    cursor.dispose();
+                }
+            }
+            ArrayList<DeletedMessageEntry> finalResult = result;
+            AndroidUtilities.runOnUIThread(() -> callback.accept(finalResult));
+        });
+    }
+
+    public void captureExternallyDeletedMessages(long dialogId, ArrayList<Integer> messageIds) {
+        if (messageIds == null || messageIds.isEmpty() || !IcegramConfig.isDeletedMessageMarkingEnabled()) {
+            return;
+        }
+        ArrayList<Integer> snapshot = new ArrayList<>(messageIds);
+        executeInStorageQueue(() -> captureExternallyDeletedMessagesInternal(dialogId, snapshot));
+    }
+
+    public void markCachedMessagesForLocalDelete(long dialogId, int maxMessageId, Runnable callback) {
+        executeInStorageQueue(() -> {
+            SQLiteCursor cursor = null;
+            try {
+                cursor = database.queryFinalized("SELECT mid FROM messages_v2 WHERE uid = ? AND mid <= ?", dialogId, maxMessageId);
+                while (cursor.next()) {
+                    int messageId = cursor.intValue(0);
+                    if (messageId > 0) {
+                        DeletedMessageTracker.getInstance().markLocalDelete(currentAccount, dialogId, messageId);
+                    }
+                }
+            } catch (Exception e) {
+                checkSQLException(e);
+            } finally {
+                if (cursor != null) {
+                    cursor.dispose();
+                }
+            }
+            if (callback != null) {
+                AndroidUtilities.runOnUIThread(callback);
+            }
+        });
+    }
+
+    private void captureExternallyDeletedMessagesInternal(long dialogId, ArrayList<Integer> messageIds) {
+        SQLiteCursor cursor = null;
+        SQLitePreparedStatement state = null;
+        try {
+            String ids = TextUtils.join(",", messageIds);
+            String query = dialogId == 0
+                    ? String.format(Locale.US, "SELECT uid, data FROM messages_v2 WHERE mid IN(%s) AND is_channel = 0", ids)
+                    : String.format(Locale.US, "SELECT uid, data FROM messages_v2 WHERE mid IN(%s) AND uid = %d", ids, dialogId);
+            cursor = database.queryFinalized(query);
+            database.beginTransaction();
+            state = database.executeFast("INSERT OR REPLACE INTO icegram_deleted_messages(account_id, dialog_id, mid, message_date, deleted_at, sender_id, text, media_type, media_path) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            while (cursor.next()) {
+                long messageDialogId = cursor.longValue(0);
+                NativeByteBuffer data = cursor.byteBufferValue(1);
+                if (data == null) {
+                    continue;
+                }
+                try {
+                    TLRPC.Message message = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
+                    if (message == null) {
+                        continue;
+                    }
+                    message.readAttachPath(data, getUserConfig().getClientUserId());
+                    boolean secret = DialogObject.isEncryptedDialog(messageDialogId) || MessageObject.isSecretMedia(message) || MessageObject.isEphemeral(message);
+                    TLRPC.MessageMedia media = MessageObject.getMedia(message);
+                    boolean ttl = message.ttl_period != 0 || message.ttl != 0 || media != null && media.ttl_seconds != 0;
+                    if (!DeletedMessageCapturePolicy.shouldCapture(IcegramConfig.isDeletedMessageMarkingEnabled(), messageDialogId,
+                            DeletedMessageTracker.getInstance().consumeLocalDelete(currentAccount, messageDialogId, message.id),
+                            IcegramConfig.isMessageHistoryExcluded(currentAccount, messageDialogId), secret, ttl) ||
+                            message instanceof TLRPC.TL_messageEmpty) {
+                        continue;
+                    }
+                    long senderId = 0;
+                    if (message.from_id instanceof TLRPC.TL_peerUser) {
+                        senderId = ((TLRPC.TL_peerUser) message.from_id).user_id;
+                    } else if (message.from_id instanceof TLRPC.TL_peerChannel) {
+                        senderId = -((TLRPC.TL_peerChannel) message.from_id).channel_id;
+                    } else if (message.from_id instanceof TLRPC.TL_peerChat) {
+                        senderId = -((TLRPC.TL_peerChat) message.from_id).chat_id;
+                    }
+                    String text = message.message == null ? "" : message.message;
+                    if (text.length() > ICEGRAM_MESSAGE_HISTORY_MAX_TEXT_LENGTH) {
+                        int end = ICEGRAM_MESSAGE_HISTORY_MAX_TEXT_LENGTH;
+                        if (Character.isHighSurrogate(text.charAt(end - 1))) {
+                            end--;
+                        }
+                        text = text.substring(0, end);
+                    }
+                    String mediaType = media == null ? "" : media.getClass().getSimpleName();
+                    String mediaPath = null;
+                    if (media != null) {
+                        File mediaFile = getFileLoader().getPathToMessage(message, false, false);
+                        if (mediaFile != null && mediaFile.isFile()) {
+                            mediaPath = mediaFile.getAbsolutePath();
+                        }
+                    }
+                    state.requery();
+                    state.bindInteger(1, currentAccount);
+                    state.bindLong(2, messageDialogId);
+                    state.bindInteger(3, message.id);
+                    state.bindInteger(4, message.date);
+                    state.bindInteger(5, getConnectionsManager().getCurrentTime());
+                    state.bindLong(6, senderId);
+                    state.bindString(7, text);
+                    state.bindString(8, mediaType);
+                    if (mediaPath == null) {
+                        state.bindNull(9);
+                    } else {
+                        state.bindString(9, mediaPath);
+                    }
+                    state.step();
+                } finally {
+                    data.reuse();
+                }
+            }
+            state.dispose();
+            state = null;
+            database.commitTransaction();
+            scheduleMessageHistoryPrune();
+        } catch (Exception e) {
+            checkSQLException(e);
+        } finally {
+            if (cursor != null) {
+                cursor.dispose();
+            }
+            if (state != null) {
+                state.dispose();
+            }
+        }
     }
 
     public void saveDeletedMessagesToHistory(long dialogId, ArrayList<Integer> messageIds) {
@@ -425,6 +594,7 @@ public class MessagesStorage extends BaseController {
         storageQueue.postRunnable(() -> {
             try {
                 database.executeFast("DELETE FROM icegram_message_history WHERE id NOT IN (SELECT id FROM icegram_message_history ORDER BY id DESC LIMIT " + ICEGRAM_MESSAGE_HISTORY_MAX_ENTRIES + ")").stepThis().dispose();
+                database.executeFast("DELETE FROM icegram_deleted_messages WHERE id NOT IN (SELECT id FROM icegram_deleted_messages WHERE account_id = " + currentAccount + " ORDER BY deleted_at DESC, id DESC LIMIT " + ICEGRAM_MESSAGE_HISTORY_MAX_ENTRIES + ") AND account_id = " + currentAccount).stepThis().dispose();
             } catch (Exception e) {
                 checkSQLException(e);
             } finally {
@@ -732,7 +902,8 @@ public class MessagesStorage extends BaseController {
             "ephemeral_messages",
             "widget_state",
             "widget_heights",
-            "icegram_message_history"
+            "icegram_message_history",
+            "icegram_deleted_messages"
     };
 
     public static void createTables(SQLiteDatabase database) throws SQLiteException {
@@ -979,6 +1150,8 @@ public class MessagesStorage extends BaseController {
         database.executeFast("CREATE TABLE icegram_message_history(id INTEGER PRIMARY KEY AUTOINCREMENT, dialog_id INTEGER, mid INTEGER, message_date INTEGER, changed_at INTEGER, event_type INTEGER, text TEXT);").stepThis().dispose();
         database.executeFast("CREATE INDEX IF NOT EXISTS icegram_message_history_changed_idx ON icegram_message_history(changed_at, id);").stepThis().dispose();
         database.executeFast("CREATE INDEX IF NOT EXISTS icegram_message_history_message_idx ON icegram_message_history(dialog_id, mid);").stepThis().dispose();
+        database.executeFast("CREATE TABLE icegram_deleted_messages(id INTEGER PRIMARY KEY AUTOINCREMENT, account_id INTEGER NOT NULL, dialog_id INTEGER NOT NULL, mid INTEGER NOT NULL, message_date INTEGER NOT NULL, deleted_at INTEGER NOT NULL, sender_id INTEGER NOT NULL, text TEXT, media_type TEXT, media_path TEXT, UNIQUE(account_id, dialog_id, mid));").stepThis().dispose();
+        database.executeFast("CREATE INDEX IF NOT EXISTS icegram_deleted_messages_dialog_idx ON icegram_deleted_messages(account_id, dialog_id, deleted_at DESC);").stepThis().dispose();
 
         database.executeFast("PRAGMA user_version = " + MessagesStorage.LAST_DB_VERSION).stepThis().dispose();
 

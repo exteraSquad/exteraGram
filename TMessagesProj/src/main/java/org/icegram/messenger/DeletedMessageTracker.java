@@ -64,12 +64,12 @@ public final class DeletedMessageTracker {
         externalDeletes.put(new Key(accountId, dialogId, messageId), nowMs + LOCAL_DELETE_TTL_MS);
     }
 
-    public synchronized boolean consumeExternalDelete(int accountId, long dialogId, int messageId) {
+    public synchronized boolean isExternalDelete(int accountId, long dialogId, int messageId) {
         long nowMs = System.currentTimeMillis();
         pruneExpired(externalDeletes, nowMs);
-        Long expiresAt = externalDeletes.remove(new Key(accountId, dialogId, messageId));
+        Long expiresAt = externalDeletes.get(new Key(accountId, dialogId, messageId));
         if (expiresAt == null && dialogId != 0) {
-            expiresAt = externalDeletes.remove(new Key(accountId, 0, messageId));
+            expiresAt = externalDeletes.get(new Key(accountId, 0, messageId));
         }
         return expiresAt != null && expiresAt > nowMs;
     }

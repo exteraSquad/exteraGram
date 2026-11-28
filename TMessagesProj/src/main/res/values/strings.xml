@@ -7,6 +7,29 @@
     <string name="IcegramHistoryExceptionAdd">Exclude a chat</string>
     <string name="IcegramHistoryExceptionResume">Resume saving for this chat</string>
     <string name="IcegramHistoryExceptionResumeInfo">Only future edits and deletions will be saved. Cleared versions cannot be restored.</string>
+    <string name="IcegramDeletedMarking">Mark deleted messages</string>
+    <string name="IcegramDeletedMarkingInfo">Deletes from your other devices also count as external. Only messages already received by this client can be captured. The in-chat mark is lost after restart; snapshots remain in the list.</string>
+    <string name="IcegramDeletedMessages">Deleted messages</string>
+    <string name="IcegramDeletedMessagesInfoShort">Browse snapshots captured by this client. Existing message-history Clear also clears these snapshots.</string>
+    <string name="IcegramDeletedMessagesLoading">Loading deleted-message snapshots…</string>
+    <string name="IcegramDeletedMessagesEmpty">No deleted-message snapshots</string>
+    <string name="IcegramDeletedMessagesNoText">No text or caption</string>
+    <string name="IcegramDeletedMessagesNoMedia">No media</string>
+    <string name="IcegramDeletedMessagesNoFile">No downloaded local file was available</string>
+    <string name="IcegramDeletedMessagesInfo">Message %1$d · deleted %2$s</string>
+    <string name="IcegramDeletedMessagesDetails">Chat: %1$s
+Message: %2$d
+Sent: %3$s
+Deleted: %4$s
+Sender ID: %5$d
+Media: %6$s
+Local file: %7$s
+
+%8$s</string>
+    <string name="IcegramDeletedMessagesPrevious">Previous page</string>
+    <string name="IcegramDeletedMessagesNext">Next page</string>
+    <string name="IcegramDeletedMessagesClose">Close</string>
+    <string name="IcegramDeletedMark">deleted</string>
     <string name="IcegramGhostQuickInfo">Toggle hidden online, typing, cloud read receipts and story views together. Does not change silent sending or local history.</string>
     <string name="IcegramGhostOptions">Ghost Mode controls</string>
     <string name="IcegramHideStoryViews">Hide story views</string>

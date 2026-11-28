@@ -10193,6 +10193,15 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     protected void deleteDialog(long did, int first, int onlyHistory, int max_id, boolean revoke, TLRPC.InputPeer peer, long taskId) {
+        if (first != 0 && max_id > 0 && onlyHistory != 2 && !DialogObject.isEncryptedDialog(did)) {
+            getMessagesStorage().markCachedMessagesForLocalDelete(did, max_id,
+                    () -> deleteDialogInternal(did, first, onlyHistory, max_id, revoke, peer, taskId));
+            return;
+        }
+        deleteDialogInternal(did, first, onlyHistory, max_id, revoke, peer, taskId);
+    }
+
+    private void deleteDialogInternal(long did, int first, int onlyHistory, int max_id, boolean revoke, TLRPC.InputPeer peer, long taskId) {
         if (onlyHistory == 2) {
             if (did == getUserConfig().getClientUserId()) {
                 getSavedMessagesController().deleteAllDialogs();
@@ -21477,6 +21486,7 @@ public class MessagesController extends BaseController implements NotificationCe
         LongSparseArray<ArrayList<Integer>> markContentAsReadMessagesFinal = markContentAsReadMessages;
         SparseIntArray markAsReadEncryptedFinal = markAsReadEncrypted;
         LongSparseArray<ArrayList<Integer>> deletedMessagesFinal = deletedMessages;
+        LongSparseArray<ArrayList<Integer>> externalDeletedMessagesFinal = externalDeletedMessages;
         LongSparseArray<ArrayList<Integer>> deletedQuickRepliesMessagesFinal = deletedQuickReplyMessages;
         LongSparseArray<ArrayList<Integer>> scheduledDeletedMessagesFinal = scheduledDeletedMessages;
         LongSparseArray<ArrayList<Integer>> scheduledDeletedMessagesSentFinal = scheduledDeletedMessagesSent;
@@ -21687,8 +21697,12 @@ public class MessagesController extends BaseController implements NotificationCe
             for (int a = 0, size = deletedMessages.size(); a < size; a++) {
                 long key = deletedMessages.keyAt(a);
                 ArrayList<Integer> arrayList = deletedMessages.valueAt(a);
+                ArrayList<Integer> externalIds = externalDeletedMessagesFinal == null ? null : externalDeletedMessagesFinal.get(key);
                 getMessagesStorage().getStorageQueue().postRunnable(() -> {
                     getMessagesStorage().saveDeletedMessagesToHistory(key, arrayList);
+                    if (externalIds != null) {
+                        getMessagesStorage().captureExternallyDeletedMessages(key, externalIds);
+                    }
                     ArrayList<Long> dialogIds = getMessagesStorage().markMessagesAsDeleted(key, arrayList, false, true, 0, 0);
                     getMessagesStorage().updateDialogsWithDeletedMessages(key, -key, arrayList, dialogIds);
                 });
@@ -23594,6 +23608,21 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void deleteMessagesRange(long dialogId, long channelId, int minDate, int maxDate, boolean forAll, Runnable callback) {
+        MessagesStorage storage = getMessagesStorage();
+        storage.getStorageQueue().postRunnable(() -> {
+            if (!DialogObject.isEncryptedDialog(dialogId)) {
+                ArrayList<Integer> cachedMessages = storage.getCachedMessagesInRange(dialogId, minDate, maxDate);
+                for (int messageId : cachedMessages) {
+                    if (messageId > 0) {
+                        DeletedMessageTracker.getInstance().markLocalDelete(currentAccount, dialogId, messageId);
+                    }
+                }
+            }
+            AndroidUtilities.runOnUIThread(() -> deleteMessagesRangeAfterLocalMark(dialogId, channelId, minDate, maxDate, forAll, callback));
+        });
+    }
+
+    private void deleteMessagesRangeAfterLocalMark(long dialogId, long channelId, int minDate, int maxDate, boolean forAll, Runnable callback) {
         TLRPC.TL_messages_deleteHistory req = new TLRPC.TL_messages_deleteHistory();
         req.peer = getInputPeer(dialogId);
         req.flags = (1 << 2) | (1 << 3);

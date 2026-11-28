@@ -16730,6 +16730,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             }
             currentTimeString = SpannableStringBuilder.valueOf(repeatString);
         }
+        if (currentMessageObject.deletedExternally) {
+            currentTimeString.append(" · ").append(getString(R.string.IcegramDeletedMark));
+        }
         timeTextWidth = timeWidth = (int) Math.ceil(Theme.chat_timePaint.measureText(currentTimeString, 0, currentTimeString == null ? 0 : currentTimeString.length()));
         if (additionalDrawableWidth != 0) {
             timeTextWidth = timeWidth += additionalDrawableWidth;

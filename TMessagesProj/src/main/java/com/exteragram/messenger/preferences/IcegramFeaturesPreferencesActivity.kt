@@ -41,6 +41,7 @@ class IcegramFeaturesPreferencesActivity : BasePreferencesActivity() {
         ULTRA_ECONOMY, ICE_PRESET, CLASSIC_INTERFACE, COMPACT_CACHE, LAZY_WIDGETS, ANIMATIONS, DATA,
         HIDE_PHONE, SAVE_BUTTON,
         MESSAGE_HISTORY_ENABLED, MESSAGE_HISTORY, HISTORY_EXCEPTIONS,
+        DELETED_MESSAGE_MARKING, DELETED_MESSAGES,
         GHOST_QUICK, GHOST_OPTIONS, GHOST_EXCEPTIONS, READ_ON_SEND, SILENT_SEND,
         AUTO_PROXY,
         UPSTREAM, PLUGINS, HIDE_CHANNEL_SPONSORED;
@@ -92,6 +93,10 @@ class IcegramFeaturesPreferencesActivity : BasePreferencesActivity() {
             subtext = getString(R.string.AyugramMessageHistoryInfo)))
         items.add(uButton(Item.HISTORY_EXCEPTIONS, getString(R.string.IcegramHistoryExceptions),
             subtext = getString(R.string.IcegramHistoryExceptionsInfo)))
+        items.add(uCheck(Item.DELETED_MESSAGE_MARKING, getString(R.string.IcegramDeletedMarking),
+            IcegramConfig.isDeletedMessageMarkingEnabled(), getString(R.string.IcegramDeletedMarkingInfo)))
+        items.add(uButton(Item.DELETED_MESSAGES, getString(R.string.IcegramDeletedMessages),
+            subtext = getString(R.string.IcegramDeletedMessagesInfoShort)))
         items.add(UItem.asShadow())
 
         items.add(UItem.asHeader(getString(R.string.IcegramNetwork)))
@@ -153,6 +158,8 @@ class IcegramFeaturesPreferencesActivity : BasePreferencesActivity() {
             Item.MESSAGE_HISTORY_ENABLED.id -> toggleBooleanSettingAndRefresh(item) { IcegramConfig.setMessageHistoryEnabled(it) }
             Item.MESSAGE_HISTORY.id -> presentFragment(MessageHistoryActivity())
             Item.HISTORY_EXCEPTIONS.id -> presentFragment(MessageHistoryExceptionsActivity())
+            Item.DELETED_MESSAGE_MARKING.id -> toggleBooleanSettingAndRefresh(item) { IcegramConfig.setDeletedMessageMarkingEnabled(it) }
+            Item.DELETED_MESSAGES.id -> presentFragment(DeletedMessagesActivity())
             Item.GHOST_QUICK.id -> toggleBooleanSettingAndRefresh(item) { GhostModeController.setEnabled(it) }
             Item.GHOST_OPTIONS.id -> presentFragment(AyugramPreferencesActivity())
             Item.GHOST_EXCEPTIONS.id -> presentFragment(GhostModeExceptionsActivity())

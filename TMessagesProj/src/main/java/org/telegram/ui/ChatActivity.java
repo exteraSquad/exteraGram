@@ -195,6 +195,8 @@ import com.google.zxing.common.detector.MathUtils;
 
 import org.telegram.PhoneFormat.PhoneFormat;
 import org.icegram.messenger.IcegramConfig;
+import org.icegram.messenger.DeletedMessageTracker;
+import org.icegram.messenger.DeletedMessageCapturePolicy;
 import org.telegram.messenger.AccountInstance;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
@@ -28970,6 +28972,21 @@ public class ChatActivity extends BaseFragment implements
         for (int a = 0; a < size; a++) {
             Integer mid = markAsDeletedMessages.get(a);
             MessageObject obj = chatAdapter != null && chatAdapter.isFiltered ? filteredMessagesDict.get(mid) :  messagesDict[loadIndex].get(mid);
+            if (obj != null && obj.messageOwner != null &&
+                    DeletedMessageTracker.getInstance().isExternalDelete(currentAccount, obj.getDialogId(), mid)) {
+                TLRPC.MessageMedia deletedMedia = MessageObject.getMedia(obj.messageOwner);
+                boolean deletedTtl = obj.messageOwner.ttl_period != 0 || obj.messageOwner.ttl != 0 || deletedMedia != null && deletedMedia.ttl_seconds != 0;
+                boolean deletedSecret = DialogObject.isEncryptedDialog(obj.getDialogId()) || MessageObject.isSecretMedia(obj.messageOwner) || MessageObject.isEphemeral(obj.messageOwner);
+                if (DeletedMessageCapturePolicy.shouldCapture(IcegramConfig.isDeletedMessageMarkingEnabled(), obj.getDialogId(), false,
+                        IcegramConfig.isMessageHistoryExcluded(currentAccount, obj.getDialogId()), deletedSecret, deletedTtl)) {
+                    obj.deleted = false;
+                    obj.deletedExternally = true;
+                    if (chatAdapter != null) {
+                        chatAdapter.invalidateRowWithMessageObject(obj);
+                    }
+                    continue;
+                }
+            }
             if (selectedObject != null && obj == selectedObject || obj != null && selectedObjectGroup != null && selectedObjectGroup == groupedMessagesMap.get(obj.getGroupId())) {
                 closeMenu();
             }

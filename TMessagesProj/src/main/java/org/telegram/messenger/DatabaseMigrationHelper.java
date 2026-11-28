@@ -1728,6 +1728,12 @@ public class DatabaseMigrationHelper {
             database.executeFast("PRAGMA user_version = 182").stepThis().dispose();
             version = 182;
         }
+        if (version == 182) {
+            database.executeFast("CREATE TABLE IF NOT EXISTS icegram_deleted_messages(id INTEGER PRIMARY KEY AUTOINCREMENT, account_id INTEGER NOT NULL, dialog_id INTEGER NOT NULL, mid INTEGER NOT NULL, message_date INTEGER NOT NULL, deleted_at INTEGER NOT NULL, sender_id INTEGER NOT NULL, text TEXT, media_type TEXT, media_path TEXT, UNIQUE(account_id, dialog_id, mid));").stepThis().dispose();
+            database.executeFast("CREATE INDEX IF NOT EXISTS icegram_deleted_messages_dialog_idx ON icegram_deleted_messages(account_id, dialog_id, deleted_at DESC);").stepThis().dispose();
+            database.executeFast("PRAGMA user_version = 183").stepThis().dispose();
+            version = 183;
+        }
 
         return version;
     }

@@ -26,9 +26,9 @@ public final class DeletedMessageCapturePolicyTest {
         tracker.markLocalDelete(0, -100, 7);
         check(tracker.consumeLocalDeleteForUpdate(0, 0, 7), "dialog-less update matches local marker");
         tracker.markExternalDelete(0, 0, 11);
-        check(tracker.consumeExternalDelete(0, -100, 11), "dialog-less external marker matches loaded dialog");
+        check(tracker.isExternalDelete(0, -100, 11), "dialog-less external marker matches loaded dialog");
         tracker.markExternalDelete(0, -100, 12);
-        check(!tracker.consumeExternalDelete(1, -100, 12), "external marker is account-scoped");
+        check(!tracker.isExternalDelete(1, -100, 12), "external marker is account-scoped");
         System.out.println("Deleted-message policy tests passed");
     }
 

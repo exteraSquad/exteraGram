@@ -7,6 +7,29 @@
     <string name="IcegramHistoryExceptionAdd">Исключить чат</string>
     <string name="IcegramHistoryExceptionResume">Возобновить сохранение для чата</string>
     <string name="IcegramHistoryExceptionResumeInfo">Будут сохраняться только будущие правки и удаления. Очищенные версии восстановить нельзя.</string>
+    <string name="IcegramDeletedMarking">Помечать удалённые сообщения</string>
+    <string name="IcegramDeletedMarkingInfo">Удаление с другого вашего устройства тоже считается внешним. Сохраняются только сообщения, которые этот клиент успел получить. Пометка в чате исчезает после перезапуска; снимки остаются в списке.</string>
+    <string name="IcegramDeletedMessages">Удалённые сообщения</string>
+    <string name="IcegramDeletedMessagesInfoShort">Снимки, полученные этим клиентом. Кнопка очистки в существующей истории удалит и эти снимки.</string>
+    <string name="IcegramDeletedMessagesLoading">Загрузка снимков удалённых сообщений…</string>
+    <string name="IcegramDeletedMessagesEmpty">Снимков удалённых сообщений нет</string>
+    <string name="IcegramDeletedMessagesNoText">Нет текста или подписи</string>
+    <string name="IcegramDeletedMessagesNoMedia">Нет медиа</string>
+    <string name="IcegramDeletedMessagesNoFile">Скачанного локального файла не было</string>
+    <string name="IcegramDeletedMessagesInfo">Сообщение %1$d · удалено %2$s</string>
+    <string name="IcegramDeletedMessagesDetails">Чат: %1$s
+Сообщение: %2$d
+Отправлено: %3$s
+Удалено: %4$s
+ID отправителя: %5$d
+Медиа: %6$s
+Локальный файл: %7$s
+
+%8$s</string>
+    <string name="IcegramDeletedMessagesPrevious">Предыдущая страница</string>
+    <string name="IcegramDeletedMessagesNext">Следующая страница</string>
+    <string name="IcegramDeletedMessagesClose">Закрыть</string>
+    <string name="IcegramDeletedMark">удалено</string>
     <string name="IcegramGhostQuickInfo">Одновременно скрывать онлайн, набор текста, прочтения облачных сообщений и просмотры историй. Не меняет отправку без звука и локальную историю.</string>
     <string name="IcegramGhostOptions">Настроить режим призрака</string>
     <string name="IcegramHideStoryViews">Скрывать просмотры историй</string>
