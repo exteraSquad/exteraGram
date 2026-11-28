@@ -57,7 +57,7 @@
 
 ## CI accounting and device status
 
-Task dispatches: 3/6. Do not cancel or attribute existing runs on other branches.
+Task dispatches: 4/6. Do not cancel or attribute existing runs on other branches.
 No device checks performed; host tests and CI are not on-device validation.
 
 ## Step 1 — official arm64 core dependency
@@ -336,3 +336,18 @@ The helper creates a new directory and does not overwrite prior measurements.
   Use this exact baseline, not the older #28 file, for the final size delta.
 - ADB is not installed in this environment. All documented graphics/memory/
   battery/Android process checks remain manual and unmeasured.
+
+Full run **46196370619** (#33), source
+`3a7fa62501dadbe119355a70f281d0a398e7654d`: native conversion/configuration,
+authenticated SOCKS lifecycle and license-audit job **passed**. Android release
+build is still running; no APK success is claimed yet. Host checks now include
+42 Java assertions plus all existing policy/history/ghost/sponsor/APK suites.
+
+Packaging audit while waiting: a generated copy of the official arm64 library
+changes bytes when passed through local `llvm-strip --strip-unneeded` (original
+SHA-256 `fc24833ba7dd48910e8f5868cbb359a5b1b5ac45b5af6d0b9f8db00b7c508721`).
+The existing Android packaging rules did not exempt this already-stripped Go
+library. Added a narrowly scoped `keepDebugSymbols` rule for **libgojni.so only**
+so the APK can retain the exact pinned native bytes instead of relying on
+stripping being idempotent. No existing library/signing rule is changed. This is
+a host packaging diagnostic, not an Android app/device measurement.

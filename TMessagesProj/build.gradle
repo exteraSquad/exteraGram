@@ -171,6 +171,7 @@ android {
         }
         jniLibs {
             useLegacyPackaging true
+            keepDebugSymbols += ['**/libgojni.so']
             pickFirsts += ['**/libc++_shared.so', '**/libshadowhook.so']
         }
     }
