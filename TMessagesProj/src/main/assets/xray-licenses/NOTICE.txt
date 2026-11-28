@@ -1,0 +1,23 @@
+Xray support in IceGram
+
+Thanks to the XTLS contributors for Xray-core (MPL-2.0) and libXray (MIT),
+and the Go authors for the runtime and generated gomobile bindings (BSD).
+No affiliation, endorsement, default subscriptions or bundled proxy servers.
+
+Official libXray release: v26.11.9, invoke API 3.
+Xray-core commit: 676eaf66f8f0.
+Go runtime: go1.27.3. golang.org/x/mobile commit: 197770444867.
+The unmodified native core is obtained from the official XTLS/libXray release;
+only non-arm64 AAR entries are removed. No upstream native code was changed.
+
+Official corresponding source:
+https://github.com/XTLS/libXray/tree/v26.11.9
+https://github.com/XTLS/Xray-core/tree/676eaf66f8f0
+https://github.com/golang/go/tree/go1.27.3
+https://github.com/golang/mobile/tree/197770444867
+
+Full primary license texts are in this directory. third-party/ preserves
+license, copyright, author and notice files from all embedded versioned Go
+modules; each module archive was verified against its embedded Go h1 sum.
+audit.json records exact modules, versions, checksums and notice files.
+Android/Keystore/device behavior is not established by this license audit.

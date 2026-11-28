@@ -44,7 +44,7 @@ class IcegramFeaturesPreferencesActivity : BasePreferencesActivity() {
         DELETED_MESSAGE_MARKING, DELETED_MESSAGES,
         GHOST_QUICK, GHOST_OPTIONS, GHOST_EXCEPTIONS, READ_ON_SEND, SILENT_SEND,
         AUTO_PROXY, XRAY,
-        UPSTREAM, PLUGINS, HIDE_CHANNEL_SPONSORED;
+        UPSTREAM, XRAY_CREDITS, PLUGINS, HIDE_CHANNEL_SPONSORED;
 
         val id: Int = ordinal + 1
     }
@@ -112,6 +112,8 @@ class IcegramFeaturesPreferencesActivity : BasePreferencesActivity() {
         }
 
         items.add(UItem.asHeader(getString(R.string.IcegramAbout)))
+        items.add(uButton(Item.XRAY_CREDITS, getString(R.string.IcegramXrayCredits),
+            R.drawable.msg_info, subtext = getString(R.string.IcegramXrayCreditsInfo)))
         items.add(uButton(Item.UPSTREAM, getString(R.string.IcegramAttribution),
             R.drawable.msg_info, subtext = IcegramConfig.UPSTREAM_URL))
         items.add(UItem.asShadow(getString(R.string.IcegramForkInfo)))
@@ -171,6 +173,7 @@ class IcegramFeaturesPreferencesActivity : BasePreferencesActivity() {
             Item.AUTO_PROXY.id -> presentFragment(AutoProxyPreferencesActivity())
             Item.XRAY.id -> presentFragment(XrayPreferencesActivity())
             Item.UPSTREAM.id -> Browser.openUrl(parentActivity, IcegramConfig.UPSTREAM_URL)
+            Item.XRAY_CREDITS.id -> presentFragment(XrayLicensesActivity())
             Item.PLUGINS.id -> presentFragment(PluginsActivity())
         }
     }

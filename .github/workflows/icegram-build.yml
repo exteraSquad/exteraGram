@@ -45,6 +45,8 @@ jobs:
           java-version: '17'
       - name: Test actual parser and configs with official native core
         run: python3 Tools/icegram/test-xray.py --native
+      - name: Audit notices against embedded Go module versions
+        run: python3 Tools/icegram/audit-xray-licenses.py
       - uses: actions/upload-artifact@v4
         with:
           name: icegram-xray-core-${{ github.run_number }}
@@ -132,6 +134,17 @@ jobs:
           ICEGRAM_STORE_PASSWORD: ${{ secrets.ICEGRAM_STORE_PASSWORD }}
           ICEGRAM_KEY_ALIAS: ${{ secrets.ICEGRAM_KEY_ALIAS }}
         run: python3 Tools/icegram/verify-apk.py --abi "$ICEGRAM_ABI"
+      - name: Verify packaged Xray native bytes, classes and notices
+        if: ${{ inputs.abi == 'arm64' && !inputs.r8_diagnostics_only }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess, sys
+          apks = [path for path in Path('TMessagesProj/build/outputs/apk').rglob('*.apk')
+                  if 'arm64' in str(path).lower() and 'release' in str(path).lower()]
+          assert len(apks) == 1, 'Expected one actual arm64 release APK'
+          subprocess.run([sys.executable, 'Tools/icegram/test-xray.py', '--apk', str(apks[0])], check=True)
+          PY
       - name: Record corresponding source revision
         if: ${{ !inputs.r8_diagnostics_only }}
         env:
@@ -151,6 +164,9 @@ jobs:
             ICEGRAM_BUILD.txt
             ICEGRAM_APK_VERIFICATION.json
             ICEGRAM.md
+            XRAY_LOG.md
+            Tools/icegram/xray-lock.json
+            TMessagesProj/src/main/assets/xray-licenses/
       - name: Export external R8 consumer rules
         if: ${{ always() && !cancelled() }}
         env:

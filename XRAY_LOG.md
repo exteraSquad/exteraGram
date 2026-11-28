@@ -209,3 +209,27 @@ Inspected with `gh run view 46195133950 --log-failed`. This is not a core build
 failure or a native-test pass. Recovery: vendor the unchanged 82,710-byte,
 SHA-256-pinned official test JAR with its original license/source attribution;
 remove network access for that test dependency. No signing configuration changed.
+
+## Step 8 — acknowledgments and complete notices
+
+- Added About IceGram → Xray acknowledgments and licenses, with full primary
+  license texts and individual dependency notices loaded off the UI thread.
+  README documents operation, direct-fetch privacy, process lifetime, soft
+  memory limits, official sources and manual-validation limitations.
+- Preserved official libXray MIT, Xray-core MPL-2.0, Go and gomobile BSD texts.
+  Existing project licenses and upstream acknowledgments were not removed.
+- Read the verified Android native binary's Go build info: **go1.27.3** and
+  **51 embedded modules**. All 50 versioned module archives were fetched from
+  the official Go module proxy and independently verified against their exact
+  embedded `h1` checksums. Their original LICENSE/NOTICE/COPYING/AUTHORS/PATENTS
+  files are preserved, including nested notices; the locally replaced official
+  libXray module is covered by its pinned-release MIT license.
+- Generated **55 notice files**, approximately 436 KiB on disk, plus an audited
+  inventory of module versions, source URLs and file SHA-256 values. This is
+  additional to the existing application's licenses, not a replacement.
+- CI now audits this inventory and, after signing verification, checks actual
+  APK native bytes/bindings/services/license assets. The signing steps and
+  secrets themselves are unchanged. License audit passes locally.
+- One multi-file patch failed at its final log hunk after applying earlier
+  files. Inspected the actual state before resuming; removed its empty workflow
+  step and did not replay completed additions.

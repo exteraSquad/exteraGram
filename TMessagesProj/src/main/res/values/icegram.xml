@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="IcegramXrayCredits">Xray acknowledgments and licenses</string>
+    <string name="IcegramXrayCreditsInfo">Thanks to the XTLS contributors: Xray-core (MPL-2.0), libXray (MIT), and Go / gomobile (BSD). Original third-party notices are preserved. No affiliation or endorsement.</string>
     <string name="IcegramXray">Xray / subscriptions</string>
     <string name="IcegramXrayEnabled">Use Xray</string>
     <string name="IcegramXrayInfo">Use your own subscription as a Telegram proxy. Nothing is added by default.</string>

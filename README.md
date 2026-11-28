@@ -56,6 +56,49 @@ Plugin SDK documentation is in [plugins-pysdk](plugins-pysdk/README.md).
 
 ## Credits and license
 
+### Personal Xray subscriptions (arm64)
+
+In **IceGram settings → Network → Xray / subscriptions**, add your own HTTPS
+subscription URL. There are no default Xray subscriptions, nodes or providers.
+Raw or base64-encoded v2rayN lists containing `vless`, `vmess`, `trojan` and `ss`
+links are supported by the pinned official native converter. Names and measured
+latencies are cached. Select a node or enable Xray to choose the best measured
+node. Update-now and deleting only a subscription's own nodes are available.
+
+Subscription URLs and node credentials are encrypted with Android Keystore /
+AES-GCM in no-backup storage; URLs are masked in settings. Fetching is direct
+HTTPS (not through the Telegram proxy). HTTP subscriptions and insecure TLS
+nodes are rejected. HTTPS latency probes go through candidates to `telegram.org`.
+The existing connected-network periodic schedule and ultra-economy pause apply.
+
+The official `XTLS/libXray` **v26.11.9** AAR is downloaded only after SHA-256
+verification against [`xray-lock.json`](Tools/icegram/xray-lock.json). Only
+arm64-v8a is packaged. No VPN, new foreground service or full geodata is added.
+Bound `:xray` serves authenticated random-credential loopback SOCKS; short-lived
+`:xray_probe` isolates native checks from the active transport. Telegram startup
+is skipped in both processes. Each Go runtime is configured before loading for
+two processors and a 64-MiB **soft Go memory limit**, not a total RSS cap.
+Android may reclaim background processes; lifetime/recovery still needs device
+testing. No CI result establishes on-device smoothness or battery consumption.
+
+Thanks to **XTLS** for [Xray-core](https://github.com/XTLS/Xray-core/tree/676eaf66f8f0)
+(MPL-2.0), [libXray](https://github.com/XTLS/libXray/tree/v26.11.9) (MIT), and the
+Go contributors for the runtime and gomobile wrappers (BSD). Official native code
+is unmodified. Full license texts and notices for **all 51 embedded Go modules**
+are preserved in [`assets/xray-licenses`](TMessagesProj/src/main/assets/xray-licenses)
+and accessible under **About IceGram → Xray acknowledgments and licenses**.
+Module notices were verified against the actual binary's embedded Go `h1` sums;
+[`audit-xray-licenses.py`](Tools/icegram/audit-xray-licenses.py) checks the inventory.
+The test-only vendored JSON-Java artifact retains its own license and is not an
+APK runtime dependency. These acknowledgments do not imply affiliation.
+
+See [`XRAY_LOG.md`](XRAY_LOG.md) for exact source/run IDs, APK measurements,
+limitations and reproducible manual-device checks. Run host checks with
+`python3 Tools/icegram/test-xray.py --java`; official-Linux native tests use
+`--native` and are distinct from Android device tests.
+
+### Existing upstream credits
+
 Based on [exteraGram](https://github.com/exteraSquad/exteraGram) and
 [Telegram for Android](https://github.com/DrKLO/Telegram).
 Upstream authorship and copyright notices are retained.
