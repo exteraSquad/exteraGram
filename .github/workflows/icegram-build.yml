@@ -177,6 +177,7 @@ jobs:
             ICEGRAM_APK_VERIFICATION.json
             ICEGRAM.md
             XRAY_LOG.md
+            XRAY2_LOG.md
             Tools/icegram/xray-lock.json
             TMessagesProj/src/main/assets/xray-licenses/
       - name: Export external R8 consumer rules
