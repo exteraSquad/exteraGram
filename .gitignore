@@ -7,6 +7,7 @@ build/
 obj/
 
 output-metadata.json
+/ICEGRAM_APK_VERIFICATION.json
 local.properties
 API_KEYS
 
@@ -29,6 +30,9 @@ invisible.txt
 
 # All API key files
 API_KEYS*
+!API_KEYS.example
+/google-services.json
+TMessagesProj/google-services.json
 
 # Kotlin compiler temp files
 .kotlin/

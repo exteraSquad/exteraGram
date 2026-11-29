@@ -64,6 +64,7 @@ public final class ProxyController {
     private static final String PINNED_PROXIES = "proxy_pinned";
     private static final String PINNED_PROXIES_ORDER = "proxy_pinned_order";
     private static final String PROXY_NAMES = "proxy_names";
+    private static final String AUTOMATIC_PROXIES = "proxy_automatic";
     private static final int PROXY_SERIALIZATION_VERSION = 5;
 
     private static final ProxyController INSTANCE = new ProxyController();
@@ -72,6 +73,7 @@ public final class ProxyController {
     private final HashSet<String> pinnedProxies = new HashSet<>();
     private final ArrayList<String> pinnedProxyOrder = new ArrayList<>();
     private final HashMap<String, String> proxyNames = new HashMap<>();
+    private final HashSet<String> automaticProxies = new HashSet<>();
     private SharedConfig.ProxyInfo currentProxy;
     private boolean loaded;
 
@@ -105,6 +107,7 @@ public final class ProxyController {
     public synchronized void saveProxyList() {
         ensureLoaded();
         ArrayList<SharedConfig.ProxyInfo> infoToSerialize = new ArrayList<>(proxyList);
+        infoToSerialize.removeIf(info -> info.xray);
         Collections.sort(infoToSerialize, (o1, o2) -> {
             long bias1 = currentProxy == o1 ? -200000 : 0;
             if (!o1.available) {
@@ -138,16 +141,51 @@ public final class ProxyController {
     }
 
     public synchronized SharedConfig.ProxyInfo addProxy(SharedConfig.ProxyInfo proxyInfo) {
+        return addProxy(proxyInfo, false);
+    }
+
+    public synchronized SharedConfig.ProxyInfo addAutomaticProxy(SharedConfig.ProxyInfo proxyInfo) {
+        return addProxy(proxyInfo, true);
+    }
+
+    public synchronized void addXrayProxy(SharedConfig.ProxyInfo proxyInfo) {
+        ensureLoaded();
+        proxyList.removeIf(info -> info.xray);
+        proxyList.add(0, proxyInfo);
+        syncProxyList();
+    }
+
+    public synchronized void removeXrayProxies() {
+        ensureLoaded();
+        proxyList.removeIf(info -> info.xray);
+        if (currentProxy != null && currentProxy.xray) currentProxy = null;
+        syncProxyList();
+    }
+
+    public synchronized boolean isAutomaticProxy(SharedConfig.ProxyInfo proxyInfo) {
+        ensureLoaded();
+        String proxyKey = getProxyKey(proxyInfo);
+        return !TextUtils.isEmpty(proxyKey) && automaticProxies.contains(proxyKey);
+    }
+
+    private SharedConfig.ProxyInfo addProxy(SharedConfig.ProxyInfo proxyInfo, boolean automatic) {
         ensureLoaded();
         int count = proxyList.size();
         for (int a = 0; a < count; a++) {
             SharedConfig.ProxyInfo info = proxyList.get(a);
             if (proxyInfo.settings.equals(info.settings)) {
+                if (!automatic && automaticProxies.remove(getProxyKey(info))) {
+                    save();
+                }
                 return info;
             }
         }
         proxyList.add(0, proxyInfo);
+        if (automatic) {
+            automaticProxies.add(getProxyKey(proxyInfo));
+        }
         syncProxyList();
+        save();
         saveProxyList();
         return proxyInfo;
     }
@@ -217,6 +255,7 @@ public final class ProxyController {
     }
 
     public synchronized String getDisplayName(SharedConfig.ProxyInfo proxyInfo) {
+        if (proxyInfo != null && proxyInfo.xray) return "Xray";
         if (proxyInfo == null) {
             return "";
         }
@@ -303,6 +342,9 @@ public final class ProxyController {
         String name = proxyNames.remove(oldProxyKey);
         if (!TextUtils.isEmpty(name)) {
             proxyNames.put(newProxyKey, name);
+            changed = true;
+        }
+        if (automaticProxies.remove(oldProxyKey)) {
             changed = true;
         }
         int pinnedIndex = pinnedProxyOrder.indexOf(oldProxyKey);
@@ -441,6 +483,7 @@ public final class ProxyController {
         boolean changed = proxyNames.remove(proxyKey) != null;
         changed |= pinnedProxies.remove(proxyKey);
         changed |= pinnedProxyOrder.remove(proxyKey);
+        changed |= automaticProxies.remove(proxyKey);
         if (changed) {
             save();
         }
@@ -448,12 +491,13 @@ public final class ProxyController {
 
     public synchronized void clearAll() {
         ensureLoaded();
-        if (pinnedProxies.isEmpty() && pinnedProxyOrder.isEmpty() && proxyNames.isEmpty()) {
+        if (pinnedProxies.isEmpty() && pinnedProxyOrder.isEmpty() && proxyNames.isEmpty() && automaticProxies.isEmpty()) {
             return;
         }
         pinnedProxies.clear();
         pinnedProxyOrder.clear();
         proxyNames.clear();
+        automaticProxies.clear();
         save();
     }
 
@@ -500,6 +544,7 @@ public final class ProxyController {
         pinnedProxies.clear();
         pinnedProxyOrder.clear();
         proxyNames.clear();
+        automaticProxies.clear();
         SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE);
         ProxySettings proxySettings = ProxySettings.fromSharedPreferences(preferences);
         boolean hasProxySettings = proxySettings.isValid();
@@ -627,6 +672,14 @@ public final class ProxyController {
                 }
             }
         }
+        java.util.Set<String> automaticKeys = preferences.getStringSet(AUTOMATIC_PROXIES, null);
+        if (automaticKeys != null) {
+            for (String key : automaticKeys) {
+                if (!TextUtils.isEmpty(key)) {
+                    automaticProxies.add(key);
+                }
+            }
+        }
         loaded = true;
         if (migratedLegacyNames) {
             save();
@@ -653,10 +706,16 @@ public final class ProxyController {
             }
             editor.putString(PROXY_NAMES, TextUtils.join("\n", encodedNames));
         }
+        if (automaticProxies.isEmpty()) {
+            editor.remove(AUTOMATIC_PROXIES);
+        } else {
+            editor.putStringSet(AUTOMATIC_PROXIES, new HashSet<>(automaticProxies));
+        }
         editor.apply();
     }
 
     private String getProxyKey(SharedConfig.ProxyInfo proxyInfo) {
+        if (proxyInfo != null && proxyInfo.xray) return "icegram:xray:local";
         return proxyInfo == null || TextUtils.isEmpty(proxyInfo.settings.getLink()) ? null : proxyInfo.settings.getLink();
     }
 

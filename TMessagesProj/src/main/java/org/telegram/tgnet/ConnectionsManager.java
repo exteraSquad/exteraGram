@@ -52,6 +52,7 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.StatsController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
+import org.icegram.messenger.GhostModeController;
 import org.telegram.utils.proxy.WebProxyConnectionTester;
 import org.telegram.utils.proxy.WebProxyTransport;
 import org.telegram.utils.proxy.ProxySettings;
@@ -457,19 +458,37 @@ public class ConnectionsManager extends BaseController {
 
     public int sendRequestSync(final TLObject object, final RequestDelegate onComplete, final QuickAckDelegate onQuickAck, final WriteToSocketDelegate onWriteToSocket, final int flags, final int datacenterId, final int connectionType, final boolean immediate) {
         final int requestToken = lastRequestToken.getAndIncrement();
-        sendRequestInternal(object, onComplete, null, onQuickAck, onWriteToSocket, flags, datacenterId, connectionType, immediate, requestToken);
+        sendRequestInternal(object, onComplete, null, onQuickAck, onWriteToSocket, flags, datacenterId, connectionType, immediate, requestToken,
+                GhostModeController.captureReadReceiptToken(currentAccount, object), GhostModeController.captureStoryViewToken(currentAccount, object), false);
         return requestToken;
     }
 
     public int sendRequest(final TLObject object, final RequestDelegate onComplete, final RequestDelegateTimestamp onCompleteTimestamp, final QuickAckDelegate onQuickAck, final WriteToSocketDelegate onWriteToSocket, final int flags, final int datacenterId, final int connectionType, final boolean immediate) {
         final int requestToken = lastRequestToken.getAndIncrement();
+        final long ghostReadToken = GhostModeController.captureReadReceiptToken(currentAccount, object);
+        final long ghostStoryToken = GhostModeController.captureStoryViewToken(currentAccount, object);
         Utilities.stageQueue.postRunnable(() -> {
-            sendRequestInternal(object, onComplete, onCompleteTimestamp, onQuickAck, onWriteToSocket, flags, datacenterId, connectionType, immediate, requestToken);
+            sendRequestInternal(object, onComplete, onCompleteTimestamp, onQuickAck, onWriteToSocket, flags, datacenterId, connectionType, immediate, requestToken,
+                    ghostReadToken, ghostStoryToken, false);
         });
         return requestToken;
     }
 
-    private void sendRequestInternal(TLObject object, RequestDelegate onComplete, RequestDelegateTimestamp onCompleteTimestamp, QuickAckDelegate onQuickAck, WriteToSocketDelegate onWriteToSocket, int flags, int datacenterId, int connectionType, boolean immediate, int requestToken) {
+    public int sendRequestForGhostRead(TLObject object, RequestDelegate completionBlock) {
+        if (!(object instanceof TLRPC.TL_messages_readHistory)
+                && !(object instanceof TLRPC.TL_channels_readHistory)) {
+            return sendRequest(object, completionBlock);
+        }
+        final int requestToken = lastRequestToken.getAndIncrement();
+        final long ghostReadToken = GhostModeController.captureReadReceiptToken(currentAccount, object);
+        final long ghostStoryToken = GhostModeController.captureStoryViewToken();
+        Utilities.stageQueue.postRunnable(() -> sendRequestInternal(object, completionBlock, null, null, null,
+                0, DEFAULT_DATACENTER_ID, ConnectionTypeGeneric, true, requestToken,
+                ghostReadToken, ghostStoryToken, true));
+        return requestToken;
+    }
+
+    private void sendRequestInternal(TLObject object, RequestDelegate onComplete, RequestDelegateTimestamp onCompleteTimestamp, QuickAckDelegate onQuickAck, WriteToSocketDelegate onWriteToSocket, int flags, int datacenterId, int connectionType, boolean immediate, int requestToken, long ghostReadToken, long ghostStoryToken, boolean allowGhostReadReceipt) {
         if (BuildVars.LOGS_ENABLED) {
             FileLog.d("send request " + object + " with token = " + requestToken);
         }
@@ -492,6 +511,36 @@ public class ConnectionsManager extends BaseController {
             }
             object = modifiedRequest;
             object = FeedRequestNormalizer.normalize(currentAccount, object);
+
+            if (org.icegram.messenger.UltraEconomyStories.suppress(object)) {
+                TLRPC.TL_error economyError = new TLRPC.TL_error();
+                economyError.code = -1001;
+                economyError.text = "ULTRA_ECONOMY_STORIES_DISABLED";
+                Utilities.stageQueue.postRunnable(() -> {
+                    if (onComplete != null) {
+                        onComplete.run(null, economyError);
+                    } else if (onCompleteTimestamp != null) {
+                        onCompleteTimestamp.run(null, economyError, 0);
+                    }
+                });
+                return;
+            }
+
+            GhostModeController.applyRequestPrivacy(object);
+            if (!allowGhostReadReceipt && (GhostModeController.shouldSuppressRequest(currentAccount, object)
+                    || GhostModeController.shouldDiscardQueuedReceipt(currentAccount, object, ghostReadToken, ghostStoryToken))) {
+                TLRPC.TL_error ghostModeError = new TLRPC.TL_error();
+                ghostModeError.code = -1000;
+                ghostModeError.text = "GHOST_MODE_SUPPRESSED";
+                Utilities.stageQueue.postRunnable(() -> {
+                    if (onComplete != null) {
+                        onComplete.run(null, ghostModeError);
+                    } else if (onCompleteTimestamp != null) {
+                        onCompleteTimestamp.run(null, ghostModeError, 0);
+                    }
+                });
+                return;
+            }
 
             NativeByteBuffer buffer = new NativeByteBuffer(object.getObjectSize());
             object.serializeToStream(buffer);
@@ -1064,6 +1113,8 @@ public class ConnectionsManager extends BaseController {
     }
 
     public static void setProxySettings(boolean enabled, ProxySettings settings) {
+        if (org.icegram.messenger.xray.XrayVpnController.beforeProxyChange(enabled, settings)) enabled = false;
+        org.icegram.messenger.xray.XrayController.onProxyChanged(enabled, settings);
         String address = "";
         int port = 0;
         String username = "";

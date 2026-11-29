@@ -1,0 +1,425 @@
+{
+  "archiveSha256": "1b1aa12124a7112af983a6cea74c77f27aadc6b650acf3c5a57019619ba9fa48",
+  "goVersion": "go1.27.3",
+  "modules": [
+    {
+      "module": "github.com/apernet/quic-go",
+      "version": "v0.63.1-0.20261004180939-a10df75c260c",
+      "h1": "h1:cxK8qTA0YCsj68A7zLYDCfPgMTOyt3ePkHh+oXEmYU0=",
+      "file": "third-party/github.com_apernet_quic-go.txt",
+      "source": "https://proxy.golang.org/github.com/apernet/quic-go/@v/v0.63.1-0.20261004180939-a10df75c260c.zip"
+    },
+    {
+      "module": "github.com/ghodss/yaml",
+      "version": "v1.0.1-0.20220118164431-d8423dcdf344",
+      "h1": "h1:Arcl6UOIS/kgO2nW3A65HN+7CMjSDP/gofXL4CZt1V4=",
+      "file": "third-party/github.com_ghodss_yaml.txt",
+      "source": "https://proxy.golang.org/github.com/ghodss/yaml/@v/v1.0.1-0.20220118164431-d8423dcdf344.zip"
+    },
+    {
+      "module": "github.com/google/uuid",
+      "version": "v1.6.0",
+      "h1": "h1:NIvaJDMOsjHA8n1jAhLSgzrAzy1Hgr+hNrb57e+94F0=",
+      "file": "third-party/github.com_google_uuid.txt",
+      "source": "https://proxy.golang.org/github.com/google/uuid/@v/v1.6.0.zip"
+    },
+    {
+      "module": "github.com/gorilla/websocket",
+      "version": "v1.5.3",
+      "h1": "h1:saDtZ6Pbx/0u+bgYQ3q96pZgCzfhKXGPqt7kZ72aNNg=",
+      "file": "third-party/github.com_gorilla_websocket.txt",
+      "source": "https://proxy.golang.org/github.com/gorilla/websocket/@v/v1.5.3.zip"
+    },
+    {
+      "module": "github.com/huin/goupnp",
+      "version": "v1.3.1",
+      "h1": "h1:n8259zVoE4BU7dBCQEUlwZK1h0Z3pxZ58ov0xbJuIQU=",
+      "file": "third-party/github.com_huin_goupnp.txt",
+      "source": "https://proxy.golang.org/github.com/huin/goupnp/@v/v1.3.1.zip"
+    },
+    {
+      "module": "github.com/jackpal/go-nat-pmp",
+      "version": "v1.1.0",
+      "h1": "h1:UInMLPV1VQdP860ggNiz0YxGvJH/bWzxL099y+1EdCs=",
+      "file": "third-party/github.com_jackpal_go-nat-pmp.txt",
+      "source": "https://proxy.golang.org/github.com/jackpal/go-nat-pmp/@v/v1.1.0.zip"
+    },
+    {
+      "module": "github.com/juju/ratelimit",
+      "version": "v1.0.2",
+      "h1": "h1:sRxmtRiajbvrcLQT7S+JbqU0ntsb9W2yhSdNN8tWfaI=",
+      "file": "third-party/github.com_juju_ratelimit.txt",
+      "source": "https://proxy.golang.org/github.com/juju/ratelimit/@v/v1.0.2.zip"
+    },
+    {
+      "module": "github.com/klauspost/compress",
+      "version": "v1.20.3",
+      "h1": "h1:zWNoFqq/lSuYQRim3dUXlXeA0IqwuZGicdG5ZTfY5j4=",
+      "file": "third-party/github.com_klauspost_compress.txt",
+      "source": "https://proxy.golang.org/github.com/klauspost/compress/@v/v1.20.3.zip"
+    },
+    {
+      "module": "github.com/klauspost/cpuid/v2",
+      "version": "v2.4.2",
+      "h1": "h1:xRw7IZEsAgVCp6trS/DgWbTAqpixhmywgVgBjYGg1bQ=",
+      "file": "third-party/github.com_klauspost_cpuid_v2.txt",
+      "source": "https://proxy.golang.org/github.com/klauspost/cpuid/v2/@v/v2.4.2.zip"
+    },
+    {
+      "module": "github.com/koron/go-ssdp",
+      "version": "v0.9.2",
+      "h1": "h1:s7YOSyV2Sch54U4+JGtiT+qgyUUKqbHbelgAV5PBCu0=",
+      "file": "third-party/github.com_koron_go-ssdp.txt",
+      "source": "https://proxy.golang.org/github.com/koron/go-ssdp/@v/v0.9.2.zip"
+    },
+    {
+      "module": "github.com/libp2p/go-nat",
+      "version": "v1.0.1-0.20250821073202-01afc089f138",
+      "h1": "h1:YohuNPT/1k3VcThCQlBZ43PCPWPfMRS1zcxWBF2SLK8=",
+      "file": "third-party/github.com_libp2p_go-nat.txt",
+      "source": "https://proxy.golang.org/github.com/libp2p/go-nat/@v/v1.0.1-0.20250821073202-01afc089f138.zip"
+    },
+    {
+      "module": "github.com/libp2p/go-netroute",
+      "version": "v0.4.0",
+      "h1": "h1:sZZx9hyANYUx9PZyqcgE/E1GUG3iEtTZHUEvdtXT7/Q=",
+      "file": "third-party/github.com_libp2p_go-netroute.txt",
+      "source": "https://proxy.golang.org/github.com/libp2p/go-netroute/@v/v0.4.0.zip"
+    },
+    {
+      "module": "github.com/metacubex/age",
+      "version": "v0.0.0-20260603010618-28d156b4ea78",
+      "h1": "h1:LqWr0vb9zDNuQS+jJd4fnRYk/SEI7KJ7TDe/L4WFK48=",
+      "file": "third-party/github.com_metacubex_age.txt",
+      "source": "https://proxy.golang.org/github.com/metacubex/age/@v/v0.0.0-20260603010618-28d156b4ea78.zip"
+    },
+    {
+      "module": "github.com/metacubex/hkdf",
+      "version": "v0.1.0",
+      "h1": "h1:fPA6VzXK8cU1foc/TOmGCDmSa7pZbxlnqhl3RNsthaA=",
+      "file": "third-party/github.com_metacubex_hkdf.txt",
+      "source": "https://proxy.golang.org/github.com/metacubex/hkdf/@v/v0.1.0.zip"
+    },
+    {
+      "module": "github.com/metacubex/hpke",
+      "version": "v0.1.0",
+      "h1": "h1:gu2jUNhraehWi0P/z5HX2md3d7L1FhPQE6/Q0E9r9xQ=",
+      "file": "third-party/github.com_metacubex_hpke.txt",
+      "source": "https://proxy.golang.org/github.com/metacubex/hpke/@v/v0.1.0.zip"
+    },
+    {
+      "module": "github.com/metacubex/mlkem",
+      "version": "v0.1.0",
+      "h1": "h1:wFClitonSFcmipzzQvax75beLQU+D7JuC+VK1RzSL8I=",
+      "file": "third-party/github.com_metacubex_mlkem.txt",
+      "source": "https://proxy.golang.org/github.com/metacubex/mlkem/@v/v0.1.0.zip"
+    },
+    {
+      "module": "github.com/miekg/dns",
+      "version": "v1.1.73",
+      "h1": "h1:uhT8nJxmTrPJYClxVxTCX+CVn6qnzSiybRk72Z6DgrE=",
+      "file": "third-party/github.com_miekg_dns.txt",
+      "source": "https://proxy.golang.org/github.com/miekg/dns/@v/v1.1.73.zip"
+    },
+    {
+      "module": "github.com/molecule-man/go-brrr",
+      "version": "v1.3.1",
+      "h1": "h1:EwaJUzRIlp/dFmIpzq4J17CA5Zi5OHo2vOGmu09hF1w=",
+      "file": "third-party/github.com_molecule-man_go-brrr.txt",
+      "source": "https://proxy.golang.org/github.com/molecule-man/go-brrr/@v/v1.3.1.zip"
+    },
+    {
+      "module": "github.com/pelletier/go-toml",
+      "version": "v1.9.5",
+      "h1": "h1:4yBQzkHv+7BHq2PQUZF3Mx0IYxG7LsP222s7Agd3ve8=",
+      "file": "third-party/github.com_pelletier_go-toml.txt",
+      "source": "https://proxy.golang.org/github.com/pelletier/go-toml/@v/v1.9.5.zip"
+    },
+    {
+      "module": "github.com/pion/dtls/v3",
+      "version": "v3.1.15",
+      "h1": "h1:okWk5LNwU21DfhvG8z4wm45knHVSPEdkihwp6BxfQcc=",
+      "file": "third-party/github.com_pion_dtls_v3.txt",
+      "source": "https://proxy.golang.org/github.com/pion/dtls/v3/@v/v3.1.15.zip"
+    },
+    {
+      "module": "github.com/pion/logging",
+      "version": "v0.2.4",
+      "h1": "h1:tTew+7cmQ+Mc1pTBLKH2puKsOvhm32dROumOZ655zB8=",
+      "file": "third-party/github.com_pion_logging.txt",
+      "source": "https://proxy.golang.org/github.com/pion/logging/@v/v0.2.4.zip"
+    },
+    {
+      "module": "github.com/pion/stun/v3",
+      "version": "v3.1.7",
+      "h1": "h1:uRXMTlGLf89WgItGNyZ6aR5jMTX0NBbybXADpQCzn+E=",
+      "file": "third-party/github.com_pion_stun_v3.txt",
+      "source": "https://proxy.golang.org/github.com/pion/stun/v3/@v/v3.1.7.zip"
+    },
+    {
+      "module": "github.com/pion/transport/v4",
+      "version": "v4.1.3",
+      "h1": "h1:Qf6b/NJRn8J0yJK/Ac/qq9oY6XcKiWiLf9Kxsi0x05o=",
+      "file": "third-party/github.com_pion_transport_v4.txt",
+      "source": "https://proxy.golang.org/github.com/pion/transport/v4/@v/v4.1.3.zip"
+    },
+    {
+      "module": "github.com/pion/transport/v5",
+      "version": "v5.1.5",
+      "h1": "h1:73fa352Y9dq85kCd9rzyBV7wd/qhAiBIuTtwzWO3WS0=",
+      "file": "third-party/github.com_pion_transport_v5.txt",
+      "source": "https://proxy.golang.org/github.com/pion/transport/v5/@v/v5.1.5.zip"
+    },
+    {
+      "module": "github.com/pires/go-proxyproto",
+      "version": "v0.16.0",
+      "h1": "h1:9KYT/fM3wpjT8bdMEj/7FBcoiUG1KyzEjRYnPu+vz7A=",
+      "file": "third-party/github.com_pires_go-proxyproto.txt",
+      "source": "https://proxy.golang.org/github.com/pires/go-proxyproto/@v/v0.16.0.zip"
+    },
+    {
+      "module": "github.com/quic-go/qpack",
+      "version": "v0.6.0",
+      "h1": "h1:g7W+BMYynC1LbYLSqRt8PBg5Tgwxn214ZZR34VIOjz8=",
+      "file": "third-party/github.com_quic-go_qpack.txt",
+      "source": "https://proxy.golang.org/github.com/quic-go/qpack/@v/v0.6.0.zip"
+    },
+    {
+      "module": "github.com/refraction-networking/utls",
+      "version": "v1.8.3-0.20261108164504-a13c59ffe98b",
+      "h1": "h1:Mi/DuaTxHeNIQ9g1ylZicAqa6Cb9wkHRiNtQH9uZ7Ts=",
+      "file": "third-party/github.com_refraction-networking_utls.txt",
+      "source": "https://proxy.golang.org/github.com/refraction-networking/utls/@v/v1.8.3-0.20261108164504-a13c59ffe98b.zip"
+    },
+    {
+      "module": "github.com/robfig/cron/v3",
+      "version": "v3.0.1",
+      "h1": "h1:WdRxkvbJztn8LMz/QEvLN5sBU+xKpSqwwUO1Pjr4qDs=",
+      "file": "third-party/github.com_robfig_cron_v3.txt",
+      "source": "https://proxy.golang.org/github.com/robfig/cron/v3/@v/v3.0.1.zip"
+    },
+    {
+      "module": "github.com/vishvananda/netlink",
+      "version": "v1.3.1",
+      "h1": "h1:3AEMt62VKqz90r0tmNhog0r/PpWKmrEShJU0wJW6bV0=",
+      "file": "third-party/github.com_vishvananda_netlink.txt",
+      "source": "https://proxy.golang.org/github.com/vishvananda/netlink/@v/v1.3.1.zip"
+    },
+    {
+      "module": "github.com/vishvananda/netns",
+      "version": "v0.0.5",
+      "h1": "h1:DfiHV+j8bA32MFM7bfEunvT8IAqQ/NzSJHtcmW5zdEY=",
+      "file": "third-party/github.com_vishvananda_netns.txt",
+      "source": "https://proxy.golang.org/github.com/vishvananda/netns/@v/v0.0.5.zip"
+    },
+    {
+      "module": "github.com/wlynxg/anet",
+      "version": "v0.0.5",
+      "h1": "h1:J3VJGi1gvo0JwZ/P1/Yc/8p63SoW98B5dHkYDmpgvvU=",
+      "file": "third-party/github.com_wlynxg_anet.txt",
+      "source": "https://proxy.golang.org/github.com/wlynxg/anet/@v/v0.0.5.zip"
+    },
+    {
+      "module": "github.com/xtls/libxray",
+      "version": "v0.0.0-00010101000000-000000000000",
+      "h1": "",
+      "file": "libXray-MIT.txt"
+    },
+    {
+      "module": "github.com/xtls/reality",
+      "version": "v0.0.0-20261108101329-4bb46b2afd8b",
+      "h1": "h1:fAn11r21QiUY2oAGwENWb5ummjhWwMcs2WzkbjDMh+k=",
+      "file": "third-party/github.com_xtls_reality.txt",
+      "source": "https://proxy.golang.org/github.com/xtls/reality/@v/v0.0.0-20261108101329-4bb46b2afd8b.zip"
+    },
+    {
+      "module": "github.com/xtls/xray-core",
+      "version": "v1.260327.1-0.20261109052709-676eaf66f8f0",
+      "h1": "h1:p2uoadP+ulClbJ9dn+QioF2SfBqRly6VoKJosHqwcRo=",
+      "file": "third-party/github.com_xtls_xray-core.txt",
+      "source": "https://proxy.golang.org/github.com/xtls/xray-core/@v/v1.260327.1-0.20261109052709-676eaf66f8f0.zip"
+    },
+    {
+      "module": "github.com/yuin/gopher-lua",
+      "version": "v1.1.2",
+      "h1": "h1:yF/FjE3hD65tBbt0VXLE13HWS9h34fdzJmrWRXwobGA=",
+      "file": "third-party/github.com_yuin_gopher-lua.txt",
+      "source": "https://proxy.golang.org/github.com/yuin/gopher-lua/@v/v1.1.2.zip"
+    },
+    {
+      "module": "go4.org/netipx",
+      "version": "v0.0.0-20260823151212-3075585bcbeb",
+      "h1": "h1:XBM4hvfwGAttkkiTIFfeigdfcL1xIfdKXqFdgiHGtDs=",
+      "file": "third-party/go4.org_netipx.txt",
+      "source": "https://proxy.golang.org/go4.org/netipx/@v/v0.0.0-20260823151212-3075585bcbeb.zip"
+    },
+    {
+      "module": "golang.org/x/crypto",
+      "version": "v0.58.0",
+      "h1": "h1:COkYLr4k7nDI4r6QtMML2AfzeIswWHAJthLS6K/M/54=",
+      "file": "third-party/golang.org_x_crypto.txt",
+      "source": "https://proxy.golang.org/golang.org/x/crypto/@v/v0.58.0.zip"
+    },
+    {
+      "module": "golang.org/x/crypto/x509roots/fallback",
+      "version": "v0.0.0-20261105095718-a1058eb15227",
+      "h1": "h1:/krupS5JpL2HJMg0bGYrXh1Zm4HXOexqCsevjyUbomk=",
+      "file": "third-party/golang.org_x_crypto_x509roots_fallback.txt",
+      "source": "https://proxy.golang.org/golang.org/x/crypto/x509roots/fallback/@v/v0.0.0-20261105095718-a1058eb15227.zip"
+    },
+    {
+      "module": "golang.org/x/exp",
+      "version": "v0.0.0-20261106192419-47ce03d25ef0",
+      "h1": "h1:1GO4fJiyGakz0Liu2Ve1qPAwQYPkKlG1Q8iO2CYjtFA=",
+      "file": "third-party/golang.org_x_exp.txt",
+      "source": "https://proxy.golang.org/golang.org/x/exp/@v/v0.0.0-20261106192419-47ce03d25ef0.zip"
+    },
+    {
+      "module": "golang.org/x/mobile",
+      "version": "v0.0.0-20261011034528-197770444867",
+      "h1": "h1:rav73cdd7OQUPgt1aIFbZQTiPNnjfueKXvfOiLCY0Ss=",
+      "file": "third-party/golang.org_x_mobile.txt",
+      "source": "https://proxy.golang.org/golang.org/x/mobile/@v/v0.0.0-20261011034528-197770444867.zip"
+    },
+    {
+      "module": "golang.org/x/net",
+      "version": "v0.62.0",
+      "h1": "h1:18ELalfM5+XNRwzM2nYqXsZQ9ByS1uhj2O/U7+5jqRY=",
+      "file": "third-party/golang.org_x_net.txt",
+      "source": "https://proxy.golang.org/golang.org/x/net/@v/v0.62.0.zip"
+    },
+    {
+      "module": "golang.org/x/sync",
+      "version": "v0.24.0",
+      "h1": "h1:iqiDrGoDgyuvAKrhLQthUEzU/R378N78gXbBjxed7oA=",
+      "file": "third-party/golang.org_x_sync.txt",
+      "source": "https://proxy.golang.org/golang.org/x/sync/@v/v0.24.0.zip"
+    },
+    {
+      "module": "golang.org/x/sys",
+      "version": "v0.49.0",
+      "h1": "h1:XbzkgYJHdqh/8m2Uu0W/dQv8nktxx4BFHp1M0gROTXA=",
+      "file": "third-party/golang.org_x_sys.txt",
+      "source": "https://proxy.golang.org/golang.org/x/sys/@v/v0.49.0.zip"
+    },
+    {
+      "module": "golang.org/x/text",
+      "version": "v0.43.0",
+      "h1": "h1:1QivrlhwAsnMOcqgOdl9my7s9OyZl8O5/UGUTJVXoWc=",
+      "file": "third-party/golang.org_x_text.txt",
+      "source": "https://proxy.golang.org/golang.org/x/text/@v/v0.43.0.zip"
+    },
+    {
+      "module": "golang.zx2c4.com/wireguard",
+      "version": "v0.0.0-20261024220952-b3bc704ef0ee",
+      "h1": "h1:hByBPN/P/BVzJ591rJfvNhdoL94vmBtRbnVw77QJL20=",
+      "file": "third-party/golang.zx2c4.com_wireguard.txt",
+      "source": "https://proxy.golang.org/golang.zx2c4.com/wireguard/@v/v0.0.0-20261024220952-b3bc704ef0ee.zip"
+    },
+    {
+      "module": "google.golang.org/genproto/googleapis/rpc",
+      "version": "v0.0.0-20261104224025-d1e00e9f33ab",
+      "h1": "h1:8sYjjefPfQ+FZEh1ZwBAqK/NifJVhOxut8nRh3SJzZM=",
+      "file": "third-party/google.golang.org_genproto_googleapis_rpc.txt",
+      "source": "https://proxy.golang.org/google.golang.org/genproto/googleapis/rpc/@v/v0.0.0-20261104224025-d1e00e9f33ab.zip"
+    },
+    {
+      "module": "google.golang.org/grpc",
+      "version": "v1.85.0",
+      "h1": "h1:BPBCfuVRQ1qvBhKDOq9uvQllMvO59rKsYhXpp7Dd8vw=",
+      "file": "third-party/google.golang.org_grpc.txt",
+      "source": "https://proxy.golang.org/google.golang.org/grpc/@v/v1.85.0.zip"
+    },
+    {
+      "module": "google.golang.org/protobuf",
+      "version": "v1.36.12",
+      "h1": "h1:pJOKDDOyeXErUroCihFAd5LQuwXBSpVnKGrj5o/fwxc=",
+      "file": "third-party/google.golang.org_protobuf.txt",
+      "source": "https://proxy.golang.org/google.golang.org/protobuf/@v/v1.36.12.zip"
+    },
+    {
+      "module": "gopkg.in/yaml.v2",
+      "version": "v2.4.0",
+      "h1": "h1:D8xgwECY7CYvx+Y2n4sBz93Jn9JRvxdiyyo8CTfuKaY=",
+      "file": "third-party/gopkg.in_yaml.v2.txt",
+      "source": "https://proxy.golang.org/gopkg.in/yaml.v2/@v/v2.4.0.zip"
+    },
+    {
+      "module": "layeh.com/gopher-luar",
+      "version": "v1.0.11",
+      "h1": "h1:8zJudpKI6HWkoh9eyyNFaTM79PY6CAPcIr6X/KTiliw=",
+      "file": "third-party/layeh.com_gopher-luar.txt",
+      "source": "https://proxy.golang.org/layeh.com/gopher-luar/@v/v1.0.11.zip"
+    },
+    {
+      "module": "lukechampine.com/blake3",
+      "version": "v1.4.1",
+      "h1": "h1:I3Smz7gso8w4/TunLKec6K2fn+kyKtDxr/xcQEN84Wg=",
+      "file": "third-party/lukechampine.com_blake3.txt",
+      "source": "https://proxy.golang.org/lukechampine.com/blake3/@v/v1.4.1.zip"
+    }
+  ],
+  "licenseSources": {
+    "libXray-MIT.txt": "https://raw.githubusercontent.com/XTLS/libXray/v26.11.9/LICENSE",
+    "Xray-core-MPL-2.0.txt": "https://raw.githubusercontent.com/XTLS/Xray-core/676eaf66f8f0/LICENSE",
+    "Go-BSD.txt": "https://raw.githubusercontent.com/golang/go/go1.27.3/LICENSE",
+    "gomobile-BSD.txt": "https://raw.githubusercontent.com/golang/mobile/197770444867/LICENSE"
+  },
+  "files": {
+    "Go-BSD.txt": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+    "NOTICE.txt": "89d4881e0d31d2aa592cf1ece515a4d57eb5d2824125f1f3290cd6a5503bb508",
+    "Xray-core-MPL-2.0.txt": "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5",
+    "gomobile-BSD.txt": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+    "libXray-MIT.txt": "992cf88a505936a11bd0fff17b7842abd9411e8da41fd69f22f47ae915e9d198",
+    "third-party/github.com_apernet_quic-go.txt": "cfd3ca5b1a7906236a7f5a28654219717f147e03f7bc47f9d8667a7f13e7d4db",
+    "third-party/github.com_ghodss_yaml.txt": "22421e419c2f111461f67fd1f972d56bffef60ee5004dec7c8d0a865dd5d2ec9",
+    "third-party/github.com_google_uuid.txt": "9c6cab774740c511aef9e0a7f9eba75c220b552fad6f5e72671ce70eb2ad2732",
+    "third-party/github.com_gorilla_websocket.txt": "0225d6c1a1751c0d28d17c3c57f19ad41e9b92f58094419a5c931eb89af74a98",
+    "third-party/github.com_huin_goupnp.txt": "5a69f314e1475dfb775ee775e1a385590deafe6cf4733625f741e65e0d2ff2d9",
+    "third-party/github.com_jackpal_go-nat-pmp.txt": "1bf3acfe7615fc66ae45322ac045b88142811436321e7a5645e897b80b9c5cee",
+    "third-party/github.com_juju_ratelimit.txt": "fed114d1ea6bf874d4ed9a39d5c24cb8a16eca89de8cb5ef708cf57d8c5d0d94",
+    "third-party/github.com_klauspost_compress.txt": "fc448fb4fb131312feaf4b446637982a219ad22f1a08565886b180f0412df67d",
+    "third-party/github.com_klauspost_cpuid_v2.txt": "c744ddd4c46fa7850ed1730397cfd4d4bf7427d22d4fc5bde8ba2a317ce8a75e",
+    "third-party/github.com_koron_go-ssdp.txt": "c389de5d92baf6b3a7f3e5935bf78e70a8d9af1c16692ca2dde80d71739d85cc",
+    "third-party/github.com_libp2p_go-nat.txt": "079ab77534e74f2345616778c5b42af3fd0260583126214d4a710581762ea636",
+    "third-party/github.com_libp2p_go-netroute.txt": "a3fbe427385201056a8baf06bc45cd2e434f7d64311a3fe430df5caf7c468200",
+    "third-party/github.com_metacubex_age.txt": "7d9d6e00087403db7a994c85d593074b3074b17119a2fe8a57ce0c24f62077ab",
+    "third-party/github.com_metacubex_hkdf.txt": "d73e611fbd7032ebcae0b59aa4e437d5cfea81718c36c962c5d8ac99bb7d1a0a",
+    "third-party/github.com_metacubex_hpke.txt": "add4737b60f4db1ee433a39e70b538c0f2906ea856e0db836f0416eacf08f950",
+    "third-party/github.com_metacubex_mlkem.txt": "870be995cdac0f8b279d5d79d036d1fd5c1fb8b1031821dc12caab7c71b43065",
+    "third-party/github.com_miekg_dns.txt": "aad13c60a6ab8eef8d3c0a559775fe5938f115c4e46eec24a6276a1973ab6d28",
+    "third-party/github.com_molecule-man_go-brrr.txt": "ba1387389c4ace7a03cc47b8a8f022ad3a4b5aa35615dd643d990dc3a8fb8f32",
+    "third-party/github.com_pelletier_go-toml.txt": "3040985d3b20fa0ac8bcf332fd9b3d33df9d8fc5a4fffc1cb11dd5dc4d68c6f9",
+    "third-party/github.com_pion_dtls_v3.txt": "4111b47afb08c8e4bb885a1628a6aa69b7627dc4cc99f510df9220b978ea5bf4",
+    "third-party/github.com_pion_logging.txt": "441a9def34b375741f84c296acafa77b606036d4b733f0683054d211d3103a3d",
+    "third-party/github.com_pion_stun_v3.txt": "027c3c6626bddccd8bd0b144a432143df9eb0819bbc4a8223e57462d15c844a5",
+    "third-party/github.com_pion_transport_v4.txt": "e4b398440b65d4c0734082572954f5e081a98079f3947388d0e11780298f3fbf",
+    "third-party/github.com_pion_transport_v5.txt": "a0a8148b16c53616b7ec6166c34a4f2fa1d03d81c14dc163cd7c17a8a01e3b4f",
+    "third-party/github.com_pires_go-proxyproto.txt": "fd1c304099e54e922790f8d3f33b1225a1aaf0d5619b7bb6b7ee2b2b30cf0fc7",
+    "third-party/github.com_quic-go_qpack.txt": "baed41c242a23c71f76b90efb9fd63b855df1996052c6b14409e298b1174e702",
+    "third-party/github.com_refraction-networking_utls.txt": "50436701a0e045e0104fa5d0de9de61c26c10cd7b50e18af76f261ff6a73edd6",
+    "third-party/github.com_robfig_cron_v3.txt": "547698421ba6d3539b90441cbd09350dfa51cd09e80e78d6a72aa06bf0382a72",
+    "third-party/github.com_vishvananda_netlink.txt": "3344dc1c6c52d3086d8faa180203d7620f2a1009f436c6d744124acb08b99364",
+    "third-party/github.com_vishvananda_netns.txt": "cdb1c9f15b6622d69c1ee67007e58d2aa11adf4902ef097dbfd434a180157de3",
+    "third-party/github.com_wlynxg_anet.txt": "d28cdff5db404fbbdb4f30845019cd02dfdeb90c305b1dcf2a456cec21aac8c9",
+    "third-party/github.com_xtls_reality.txt": "67ec3b6ede770f7e23d0e37d8bc7583e3e8faed07dd7d1f47a6e8c814d9b0893",
+    "third-party/github.com_xtls_xray-core.txt": "84cf90724423540cb42e3d219fc01b33d1cd6aa5d28c8adc4346a5e7fd842953",
+    "third-party/github.com_yuin_gopher-lua.txt": "bde4a6f7a72d7384250f1dae7e3af2f1f71d4206724b18a9424820000f2578c2",
+    "third-party/go4.org_netipx.txt": "6bd9e883727ea4ab01550cd5e2cb7910fb5b8eb5e0eca416cc6c436c3614afaa",
+    "third-party/golang.org_x_crypto.txt": "df6cf338f3b9090ab5d09005f6e070b998ccb1734cf8369c1fea9b4bbde63df5",
+    "third-party/golang.org_x_crypto_x509roots_fallback.txt": "ace7d1d7bd99b6251ef7ee5ec2bef93609831b129dc99362d71db398682e711c",
+    "third-party/golang.org_x_exp.txt": "bb44a1afe0e82f4275943e710e5d201737fb04fa43b2e27a51bcf08378e6b4cc",
+    "third-party/golang.org_x_mobile.txt": "b3ad0da2d626080facae39e206c8f6cbdb44e09bfe6bcb4922bb178ec6d233b4",
+    "third-party/golang.org_x_net.txt": "a376495c9b15c919009e0505f411ac0bef2c3fd73ad0574bc3b9328c558397f7",
+    "third-party/golang.org_x_sync.txt": "1308fe1bae6a7bff07f094c4777955633877f9b8a104dcb8d4ec799600773220",
+    "third-party/golang.org_x_sys.txt": "2a7dca6b9a8ced8a52ad1d3a21df950876761714cae2ec5961c180da843a1806",
+    "third-party/golang.org_x_text.txt": "6b86090aef623de82ca267a47c0e2469ef1bf61d1c35cb4d800155abcb088c31",
+    "third-party/golang.zx2c4.com_wireguard.txt": "5f3dbcea9e606017d7905d6bf6e0372cd54e844e07cec166e4597f6ab3561d26",
+    "third-party/google.golang.org_genproto_googleapis_rpc.txt": "de7b2ac0965a9072b825c9bed215bffd4854d163238058cfe224b05c6b39afa8",
+    "third-party/google.golang.org_grpc.txt": "c30234276b890920549d262ae76993d2fb616f1fe7711907bf246aca47563e31",
+    "third-party/google.golang.org_protobuf.txt": "ede01446bab182b2e2ab4e026cbcfebf19014d5a9bc847e059b7ce9d095a292d",
+    "third-party/gopkg.in_yaml.v2.txt": "f8898fc301766cff8fe3ba1bafd05e717cc7cbe3fafb20b122d96a1980b7b3e5",
+    "third-party/layeh.com_gopher-luar.txt": "e288b35192d55c13d1c3d5b69d140c2fef94fff7872f1cc5c92880aafde68126",
+    "third-party/lukechampine.com_blake3.txt": "68b6091db17d4ec8c41d4264fc2c39af1ea658f21dd84ed16165109e4f882c34"
+  }
+}

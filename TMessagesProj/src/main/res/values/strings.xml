@@ -1,6 +1,42 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="AppName">Telegram</string>
+    <string name="IcegramSettings">IceGram Settings</string>
+    <string name="IcegramProxyAutoBadge">Auto</string>
+    <string name="IcegramHistoryExceptions">Message history exceptions</string>
+    <string name="IcegramHistoryExceptionsInfo">Do not save history for selected chats. Adding a chat also clears its already saved versions. Secret and self-destructing messages are always excluded.</string>
+    <string name="IcegramHistoryExceptionAdd">Exclude a chat</string>
+    <string name="IcegramHistoryExceptionResume">Resume saving for this chat</string>
+    <string name="IcegramHistoryExceptionResumeInfo">Only future edits and deletions will be saved. Cleared versions cannot be restored.</string>
+    <string name="IcegramDeletedMarking">Mark deleted messages</string>
+    <string name="IcegramDeletedMarkingInfo">Deletes from your other devices also count as external. Only messages already received by this client can be captured. The in-chat mark is lost after restart; snapshots remain in the list.</string>
+    <string name="IcegramDeletedMessages">Deleted messages</string>
+    <string name="IcegramDeletedMessagesInfoShort">Browse snapshots captured by this client. Existing message-history Clear also clears these snapshots.</string>
+    <string name="IcegramDeletedMessagesLoading">Loading deleted-message snapshots…</string>
+    <string name="IcegramDeletedMessagesEmpty">No deleted-message snapshots</string>
+    <string name="IcegramDeletedMessagesNoText">No text or caption</string>
+    <string name="IcegramDeletedMessagesNoMedia">No media</string>
+    <string name="IcegramDeletedMessagesNoFile">No downloaded local file was available</string>
+    <string name="IcegramDeletedMessagesInfo">Message %1$d · deleted %2$s</string>
+    <string name="IcegramDeletedMessagesDetails">Chat: %1$s
+Message: %2$d
+Sent: %3$s
+Deleted: %4$s
+Sender ID: %5$d
+Media: %6$s
+Local file: %7$s
+
+%8$s</string>
+    <string name="IcegramDeletedMessagesPrevious">Previous page</string>
+    <string name="IcegramDeletedMessagesNext">Next page</string>
+    <string name="IcegramDeletedMessagesClose">Close</string>
+    <string name="IcegramDeletedMark">deleted</string>
+    <string name="IcegramGhostQuickInfo">Toggle hidden online, typing, cloud read receipts and story views together. Does not change silent sending or local history.</string>
+    <string name="IcegramGhostOptions">Ghost Mode controls</string>
+    <string name="IcegramHideStoryViews">Hide story views</string>
+    <string name="IcegramHideStoryViewsInfo">Do not send story view receipts. Replying or reacting to a story can still reveal your view on the server.</string>
+    <string name="IcegramSilentSend">Send without sound</string>
+    <string name="IcegramSilentSendInfo">Send supported cloud messages, media and forwards silently. This does not hide your online status or affect secret-chat service messages.</string>
+    <string name="AppName">icegram</string>
     <string name="AppNameBeta">Telegram Beta</string>
     <string name="LanguageName">English</string>
     <string name="English">English</string>
@@ -11680,4 +11716,28 @@
     <string name="FpnvConsentSimSlot">SIM Slot</string>
     <string name="FpnvConsentSimSlotValue">SIM %1$d</string>
     <string name="FpnvConsentPhoneNumber">Phone Number</string>
+    <string name="IcegramUltraEconomy">Ultra economy mode</string>
+    <string name="IcegramUltraEconomyInfo">Text-first interface with optional battery-saving restrictions. The standard input button layout stays intact for reliable sending; media, recording, emoji and sticker actions are blocked while enabled. Messages, calls and new-message notifications remain enabled. Savings depend on your device, display and usage; they are not guaranteed. Turning the mode off restores the settings saved before applying it.</string>
+    <string name="IcegramUltraOptions">Battery-saving options</string>
+    <string name="IcegramUltraFeedback">Silent interface without vibration</string>
+    <string name="IcegramUltraFeedbackInfo">Disable interface clicks, chat send/receive sounds and touch feedback. Restore previous interface preferences when disabled. System message-notification sounds and call ringtones remain unchanged.</string>
+    <string name="IcegramUltraNotifications">Text-only notifications</string>
+    <string name="IcegramUltraNotificationsInfo">Keep new-message alerts, text and reply actions, without avatars, large images or media attachments. Notification sounds and call alerts are not disabled.</string>
+    <string name="IcegramUltraBackground">Pause fork background jobs</string>
+    <string name="IcegramUltraBackgroundInfo">Pause periodic auto-proxy refresh, plugin and analyzer update checks and phonebook sync. The fork app updater is already disabled. Keep the current proxy, Telegram connection, incoming messages and calls.</string>
+    <string name="IcegramUltraEffects">No decorative effects</string>
+    <string name="IcegramUltraEffectsInfo">Disable blur, glass, wallpaper motion and parallax, profile backgrounds, message and reaction effects. Reuse native power-saving flags without changing other people’s profile data.</string>
+    <string name="IcegramUltraStories">Hide and stop loading stories</string>
+    <string name="IcegramUltraStoriesInfo">Reuse Hide Stories, pause story polling and block story-feed, profile, search and preview requests. Cached stories are not deleted.</string>
+    <string name="IcegramUltraSensors">Disable raise-to-ear sensors</string>
+    <string name="IcegramUltraSensorsInfo">Turn off raise to listen and raise to record, and stop their active sensors. Call proximity sensing remains unchanged.</string>
+    <string name="IcegramUltraBlackTheme">AMOLED black theme</string>
+    <string name="IcegramUltraBlackThemeInfo">Use the existing Monet Black theme when available (Android 12+). Save the current theme and automatic night mode without removing your wallpapers. No change on unsupported devices.</string>
+    <string name="IcegramUltraRefreshRate">Prefer a 60 Hz interface</string>
+    <string name="IcegramUltraRefreshRateInfo">Request at most 60 Hz for app windows on high-refresh displays. Android makes the final choice. Restore previous window preferences when disabled.</string>
+    <string name="IcegramUltraOptionsInfo">All options are selected each time you enable the mode. Turn any option off to restore its previous settings. Overlapping restrictions stay in effect while another selected option requires them. Static cached media may remain visible.</string>
+    <string name="IcegramUltraNativePower">Telegram power saving</string>
+    <string name="IcegramUltraAutodownload">No automatic media downloads</string>
+    <string name="IcegramUltraAutodownloadInfo">Disable every media type on mobile data, Wi-Fi and roaming. Manual downloads and sending messages remain available.</string>
+    <string name="IcegramUltraNativePowerInfo">Use the existing animations and power-saving settings: no video or GIF autoplay, sticker and emoji animation, interface effects or media preloading.</string>
 </resources>

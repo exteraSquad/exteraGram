@@ -52,6 +52,9 @@ import androidx.core.graphics.ColorUtils;
 import androidx.core.util.Consumer;
 
 import com.exteragram.messenger.ExteraConfig;
+import org.icegram.messenger.IcegramConfig;
+import org.icegram.messenger.DeletedMessageTracker;
+import org.icegram.messenger.GhostModeController;
 import com.exteragram.messenger.plugins.hooks.PluginsHooks;
 import com.exteragram.messenger.plugins.PluginsController;
 import com.exteragram.messenger.regdate.RegDateController;
@@ -1259,6 +1262,7 @@ public class MessagesController extends BaseController implements NotificationCe
     public static int PROMO_TYPE_OTHER = 2;
 
     private static class ReadTask {
+        public long ghostReadToken;
         public long dialogId;
         public long replyId;
         public long monoForumPeerId;
@@ -1639,7 +1643,9 @@ public class MessagesController extends BaseController implements NotificationCe
             RemoteUtils.sharedPreferences.registerOnSharedPreferenceChangeListener(hideAdsConfigListener);
         }
         if (promoDialogType == PROMO_TYPE_PROXY && RemoteUtils.getBooleanConfigValue(RemoteUtils.HIDE_ADS, false)) {
-            promoDialogId = 0;
+            if (!IcegramConfig.isHideProxySponsorEnabled()) {
+                promoDialogId = 0;
+            }
             proxyDialogAddress = null;
         }
         gifSearchBot = mainPreferences.getString("gifSearchBot", "gif");
@@ -2181,7 +2187,7 @@ public class MessagesController extends BaseController implements NotificationCe
             for (int a = 0; a < pinnedDialogs.dialogs.size(); a++) {
                 TLRPC.Dialog d = pinnedDialogs.dialogs.get(a);
                 DialogObject.initDialog(d);
-                if (d.id == 0) {
+                if (d.id == 0 || isHiddenProxySponsorDialog(d.id)) {
                     continue;
                 }
                 if (DialogObject.isEncryptedDialog(d.id) && enc_chats_dict != null) {
@@ -9461,6 +9467,12 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                 }
             }
+            if (!cacheOnly && !scheduled && !quickReplies && !welcomeMessages && dialogId != 0 && !DialogObject.isEncryptedDialog(dialogId) && toSend != null) {
+                DeletedMessageTracker tracker = DeletedMessageTracker.getInstance();
+                for (int messageId : toSend) {
+                    tracker.markLocalDelete(currentAccount, dialogId, messageId);
+                }
+            }
             if (scheduled) {
                 getMessagesStorage().markMessagesAsDeleted(dialogId, messages, true, false, ChatActivity.MODE_SCHEDULED, 0);
             } else if (quickReplies) {
@@ -10181,6 +10193,15 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     protected void deleteDialog(long did, int first, int onlyHistory, int max_id, boolean revoke, TLRPC.InputPeer peer, long taskId) {
+        if (first != 0 && max_id > 0 && onlyHistory != 2 && !DialogObject.isEncryptedDialog(did)) {
+            getMessagesStorage().markCachedMessagesForLocalDelete(did, max_id,
+                    () -> deleteDialogInternal(did, first, onlyHistory, max_id, revoke, peer, taskId));
+            return;
+        }
+        deleteDialogInternal(did, first, onlyHistory, max_id, revoke, peer, taskId);
+    }
+
+    private void deleteDialogInternal(long did, int first, int onlyHistory, int max_id, boolean revoke, TLRPC.InputPeer peer, long taskId) {
         if (onlyHistory == 2) {
             if (did == getUserConfig().getClientUserId()) {
                 getSavedMessagesController().deleteAllDialogs();
@@ -10654,7 +10675,7 @@ public class MessagesController extends BaseController implements NotificationCe
         checkReadTasks();
 
         if (getUserConfig().isClientActivated()) {
-            if (!ignoreSetOnline && getConnectionsManager().getPauseTime() == 0 && ApplicationLoader.isScreenOn && !ApplicationLoader.mainInterfacePausedStageQueue) {
+            if (!IcegramConfig.isOnlineHidden() && !ignoreSetOnline && getConnectionsManager().getPauseTime() == 0 && ApplicationLoader.isScreenOn && !ApplicationLoader.mainInterfacePausedStageQueue) {
                 if (ApplicationLoader.mainInterfacePausedStageQueueTime != 0 && Math.abs(ApplicationLoader.mainInterfacePausedStageQueueTime - System.currentTimeMillis()) > 1000) {
                     if (statusSettingState != 1 && (lastStatusUpdateTime == 0 || Math.abs(System.currentTimeMillis() - lastStatusUpdateTime) >= 55000 || offlineSent)) {
                         statusSettingState = 1;
@@ -11004,6 +11025,9 @@ public class MessagesController extends BaseController implements NotificationCe
     private long lastCheckPromoInfoTime;
 
     private void checkPromoInfoInternal(boolean reset) {
+        if (IcegramConfig.isHideProxySponsorEnabled() && promoDialogType == PROMO_TYPE_PROXY && promoDialog != null) {
+            AndroidUtilities.runOnUIThread(this::removePromoDialog);
+        }
         if (reset && checkingPromoInfo) {
             checkingPromoInfo = false;
         }
@@ -11032,6 +11056,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 return;
             }
             boolean noDialog = false;
+            boolean hiddenProxySponsor = IcegramConfig.isHideProxySponsorEnabled() && promoDialogType == PROMO_TYPE_PROXY;
             if (response instanceof TLRPC.TL_help_promoDataEmpty) {
                 TLRPC.TL_help_promoDataEmpty res = (TLRPC.TL_help_promoDataEmpty) response;
                 nextPromoInfoCheckTime = res.expires;
@@ -11039,7 +11064,8 @@ public class MessagesController extends BaseController implements NotificationCe
             } else if (response instanceof TLRPC.TL_help_promoData) {
                 TLRPC.TL_help_promoData res = (TLRPC.TL_help_promoData) response;
 
-                if (res.proxy && RemoteUtils.getBooleanConfigValue(RemoteUtils.HIDE_ADS, false)) {
+                hiddenProxySponsor = res.proxy && IcegramConfig.isHideProxySponsorEnabled();
+                if (res.proxy && (hiddenProxySponsor || RemoteUtils.getBooleanConfigValue(RemoteUtils.HIDE_ADS, false))) {
                     noDialog = true;
                 }
 
@@ -11100,18 +11126,20 @@ public class MessagesController extends BaseController implements NotificationCe
                 editor.putInt("nextPromoInfoCheckTime", nextPromoInfoCheckTime);
                 editor.apply();
 
-                AndroidUtilities.runOnUIThread(() -> {
-                    lastCheckPromoInfoTime = getConnectionsManager().getCurrentTime();
-                    pendingSuggestions = new HashSet<>(res.pending_suggestions);
-                    dismissedSuggestions = new HashSet<>(res.dismissed_suggestions);
-                    customPendingSuggestion = res.custom_pending_suggestion;
-                    getNotificationCenter().postNotificationName(NotificationCenter.newSuggestionsAvailable);
+                if (!hiddenProxySponsor) {
+                    AndroidUtilities.runOnUIThread(() -> {
+                        lastCheckPromoInfoTime = getConnectionsManager().getCurrentTime();
+                        pendingSuggestions = new HashSet<>(res.pending_suggestions);
+                        dismissedSuggestions = new HashSet<>(res.dismissed_suggestions);
+                        customPendingSuggestion = res.custom_pending_suggestion;
+                        getNotificationCenter().postNotificationName(NotificationCenter.newSuggestionsAvailable);
 
-                    SharedPreferences.Editor editor1 = mainPreferences.edit();
-                    editor1.putStringSet("pendingSuggestions", pendingSuggestions);
-                    editor1.putStringSet("dismissedSuggestions", dismissedSuggestions);
-                    editor1.commit();
-                });
+                        SharedPreferences.Editor editor1 = mainPreferences.edit();
+                        editor1.putStringSet("pendingSuggestions", pendingSuggestions);
+                        editor1.putStringSet("dismissedSuggestions", dismissedSuggestions);
+                        editor1.commit();
+                    });
+                }
 
                 if (!noDialog) {
                     AndroidUtilities.runOnUIThread(() -> {
@@ -11281,8 +11309,13 @@ public class MessagesController extends BaseController implements NotificationCe
                 noDialog = true;
             }
             if (noDialog) {
-                promoDialogId = 0;
-                getGlobalMainSettings().edit().putLong("proxy_dialog", promoDialogId).remove("proxyDialogAddress").putInt("nextPromoInfoCheckTime", nextPromoInfoCheckTime).apply();
+                if (!hiddenProxySponsor) {
+                    promoDialogId = 0;
+                    proxyDialogAddress = null;
+                    getGlobalMainSettings().edit().putLong("proxy_dialog", promoDialogId).remove("proxyDialogAddress").putInt("nextPromoInfoCheckTime", nextPromoInfoCheckTime).apply();
+                } else {
+                    getGlobalMainSettings().edit().putLong("proxy_dialog", promoDialogId).putString("proxyDialogAddress", proxyDialogAddress).putInt("nextPromoInfoCheckTime", nextPromoInfoCheckTime).apply();
+                }
                 checkingPromoInfoRequestId = 0;
                 checkingPromoInfo = false;
                 AndroidUtilities.runOnUIThread(this::removePromoDialog);
@@ -11295,6 +11328,13 @@ public class MessagesController extends BaseController implements NotificationCe
             getGlobalMainSettings().edit().putLong("proxy_dialog", promoDialogId).remove("proxyDialogAddress").putInt("nextPromoInfoCheckTime", nextPromoInfoCheckTime).apply();
             AndroidUtilities.runOnUIThread(this::removePromoDialog);
         }
+    }
+
+    public void onGhostModeChanged() {
+        statusSettingState = 0;
+        offlineSent = false;
+        lastStatusUpdateTime = 0;
+        updateTimerProc();
     }
 
     private void removePromoDialog() {
@@ -11315,7 +11355,15 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean isPromoDialog(long did, boolean checkLeft) {
-        return promoDialog != null && promoDialog.id == did && (!checkLeft || isLeftPromoChannel);
+        return !(IcegramConfig.isHideProxySponsorEnabled() && promoDialogType == PROMO_TYPE_PROXY)
+                && promoDialog != null && promoDialog.id == did && (!checkLeft || isLeftPromoChannel);
+    }
+
+    private boolean isHiddenProxySponsorDialog(long dialogId) {
+        return IcegramConfig.isHideProxySponsorEnabled()
+                && promoDialogType == PROMO_TYPE_PROXY
+                && promoDialogId != 0
+                && promoDialogId == dialogId;
     }
 
     private String getUserNameForTyping(TLRPC.User user) {
@@ -13092,7 +13140,7 @@ public class MessagesController extends BaseController implements NotificationCe
             for (int a = 0; a < resetDialogsAll.dialogs.size(); a++) {
                 TLRPC.Dialog d = resetDialogsAll.dialogs.get(a);
                 DialogObject.initDialog(d);
-                if (d.id == 0) {
+                if (d.id == 0 || isHiddenProxySponsorDialog(d.id)) {
                     continue;
                 }
                 if (d.last_message_date == 0) {
@@ -13629,7 +13677,7 @@ public class MessagesController extends BaseController implements NotificationCe
             for (int a = 0; a < dialogsRes.dialogs.size(); a++) {
                 TLRPC.Dialog d = dialogsRes.dialogs.get(a);
                 DialogObject.initDialog(d);
-                if (d.id == 0) {
+                if (d.id == 0 || isHiddenProxySponsorDialog(d.id)) {
                     continue;
                 }
                 if (DialogObject.isEncryptedDialog(d.id) && enc_chats_dict != null) {
@@ -14261,6 +14309,9 @@ public class MessagesController extends BaseController implements NotificationCe
             for (int a = 0; a < dialogsRes.dialogs.size(); a++) {
                 TLRPC.Dialog d = dialogsRes.dialogs.get(a);
                 DialogObject.initDialog(d);
+                if (isHiddenProxySponsorDialog(d.id)) {
+                    continue;
+                }
                 if (promoDialogId == 0 || promoDialogId != d.id) {
                     if (DialogObject.isChannel(d)) {
                         TLRPC.Chat chat = chatsDict.get(-d.id);
@@ -14642,6 +14693,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 });
             } else {
                 TLRPC.TL_messages_readMessageContents req = new TLRPC.TL_messages_readMessageContents();
+                req.icegramDialogId = dialogId;
                 req.id.add(messageObject.getId());
                 getConnectionsManager().sendRequest(req, (response, error) -> {
                     if (error == null) {
@@ -14667,6 +14719,7 @@ public class MessagesController extends BaseController implements NotificationCe
             });
         } else {
             TLRPC.TL_messages_readMessageContents req = new TLRPC.TL_messages_readMessageContents();
+            req.icegramDialogId = did;
             req.id.add(mid);
             getConnectionsManager().sendRequest(req, (response, error) -> {
                 if (error == null) {
@@ -14745,6 +14798,7 @@ public class MessagesController extends BaseController implements NotificationCe
             });
         } else {
             TLRPC.TL_messages_readMessageContents req = new TLRPC.TL_messages_readMessageContents();
+            req.icegramDialogId = dialogId;
             req.id.add(mid);
             getConnectionsManager().sendRequest(req, (response, error) -> {
                 if (error == null) {
@@ -14781,6 +14835,10 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     private void completeReadTask(ReadTask task) {
+        if (!DialogObject.isEncryptedDialog(task.dialogId)
+                && !GhostModeController.isReadReceiptTokenValid(currentAccount, task.dialogId, task.ghostReadToken)) {
+            return;
+        }
         if (task.replyId != 0 && task.monoForumPeerId == 0) {
             TLRPC.TL_messages_readDiscussion req = new TLRPC.TL_messages_readDiscussion();
             req.msg_id = (int) task.replyId;
@@ -14829,6 +14887,25 @@ public class MessagesController extends BaseController implements NotificationCe
                 getConnectionsManager().sendRequest(req, (response, error) -> {
 
                 });
+            }
+        }
+    }
+
+    public void discardStaleGhostReadTasks() {
+        for (int index = readTasks.size() - 1; index >= 0; index--) {
+            ReadTask task = readTasks.get(index);
+            if (!DialogObject.isEncryptedDialog(task.dialogId)
+                    && !GhostModeController.isReadReceiptTokenValid(currentAccount, task.dialogId, task.ghostReadToken)) {
+                readTasks.remove(index);
+                readTasksMap.remove(task.dialogId);
+            }
+        }
+        for (int index = repliesReadTasks.size() - 1; index >= 0; index--) {
+            ReadTask task = repliesReadTasks.get(index);
+            if (!DialogObject.isEncryptedDialog(task.dialogId)
+                    && !GhostModeController.isReadReceiptTokenValid(currentAccount, task.dialogId, task.ghostReadToken)) {
+                repliesReadTasks.remove(index);
+                threadsReadTasksMap.remove(task.dialogId + "_" + task.replyId);
             }
         }
     }
@@ -14882,6 +14959,31 @@ public class MessagesController extends BaseController implements NotificationCe
         });
     }
 
+    public void sendReadReceiptForGhostInteract(long dialogId, int maxId) {
+        if (dialogId == 0 || maxId <= 0 || DialogObject.isEncryptedDialog(dialogId)) {
+            return;
+        }
+        TLRPC.InputPeer inputPeer = getInputPeer(dialogId);
+        TLObject request;
+        if (inputPeer instanceof TLRPC.TL_inputPeerChannel) {
+            TLRPC.TL_channels_readHistory readHistory = new TLRPC.TL_channels_readHistory();
+            readHistory.channel = getInputChannel(-dialogId);
+            readHistory.max_id = maxId;
+            request = readHistory;
+        } else {
+            TLRPC.TL_messages_readHistory readHistory = new TLRPC.TL_messages_readHistory();
+            readHistory.peer = inputPeer;
+            readHistory.max_id = maxId;
+            request = readHistory;
+        }
+        getConnectionsManager().sendRequestForGhostRead(request, (response, error) -> {
+            if (error == null && response instanceof TLRPC.TL_messages_affectedMessages) {
+                TLRPC.TL_messages_affectedMessages affected = (TLRPC.TL_messages_affectedMessages) response;
+                processNewDifferenceParams(-1, affected.pts, -1, affected.pts_count);
+            }
+        });
+    }
+
     public void markMentionsAsRead(long dialogId, long topicId) {
         if (DialogObject.isEncryptedDialog(dialogId) || dialogId == getUserConfig().getClientUserId()) {
             return;
@@ -14897,6 +14999,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void markDialogAsRead(long dialogId, int maxPositiveId, int maxNegativeId, int maxDate, boolean popup, long threadId, int countDiff, boolean readNow, int scheduledCount) {
+        final long ghostReadToken = GhostModeController.captureReadReceiptToken(currentAccount, dialogId);
         boolean createReadTask;
 
         if (threadId != 0) {
@@ -15020,6 +15123,10 @@ public class MessagesController extends BaseController implements NotificationCe
 
         if (createReadTask) {
             Utilities.stageQueue.postRunnable(() -> {
+                if (!DialogObject.isEncryptedDialog(dialogId)
+                        && !GhostModeController.isReadReceiptTokenValid(currentAccount, dialogId, ghostReadToken)) {
+                    return;
+                }
                 ReadTask currentReadTask;
                 if (threadId != 0) {
                     currentReadTask = threadsReadTasksMap.get(dialogId + "_" + threadId);
@@ -15042,6 +15149,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         }
                     }
                 }
+                currentReadTask.ghostReadToken = ghostReadToken;
                 currentReadTask.maxDate = maxDate;
                 currentReadTask.maxId = maxPositiveId;
                 if (readNow) {
@@ -17859,6 +17967,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
             });
             getMessagesStorage().deletePushMessages(dialogId, ids);
+            getMessagesStorage().saveDeletedMessagesToHistory(dialogId, ids);
             ArrayList<Long> dialogIds = getMessagesStorage().markMessagesAsDeleted(dialogId, ids, false, true, 0, 0);
             getMessagesStorage().updateDialogsWithDeletedMessages(dialogId, channelId, ids, dialogIds);
         });
@@ -18720,6 +18829,7 @@ public class MessagesController extends BaseController implements NotificationCe
         LongSparseArray<ArrayList<Integer>> markContentAsReadMessages = null;
         SparseIntArray markAsReadEncrypted = null;
         LongSparseArray<ArrayList<Integer>> deletedMessages = null;
+        LongSparseArray<ArrayList<Integer>> externalDeletedMessages = null;
         LongSparseArray<ArrayList<Integer>> deletedQuickReplyMessages = null;
         LongSparseArray<ArrayList<Integer>> scheduledDeletedMessages = null;
         LongSparseArray<ArrayList<Integer>> scheduledDeletedMessagesSent = null;
@@ -19126,6 +19236,22 @@ public class MessagesController extends BaseController implements NotificationCe
                     deletedMessages.put(0, arrayList);
                 }
                 arrayList.addAll(update.messages);
+                for (int messageId : update.messages) {
+                    if (!DeletedMessageTracker.getInstance().consumeLocalDeleteForUpdate(currentAccount, 0, messageId)) {
+                        if (externalDeletedMessages == null) {
+                            externalDeletedMessages = new LongSparseArray<>();
+                        }
+                        ArrayList<Integer> externalIds = externalDeletedMessages.get(0);
+                        if (externalIds == null) {
+                            externalIds = new ArrayList<>();
+                            externalDeletedMessages.put(0, externalIds);
+                        }
+                        externalIds.add(messageId);
+                        if (IcegramConfig.isDeletedMessageMarkingEnabled()) {
+                            DeletedMessageTracker.getInstance().markExternalDelete(currentAccount, 0, messageId);
+                        }
+                    }
+                }
             } else if (baseUpdate instanceof TL_update.TL_updateDeleteQuickReplyMessages) {
                 TL_update.TL_updateDeleteQuickReplyMessages update = (TL_update.TL_updateDeleteQuickReplyMessages) baseUpdate;
                 if (deletedQuickReplyMessages == null) {
@@ -19656,6 +19782,22 @@ public class MessagesController extends BaseController implements NotificationCe
                     deletedMessages.put(dialogId, arrayList);
                 }
                 arrayList.addAll(update.messages);
+                for (int messageId : update.messages) {
+                    if (!DeletedMessageTracker.getInstance().consumeLocalDeleteForUpdate(currentAccount, dialogId, messageId)) {
+                        if (externalDeletedMessages == null) {
+                            externalDeletedMessages = new LongSparseArray<>();
+                        }
+                        ArrayList<Integer> externalIds = externalDeletedMessages.get(dialogId);
+                        if (externalIds == null) {
+                            externalIds = new ArrayList<>();
+                            externalDeletedMessages.put(dialogId, externalIds);
+                        }
+                        externalIds.add(messageId);
+                        if (IcegramConfig.isDeletedMessageMarkingEnabled()) {
+                            DeletedMessageTracker.getInstance().markExternalDelete(currentAccount, dialogId, messageId);
+                        }
+                    }
+                }
             } else if (baseUpdate instanceof TL_update.TL_updateChannel) {
                 if (BuildVars.LOGS_ENABLED) {
                     TL_update.TL_updateChannel update = (TL_update.TL_updateChannel) baseUpdate;
@@ -21344,6 +21486,7 @@ public class MessagesController extends BaseController implements NotificationCe
         LongSparseArray<ArrayList<Integer>> markContentAsReadMessagesFinal = markContentAsReadMessages;
         SparseIntArray markAsReadEncryptedFinal = markAsReadEncrypted;
         LongSparseArray<ArrayList<Integer>> deletedMessagesFinal = deletedMessages;
+        LongSparseArray<ArrayList<Integer>> externalDeletedMessagesFinal = externalDeletedMessages;
         LongSparseArray<ArrayList<Integer>> deletedQuickRepliesMessagesFinal = deletedQuickReplyMessages;
         LongSparseArray<ArrayList<Integer>> scheduledDeletedMessagesFinal = scheduledDeletedMessages;
         LongSparseArray<ArrayList<Integer>> scheduledDeletedMessagesSentFinal = scheduledDeletedMessagesSent;
@@ -21554,7 +21697,12 @@ public class MessagesController extends BaseController implements NotificationCe
             for (int a = 0, size = deletedMessages.size(); a < size; a++) {
                 long key = deletedMessages.keyAt(a);
                 ArrayList<Integer> arrayList = deletedMessages.valueAt(a);
+                ArrayList<Integer> externalIds = externalDeletedMessagesFinal == null ? null : externalDeletedMessagesFinal.get(key);
                 getMessagesStorage().getStorageQueue().postRunnable(() -> {
+                    getMessagesStorage().saveDeletedMessagesToHistory(key, arrayList);
+                    if (externalIds != null) {
+                        getMessagesStorage().captureExternallyDeletedMessages(key, externalIds);
+                    }
                     ArrayList<Long> dialogIds = getMessagesStorage().markMessagesAsDeleted(key, arrayList, false, true, 0, 0);
                     getMessagesStorage().updateDialogsWithDeletedMessages(key, -key, arrayList, dialogIds);
                 });
@@ -21953,6 +22101,9 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public SponsoredMessagesInfo getSponsoredMessages(long dialogId) {
+        if (IcegramConfig.isHideChannelSponsoredMessagesEnabled()) {
+            return null;
+        }
         SponsoredMessagesInfo info = sponsoredMessages.get(dialogId);
         if (info != null && (info.loading || Math.abs(SystemClock.elapsedRealtime() - info.loadTime) <= 5 * 60 * 1000)) {
             return info;
@@ -23457,6 +23608,21 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void deleteMessagesRange(long dialogId, long channelId, int minDate, int maxDate, boolean forAll, Runnable callback) {
+        MessagesStorage storage = getMessagesStorage();
+        storage.getStorageQueue().postRunnable(() -> {
+            if (!DialogObject.isEncryptedDialog(dialogId)) {
+                ArrayList<Integer> cachedMessages = storage.getCachedMessagesInRange(dialogId, minDate, maxDate);
+                for (int messageId : cachedMessages) {
+                    if (messageId > 0) {
+                        DeletedMessageTracker.getInstance().markLocalDelete(currentAccount, dialogId, messageId);
+                    }
+                }
+            }
+            AndroidUtilities.runOnUIThread(() -> deleteMessagesRangeAfterLocalMark(dialogId, channelId, minDate, maxDate, forAll, callback));
+        });
+    }
+
+    private void deleteMessagesRangeAfterLocalMark(long dialogId, long channelId, int minDate, int maxDate, boolean forAll, Runnable callback) {
         TLRPC.TL_messages_deleteHistory req = new TLRPC.TL_messages_deleteHistory();
         req.peer = getInputPeer(dialogId);
         req.flags = (1 << 2) | (1 << 3);
@@ -24041,6 +24207,9 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean storiesEnabled() {
+        if (org.icegram.messenger.UltraEconomyStories.isLoadingDisabled()) {
+            return false;
+        }
         if (ExteraConfig.getHideStories()) {
             return false;
         }

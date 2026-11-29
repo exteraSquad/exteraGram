@@ -132,7 +132,7 @@ public class ApplicationLoader extends Application implements Provider {
     }
 
     protected IMapsProvider onCreateMapsProvider() {
-        return new GoogleMapsProvider();
+        return new org.icegram.messenger.NoMapsProvider();
     }
 
     public static PushListenerController.IPushListenerServiceProvider getPushProvider() {
@@ -177,7 +177,7 @@ public class ApplicationLoader extends Application implements Provider {
         } catch (Exception e) {
             FileLog.e(e);
         }
-        return new File("/data/data/com.exteragram.messenger/files");
+        return new File("/data/data/" + getApplicationId() + "/files");
     }
 
     public static File getFilesDirFixed(String child) {
@@ -194,6 +194,7 @@ public class ApplicationLoader extends Application implements Provider {
     }
 
     public static void postInitApplication() {
+        if (org.icegram.messenger.xray.XrayProcess.isDedicated()) return;
         if (applicationInited || applicationContext == null) {
             return;
         }
@@ -283,11 +284,13 @@ public class ApplicationLoader extends Application implements Provider {
             ContactsController.getInstance(a).checkAppAccount();
             DownloadController.getInstance(a);
         }
+        org.icegram.messenger.UltraEconomyController.initialize();
         BillingController.getInstance().startConnection();
-        // HTML widgets: the isolated engine's process up front, after the app's own start, so that a widget's first
-        // frame does not wait for it.
-        AndroidUtilities.runOnUIThread(() -> Utilities.globalQueue.postRunnable(
-                () -> org.telegram.utils.twidget.WidgetSandboxSession.prewarmEngine(applicationContext)), 3000);
+        // icegram: widgets remain available, but skip their idle process on startup by default.
+        if (!org.icegram.messenger.IcegramConfig.isLazyWidgetsEnabled()) {
+            AndroidUtilities.runOnUIThread(() -> Utilities.globalQueue.postRunnable(
+                    () -> org.telegram.utils.twidget.WidgetSandboxSession.prewarmEngine(applicationContext)), 3000);
+        }
     }
 
     public ApplicationLoader() {
@@ -309,6 +312,7 @@ public class ApplicationLoader extends Application implements Provider {
 
         }
         super.onCreate();
+        if (org.icegram.messenger.xray.XrayProcess.isDedicated()) return;
         if (AppProcess.isPluginAnalyzer()) {
             return;
         }
@@ -419,7 +423,9 @@ public class ApplicationLoader extends Application implements Provider {
 
         AppIconController.fixLauncherIconIfNeeded();
         ProxyRotationController.init();
+        org.icegram.messenger.xray.XrayController.getInstance().init();
         ProxyPingController.init();
+        com.exteragram.messenger.proxy.AutoProxyScheduler.sync();
 
         // extera debug
         HeapMonitor.init();

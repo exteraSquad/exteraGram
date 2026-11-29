@@ -41,6 +41,7 @@ configurations {
     configureEach {
         exclude group: 'com.google.firebase', module: 'firebase-core'
         exclude group: 'androidx.recyclerview', module: 'recyclerview'
+        exclude group: 'com.google.android.gms', module: 'play-services-maps'
     }
 }
 
@@ -111,9 +112,6 @@ android {
         buildConfigField 'String', 'APP_HASH', localProperties.getProperty("APP_HASH")
         buildConfigField 'boolean', 'DEBUG_PRIVATE_VERSION', 'false'
 
-        // Google Console: https://console.cloud.google.com/google/maps-apis/credentials
-        resValue 'string', 'MAPS_V2_API', localProperties.getProperty("MAPS_V2_API")
-
         vectorDrawables.generatedDensities = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi']
         multiDexEnabled = true
 
@@ -136,6 +134,8 @@ android {
         main {
             jniLibs.srcDirs = ['jni', 'jniLibs']
             res.srcDirs = ['src/main/res', 'src/main/res-appicons', 'src/main/res-solar', 'src/main/res-remix', 'src/main/res-tabs']
+            // icegram has no embedded map renderer or Google Maps SDK.
+            java.exclude 'org/telegram/messenger/GoogleMapsProvider.java'
         }
     }
 
@@ -158,7 +158,7 @@ android {
 
     signingConfigs {
         release {
-            storeFile file("config/exteraGram.jks")
+            storeFile file("config/icegram.jks")
             storePassword localProperties.getProperty("SIGNING_KEY_STORE_PASSWORD")
             keyAlias localProperties.getProperty("SIGNING_KEY_ALIAS")
             keyPassword localProperties.getProperty("SIGNING_KEY_PASSWORD")
@@ -171,6 +171,7 @@ android {
         }
         jniLibs {
             useLegacyPackaging true
+            keepDebugSymbols += ['**/libgojni.so']
             pickFirsts += ['**/libc++_shared.so', '**/libshadowhook.so']
         }
     }
@@ -179,7 +180,7 @@ android {
         debug {
             debuggable false
             jniDebuggable false
-            signingConfig signingConfigs.release
+            signingConfig signingConfigs.debug
             minifyEnabled false
             shrinkResources false
             multiDexEnabled true
@@ -284,6 +285,13 @@ androidComponents {
     }
 
     onVariants(selector().all()) { variant ->
+        // No Maps-linked legacy pass callbacks. Modern PaymentsClient stays intact.
+        variant.instrumentation.transformClassesWith(
+                org.icegram.gradle.WalletCallbacksVisitorFactory,
+                com.android.build.api.instrumentation.InstrumentationScope.ALL) { }
+        variant.instrumentation.setAsmFramesComputationMode(
+                com.android.build.api.instrumentation.FramesComputationMode.COMPUTE_FRAMES_FOR_INSTRUMENTED_METHODS)
+
         def appTypeFlavorName = variant.productFlavors.find { it.first == "appType" }?.second
         def apiFlavorName = variant.productFlavors.find { it.first == "minApi" }?.second
         if (appTypeFlavorName == null || apiFlavorName == null) {
@@ -297,7 +305,7 @@ androidComponents {
         def baseVersionCode = android.defaultConfig.versionCode
 
         variant.outputs.each { output ->
-            output.outputFileName.set("exteraGram-${appTypeFlavorName}-${buildTypePrefix}${abi}-${formattedDate}.apk")
+            output.outputFileName.set("icegram-${appTypeFlavorName}-${buildTypePrefix}${abi}-${formattedDate}.apk")
             output.versionCode.set(baseVersionCode * (isPmBuild == "true" ? 100 : 10) + abiVersionCode)
         }
     }
@@ -314,6 +322,9 @@ repositories {
 }
 
 dependencies {
+    if (enabledAbiConfig.containsKey('arm64')) {
+        arm64Implementation files(rootProject.file('build/icegram-xray/libXray-arm64.aar'))
+    }
     implementation "org.jetbrains.kotlin:kotlin-stdlib:2.3.20"
     implementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0"
     implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0"
@@ -348,7 +359,6 @@ dependencies {
     implementation 'com.google.firebase:firebase-config:23.1.0'
     implementation 'com.google.firebase:firebase-appindexing:20.0.0'
 
-    implementation 'com.google.android.gms:play-services-maps:20.1.0'
     implementation 'com.google.android.gms:play-services-auth:21.5.1'
     implementation 'com.google.android.gms:play-services-vision:20.1.3'
     implementation 'com.google.android.gms:play-services-location:21.4.0'

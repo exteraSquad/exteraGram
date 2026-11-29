@@ -1899,6 +1899,10 @@ public class AndroidUtilities {
     }
 
     public static boolean isMapsInstalled(BaseFragment fragment) {
+        if (!org.icegram.messenger.IcegramConfig.areMapsEnabled()) {
+            org.icegram.messenger.NoMapsProvider.showDisabled();
+            return false;
+        }
         String pkg = ApplicationLoader.getMapsProvider().getMapsAppPackageName();
         try {
             ApplicationLoader.applicationContext.getPackageManager().getApplicationInfo(pkg, 0);
@@ -2945,30 +2949,11 @@ public class AndroidUtilities {
     }
 
     public static void setPreferredMaxRefreshRate(Window window, float rate) {
-        if (window == null) return;
-        final WindowManager wm = window.getWindowManager();
-        if (wm == null) return;
-        WindowManager.LayoutParams params = window.getAttributes();
-        params.preferredRefreshRate = rate;
-        try {
-            wm.updateViewLayout(window.getDecorView(), params);
-        } catch (Exception e) {
-            FileLog.e(e);
-        }
+        org.icegram.messenger.UltraEconomyRefreshRate.set(window, rate);
     }
 
     public static void setPreferredMaxRefreshRate(WindowManager wm, View windowView, WindowManager.LayoutParams params) {
-        if (wm == null) return;
-        if (Math.abs(params.preferredRefreshRate - screenMaxRefreshRate) > 0.2) {
-            params.preferredRefreshRate = screenMaxRefreshRate;
-            if (windowView.isAttachedToWindow()) {
-                try {
-                    wm.updateViewLayout(windowView, params);
-                } catch (Exception e) {
-                    FileLog.e(e);
-                }
-            }
-        }
+        org.icegram.messenger.UltraEconomyRefreshRate.set(wm, windowView, params, null, screenMaxRefreshRate);
     }
 
     public static double fixLocationCoord(double value) {
@@ -2976,6 +2961,9 @@ public class AndroidUtilities {
     }
 
     public static String formapMapUrl(int account, double lat, double lon, int width, int height, boolean marker, int zoom, int provider) {
+        if (!org.icegram.messenger.IcegramConfig.areMapsEnabled()) {
+            return org.icegram.messenger.NoMapsProvider.PLACEHOLDER_URI;
+        }
         int scale = Math.min(2, (int) Math.ceil(AndroidUtilities.density));
         if (provider == -1) {
             provider = MessagesController.getInstance(account).mapProvider;
@@ -6612,7 +6600,7 @@ public class AndroidUtilities {
             if (view == null || view.getContext() == null || !ExteraConfig.getInAppVibration()) return;
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
             if (!((Vibrator) view.getContext().getSystemService(Context.VIBRATOR_SERVICE)).hasAmplitudeControl()) return;
-            view.performHapticFeedback(HapticFeedbackConstants.TEXT_HANDLE_MOVE, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+            view.performHapticFeedback(com.exteragram.messenger.utils.system.VibratorUtils.getType(HapticFeedbackConstants.TEXT_HANDLE_MOVE), HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
         } catch (Exception ignore) {}
     }
 
@@ -6621,7 +6609,7 @@ public class AndroidUtilities {
             if (view == null || view.getContext() == null || !ExteraConfig.getInAppVibration()) return;
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
             if (!((Vibrator) view.getContext().getSystemService(Context.VIBRATOR_SERVICE)).hasAmplitudeControl()) return;
-            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+            view.performHapticFeedback(com.exteragram.messenger.utils.system.VibratorUtils.getType(HapticFeedbackConstants.KEYBOARD_TAP), HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
         } catch (Exception ignore) {}
     }
 

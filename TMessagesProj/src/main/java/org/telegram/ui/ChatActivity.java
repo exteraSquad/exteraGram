@@ -194,6 +194,9 @@ import com.exteragram.messenger.utils.system.VibratorUtils;
 import com.google.zxing.common.detector.MathUtils;
 
 import org.telegram.PhoneFormat.PhoneFormat;
+import org.icegram.messenger.IcegramConfig;
+import org.icegram.messenger.DeletedMessageTracker;
+import org.icegram.messenger.DeletedMessageCapturePolicy;
 import org.telegram.messenger.AccountInstance;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
@@ -1953,6 +1956,7 @@ public class ChatActivity extends BaseFragment implements
 
     private final static int chat_menu_topic_create = 73;
     private final static int chat_menu_topics_panel = 75;
+    private final static int ghost_read_now = 76;
 
     private final static int permissions = 90;
     private final static int administrators = 91;
@@ -2395,6 +2399,9 @@ public class ChatActivity extends BaseFragment implements
 
         @Override
         public void onMessageSend(CharSequence message, boolean notify, int scheduleDate, int scheduleRepeatPeriod, long payStars) {
+            if (scheduleDate == 0 && IcegramConfig.isReadOnSendEnabled() && currentEncryptedChat == null) {
+                getMessagesController().sendReadReceiptForGhostInteract(dialog_id, getLatestIncomingMessageId());
+            }
             if (chatListItemAnimator != null) {
                 chatActivityEnterViewAnimateFromTop = chatActivityEnterView.getBackgroundTop();
                 if (chatActivityEnterViewAnimateFromTop != 0) {
@@ -4289,6 +4296,8 @@ public class ChatActivity extends BaseFragment implements
                         return;
                     }
                     showDialog(AlertsCreator.createTTLAlert(getParentActivity(), currentEncryptedChat, themeDelegate).create());
+                } else if (id == ghost_read_now) {
+                    getMessagesController().sendReadReceiptForGhostInteract(dialog_id, getLatestIncomingMessageId());
                 } else if (id == clear_history || id == delete_chat || id == auto_delete_timer) {
                     if (getParentActivity() == null) {
                         return;
@@ -4884,6 +4893,9 @@ public class ChatActivity extends BaseFragment implements
             if (!isTopic && !ChatObject.isMonoForum(currentChat)) {
                 clearHistoryItem = headerItem.lazilyAddSubItem(clear_history, R.drawable.msg_clear,
                     LocaleController.getString(UserObject.isBotForum(currentUser) ? R.string.ClearAllHistory : R.string.ClearHistory));
+            }
+            if (currentEncryptedChat == null && !isReport()) {
+                headerItem.lazilyAddSubItem(ghost_read_now, R.drawable.msg_markread, getString(R.string.IcegramReadNow));
             }
             boolean addedSettings = false;
             if (!isTopic) {
@@ -27540,6 +27552,12 @@ public class ChatActivity extends BaseFragment implements
     private Pattern sponsoredUrlPattern;
     private MessageObject botSponsoredMessage;
     private void addSponsoredMessages(boolean animated) {
+        if (IcegramConfig.isHideChannelSponsoredMessagesEnabled()) {
+            sponsoredMessagesAdded = true;
+            botSponsoredMessage = null;
+            sponsoredMessagesPostsBetween = 0;
+            return;
+        }
         if (sponsoredMessagesAdded || chatMode != 0 || !ChatObject.isChannel(currentChat) && !UserObject.isBot(currentUser) || !forwardEndReached[0] || getUserConfig().isPremium() && getMessagesController().isSponsoredDisabled() || isReport()) {
             return;
         }
@@ -28890,6 +28908,18 @@ public class ChatActivity extends BaseFragment implements
         return sponsoredMessagesCount;
     }
 
+    private int getLatestIncomingMessageId() {
+        int maxId = 0;
+        for (MessageObject message : messages) {
+            if (message != null && message.messageOwner != null && message.getDialogId() == dialog_id
+                    && !message.isOutOwner()
+                    && !message.isSponsored() && message.getId() > maxId) {
+                maxId = message.getId();
+            }
+        }
+        return maxId;
+    }
+
     private void processDeletedMessages(ArrayList<Integer> markAsDeletedMessages, long channelId, boolean sent) {
         processDeletedMessages(markAsDeletedMessages, channelId, sent, true);
     }
@@ -28942,6 +28972,21 @@ public class ChatActivity extends BaseFragment implements
         for (int a = 0; a < size; a++) {
             Integer mid = markAsDeletedMessages.get(a);
             MessageObject obj = chatAdapter != null && chatAdapter.isFiltered ? filteredMessagesDict.get(mid) :  messagesDict[loadIndex].get(mid);
+            if (obj != null && obj.messageOwner != null &&
+                    DeletedMessageTracker.getInstance().isExternalDelete(currentAccount, obj.getDialogId(), mid)) {
+                TLRPC.MessageMedia deletedMedia = MessageObject.getMedia(obj.messageOwner);
+                boolean deletedTtl = obj.messageOwner.ttl_period != 0 || obj.messageOwner.ttl != 0 || deletedMedia != null && deletedMedia.ttl_seconds != 0;
+                boolean deletedSecret = DialogObject.isEncryptedDialog(obj.getDialogId()) || MessageObject.isSecretMedia(obj.messageOwner) || MessageObject.isEphemeral(obj.messageOwner);
+                if (DeletedMessageCapturePolicy.shouldCapture(IcegramConfig.isDeletedMessageMarkingEnabled(), obj.getDialogId(), false,
+                        IcegramConfig.isMessageHistoryExcluded(currentAccount, obj.getDialogId()), deletedSecret, deletedTtl)) {
+                    obj.deleted = false;
+                    obj.deletedExternally = true;
+                    if (chatAdapter != null) {
+                        chatAdapter.invalidateRowWithMessageObject(obj);
+                    }
+                    continue;
+                }
+            }
             if (selectedObject != null && obj == selectedObject || obj != null && selectedObjectGroup != null && selectedObjectGroup == groupedMessagesMap.get(obj.getGroupId())) {
                 closeMenu();
             }
@@ -31815,7 +31860,8 @@ public class ChatActivity extends BaseFragment implements
         boolean showTranslate = !searching && (TranslationProviders.isChatTranslationUnlocked(currentAccount, getDialogId()) && getMessagesController().getTranslateController().isDialogTranslatable(getDialogId()) && !getMessagesController().getTranslateController().isTranslateDialogHidden(getDialogId()) || DEBUG_TOP_PANELS);
         boolean showAddProfilePicture = UserObject.isBot(currentUser) && currentUser.bot_can_edit && currentUser.photo == null;
         boolean showBizBot = currentEncryptedChat == null && preferences.getLong("dialog_botid" + did, 0) != 0 || DEBUG_TOP_PANELS;
-        boolean showBotAd = currentUser != null && currentUser.bot && messages.size() >= 2 && botSponsoredMessage != null;
+        boolean showBotAd = !IcegramConfig.isHideChannelSponsoredMessagesEnabled()
+                && currentUser != null && currentUser.bot && messages.size() >= 2 && botSponsoredMessage != null;
         if (showRestartTopic) {
             shownRestartTopic = true;
         }
@@ -32587,6 +32633,7 @@ public class ChatActivity extends BaseFragment implements
             chatActivityEnterView.setFieldFocused(true);
         }
         if (chatActivityEnterView != null) {
+            chatActivityEnterView.setUltraEconomyMode(IcegramConfig.isUltraEconomyModeEnabled());
             chatActivityEnterView.onResume();
         }
         if (currentUser != null) {
@@ -35816,7 +35863,7 @@ public class ChatActivity extends BaseFragment implements
             }
             if (fragmentView != null) {
                 try {
-                    fragmentView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+                    fragmentView.performHapticFeedback(VibratorUtils.getType(HapticFeedbackConstants.KEYBOARD_TAP), HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
                 } catch (Exception ignore) {}
             }
             final long chatId = -StarsController.MessageId.from(primaryMessage).did;

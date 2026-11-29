@@ -1,0 +1,204 @@
+name: Build icegram APK
+run-name: ${{ inputs.r8_diagnostics_only && 'R8 rules only (no APK)' || 'Full release APK' }} · ${{ inputs.abi }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      abi:
+        description: Device architecture
+        required: true
+        type: choice
+        default: arm64
+        options:
+          - arm64
+          - armv7
+      r8_diagnostics_only:
+        description: Export dependency rules only (does not build an APK)
+        required: false
+        type: boolean
+        default: false
+      xray_core_only:
+        description: Validate the pinned official arm64 Xray dependency without signing an APK
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  xray-core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify official libXray and arm64 ELF
+        run: python3 Tools/icegram/prepare-xray.py
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Test actual parser and configs with official native core
+        run: python3 Tools/icegram/test-xray.py --native
+      - name: Audit notices against embedded Go module versions
+        run: python3 Tools/icegram/audit-xray-licenses.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: icegram-xray-core-${{ github.run_number }}
+          retention-days: 7
+          path: build/icegram-xray/verification.json
+  release:
+    needs: xray-core
+    if: ${{ !inputs.xray_core_only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: '2'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Select Python for full plugin engine
+        run: echo "BUILD_PYTHON=$(command -v python3)" >> "$GITHUB_ENV"
+      - name: Prepare private build configuration
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          ICEGRAM_KEYSTORE_BASE64: ${{ secrets.ICEGRAM_KEYSTORE_BASE64 }}
+          ICEGRAM_STORE_PASSWORD: ${{ secrets.ICEGRAM_STORE_PASSWORD }}
+          ICEGRAM_KEY_PASSWORD: ${{ secrets.ICEGRAM_KEY_PASSWORD }}
+          ICEGRAM_KEY_ALIAS: ${{ secrets.ICEGRAM_KEY_ALIAS }}
+        run: python3 Tools/icegram/prepare-ci.py
+      - name: Fetch pinned submodules
+        run: git submodule update --init --recursive --depth=1 --jobs=4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          # Legacy "tools" was removed from the Android SDK repository.
+          packages: 'platform-tools'
+          log-accepted-android-sdk-licenses: false
+      - name: Install matching Android toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake_package=$(sdkmanager --list | awk '$1 ~ /^cmake;4\.[0-9]+\.[0-9]+$/ { print $1 }' | sort -Vu | tail -n 1)
+          test -n "$cmake_package" || { echo 'No stable Android CMake 4.x package available'; exit 1; }
+          sdkmanager 'platforms;android-37.0' 'build-tools;36.0.0' 'ndk;29.0.14206865' "$cmake_package"
+      - name: Run source and policy checks
+        run: |
+          sh Tools/icegram/test-policy.sh
+          python3 Tools/icegram/test-ghost.py
+          python3 Tools/icegram/test-history.py
+          python3 Tools/icegram/test-sponsor.py
+          python3 Tools/icegram/test-ultra-economy.py
+          python3 Tools/icegram/check-source.py
+          python3 Tools/icegram/test-apk.py
+          python3 Tools/icegram/test-xray.py --java
+      - name: Prepare verified arm64 Xray dependency
+        if: ${{ inputs.abi == 'arm64' }}
+        run: python3 Tools/icegram/prepare-xray.py
+      - name: Generate icegram icons and build single-ABI full release
+        if: ${{ !inputs.r8_diagnostics_only }}
+        env:
+          ICEGRAM_ABI: ${{ inputs.abi }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          case "$ICEGRAM_ABI" in
+            arm64) variant=FullArm64Release ;;
+            armv7) variant=FullArmv7Release ;;
+            *) exit 1 ;;
+          esac
+          bash gradlew \
+            :buildSrc:testWalletCallbacks \
+            :TMessagesProj:generateAppIcons \
+            ":TMessagesProj:assemble${variant}" \
+            --no-daemon --max-workers=2 \
+            '-Dorg.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8'
+      - name: Verify actual release APK and signing identity
+        if: ${{ !inputs.r8_diagnostics_only }}
+        env:
+          ICEGRAM_ABI: ${{ inputs.abi }}
+          ICEGRAM_STORE_PASSWORD: ${{ secrets.ICEGRAM_STORE_PASSWORD }}
+          ICEGRAM_KEY_ALIAS: ${{ secrets.ICEGRAM_KEY_ALIAS }}
+        run: python3 Tools/icegram/verify-apk.py --abi "$ICEGRAM_ABI"
+      - name: Verify packaged Xray native bytes, classes and notices
+        if: ${{ inputs.abi == 'arm64' && !inputs.r8_diagnostics_only }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib, json, subprocess, sys, zipfile
+          apks = [path for path in Path('TMessagesProj/build/outputs/apk').rglob('*.apk')
+                  if 'arm64' in str(path).lower() and 'release' in str(path).lower()]
+          assert len(apks) == 1, 'Expected one actual arm64 release APK'
+          with zipfile.ZipFile(apks[0]) as apk, zipfile.ZipFile('build/icegram-xray/libXray-arm64.aar') as official:
+              native = apk.read('lib/arm64-v8a/libgojni.so')
+              original = official.read('jni/arm64-v8a/libgojni.so')
+              native_sha256 = hashlib.sha256(native).hexdigest()
+              original_sha256 = hashlib.sha256(original).hexdigest()
+              if native_sha256 != original_sha256 or native != original:
+                  raise SystemExit('Packaged libgojni.so differs from verified official core (possible repeated strip)')
+              print(json.dumps({'apkBytes': apks[0].stat().st_size,
+                                'apkSha256': hashlib.sha256(apks[0].read_bytes()).hexdigest(),
+                                'libgojniBytes': len(native), 'libgojniSha256': native_sha256,
+                                'officialLibgojniSha256': original_sha256,
+                                'libgojniCompressedBytes': apk.getinfo('lib/arm64-v8a/libgojni.so').compress_size}, indent=2))
+          subprocess.run([sys.executable, 'Tools/icegram/test-xray.py', '--apk', str(apks[0])], check=True)
+          PY
+      - name: Record corresponding source revision
+        if: ${{ !inputs.r8_diagnostics_only }}
+        env:
+          SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}/tree/${{ github.sha }}
+        run: |
+          printf 'icegram corresponding source: %s\n' "$SOURCE_URL" > ICEGRAM_BUILD.txt
+      - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.r8_diagnostics_only }}
+        with:
+          name: icegram-full-${{ inputs.abi }}-${{ github.run_number }}
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            TMessagesProj/build/outputs/apk/**/*.apk
+            LICENSE
+            ADDITIONAL_TERMS.md
+            ICEGRAM_BUILD.txt
+            ICEGRAM_APK_VERIFICATION.json
+            ICEGRAM.md
+            XRAY_LOG.md
+            XRAY2_LOG.md
+            Tools/icegram/xray-lock.json
+            TMessagesProj/src/main/assets/xray-licenses/
+      - name: Export external R8 consumer rules
+        if: ${{ always() && !cancelled() }}
+        env:
+          ICEGRAM_ABI: ${{ inputs.abi }}
+        run: |
+          case "$ICEGRAM_ABI" in
+            arm64) report=icegramR8Arm64Report ;;
+            armv7) report=icegramR8Armv7Report ;;
+            *) exit 1 ;;
+          esac
+          bash gradlew --init-script Tools/icegram/r8-report.init.gradle \
+            ":TMessagesProj:${report}" --no-daemon --max-workers=2 \
+            '-Dorg.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8'
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && !cancelled() }}
+        with:
+          name: icegram-r8-rules-${{ github.run_number }}
+          if-no-files-found: warn
+          retention-days: 7
+          path: |
+            build/icegram-r8/dependency-rules.json
+            TMessagesProj/build/outputs/mapping/**/configuration.txt

@@ -1,6 +1,42 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="AppName">Telegram</string>
+    <string name="IcegramSettings">Настройки IceGram</string>
+    <string name="IcegramProxyAutoBadge">Авто</string>
+    <string name="IcegramHistoryExceptions">Исключения истории сообщений</string>
+    <string name="IcegramHistoryExceptionsInfo">Не сохранять историю выбранных чатов. Добавление чата также очищает его уже сохранённые версии. Секретные и самоуничтожающиеся сообщения исключены всегда.</string>
+    <string name="IcegramHistoryExceptionAdd">Исключить чат</string>
+    <string name="IcegramHistoryExceptionResume">Возобновить сохранение для чата</string>
+    <string name="IcegramHistoryExceptionResumeInfo">Будут сохраняться только будущие правки и удаления. Очищенные версии восстановить нельзя.</string>
+    <string name="IcegramDeletedMarking">Помечать удалённые сообщения</string>
+    <string name="IcegramDeletedMarkingInfo">Удаление с другого вашего устройства тоже считается внешним. Сохраняются только сообщения, которые этот клиент успел получить. Пометка в чате исчезает после перезапуска; снимки остаются в списке.</string>
+    <string name="IcegramDeletedMessages">Удалённые сообщения</string>
+    <string name="IcegramDeletedMessagesInfoShort">Снимки, полученные этим клиентом. Кнопка очистки в существующей истории удалит и эти снимки.</string>
+    <string name="IcegramDeletedMessagesLoading">Загрузка снимков удалённых сообщений…</string>
+    <string name="IcegramDeletedMessagesEmpty">Снимков удалённых сообщений нет</string>
+    <string name="IcegramDeletedMessagesNoText">Нет текста или подписи</string>
+    <string name="IcegramDeletedMessagesNoMedia">Нет медиа</string>
+    <string name="IcegramDeletedMessagesNoFile">Скачанного локального файла не было</string>
+    <string name="IcegramDeletedMessagesInfo">Сообщение %1$d · удалено %2$s</string>
+    <string name="IcegramDeletedMessagesDetails">Чат: %1$s
+Сообщение: %2$d
+Отправлено: %3$s
+Удалено: %4$s
+ID отправителя: %5$d
+Медиа: %6$s
+Локальный файл: %7$s
+
+%8$s</string>
+    <string name="IcegramDeletedMessagesPrevious">Предыдущая страница</string>
+    <string name="IcegramDeletedMessagesNext">Следующая страница</string>
+    <string name="IcegramDeletedMessagesClose">Закрыть</string>
+    <string name="IcegramDeletedMark">удалено</string>
+    <string name="IcegramGhostQuickInfo">Одновременно скрывать онлайн, набор текста, прочтения облачных сообщений и просмотры историй. Не меняет отправку без звука и локальную историю.</string>
+    <string name="IcegramGhostOptions">Настроить режим призрака</string>
+    <string name="IcegramHideStoryViews">Скрывать просмотры историй</string>
+    <string name="IcegramHideStoryViewsInfo">Не отправлять отметки о просмотре историй. Ответ или реакция на историю всё равно могут раскрыть просмотр на сервере.</string>
+    <string name="IcegramSilentSend">Отправлять без звука</string>
+    <string name="IcegramSilentSendInfo">Отправлять поддерживаемые облачные сообщения, медиа и пересылки без звука. Не скрывает онлайн и не затрагивает служебные сообщения секретных чатов.</string>
+    <string name="AppName">icegram</string>
     <string name="AppNameBeta">Telegram Beta</string>
     <string name="LanguageName">Русский</string>
     <string name="English">Английский</string>
@@ -263,4 +299,28 @@
     <string name="RemindTodayAt">\'Отправить сегодня в\' HH:mm</string>
     <string name="RemindDayAt">\'Отправить\' d MMM \'в\' HH:mm</string>
     <string name="RemindDayYearAt">\'Напомнить\' d MMM yyyy \'в\' HH:mm</string>
+    <string name="IcegramUltraEconomy">Режим ультраэкономии</string>
+    <string name="IcegramUltraEconomyInfo">Текстовый интерфейс с дополнительными ограничениями ради батареи. Штатная раскладка кнопок поля ввода сохраняется для надёжной отправки; действия с медиа, записью, эмодзи и стикерами заблокированы. Сообщения, звонки и уведомления о новых сообщениях остаются включены. Экономия зависит от устройства, экрана и использования и не гарантируется. При выключении восстанавливаются настройки, сохранённые перед применением режима.</string>
+    <string name="IcegramUltraOptions">Параметры экономии</string>
+    <string name="IcegramUltraFeedback">Интерфейс без звуков и вибрации</string>
+    <string name="IcegramUltraFeedbackInfo">Отключить щелчки интерфейса, звуки отправки и получения внутри чата, тактильный отклик. При отключении вернуть прежние настройки интерфейса. Системные звуки уведомлений и мелодии звонков не меняются.</string>
+    <string name="IcegramUltraNotifications">Текстовые уведомления</string>
+    <string name="IcegramUltraNotificationsInfo">Сохранить оповещения о новых сообщениях, текст и ответы, но без аватаров, крупных картинок и вложений медиа. Звуки уведомлений и оповещения о звонках не отключаются.</string>
+    <string name="IcegramUltraBackground">Приостановить задачи форка</string>
+    <string name="IcegramUltraBackgroundInfo">Приостановить периодическое обновление автопрокси, проверки обновлений плагинов и анализатора, синхронизацию телефонной книги. Обновлятор самого форка уже отключён. Текущий прокси, соединение Telegram, входящие сообщения и звонки сохраняются.</string>
+    <string name="IcegramUltraEffects">Без декоративных эффектов</string>
+    <string name="IcegramUltraEffectsInfo">Отключить размытие, стекло, движение обоев и параллакс, фоны профилей, эффекты сообщений и реакций. Используются штатные флаги экономии; данные чужих профилей не меняются.</string>
+    <string name="IcegramUltraStories">Скрыть и не загружать истории</string>
+    <string name="IcegramUltraStoriesInfo">Использовать «Скрыть истории», остановить их опрос и запросы ленты, профилей, поиска и превью. Истории из кэша не удаляются.</string>
+    <string name="IcegramUltraSensors">Отключить сенсоры поднятия</string>
+    <string name="IcegramUltraSensorsInfo">Выключить поднесение к уху и поднятие для записи, остановить их активные сенсоры. Датчик приближения во время звонков не меняется.</string>
+    <string name="IcegramUltraBlackTheme">Чёрная тема AMOLED</string>
+    <string name="IcegramUltraBlackThemeInfo">Применить существующую Monet Black, если она доступна (Android 12+). Сохранить текущую тему и автоматический ночной режим, не удаляя обои. На неподдерживаемом устройстве ничего не меняется.</string>
+    <string name="IcegramUltraRefreshRate">Интерфейс до 60 Гц</string>
+    <string name="IcegramUltraRefreshRateInfo">Запросить до 60 Гц для окон приложения на высокочастотных экранах. Итоговую частоту выбирает Android. При отключении вернуть прежние предпочтения окон.</string>
+    <string name="IcegramUltraOptionsInfo">При каждом включении режима выбраны все пункты. Отключите любой, чтобы вернуть его прежние настройки. Общие ограничения действуют, пока они нужны другому включённому пункту. Статические медиа из кэша могут оставаться видимыми.</string>
+    <string name="IcegramUltraNativePower">Штатная экономия Telegram</string>
+    <string name="IcegramUltraAutodownload">Без автозагрузки медиа</string>
+    <string name="IcegramUltraAutodownloadInfo">Отключить все типы медиа в мобильной сети, Wi-Fi и роуминге. Ручная загрузка и отправка сообщений остаются доступны.</string>
+    <string name="IcegramUltraNativePowerInfo">Использовать существующие настройки анимаций и энергосбережения: без автоплея видео и GIF, анимаций стикеров и эмодзи, эффектов интерфейса и предзагрузки медиа.</string>
 </resources>

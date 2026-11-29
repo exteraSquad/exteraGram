@@ -22,6 +22,7 @@ public class ProxyRotationController implements NotificationCenter.NotificationC
 
     private boolean isCurrentlyChecking;
     private Runnable checkProxyAndSwitchRunnable = () -> {
+        if (org.icegram.messenger.xray.XrayAutomation.ownsSwitching()) { isCurrentlyChecking = false; return; }
         isCurrentlyChecking = true;
 
         int currentAccount = UserConfig.selectedAccount;
@@ -59,6 +60,8 @@ public class ProxyRotationController implements NotificationCenter.NotificationC
 
     @SuppressWarnings("ComparatorCombinators")
     private void switchToAvailable() {
+        if (org.icegram.messenger.xray.XrayAutomation.ownsSwitching()) { isCurrentlyChecking = false; return; }
+        if (SharedConfig.currentProxy != null && SharedConfig.currentProxy.xray) return;
         isCurrentlyChecking = false;
 
         if (!SharedConfig.proxyRotationEnabled) {
@@ -95,6 +98,12 @@ public class ProxyRotationController implements NotificationCenter.NotificationC
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
+        if (org.icegram.messenger.xray.XrayAutomation.ownsSwitching()) {
+            AndroidUtilities.cancelRunOnUIThread(checkProxyAndSwitchRunnable);
+            isCurrentlyChecking = false;
+            return;
+        }
+        if (SharedConfig.currentProxy != null && SharedConfig.currentProxy.xray) return;
         if (id == NotificationCenter.proxyCheckDone) {
             if (!SharedConfig.isProxyEnabled() || !SharedConfig.proxyRotationEnabled || SharedConfig.proxyList.size() <= 1 || !isCurrentlyChecking) {
                 return;

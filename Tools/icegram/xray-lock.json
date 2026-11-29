@@ -1,0 +1,11 @@
+{
+  "repository": "XTLS/libXray",
+  "version": "v26.11.9",
+  "android_archive": "libxray-android.zip",
+  "android_sha256": "1b1aa12124a7112af983a6cea74c77f27aadc6b650acf3c5a57019619ba9fa48",
+  "android_size": 52573017,
+  "api_version": 3,
+  "abi": "arm64-v8a",
+  "linux_archive": "libxray-linux-x64.zip",
+  "linux_sha256": "c9ef50234579c8bd7120e50428494c15bc760a45b87c6d60538636ecf7aa12c3"
+}

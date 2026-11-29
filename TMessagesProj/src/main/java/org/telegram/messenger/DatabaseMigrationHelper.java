@@ -1721,6 +1721,19 @@ public class DatabaseMigrationHelper {
             database.executeFast("PRAGMA user_version = 181").stepThis().dispose();
             version = 181;
         }
+        if (version == 181) {
+            database.executeFast("CREATE TABLE IF NOT EXISTS icegram_message_history(id INTEGER PRIMARY KEY AUTOINCREMENT, dialog_id INTEGER, mid INTEGER, message_date INTEGER, changed_at INTEGER, event_type INTEGER, text TEXT);").stepThis().dispose();
+            database.executeFast("CREATE INDEX IF NOT EXISTS icegram_message_history_changed_idx ON icegram_message_history(changed_at, id);").stepThis().dispose();
+            database.executeFast("CREATE INDEX IF NOT EXISTS icegram_message_history_message_idx ON icegram_message_history(dialog_id, mid);").stepThis().dispose();
+            database.executeFast("PRAGMA user_version = 182").stepThis().dispose();
+            version = 182;
+        }
+        if (version == 182) {
+            database.executeFast("CREATE TABLE IF NOT EXISTS icegram_deleted_messages(id INTEGER PRIMARY KEY AUTOINCREMENT, account_id INTEGER NOT NULL, dialog_id INTEGER NOT NULL, mid INTEGER NOT NULL, message_date INTEGER NOT NULL, deleted_at INTEGER NOT NULL, sender_id INTEGER NOT NULL, text TEXT, media_type TEXT, media_path TEXT, UNIQUE(account_id, dialog_id, mid));").stepThis().dispose();
+            database.executeFast("CREATE INDEX IF NOT EXISTS icegram_deleted_messages_dialog_idx ON icegram_deleted_messages(account_id, dialog_id, deleted_at DESC);").stepThis().dispose();
+            database.executeFast("PRAGMA user_version = 183").stepThis().dispose();
+            version = 183;
+        }
 
         return version;
     }

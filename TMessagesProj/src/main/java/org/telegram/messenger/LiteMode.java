@@ -17,6 +17,7 @@ import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.utils.glass.GlassEngine;
+import org.icegram.messenger.UltraEconomyController;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -107,6 +108,9 @@ public class LiteMode {
     }
 
     public static int getValue(boolean ignorePowerSaving) {
+        if (!ignorePowerSaving && UltraEconomyController.isEnabled(UltraEconomyController.Option.TELEGRAM_POWER)) {
+            return PRESET_POWER_SAVER;
+        }
         if (!loaded) {
             loadPreference();
         }
@@ -128,7 +132,7 @@ public class LiteMode {
                 onPowerSaverApplied(lastPowerSaverApplied = false);
             }
         }
-        return value;
+        return ignorePowerSaving ? value : UltraEconomyController.filterLiteModeFlags(value);
     }
 
     private static final long BATTERY_LEVEL_QUERY_INTERVAL = 60 * 1000;
@@ -216,6 +220,9 @@ public class LiteMode {
     }
 
     public static boolean isEnabled(int flag) {
+        if (UltraEconomyController.isEnabled(UltraEconomyController.Option.TELEGRAM_POWER)) {
+            return false;
+        }
         if (flag == FLAG_CHAT_FORUM_TWOCOLUMN && AndroidUtilities.isTablet()) {
             // always enabled for tablets
             return true;
@@ -236,10 +243,10 @@ public class LiteMode {
     }
 
     public static void setAllFlags(int flags) {
-        // in settings it is already handled. would you handle it? 🫵
-        // onFlagsUpdate(value, flags);
-        value = flags;
+        int previous = getValue(true);
+        value = UltraEconomyController.filterLiteModeFlags(flags);
         savePreference();
+        onFlagsUpdate(previous, value);
     }
 
     public static void updatePresets(TLRPC.TL_jsonObject json) {
@@ -269,12 +276,10 @@ public class LiteMode {
     }
 
     public static void loadPreference() {
-        int defaultValue = PRESET_HIGH, batteryDefaultValue = BATTERY_HIGH;
+        int defaultValue = 0, batteryDefaultValue = BATTERY_HIGH;
         if (SharedConfig.getDevicePerformanceClass() == SharedConfig.PERFORMANCE_CLASS_LOW) {
-            defaultValue = PRESET_LOW;
             batteryDefaultValue = BATTERY_LOW;
         } else if (SharedConfig.getDevicePerformanceClass() == SharedConfig.PERFORMANCE_CLASS_AVERAGE) {
-            defaultValue = PRESET_MEDIUM;
             batteryDefaultValue = BATTERY_MEDIUM;
         }
 
@@ -351,7 +356,7 @@ public class LiteMode {
             onFlagsUpdate(prevValue, value);
         }
         powerSaverLevel = preferences.getInt("lite_mode_battery_level", batteryDefaultValue);
-        powerSaverFollowSystem = preferences.getBoolean("lite_mode_battery_follow_system", false);
+        powerSaverFollowSystem = preferences.getBoolean("lite_mode_battery_follow_system", true);
         loaded = true;
     }
 
@@ -415,7 +420,7 @@ public class LiteMode {
     }
 
     private static void onFlagsUpdate(int oldValue, int newValue) {
-        int changedFlags = ~oldValue & newValue;
+        int changedFlags = oldValue ^ newValue;
         if ((changedFlags & FLAGS_ANIMATED_EMOJI) > 0) {
             AnimatedEmojiDrawable.updateAll();
         }
