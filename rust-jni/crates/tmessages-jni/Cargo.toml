@@ -1,0 +1,24 @@
+[package]
+name = "tmessages-jni"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Rust reimplementation of FenixGram's app-owned JNI layer (formerly TMessagesProj/jni)."
+
+[lib]
+# Produces libtmessages.a / libtmessages.so. The Android build links the
+# staticlib into libtmessages.49.so (see integration/).
+name = "tmessages"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[dependencies]
+# RustCrypto block cipher primitives used to build AES-IGE / CTR / CBC by hand.
+aes = "0.8"
+cipher = "0.4"
+sha2 = "0.10"
+# JNI bridge.
+jni = "0.21"
+
+[dev-dependencies]
+hex = "0.4"
