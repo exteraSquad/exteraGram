@@ -117,4 +117,8 @@
     <string name="IcegramAttribution">На основе exteraGram</string>
     <string name="IcegramForkInfo">icegram — независимый изменённый клиент на основе exteraGram и Telegram для Android. Не является официальной версией Telegram или exteraGram. Лицензия GPL; см. LICENSE и ADDITIONAL_TERMS.md в исходниках.</string>
     <string name="IcegramXrayService">Служебные / неподдерживаемые</string>
+    <string name="IcegramXrayRename">Название подписки</string>
+    <string name="IcegramXrayRemaining">осталось %1$s ГБ</string>
+    <string name="IcegramXrayExpires">действует до %1$s</string>
+    <string name="IcegramXrayNoUserInfo">Данные о расходе не предоставлены</string>
 </resources>

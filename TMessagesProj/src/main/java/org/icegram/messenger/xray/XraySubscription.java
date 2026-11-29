@@ -29,6 +29,16 @@ final class XraySubscription {
 
     private XraySubscription() {}
 
+    static final class Fetched {
+        final String text;
+        final JSONObject userInfo;
+
+        Fetched(String text, JSONObject userInfo) {
+            this.text = text;
+            this.userInfo = userInfo;
+        }
+    }
+
     static URL validateUrl(String value) throws Exception {
         if (value.length() > 8192) throw new IllegalArgumentException("Invalid subscription URL");
         URL url = new URL(value);
@@ -39,7 +49,7 @@ final class XraySubscription {
         return url;
     }
 
-    static String fetch(String address) throws Exception {
+    static Fetched fetch(String address) throws Exception {
         URL url = validateUrl(address);
         long deadline = System.nanoTime() + 30_000_000_000L;
         for (int redirect = 0; redirect <= 3; redirect++) {
@@ -74,7 +84,7 @@ final class XraySubscription {
                         }
                         output.write(buffer, 0, count);
                     }
-                    return output.toString("UTF-8");
+                    return new Fetched(output.toString("UTF-8"), XrayUserInfo.parse(connection.getHeaderField("subscription-userinfo")));
                 }
             } finally {
                 connection.disconnect();

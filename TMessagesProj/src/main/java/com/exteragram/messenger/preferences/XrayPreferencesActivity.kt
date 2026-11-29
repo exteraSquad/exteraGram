@@ -19,6 +19,7 @@ import org.telegram.ui.Components.UniversalAdapter
 import java.text.DateFormat
 import java.util.ArrayList
 import java.util.Date
+import org.json.JSONObject
 
 class XrayPreferencesActivity : BasePreferencesActivity() {
     private enum class Item { ENABLED, ADD, REFRESH, SERVICE }
@@ -70,7 +71,7 @@ class XrayPreferencesActivity : BasePreferencesActivity() {
                 val subscription = values.optJSONObject(index) ?: continue
                 subscriptions.add(subscription.optString("id"))
                 items.add(uButton(1000 + subscriptions.lastIndex, subscription.optString("label"),
-                    subtext = getString(R.string.IcegramXrayDelete), searchable = false))
+                    subtext = subscriptionInfo(subscription.optJSONObject("userInfo")), searchable = false))
             }
         }
         if (subscriptions.isEmpty()) items.add(UItem.asShadow(getString(R.string.IcegramXrayEmpty)))
@@ -113,14 +114,40 @@ class XrayPreferencesActivity : BasePreferencesActivity() {
                 val id = subscriptions[item.id - 1000]
                 val context = parentActivity ?: return
                 showDialog(AlertDialog.Builder(context)
-                    .setTitle(getString(R.string.IcegramXrayDelete))
-                    .setMessage(getString(R.string.IcegramXrayDeleteConfirm))
-                    .setPositiveButton(getString(R.string.Delete)) { _, _ ->
-                        controller.command("delete", id, false, ::showResult)
-                    }.setNegativeButton(getString(R.string.Cancel), null).create())
+                    .setItems(arrayOf(getString(R.string.IcegramXrayRename), getString(R.string.IcegramXrayDelete))) { _, which ->
+                        if (which == 0) renameSubscription(id)
+                        else showDialog(AlertDialog.Builder(context).setTitle(getString(R.string.IcegramXrayDelete))
+                            .setMessage(getString(R.string.IcegramXrayDeleteConfirm))
+                            .setPositiveButton(getString(R.string.Delete)) { _, _ ->
+                                controller.command("delete", id, false, ::showResult)
+                            }.setNegativeButton(getString(R.string.Cancel), null).create())
+                    }.create())
             }
             item.id in 2000 until 2000 + nodes.size -> controller.select(nodes[item.id - 2000], ::showResult)
         }
+    }
+
+    private fun subscriptionInfo(info: JSONObject?): String {
+        val parts = ArrayList<String>()
+        if (info != null && info.has("remaining")) parts.add(formatString(R.string.IcegramXrayRemaining,
+            String.format(java.util.Locale.getDefault(), "%.2f", info.optLong("remaining") / 1073741824.0)))
+        if (info != null && info.optLong("expire") > 0) parts.add(formatString(R.string.IcegramXrayExpires,
+            DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(info.optLong("expire") * 1000))))
+        return if (parts.isEmpty()) getString(R.string.IcegramXrayNoUserInfo) else parts.joinToString(", ")
+    }
+
+    private fun renameSubscription(id: String) {
+        val context = parentActivity ?: return
+        val input = EditText(context).apply {
+            setSingleLine(true)
+            isSaveEnabled = false
+            filters = arrayOf(android.text.InputFilter.LengthFilter(64))
+            setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
+            setPadding(AndroidUtilities.dp(24f), AndroidUtilities.dp(12f), AndroidUtilities.dp(24f), AndroidUtilities.dp(12f))
+        }
+        showDialog(AlertDialog.Builder(context).setTitle(getString(R.string.IcegramXrayRename)).setView(input)
+            .setPositiveButton(getString(R.string.Save)) { _, _ -> controller.rename(id, input.text.toString(), ::showResult) }
+            .setNegativeButton(getString(R.string.Cancel), null).create())
     }
 
     private fun addSubscription() {

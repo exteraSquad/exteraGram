@@ -45,6 +45,21 @@ public final class XrayProbeService extends XrayBoundService {
                 if (retained.length() == 0) state.put("status", "empty");
                 store.write(state);
                 break;
+            case "rename":
+                JSONObject rename = new JSONObject(argument);
+                String customName = rename.getString("name").replaceAll("[\\p{Cntrl}\\p{Cf}]", " ").trim();
+                if (customName.length() > 64 || customName.contains("://")) throw new IllegalArgumentException("Invalid name");
+                boolean found = false;
+                for (int index = 0; index < subscriptions.length(); index++) {
+                    JSONObject subscription = subscriptions.getJSONObject(index);
+                    if (rename.getString("id").equals(subscription.getString("id"))) {
+                        subscription.put("name", customName);
+                        found = true;
+                    }
+                }
+                if (!found) throw new IllegalArgumentException("Subscription unavailable");
+                store.write(state);
+                break;
             case "refresh":
                 if (input.getBoolean("force") || System.currentTimeMillis() - state.optLong("lastRefresh") > 300_000) {
                     refresh(state);
@@ -104,7 +119,9 @@ public final class XrayProbeService extends XrayBoundService {
             JSONObject subscription = subscriptions.getJSONObject(index);
             try {
                 String owner = subscription.getString("id");
-                JSONArray parsed = XraySubscription.parse(XraySubscription.fetch(subscription.getString("url")), owner, XrayCore::call);
+                XraySubscription.Fetched fetched = XraySubscription.fetch(subscription.getString("url"));
+                JSONArray parsed = XraySubscription.parse(fetched.text, owner, XrayCore::call);
+                subscription.put("userInfo", fetched.userInfo);
                 for (int position = 0; position < parsed.length(); position++) {
                     JSONObject replacementNode = parsed.getJSONObject(position);
                     for (int previous = 0; previous < nodes.length(); previous++) {
@@ -147,8 +164,12 @@ public final class XrayProbeService extends XrayBoundService {
                 .put("available", state.optInt("available")).put("failed", state.optInt("failed"));
         JSONArray subscriptions = state.getJSONArray("subscriptions");
         for (int index = 0; index < subscriptions.length(); index++) {
-            String id = subscriptions.getJSONObject(index).getString("id");
-            result.getJSONArray("subscriptions").put(new JSONObject().put("id", id).put("label", "•••• " + id.substring(0, 6)));
+            JSONObject subscription = subscriptions.getJSONObject(index);
+            String id = subscription.getString("id");
+            String label = subscription.optString("name");
+            result.getJSONArray("subscriptions").put(new JSONObject().put("id", id)
+                    .put("label", label.isEmpty() ? "•••• " + id.substring(0, 6) : label)
+                    .put("userInfo", subscription.optJSONObject("userInfo")));
         }
         JSONArray nodes = state.getJSONArray("nodes");
         String best = "";

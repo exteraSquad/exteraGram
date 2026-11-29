@@ -79,6 +79,12 @@ public final class XrayController {
         handler.post(() -> request(operation, argument, force, callback));
     }
 
+    public void rename(String id, String name, Callback callback) {
+        try {
+            command("rename", new JSONObject().put("id", id).put("name", name).toString(), false, callback);
+        } catch (Exception ignored) { callback.onComplete(false); }
+    }
+
     private void request(String operation, String argument, boolean force, Callback callback) {
         if (!isSupported()) { callback.onComplete(false); return; }
         if (probe == null) probe = new XrayIpc(ApplicationLoader.applicationContext, XrayProbeService.class, false, null);

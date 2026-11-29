@@ -119,4 +119,8 @@ Saved: %5$s
     <string name="IcegramMapsDisabled">Maps and location pickers are not included in icegram.</string>
     <string name="IcegramPluginsKept">The exteraGram plugin engine is included. Only install plugins you trust: they run with the app’s permissions. Python and hooking increase the APK size.</string>
     <string name="IcegramXrayService">Service / unsupported</string>
+    <string name="IcegramXrayRename">Subscription name</string>
+    <string name="IcegramXrayRemaining">%1$s GB remaining</string>
+    <string name="IcegramXrayExpires">valid until %1$s</string>
+    <string name="IcegramXrayNoUserInfo">Usage details not provided</string>
 </resources>
