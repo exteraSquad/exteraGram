@@ -312,6 +312,9 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
     @Override
     public boolean onFragmentCreate() {
         super.onFragmentCreate();
+        if (openLocationInExternalApp()) {
+            return false;
+        }
         getNotificationCenter().addWeakObserver(this, NotificationCenter.closeChats);
         NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.locationPermissionGranted);
         NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.locationPermissionDenied);
@@ -321,6 +324,38 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
             getNotificationCenter().addWeakObserver(this, NotificationCenter.replaceMessagesObjects);
         }
         return true;
+    }
+
+
+    /**
+     * Location viewers do not need an embedded Google map. Open their coordinates in
+     * whichever mapping application the user has installed instead.
+     */
+    private boolean openLocationInExternalApp() {
+        double latitude;
+        double longitude;
+        if (messageObject != null && messageObject.messageOwner != null && messageObject.messageOwner.media != null && messageObject.messageOwner.media.geo != null) {
+            latitude = messageObject.messageOwner.media.geo.lat;
+            longitude = messageObject.messageOwner.media.geo._long;
+        } else if (chatLocation != null && chatLocation.geo_point != null) {
+            latitude = chatLocation.geo_point.lat;
+            longitude = chatLocation.geo_point._long;
+        } else {
+            return false;
+        }
+
+        Activity activity = getParentActivity();
+        if (activity == null) {
+            return false;
+        }
+        try {
+            Uri uri = Uri.parse(String.format(Locale.US, "geo:%f,%f?q=%f,%f", latitude, longitude, latitude, longitude));
+            activity.startActivity(new Intent(Intent.ACTION_VIEW, uri));
+            return true;
+        } catch (Exception e) {
+            FileLog.e(e);
+            return false;
+        }
     }
 
     @Override
