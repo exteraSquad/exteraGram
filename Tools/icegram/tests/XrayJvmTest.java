@@ -65,14 +65,14 @@ public final class XrayJvmTest {
                 if (!response.optBoolean("success")) throw new IllegalStateException("Native operation rejected (" + method + ")");
                 return response.opt("data");
             };
-            JSONObject vmess = new JSONObject().put("v", "2").put("ps", "VMess node").put("add", "127.0.0.1")
-                    .put("port", "1").put("id", "11111111-1111-4111-8111-111111111111").put("aid", "0")
+            JSONObject vmess = new JSONObject().put("v", "2").put("ps", "VMess node").put("add", "192.0.2.10")
+                    .put("port", "443").put("id", "11111111-1111-4111-8111-111111111111").put("aid", "0")
                     .put("net", "ws").put("path", "/").put("tls", "tls").put("sni", "example.invalid").put("scy", "auto");
             String[] links = {
-                "vless://11111111-1111-4111-8111-111111111111@127.0.0.1:1?security=tls&sni=example.invalid&type=tcp#VLESS%20node",
+                "vless://11111111-1111-4111-8111-111111111111@192.0.2.10:443?security=tls&sni=example.invalid&type=tcp#VLESS%20node",
                 "vmess://" + base64(vmess.toString()),
-                "trojan://canary-password@127.0.0.1:1?security=tls&sni=example.invalid#Trojan%20node",
-                "ss://" + base64("aes-128-gcm:canary-password") + "@127.0.0.1:1#SS%20node"
+                "trojan://canary-password@192.0.2.10:443?security=tls&sni=example.invalid#Trojan%20node",
+                "ss://" + base64("aes-128-gcm:canary-password") + "@192.0.2.10:443#SS%20node"
             };
             JSONArray all = new JSONArray();
             for (String link : links) {
@@ -80,6 +80,7 @@ public final class XrayJvmTest {
                 JSONArray nodes = XraySubscription.parse(link, "owner-one", core);
                 check(nodes.length() == 1);
                 check(!nodes.getJSONObject(0).getString("name").contains("://"));
+                check(!nodes.getJSONObject(0).getBoolean("service"));
                 all.put(nodes.getJSONObject(0));
             }
             String subscription = String.join("\r\n", links);
@@ -88,13 +89,11 @@ public final class XrayJvmTest {
                 check(XraySubscription.parse(encoded, "owner-one", core).length() == 4);
             }
             check(XraySubscription.parse(links[0] + "\n" + links[0], "owner-one", core).length() == 1);
-            check(XraySubscription.parse("ss://" + base64("aes-128-gcm:canary-password@127.0.0.1:1") + "#legacy", "owner-one", core).length() == 1);
+            check(XraySubscription.parse("ss://" + base64("aes-128-gcm:canary-password@192.0.2.10:443") + "#legacy", "owner-one", core).length() == 1);
             check(!XraySubscription.parse(links[0], "owner-two", core).getJSONObject(0).getString("id")
                     .equals(all.getJSONObject(0).getString("id")));
             boolean rejected = false;
-            try { XraySubscription.parse("https://example.invalid/not-a-node", "owner-one", core); }
-            catch (Exception expected) { rejected = true; }
-            check(rejected);
+            check(XraySubscription.parse("https://example.invalid/not-a-node", "owner-one", core).getJSONObject(0).getBoolean("service"));
             JSONObject outbound = all.getJSONObject(0).getJSONObject("outbound");
             int port;
             try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) { port = socket.getLocalPort(); }

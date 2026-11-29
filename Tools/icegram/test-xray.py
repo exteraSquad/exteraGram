@@ -51,7 +51,10 @@ def source_checks():
     assert "Proxy.NO_PROXY" in subscription and "setInstanceFollowRedirects(false)" in subscription
     assert '"https".equalsIgnoreCase' in subscription and "getUserInfo()" in subscription
     probe = (XRAY / "XrayProbeService.java").read_text()
-    assert "offset += 5" in probe and 'put("timeout", 5)' in probe
+    measurements = (XRAY / "XrayTelegramProbe.java").read_text()
+    assert "checkProxy(settings" in measurements and "SystemClock.elapsedRealtime() - started" in measurements
+    assert "pingBatch" not in probe and "telegram.org" not in probe
+    assert 'optBoolean("service")' in measurements and "90_000" in measurements and "8_000" in measurements
     assert "withoutOwner(nodes, owner)" in probe
     snapshot = probe[probe.index("private static Bundle snapshot("):]
     assert 'getString("url")' not in snapshot and 'getJSONObject("outbound")' not in snapshot
@@ -114,13 +117,18 @@ def java_tests(native):
     classes = CACHE / "classes"
     classes.mkdir(exist_ok=True)
     subprocess.run(["javac", "-encoding", "UTF-8", "-cp", str(jar), "-d", str(classes),
-                    str(XRAY / "XrayConfig.java"), str(XRAY / "XraySubscription.java"),
+                    *[str(XRAY / name) for name in ("XrayConfig.java", "XraySubscription.java", "XrayUserInfo.java",
+                       "XrayNodeRules.java", "XrayStability.java", "XrayLadderState.java", "XrayVpnState.java")],
+                    str(ROOT / "Tools/icegram/tests/android/net/NetworkCapabilities.java"),
                     str(ROOT / "Tools/icegram/tests/android/util/Base64.java"),
+                    str(ROOT / "Tools/icegram/tests/XrayAutomationJvmTest.java"),
                     str(ROOT / "Tools/icegram/tests/XrayJvmTest.java")], check=True, timeout=60)
     command = ["java", "-cp", str(classes) + os.pathsep + str(jar), "org.icegram.messenger.xray.XrayJvmTest"]
     if native:
         command.extend([sys.executable, str(Path(__file__).resolve()), str(native_library())])
     subprocess.run(command, check=True, timeout=120)
+    subprocess.run(["java", "-cp", str(classes) + os.pathsep + str(jar),
+                    "org.icegram.messenger.xray.XrayAutomationJvmTest"], check=True, timeout=60)
 
 
 def apk_checks(path):

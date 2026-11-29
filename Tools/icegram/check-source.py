@@ -272,9 +272,9 @@ def integration():
           "request.limit = postLimit" in auto_proxy and
           "Math.min(messages.size(), postLimit)" in auto_proxy,
           "Automatic proxy selection must limit source posts, not only extracted links")
-    check("MAX_PARALLEL_CHECKS = 5" in auto_proxy and "inFlight < MAX_PARALLEL_CHECKS" in auto_proxy and
+    check("MAX_PARALLEL_CHECKS = 3" in auto_proxy and "inFlight < MAX_PARALLEL_CHECKS" in auto_proxy and
           ".checkProxy(candidate.result.settings" in auto_proxy,
-          "Automatic proxies must use the native checker with at most five logical in-flight checks")
+          "Automatic proxies must use the native checker with at most three logical in-flight checks")
     check("ProxySettings.fromUri(Uri.parse(link))" in auto_proxy and "LinkedHashMap" in auto_proxy and
           "settings.getType() != ProxySettings.Type.MTPROTO" in auto_proxy,
           "Automatic proxies must use the validated MTProto parser and deduplication")
