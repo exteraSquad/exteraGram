@@ -921,7 +921,7 @@ public class TranscribeButton {
 
     /** Voice messages are transcribed on this device ("Transcribe voice messages locally" in the speech settings). */
     public static boolean useLocal(MessageObject messageObject) {
-        return messageObject != null && messageObject.isVoice() && org.telegram.ui.Dictation.DictationAsr.isLocalTranscriptionAvailable(messageObject.currentAccount)
+        return messageObject != null && (messageObject.isVoice() || messageObject.isRoundVideo()) && org.telegram.ui.Dictation.DictationAsr.isLocalTranscriptionAvailable(messageObject.currentAccount)
             && org.telegram.ui.Dictation.DictationAsr.isLocalTranscription(messageObject.currentAccount)
             && org.telegram.ui.Dictation.DictationAsr.fitsLocalTranscription(messageObject.getDuration());
     }
@@ -932,7 +932,7 @@ public class TranscribeButton {
      * setting says (every transcription made before on-device transcription existed is one: it has no local flag).
      */
     public static boolean isStale(MessageObject messageObject) {
-        return messageObject != null && messageObject.messageOwner != null && messageObject.isVoice() && messageObject.isSent()
+        return messageObject != null && messageObject.messageOwner != null && (messageObject.isVoice() || messageObject.isRoundVideo()) && messageObject.isSent()
             && messageObject.messageOwner.voiceTranscriptionOpen && messageObject.messageOwner.voiceTranscriptionFinal
             && messageObject.messageOwner.voiceTranscription != null
             && messageObject.messageOwner.voiceTranscriptionLocal && !useLocal(messageObject)

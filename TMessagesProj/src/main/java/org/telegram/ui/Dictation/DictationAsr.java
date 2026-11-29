@@ -15,6 +15,8 @@ import android.os.SystemClock;
 import android.text.TextUtils;
 import android.util.Log;
 
+import com.exteragram.messenger.utils.media.SpeechPcmDecoder;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.telegram.messenger.AndroidUtilities;
@@ -1281,7 +1283,7 @@ public final class DictationAsr {
     /** {@link #nativeDecode}, null on an OutOfMemoryError (a long message): this transcription fails, not the app. */
     private static float[] decodeSafely(String path) {
         try {
-            return nativeDecode(path);
+            return SpeechPcmDecoder.isOgg(path) ? nativeDecode(path) : SpeechPcmDecoder.decode(path, LOCAL_TRANSCRIPTION_MAX_BYTES);
         } catch (Throwable e) {
             Log.e(TAG, "tinyasr: decode failed", e);
             return null;
