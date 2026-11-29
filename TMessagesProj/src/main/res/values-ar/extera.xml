@@ -252,10 +252,6 @@
     <string name="MessagePreviewDialogMessage">يمكنني تناول الزجاج ولا يؤذيني.</string>
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
-    <string name="DeleteRecognitionModel">حذف النموذج</string>
-    <string name="DeleteRecognitionModelInfo">هل أنت متأكد من رغبتك في حذف نموذج اللغة \"**%1$s**\"؟</string>
-    <string name="RecognitionModelDeleted">تم حذف النموذج بنجاح.</string>
-    <string name="RecognitionModelDeleteError">حدث خطأ أثناء حذف النموذج.</string>
     <!-- Camera -->
     <string name="StartWithWideAngleCamera">بدء بالزاوية الواسعة</string>
     <string name="ZoomSlider">شريط التكبير</string>

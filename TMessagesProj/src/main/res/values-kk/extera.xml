@@ -314,22 +314,7 @@
     <string name="MessagePreviewDialogMessage">Мен шыны жей аламын және ол маған зиян келтірмейді.</string>
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
-    <string name="RecognitionLanguage">Тану тілі</string>
-    <string name="RecognitionInfo">Vosk API-ін пайдаланады. Офлайн жұмыс істейді. Транскрипцияланған мәтіннің сапасы төмен болуы мүмкін.</string>
-    <string name="MissingLanguageModel">Тіл моделі жоқ</string>
     <string name="DownloadingModel">Модель жүктелуде…</string>
-    <string name="DownloadingModelInfo">Тіл моделі жүктеліп жатқанда осы терезені жабмаңыз.</string>
-    <string name="ModelDownload">Жүктеу (%1$s)</string>
-    <string name="ModelDownloadInfo">\"**%1$s**\" тіл моделін жүктеп алу керек.</string>
-    <string name="ModelDownloaded">Модель сәтті жүктелді.</string>
-    <string name="ModelError">Модельді жүктеу кезінде қате.</string>
-    <string name="ModelUnzipping">Тізімнен шығару…</string>
-    <string name="DeleteRecognitionModel">Модельді жою</string>
-    <string name="DeleteRecognitionModelInfo">\"**%1$s**\" тіл моделін жоюға сенімдісіз бе?</string>
-    <string name="RecognitionModelDeleted">Модель сәтті жойылды.</string>
-    <string name="RecognitionModelDeleteError">Модельді жою кезінде қате орын алды.</string>
-    <string name="PostProcessingWithAi">Постөңдеу үшін AI пайдалану</string>
-    <string name="PostProcessingWithAiInfo">AI қателерді түзету, тыныс белгілерін қосу және түсініксіз бөліктерді анықтау арқылы оқуға ыңғайлы етеді.</string>
     <!-- Camera -->
     <string name="CameraType">Камера түрі</string>
     <string name="ExtendedSettings">Кеңейтілген параметрлер</string>

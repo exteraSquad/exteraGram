@@ -304,22 +304,7 @@
     <string name="MessagePreviewDialogMessage">Jag kan äta glas och det gör mig inte ont.</string>
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
-    <string name="RecognitionLanguage">Igenkänningsspråk</string>
-    <string name="RecognitionInfo">Använder Vosk API. Fungerar offline. Kvaliteten på den transkriberade texten kan vara låg.</string>
-    <string name="MissingLanguageModel">Saknar språkmodell</string>
     <string name="DownloadingModel">Laddar ner modell…</string>
-    <string name="DownloadingModelInfo">Håll detta fönster öppet medan språkmodellen laddas ner.</string>
-    <string name="ModelDownload">Ladda ner (%1$s)</string>
-    <string name="ModelDownloadInfo">För att fortsätta måste du ladda ner språkmodellen \"**%1$s**\".</string>
-    <string name="ModelDownloaded">Modell nedladdad.</string>
-    <string name="ModelError">Fel vid nedladdning av modellen.</string>
-    <string name="ModelUnzipping">Packar upp…</string>
-    <string name="DeleteRecognitionModel">Ta bort modell</string>
-    <string name="DeleteRecognitionModelInfo">Är du säker på att du vill ta bort språkmodellen \"**%1$s**\"?</string>
-    <string name="RecognitionModelDeleted">Modell borttagen.</string>
-    <string name="RecognitionModelDeleteError">Fel vid borttagning av modellen.</string>
-    <string name="PostProcessingWithAi">Använd AI för efterbearbetning</string>
-    <string name="PostProcessingWithAiInfo">AI kommer att förbättra läsbarheten genom att korrigera fel, lägga till skiljetecken och förtydliga otydliga delar.</string>
     <!-- Camera -->
     <string name="CameraType">Kameratyp</string>
     <string name="ExtendedSettings">Utökade inställningar</string>

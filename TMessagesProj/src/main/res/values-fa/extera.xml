@@ -348,22 +348,7 @@
     <string name="MessagePreviewDialogMessage">من می‌توانم شیشه بخورم و به من آسیبی نمی‌رساند.</string>
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
-    <string name="RecognitionLanguage">زبان تشخیص</string>
-    <string name="RecognitionInfo">از Vosk API استفاده می‌کند. به صورت آفلاین کار می‌کند. کیفیت متن رونویسی‌شده ممکن است پایین باشد.</string>
-    <string name="MissingLanguageModel">مدل زبانی موجود نیست</string>
     <string name="DownloadingModel">درحال دانلود مدل…</string>
-    <string name="DownloadingModelInfo">لطفا تا زمانی که مدل زبانی درحال دانلود است این صفحه را باز نگه دارید.</string>
-    <string name="ModelDownload">دانلود (%1$s)</string>
-    <string name="ModelDownloadInfo">برای ادامه دادن، باید مدل زبانی \"**%1$s**\" را دانلود کنید.</string>
-    <string name="ModelDownloaded">مدل با موفقیت دانلود شد.</string>
-    <string name="ModelError">خطا هنگام دانلود مدل.</string>
-    <string name="ModelUnzipping">درحال استخراج…</string>
-    <string name="DeleteRecognitionModel">حذف مدل</string>
-    <string name="DeleteRecognitionModelInfo">آیا مطمئن هستید که می‌خواهید مدل زبانی «**%1$s**» را حذف کنید؟</string>
-    <string name="RecognitionModelDeleted">مدل با موفقیت حذف شد.</string>
-    <string name="RecognitionModelDeleteError">خطا در هنگام حذف مدل.</string>
-    <string name="PostProcessingWithAi">استفاده از هوش مصنوعی برای پس‌پردازش</string>
-    <string name="PostProcessingWithAiInfo">هوش مصنوعی با تصحیح خطاها، افزودن علائم نگارشی و روشن‌سازی قسمت‌های مبهم، خوانایی را بهبود می‌بخشد.</string>
     <!-- Camera -->
     <string name="CameraType">نوع دوربین</string>
     <string name="ExtendedSettings">تنظیمات پیشرفته</string>

@@ -590,22 +590,7 @@
     <string name="SearchFilterMentions">提及</string>
     <string name="SearchOfApproximate">第 %1$d 条，共约 %2$d 条</string>
     <!-- Voice & Video Recognition -->
-    <string name="RecognitionLanguage">识别语言</string>
-    <string name="RecognitionInfo">使用 Vosk API。离线工作。翻译后文本的质量可能很低。</string>
-    <string name="MissingLanguageModel">缺失语言模型</string>
     <string name="DownloadingModel">模型下载中…</string>
-    <string name="DownloadingModelInfo">下载语言模型时请保持此窗口打开。</string>
-    <string name="ModelDownload">已下载 (%1$s)</string>
-    <string name="ModelDownloadInfo">要继续操作，您需要加载“**%1$s**”语言模型。</string>
-    <string name="ModelDownloaded">模型已下载成功。</string>
-    <string name="ModelError">下载模型时发生错误。</string>
-    <string name="ModelUnzipping">解压中…</string>
-    <string name="DeleteRecognitionModel">删除模型</string>
-    <string name="DeleteRecognitionModelInfo">确定要删除“**%1$s**”语言模型吗？</string>
-    <string name="RecognitionModelDeleted">模型已成功删除。</string>
-    <string name="RecognitionModelDeleteError">删除模型时出错。</string>
-    <string name="PostProcessingWithAi">使用 AI 来进行后处理</string>
-    <string name="PostProcessingWithAiInfo">AI 将通过纠正错误、增加标点和澄清不明确的部分来提高可读性。</string>
     <!-- Camera -->
     <string name="CameraType">相机类型</string>
     <string name="ExtendedSettings">扩展设置</string>

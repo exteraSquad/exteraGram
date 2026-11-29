@@ -311,22 +311,7 @@
     <string name="MessagePreviewDialogMessage">Voin syödä lasia eikä se satuta minua.</string>
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
-    <string name="RecognitionLanguage">Tunnistuskieli</string>
-    <string name="RecognitionInfo">Käyttää Vosk API:ta. Toimii offline-tilassa. Transkription laatu voi olla heikko.</string>
-    <string name="MissingLanguageModel">Kielimalli puuttuu</string>
     <string name="DownloadingModel">Ladataan mallia…</string>
-    <string name="DownloadingModelInfo">Pidä tämä ikkuna auki, kun kielimallia ladataan.</string>
-    <string name="ModelDownload">Lataa (%1$s)</string>
-    <string name="ModelDownloadInfo">Jatkaaksesi sinun on ladattava kielimalli \"**%1$s**\".</string>
-    <string name="ModelDownloaded">Malli ladattu onnistuneesti.</string>
-    <string name="ModelError">Virhe mallia ladattaessa.</string>
-    <string name="ModelUnzipping">Puretaan…</string>
-    <string name="DeleteRecognitionModel">Poista malli</string>
-    <string name="DeleteRecognitionModelInfo">Oletko varma, että haluat poistaa kielimallin \"**%1$s**\"?</string>
-    <string name="RecognitionModelDeleted">Malli poistettu onnistuneesti.</string>
-    <string name="RecognitionModelDeleteError">Virhe mallia poistettaessa.</string>
-    <string name="PostProcessingWithAi">Käytä tekoälyä jälkikäsittelyyn</string>
-    <string name="PostProcessingWithAiInfo">Tekoäly parantaa luettavuutta korjaamalla virheet, lisäämällä välimerkkejä ja selkeyttämällä epäselviä kohtia.</string>
     <!-- Camera -->
     <string name="CameraType">Kameratyyppi</string>
     <string name="ExtendedSettings">Laajennetut asetukset</string>

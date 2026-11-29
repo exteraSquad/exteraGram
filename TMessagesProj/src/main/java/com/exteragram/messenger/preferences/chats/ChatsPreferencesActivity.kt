@@ -30,12 +30,8 @@ import com.exteragram.messenger.preferences.chats.components.DoubleTapCell
 import com.exteragram.messenger.preferences.chats.components.MessagesPreviewCell
 import com.exteragram.messenger.preferences.chats.components.SliderPreviewCell
 import com.exteragram.messenger.preferences.chats.components.StickerShapeCell
-import com.exteragram.messenger.speech.VoiceRecognitionController
-import com.exteragram.messenger.speech.ui.RecognitionModelDialogs
-import com.exteragram.messenger.translator.TranslatorUtils
 import com.exteragram.messenger.utils.chats.DoubleTapUtils
 import com.exteragram.messenger.utils.chats.SwipeAction
-import com.exteragram.messenger.utils.ui.PopupUtils
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.LocaleController
 import org.telegram.messenger.LocaleController.getString
@@ -44,7 +40,6 @@ import org.telegram.messenger.R
 import org.telegram.ui.ActionBar.ActionBarMenuItem
 import org.telegram.ui.ActionBar.INavigationLayout.REBUILD_FLAG_REBUILD_LAST
 import org.telegram.ui.ActionBar.Theme
-import org.telegram.ui.Cells.TextCell
 import org.telegram.ui.Components.ColoredImageSpan
 import org.telegram.ui.Components.UItem
 import org.telegram.ui.Components.UniversalAdapter
@@ -58,7 +53,6 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
 
     companion object {
         private const val SWIPE_ACTIONS_SHOWN = 5
-        private val languageCodes = listOf("none", "en", "es", "zh", "hi", "fa", "fr", "ru", "pt", "de", "ja", "ko", "it", "uk", "gu", "pl", "nl", "tr", "vi", "cs", "uz", "eo", "kk", "tg", "ca")
     }
 
     enum class ChatsItem {
@@ -114,9 +108,6 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
         GROUPS,
         CHANNELS,
         PRIVATE_CHATS,
-        SPEECH_RECOGNITION_LANGUAGE,
-        POST_PROCESSING_WITH_AI,
-        DELETE_RECOGNITION_MODEL,
         CAMERA_TYPE,
         CAMERA_SETTINGS,
         DUAL_CAMERA,
@@ -150,7 +141,6 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
     private lateinit var videoMessagesCameraOptions: Array<CharSequence>
     private lateinit var doubleTapSeekDurationOptions: Array<CharSequence>
     private lateinit var cameraTypeOptions: Array<CharSequence>
-    private lateinit var recognitionLanguageOptions: Array<CharSequence>
 
     private var resetItem: ActionBarMenuItem? = null
     private var stickerSizeCell: SliderPreviewCell? = null
@@ -260,9 +250,6 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
             "Camera 2",
             "Camera X"
         )
-        recognitionLanguageOptions = languageCodes.map {
-            RecognitionModelDialogs.getRecognitionLanguageOption(it)
-        }.toTypedArray()
     }
 
     override fun createView(context: Context): View {
@@ -392,12 +379,6 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
         items.add(uCheck(ChatsItem.GROUP_MESSAGE_MENU, getString(R.string.GroupMessageMenu), groupMessageMenu, linkAlias = "groupMessageMenu"))
         items.add(UItem.asShadow(getString(R.string.GroupMessageMenuInfo)))
 
-        items.add(UItem.asHeader(getString(R.string.PremiumPreviewVoiceToText)))
-        items.add(uButton(ChatsItem.SPEECH_RECOGNITION_LANGUAGE, getString(R.string.RecognitionLanguage), value = TranslatorUtils.getLanguageTitleSystem(recognitionLanguage), linkAlias = "recognitionLanguage"))
-        items.addIf(AiController.canUseAI() && VoiceRecognitionController.isCustomRecognitionEnabled(), uCheck(ChatsItem.POST_PROCESSING_WITH_AI, getString(R.string.PostProcessingWithAi), postprocessingWithAi, getString(R.string.PostProcessingWithAiInfo), linkAlias = "postprocessingWithAi"))
-        items.addIf(downloadedRecognitionModels.isNotEmpty(), uButton(ChatsItem.DELETE_RECOGNITION_MODEL, getString(R.string.DeleteRecognitionModel), icon = R.drawable.msg_delete, red = true, linkAlias = "deleteRecognitionModel"))
-        items.add(UItem.asShadow(getString(R.string.RecognitionInfo)))
-
         items.add(UItem.asHeader(getString(R.string.VoipCamera)))
         items.add(uButton(ChatsItem.CAMERA_TYPE, getString(R.string.CameraType), value = cameraTypeOptions[cameraType.ordinal], linkAlias = "cameraType"))
         if (cameraType != CameraType.CAMERA_1) {
@@ -498,9 +479,6 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
             }
             ChatsItem.MESSAGE_MENU, ChatsItem.COPY_PHOTO, ChatsItem.SAVE, ChatsItem.REPEAT, ChatsItem.CLEAR, ChatsItem.HISTORY, ChatsItem.REPORT, ChatsItem.GENERATE, ChatsItem.DETAILS -> messageMenu.onClick(item)
             ChatsItem.GROUP_MESSAGE_MENU -> toggleBooleanSettingAndRefresh(item) { groupMessageMenu = it }
-            ChatsItem.SPEECH_RECOGNITION_LANGUAGE -> handleSpeechRecognitionLanguageClick(item)
-            ChatsItem.POST_PROCESSING_WITH_AI -> toggleBooleanSettingAndRefresh(item) { postprocessingWithAi = it }
-            ChatsItem.DELETE_RECOGNITION_MODEL -> handleDeleteRecognitionModelClick()
             ChatsItem.CAMERA_TYPE -> showListDialog(item, cameraTypeOptions, getString(R.string.CameraType), cameraType.ordinal) { i -> cameraType = CameraType.entries[i] }
             ChatsItem.CAMERA_SETTINGS, ChatsItem.DUAL_CAMERA, ChatsItem.EXTENDED_FRAMES_PER_SECOND, ChatsItem.CAMERA_STABILIZATION,
             ChatsItem.CAMERA_MIRROR_MODE, ChatsItem.START_WITH_WIDE_ANGLE_CAMERA -> cameraSettings.onClick(item)
@@ -534,41 +512,4 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
                 && CameraXSession.isSeamlessSwitchingAvailable(context)
                 || cameraType == CameraType.CAMERA_2
                 && DualCameraView.dualAvailableStatic(context)
-
-    private fun handleSpeechRecognitionLanguageClick(item: UItem) {
-        PopupUtils.showDialog(recognitionLanguageOptions, null, getString(R.string.RecognitionLanguage), languageCodes.indexOf(recognitionLanguage), context) { i ->
-            val old = recognitionLanguage
-            val newValue = languageCodes[i]
-            if (old == newValue) return@showDialog
-
-            val onDownloaded = Runnable {
-                recognitionLanguage = newValue
-                val view = listView.findViewByItemId(item.id)
-                if (view is TextCell)
-                    view.setValue(TranslatorUtils.getLanguageTitleSystem(newValue), true)
-                listView.adapter.update(true)
-            }
-
-            if (newValue != "none" && downloadedRecognitionModels.none { model -> model.language == newValue }) {
-                val model = VoiceRecognitionController.getInstance()
-                    .listAvailableModels("vosk")
-                    .firstOrNull { m -> m.language == newValue }
-                    ?: return@showDialog
-
-                RecognitionModelDialogs.showDownloadDialog(this, newValue, model, onDownloaded)
-            } else {
-                onDownloaded.run()
-            }
-        }
-    }
-
-    private val downloadedRecognitionModels: List<VoiceRecognitionController.RecognitionModel>
-        get() = VoiceRecognitionController.getInstance().listDownloadedModels("vosk")
-
-    private fun handleDeleteRecognitionModelClick() {
-        RecognitionModelDialogs.showDeleteFlow(this, downloadedRecognitionModels) { model ->
-            if (recognitionLanguage == model.language) recognitionLanguage = "none"
-            listView.adapter.update(true)
-        }
-    }
 }

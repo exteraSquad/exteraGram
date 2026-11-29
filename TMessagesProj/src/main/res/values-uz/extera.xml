@@ -356,22 +356,7 @@
     <string name="MessagePreviewDialogMessage">Men shisha yey olaman va bu menga zarar qilmaydi.</string>
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
-    <string name="RecognitionLanguage">Tilni avtomatik aniqlash</string>
-    <string name="RecognitionInfo">Vosk API dan foydalanadi. Offline ishlaydi. Transkripsiya matnining sifati past boʻlishi mumkin.</string>
-    <string name="MissingLanguageModel">Til modeli yetishmayapti</string>
     <string name="DownloadingModel">Model yuklanmoqda…</string>
-    <string name="DownloadingModelInfo">Til modeli yuklanayotganda iltimos, bu oynani ochiq qoldiring.</string>
-    <string name="ModelDownload">Yuklanmoqda (%1$s)</string>
-    <string name="ModelDownloadInfo">Davom etish uchun siz \"**%1$s**\" til modelini yuklab olishingiz kerak.</string>
-    <string name="ModelDownloaded">Model muvaffaqiyatli yuklab olindi.</string>
-    <string name="ModelError">Modelni yuklab olishda xatolik yuz berdi.</string>
-    <string name="ModelUnzipping">Arxivdan chiqarilmoqda…</string>
-    <string name="DeleteRecognitionModel">Modelni oʻchirish</string>
-    <string name="DeleteRecognitionModelInfo">Siz \"**%1$s**\" til modelini oʻchirishni xohlaysizmi?</string>
-    <string name="RecognitionModelDeleted">Model muvaffaqiyatli oʻchirildi.</string>
-    <string name="RecognitionModelDeleteError">Modelni oʻchirishda xatolik.</string>
-    <string name="PostProcessingWithAi">Post-processing uchun sun\'iy intellektdan foydalaning</string>
-    <string name="PostProcessingWithAiInfo">AI xatolarni tuzatish, tinish belgilarini qoʻshish va tushunarsiz qismlarni aniqlashtirish orqali oʻqish qulayligini yaxshilaydi.</string>
     <!-- Camera -->
     <string name="CameraType">Kamera turi</string>
     <string name="ExtendedSettings">Kengaytirilgan Sozlamar</string>

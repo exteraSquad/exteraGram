@@ -297,22 +297,7 @@
     <string name="MessagePreviewDialogMessage">Ik kan glas eten en het doet me geen pijn.</string>
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
-    <string name="RecognitionLanguage">Herkenningstaal</string>
-    <string name="RecognitionInfo">Gebruikt Vosk API. Werkt offline. De kwaliteit van de getranscribeerde tekst kan laag zijn.</string>
-    <string name="MissingLanguageModel">Taalmodel ontbreekt</string>
     <string name="DownloadingModel">Model downloaden…</string>
-    <string name="DownloadingModelInfo">Houd dit venster geopend terwijl het taalmodel wordt gedownload.</string>
-    <string name="ModelDownload">Downloaden (%1$s)</string>
-    <string name="ModelDownloadInfo">Om door te gaan, moet je het taalmodel \"**%1$s**\" downloaden.</string>
-    <string name="ModelDownloaded">Model succesvol gedownload.</string>
-    <string name="ModelError">Fout bij het downloaden van het model.</string>
-    <string name="ModelUnzipping">Uitpakken…</string>
-    <string name="DeleteRecognitionModel">Model verwijderen</string>
-    <string name="DeleteRecognitionModelInfo">Weet je zeker dat je het taalmodel \"**%1$s**\" wilt verwijderen?</string>
-    <string name="RecognitionModelDeleted">Model succesvol verwijderd.</string>
-    <string name="RecognitionModelDeleteError">Fout bij het verwijderen van het model.</string>
-    <string name="PostProcessingWithAi">AI gebruiken voor nabewerking</string>
-    <string name="PostProcessingWithAiInfo">AI verbetert de leesbaarheid door fouten te corrigeren, leestekens toe te voegen en onduidelijke delen te verduidelijken.</string>
     <!-- Camera -->
     <string name="CameraType">Cameratype</string>
     <string name="ExtendedSettings">Uitgebreide instellingen</string>

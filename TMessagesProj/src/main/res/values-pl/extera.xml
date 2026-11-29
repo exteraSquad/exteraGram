@@ -391,22 +391,7 @@
     <string name="MessagePreviewDialogMessage">Mogę zjeść szkło i mi nie zaszkodzi.</string>
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
-    <string name="RecognitionLanguage">Język rozpoznawania</string>
-    <string name="RecognitionInfo">Używa Vosk API. Działa offline. Jakość rozpoznanego tekstu może być niska.</string>
-    <string name="MissingLanguageModel">Brakujący model językowy</string>
     <string name="DownloadingModel">Pobieranie modelu…</string>
-    <string name="DownloadingModelInfo">Pozostaw to okno otwarte podczas pobierania modelu językowego.</string>
-    <string name="ModelDownload">Pobieranie (%1$s)</string>
-    <string name="ModelDownloadInfo">Aby kontynuować, pobierz model językowy \"**%1$s**\".</string>
-    <string name="ModelDownloaded">Model pobrany pomyślnie.</string>
-    <string name="ModelError">Wystąpił błąd podczas pobierania modelu.</string>
-    <string name="ModelUnzipping">Rozpakowywanie…</string>
-    <string name="DeleteRecognitionModel">Usuń model</string>
-    <string name="DeleteRecognitionModelInfo">Czy na pewno chcesz usunąć model językowy \"%1$s\"?</string>
-    <string name="RecognitionModelDeleted">Model został pomyślnie usunięty.</string>
-    <string name="RecognitionModelDeleteError">Wystąpił błąd podczas usuwania modelu.</string>
-    <string name="PostProcessingWithAi">Użyj AI do obróbki końcowej</string>
-    <string name="PostProcessingWithAiInfo">AI poprawi czytelność, korygując błędy, dodając interpunkcję i wyjaśniając niejasne fragmenty.</string>
     <!-- Camera -->
     <string name="CameraType">Typ aparatu</string>
     <string name="ExtendedSettings">Ustawienia rozszerzone</string>

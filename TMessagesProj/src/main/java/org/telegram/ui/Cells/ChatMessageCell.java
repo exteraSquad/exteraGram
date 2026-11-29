@@ -108,7 +108,6 @@ import com.exteragram.messenger.badges.BadgesController;
 import com.exteragram.messenger.components.BlendedReplyFileText;
 import com.exteragram.messenger.feed.FeedMessageUtils;
 import com.exteragram.messenger.icons.SvgDocumentPreview;
-import com.exteragram.messenger.speech.VoiceRecognitionController;
 import com.exteragram.messenger.utils.chats.StickerTime;
 import com.exteragram.messenger.utils.chats.ChatUtils;
 import com.exteragram.messenger.ExteraFileHandler;
@@ -11807,12 +11806,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             !currentMessageObject.isRepostPreview &&
             (!currentMessageObject.isOutOwner() || currentMessageObject.isSent()) &&
             (
-                VoiceRecognitionController.isCustomRecognitionEnabled()
-                ||
                 UserConfig.getInstance(currentAccount).isPremium()
-                ||
-                !TextUtils.isEmpty(currentMessageObject.messageOwner.voiceTranscription) &&
-                 currentMessageObject.messageOwner.voiceTranscriptionFinal
                 ||
                 TranscribeButton.isFreeTranscribeInChat(currentMessageObject)
                 ||

@@ -306,22 +306,7 @@
     <string name="MessagePreviewDialogMessage">Pot mânca sticlă și nu mă doare.</string>
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
-    <string name="RecognitionLanguage">Limbă de recunoaștere</string>
-    <string name="RecognitionInfo">Folosește Vosk API. Funcționează offline. Calitatea textului transcris poate fi scăzută.</string>
-    <string name="MissingLanguageModel">Modelul de limbă lipsă</string>
     <string name="DownloadingModel">Descărcare model…</string>
-    <string name="DownloadingModelInfo">Vă rugăm să păstraţi această fereastră deschisă în timp ce modelul de limbă se descarce.</string>
-    <string name="ModelDownload">Descărcați (%1$s)</string>
-    <string name="ModelDownloadInfo">Pentru a continua, trebuie descărcat modelul lingvistic \"**%1$s**\".</string>
-    <string name="ModelDownloaded">Model descărcat cu succes.</string>
-    <string name="ModelError">Eroare la descărcarea modelului.</string>
-    <string name="ModelUnzipping">Dezarhivare…</string>
-    <string name="DeleteRecognitionModel">Șterge model</string>
-    <string name="DeleteRecognitionModelInfo">Sunteți sigur că doriți să ștergeți modelul „**%1$s**”?</string>
-    <string name="RecognitionModelDeleted">Model șters cu succes.</string>
-    <string name="RecognitionModelDeleteError">Eroare la ștergerea modelului.</string>
-    <string name="PostProcessingWithAi">Utilizați AI pentru post-procesare</string>
-    <string name="PostProcessingWithAiInfo">AI va îmbunătăți lizibilitatea prin corectarea erorilor, adăugarea de punctuații și clarificarea părților neclare.</string>
     <!-- Camera -->
     <string name="CameraType">Tipul camerei foto</string>
     <string name="ExtendedSettings">Setări extinse</string>

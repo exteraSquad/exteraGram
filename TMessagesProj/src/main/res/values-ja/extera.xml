@@ -311,22 +311,7 @@
     <string name="MessagePreviewDialogMessage">私はガラスを食べても痛くありません。</string>
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
-    <string name="RecognitionLanguage">認識言語</string>
-    <string name="RecognitionInfo">Vosk APIを使用します。オフラインで動作します。文字起こしされたテキストの品質は低い場合があります。</string>
-    <string name="MissingLanguageModel">言語モデルがありません</string>
     <string name="DownloadingModel">モデルをダウンロード中…</string>
-    <string name="DownloadingModelInfo">言語モデルのダウンロード中は、このウィンドウを開いたままにしてください。</string>
-    <string name="ModelDownload">ダウンロード (%1$s)</string>
-    <string name="ModelDownloadInfo">続行するには、「**%1$s**」言語モデルをダウンロードする必要があります。</string>
-    <string name="ModelDownloaded">モデルが正常にダウンロードされました。</string>
-    <string name="ModelError">モデルのダウンロード中にエラーが発生しました。</string>
-    <string name="ModelUnzipping">解凍中…</string>
-    <string name="DeleteRecognitionModel">モデルを削除</string>
-    <string name="DeleteRecognitionModelInfo">本当に \"**%1$s**\" 言語モデルを削除しますか？</string>
-    <string name="RecognitionModelDeleted">モデルが正常に削除されました。</string>
-    <string name="RecognitionModelDeleteError">モデル削除中にエラーが発生しました。</string>
-    <string name="PostProcessingWithAi">後処理にAIを使用</string>
-    <string name="PostProcessingWithAiInfo">AIは、エラーを修正し、句読点を追加し、不明瞭な部分を明確にすることで、読みやすさを向上させます。</string>
     <!-- Camera -->
     <string name="CameraType">カメラの種類</string>
     <string name="ExtendedSettings">拡張設定</string>

@@ -308,22 +308,7 @@
     <string name="MessagePreviewDialogMessage">Mogu jesti staklo i ne boli me.</string>
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
-    <string name="RecognitionLanguage">Jezik prepoznavanja</string>
-    <string name="RecognitionInfo">Koristi Vosk API. Radi izvan mreže. Kvaliteta prepoznatog teksta može biti niska.</string>
-    <string name="MissingLanguageModel">Nedostaje jezični model</string>
     <string name="DownloadingModel">Preuzimanje modela…</string>
-    <string name="DownloadingModelInfo">Molimo zadržite ovaj prozor otvoren dok se jezični model preuzima.</string>
-    <string name="ModelDownload">Preuzmi (%1$s)</string>
-    <string name="ModelDownloadInfo">Za nastavak, morate preuzeti jezični model \"**%1$s**\".</string>
-    <string name="ModelDownloaded">Model uspješno preuzet.</string>
-    <string name="ModelError">Pogreška pri preuzimanju modela.</string>
-    <string name="ModelUnzipping">Raspakiravanje…</string>
-    <string name="DeleteRecognitionModel">Izbriši model</string>
-    <string name="DeleteRecognitionModelInfo">Jeste li sigurni da želite izbrisati jezični model \"**%1$s**\"?</string>
-    <string name="RecognitionModelDeleted">Model uspješno izbrisan.</string>
-    <string name="RecognitionModelDeleteError">Pogreška pri brisanju modela.</string>
-    <string name="PostProcessingWithAi">Koristi AI za naknadnu obradu</string>
-    <string name="PostProcessingWithAiInfo">AI će poboljšati čitljivost ispravljanjem grešaka, dodavanjem interpunkcije i pojašnjavanjem nejasnih dijelova.</string>
     <!-- Camera -->
     <string name="CameraType">Vrsta kamere</string>
     <string name="ExtendedSettings">Proširene postavke</string>

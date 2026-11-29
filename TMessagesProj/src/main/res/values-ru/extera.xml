@@ -551,22 +551,7 @@
     <string name="HideCameraTileInfo">Плитка камеры будет заменена плавающей кнопкой. Нажатие на неё запускает камеру Telegram, удержание — системную камеру.</string>
 
     <!-- Vosk -->
-    <string name="RecognitionLanguage">Язык распознавания</string>
-    <string name="RecognitionInfo">Используется Vosk API. Работает офлайн. Качество расшифрованного текста может быть низким.</string>
-    <string name="MissingLanguageModel">Отсутствует языковая модель</string>
     <string name="DownloadingModel">Загрузка модели…</string>
-    <string name="DownloadingModelInfo">Пожалуйста, не закрывайте это окно, пока загружается языковая модель.</string>
-    <string name="ModelDownload">Скачать (%1$s)</string>
-    <string name="ModelDownloadInfo">Для продолжения необходимо скачать языковую модель \"**%1$s**\".</string>
-    <string name="ModelDownloaded">Модель успешно загружена.</string>
-    <string name="ModelError">Ошибка при загрузке модели.</string>
-    <string name="ModelUnzipping">Распаковка…</string>
-    <string name="DeleteRecognitionModel">Удалить модель</string>
-    <string name="DeleteRecognitionModelInfo">Вы уверены, что хотите удалить языковую модель \"**%1$s**\"?</string>
-    <string name="RecognitionModelDeleted">Модель успешно удалена.</string>
-    <string name="RecognitionModelDeleteError">Ошибка при удалении модели.</string>
-    <string name="PostProcessingWithAi">Использовать ИИ для постобработки</string>
-    <string name="PostProcessingWithAiInfo">ИИ улучшит читаемость, исправив ошибки, добавив пунктуацию и уточнив непонятные моменты.</string>
 
     <!-- Камера -->
     <string name="CameraType">Тип камеры</string>

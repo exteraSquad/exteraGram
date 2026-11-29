@@ -303,21 +303,7 @@
     <string name="MessagePreviewDialogMessage">Mi sta bene anche il vetro.</string>
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
-    <string name="RecognitionLanguage">Lingua di riconoscimento</string>
-    <string name="RecognitionInfo">Usa le API di Vosk e funziona offline. La qualità del testo trascritto potrebbe essere bassa.</string>
-    <string name="MissingLanguageModel">Pacchetto lingua mancante</string>
     <string name="DownloadingModel">Download pacchetto…</string>
-    <string name="DownloadingModelInfo">Il pacchetto lingua è in download: non abbandonare questa schermata.</string>
-    <string name="ModelDownloadInfo">Per continuare, devi scaricare il pacchetto lingua \"**%1$s**\".</string>
-    <string name="ModelDownloaded">Pacchetto scaricato correttamente.</string>
-    <string name="ModelError">Errore: download non riuscito.</string>
-    <string name="ModelUnzipping">Estrazione…</string>
-    <string name="DeleteRecognitionModel">Elimina modello</string>
-    <string name="DeleteRecognitionModelInfo">Sei sicuro di voler eliminare il modello linguistico \"**%1$s**\"?</string>
-    <string name="RecognitionModelDeleted">Modello eliminato con successo.</string>
-    <string name="RecognitionModelDeleteError">Errore durante l\'eliminazione del modello.</string>
-    <string name="PostProcessingWithAi">Utilizza AI per la post-elaborazione</string>
-    <string name="PostProcessingWithAiInfo">L\'AI migliorerà la leggibilità correggendo eventuali errori, migliorando la punteggiatura e aggiungendo chiarimenti.</string>
     <!-- Camera -->
     <string name="CameraType">Tipo fotocamera</string>
     <string name="ExtendedSettings">Impostazioni estese</string>

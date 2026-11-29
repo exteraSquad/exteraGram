@@ -292,22 +292,7 @@
     <string name="MessagePreviewDialogMessage">Ich kann Glas essen und es tut mir nicht weh.</string>
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
-    <string name="RecognitionLanguage">Erkennungssprache</string>
-    <string name="RecognitionInfo">Verwendet die Vosk-API. Funktioniert offline. Die Qualität des transkribierten Textes kann gering sein.</string>
-    <string name="MissingLanguageModel">Fehlendes Sprachmodell</string>
     <string name="DownloadingModel">Modell herunterladen…</string>
-    <string name="DownloadingModelInfo">Bitte lassen Sie dieses Fenster geöffnet, während das Sprachmodell heruntergeladen wird.</string>
-    <string name="ModelDownload">Herunterladen (%1$s)</string>
-    <string name="ModelDownloadInfo">Um fortzufahren, müssen Sie das Sprachmodell \"**%1$s**\" herunterladen.</string>
-    <string name="ModelDownloaded">Modell erfolgreich heruntergeladen.</string>
-    <string name="ModelError">Fehler beim Herunterladen des Modells.</string>
-    <string name="ModelUnzipping">Unzip…</string>
-    <string name="DeleteRecognitionModel">Modell löschen</string>
-    <string name="DeleteRecognitionModelInfo">Möchten Sie das Sprachmodell „**%1$s**“ wirklich löschen?</string>
-    <string name="RecognitionModelDeleted">Modell erfolgreich gelöscht.</string>
-    <string name="RecognitionModelDeleteError">Fehler beim Löschen des Modells.</string>
-    <string name="PostProcessingWithAi">Verwenden Sie KI für die Nachbearbeitung</string>
-    <string name="PostProcessingWithAiInfo">KI verbessert die Lesbarkeit, indem Fehler korrigiert, Satzzeichen hinzugefügt und unklare Teile geklärt werden.</string>
     <!-- Camera -->
     <string name="CameraType">Kameratyp</string>
     <string name="ExtendedSettings">Erweiterte Einstellungen</string>

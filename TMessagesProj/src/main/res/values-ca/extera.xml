@@ -304,22 +304,7 @@
     <string name="MessagePreviewDialogMessage">Puc menjar vidre i no em fa mal.</string>
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
-    <string name="RecognitionLanguage">Idioma de reconeixement</string>
-    <string name="RecognitionInfo">Utilitza l\'API de Vosk. Funciona sense connexió. La qualitat del text transcrit pot ser baixa.</string>
-    <string name="MissingLanguageModel">Falta el model de llenguatge</string>
     <string name="DownloadingModel">Descarregant el model…</string>
-    <string name="DownloadingModelInfo">Mantén aquesta finestra oberta mentre es descarrega el model de llenguatge.</string>
-    <string name="ModelDownload">Descarrega (%1$s)</string>
-    <string name="ModelDownloadInfo">Per continuar, has de descarregar el model de llenguatge \"**%1$s**\".</string>
-    <string name="ModelDownloaded">Model descarregat correctament.</string>
-    <string name="ModelError">Error en descarregar el model.</string>
-    <string name="ModelUnzipping">Descomprimint…</string>
-    <string name="DeleteRecognitionModel">Elimina el model</string>
-    <string name="DeleteRecognitionModelInfo">Segur que vols eliminar el model de llenguatge \"**%1$s**\"?</string>
-    <string name="RecognitionModelDeleted">Model eliminat correctament.</string>
-    <string name="RecognitionModelDeleteError">Error en eliminar el model.</string>
-    <string name="PostProcessingWithAi">Utilitza la IA per al postprocessament</string>
-    <string name="PostProcessingWithAiInfo">La IA millorarà la llegibilitat corregint errors, afegint puntuació i aclarint parts confuses.</string>
     <!-- Camera -->
     <string name="CameraType">Tipus de càmera</string>
     <string name="ExtendedSettings">Configuració ampliada</string>

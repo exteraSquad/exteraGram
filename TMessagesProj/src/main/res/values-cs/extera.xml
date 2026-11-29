@@ -308,22 +308,7 @@
     <string name="MessagePreviewDialogMessage">Můžu jíst sklo a neublíží mi to.</string>
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
-    <string name="RecognitionLanguage">Jazyk rozpoznávání</string>
-    <string name="RecognitionInfo">Používá Vosk API. Funguje offline. Kvalita přepisu může být nízká.</string>
-    <string name="MissingLanguageModel">Chybí jazykový model</string>
     <string name="DownloadingModel">Stahování modelu…</string>
-    <string name="DownloadingModelInfo">Během stahování jazykového modelu ponechte toto okno otevřené.</string>
-    <string name="ModelDownload">Stáhnout (%1$s)</string>
-    <string name="ModelDownloadInfo">Pro pokračování je nutné stáhnout jazykový model \"**%1$s**\".</string>
-    <string name="ModelDownloaded">Model úspěšně stažen.</string>
-    <string name="ModelError">Chyba při stahování modelu.</string>
-    <string name="ModelUnzipping">Rozbalování…</string>
-    <string name="DeleteRecognitionModel">Smazat model</string>
-    <string name="DeleteRecognitionModelInfo">Opravdu chcete smazat jazykový model \"**%1$s**\"?</string>
-    <string name="RecognitionModelDeleted">Model úspěšně smazán.</string>
-    <string name="RecognitionModelDeleteError">Chyba při mazání modelu.</string>
-    <string name="PostProcessingWithAi">Použít AI pro post-process</string>
-    <string name="PostProcessingWithAiInfo">AI zlepší čitelnost opravou chyb, doplněním interpunkce a objasněním nejasných částí.</string>
     <!-- Camera -->
     <string name="CameraType">Typ kamery</string>
     <string name="ExtendedSettings">Rozšířená nastavení</string>

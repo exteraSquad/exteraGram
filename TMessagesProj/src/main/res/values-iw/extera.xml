@@ -388,22 +388,7 @@
     <string name="MessagePreviewDialogMessage">אני יכול לאכול זכוכית וזה לא כואב לי.</string>
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
-    <string name="RecognitionLanguage">שפת זיהוי</string>
-    <string name="RecognitionInfo">משתמש ב-Vosk API. עובד במצב לא מקוון. איכות הטקסט המתועתק עשויה להיות נמוכה.</string>
-    <string name="MissingLanguageModel">מודל שפה חסר</string>
     <string name="DownloadingModel">מוריד מודל…</string>
-    <string name="DownloadingModelInfo">אנא השאר חלון זה פתוח בזמן הורדת מודל השפה.</string>
-    <string name="ModelDownload">הורדה (%1$s)</string>
-    <string name="ModelDownloadInfo">כדי להמשיך, עליך להוריד את מודל השפה \"**%1$s**\".</string>
-    <string name="ModelDownloaded">המודל הורד בהצלחה.</string>
-    <string name="ModelError">שגיאה בעת הורדת המודל.</string>
-    <string name="ModelUnzipping">פתיחת דחיסה…</string>
-    <string name="DeleteRecognitionModel">מחק מודל</string>
-    <string name="DeleteRecognitionModelInfo">האם אתה בטוח שברצונך למחוק את מודל השפה \"**%1$s**\"?</string>
-    <string name="RecognitionModelDeleted">המודל נמחק בהצלחה.</string>
-    <string name="RecognitionModelDeleteError">שגיאה בעת מחיקת המודל.</string>
-    <string name="PostProcessingWithAi">שימוש בבינה מלאכותית לעיבוד לאחר מכן</string>
-    <string name="PostProcessingWithAiInfo">בינה מלאכותית תשפר את הקריאות על ידי תיקון שגיאות, הוספת סימני פיסוק והבהרת חלקים לא ברורים.</string>
     <!-- Camera -->
     <string name="CameraType">סוג המצלמה</string>
     <string name="ExtendedSettings">הגדרות מורחבות</string>

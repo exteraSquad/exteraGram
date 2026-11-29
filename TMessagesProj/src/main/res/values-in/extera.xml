@@ -300,22 +300,7 @@
     <string name="MessagePreviewDialogMessage">Saya bisa makan kaca dan itu tidak menyakiti saya.</string>
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
-    <string name="RecognitionLanguage">Bahasa Pengenalan</string>
-    <string name="RecognitionInfo">Menggunakan Vosk API. Bekerja secara offline. Kualitas teks transkripsi mungkin rendah.</string>
-    <string name="MissingLanguageModel">Model Bahasa Hilang</string>
     <string name="DownloadingModel">Mengunduh model…</string>
-    <string name="DownloadingModelInfo">Harap jaga jendela ini tetap terbuka saat model bahasa sedang diunduh.</string>
-    <string name="ModelDownload">Unduh (%1$s)</string>
-    <string name="ModelDownloadInfo">Untuk melanjutkan, Anda perlu mengunduh model bahasa \"**%1$s**\".</string>
-    <string name="ModelDownloaded">Model berhasil diunduh.</string>
-    <string name="ModelError">Kesalahan saat mengunduh model.</string>
-    <string name="ModelUnzipping">Membuka zip…</string>
-    <string name="DeleteRecognitionModel">Hapus Model</string>
-    <string name="DeleteRecognitionModelInfo">Apakah Anda yakin ingin menghapus model bahasa \"**%1$s**\"?</string>
-    <string name="RecognitionModelDeleted">Model berhasil dihapus.</string>
-    <string name="RecognitionModelDeleteError">Kesalahan saat menghapus model.</string>
-    <string name="PostProcessingWithAi">Gunakan AI untuk pasca-pemrosesan</string>
-    <string name="PostProcessingWithAiInfo">AI akan meningkatkan keterbacaan dengan memperbaiki kesalahan, menambahkan tanda baca, dan memperjelas bagian yang tidak jelas.</string>
     <!-- Camera -->
     <string name="CameraType">Tipe Kamera</string>
     <string name="ExtendedSettings">Pengaturan Lanjutan</string>

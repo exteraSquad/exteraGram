@@ -51,7 +51,9 @@ import org.telegram.messenger.ApplicationLoader
 import org.telegram.messenger.BuildVars
 import org.telegram.messenger.FileLog
 import org.telegram.messenger.SharedConfig
+import org.telegram.messenger.Utilities
 import org.telegram.ui.web.SearchEngine
+import java.io.File
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -370,8 +372,6 @@ var showReportButton by BooleanPref(true)
 var showGenerateButton by BooleanPref(true)
 var showDetailsButton by BooleanPref(false)
 var groupMessageMenu by BooleanPref(true)
-var recognitionLanguage by StringPref("none")
-var postprocessingWithAi by BooleanPref(false)
 
 var cameraType by EnumPref(if (SharedConfig.getDevicePerformanceClass() == SharedConfig.PERFORMANCE_CLASS_HIGH) CameraType.CAMERA_X else CameraType.CAMERA_1)
 var extendedFramesPerSecond by BooleanPref(false)
@@ -499,6 +499,16 @@ private fun migrateTabCounterMode() {
     editor.remove("tabCounter").apply()
 }
 
+private fun deleteVoskModels() {
+    Utilities.globalQueue.postRunnable {
+        val context = ApplicationLoader.applicationContext
+        for (root in arrayOf(context.getExternalFilesDir(null), context.filesDir)) {
+            val dir = File(root ?: continue, "Vosk Models")
+            if (dir.exists()) dir.deleteRecursively()
+        }
+    }
+}
+
 fun loadConfig() {
     synchronized(sync) {
         if (configLoaded) return
@@ -532,6 +542,7 @@ fun loadConfig() {
         migrateTabCounterMode()
         migrateInlineCurrencyRates()
         migrateInlineResults()
+        deleteVoskModels()
 
         TranslatorUtils.ensureTargetLanguageCompatibleWithProvider()
 

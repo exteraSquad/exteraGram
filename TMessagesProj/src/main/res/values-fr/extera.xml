@@ -296,22 +296,7 @@
     <string name="MessagePreviewDialogMessage">Je peux manger du verre et ça ne me fait pas mal.</string>
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
-    <string name="RecognitionLanguage">Langue de reconnaissance</string>
-    <string name="RecognitionInfo">Utilise l\'API Vosk. Fonctionne hors ligne. La qualité du texte transcrit peut être faible.</string>
-    <string name="MissingLanguageModel">Modèle de langue manquant</string>
     <string name="DownloadingModel">Téléchargement du modèle…</string>
-    <string name="DownloadingModelInfo">Veuillez garder cette fenêtre ouverte pendant le téléchargement du modèle de langue.</string>
-    <string name="ModelDownload">Télécharger (%1$s)</string>
-    <string name="ModelDownloadInfo">Pour continuer, vous devez télécharger le modèle de langue \"**%1$s**\".</string>
-    <string name="ModelDownloaded">Modèle téléchargé avec succès.</string>
-    <string name="ModelError">Erreur lors du téléchargement du modèle.</string>
-    <string name="ModelUnzipping">Décompression…</string>
-    <string name="DeleteRecognitionModel">Supprimer le modèle</string>
-    <string name="DeleteRecognitionModelInfo">Voulez-vous vraiment supprimer le modèle de langue \"**%1$s**\" ?</string>
-    <string name="RecognitionModelDeleted">Modèle supprimé avec succès.</string>
-    <string name="RecognitionModelDeleteError">Erreur lors de la suppression du modèle.</string>
-    <string name="PostProcessingWithAi">Utiliser l\'IA pour le post-traitement</string>
-    <string name="PostProcessingWithAiInfo">L\'IA améliorera la lisibilité en corrigeant les erreurs, en ajoutant la ponctuation et en clarifiant les parties obscures.</string>
     <!-- Camera -->
     <string name="CameraType">Type d\'appareil photo</string>
     <string name="ExtendedSettings">Paramètres étendus</string>

@@ -674,22 +674,7 @@
     <string name="SearchOfApproximate">%1$d of ≈%2$d</string>
 
     <!-- Voice & Video Recognition -->
-    <string name="RecognitionLanguage">Recognition Language</string>
-    <string name="RecognitionInfo">Uses Vosk API. Works offline. The quality of the transcribed text can be low.</string>
-    <string name="MissingLanguageModel">Missing Language Model</string>
     <string name="DownloadingModel">Downloading model…</string>
-    <string name="DownloadingModelInfo">Please keep this window open while the language model is downloading.</string>
-    <string name="ModelDownload">Download (%1$s)</string>
-    <string name="ModelDownloadInfo">To continue, you need to download the \"**%1$s**\" language model.</string>
-    <string name="ModelDownloaded">Model downloaded successfully.</string>
-    <string name="ModelError">Error while downloading the model.</string>
-    <string name="ModelUnzipping">Unzipping…</string>
-    <string name="DeleteRecognitionModel">Delete Model</string>
-    <string name="DeleteRecognitionModelInfo">Are you sure you want to delete the \"**%1$s**\" language model?</string>
-    <string name="RecognitionModelDeleted">Model deleted successfully.</string>
-    <string name="RecognitionModelDeleteError">Error while deleting the model.</string>
-    <string name="PostProcessingWithAi">Use AI for post-processing</string>
-    <string name="PostProcessingWithAiInfo">AI will improve readability by correcting errors, adding punctuation, and clarifying unclear parts.</string>
 
     <!-- Camera -->
     <string name="CameraType">Camera Type</string>

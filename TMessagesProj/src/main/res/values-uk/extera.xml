@@ -576,22 +576,7 @@
     <string name="SearchFilterMentions">Згадки</string>
     <string name="SearchOfApproximate">%1$d з ≈%2$d</string>
     <!-- Voice & Video Recognition -->
-    <string name="RecognitionLanguage">Мова розпізнавання</string>
-    <string name="RecognitionInfo">Використовується Vosk API. Працює офлайн. Якість розшифрованого тексту може бути низькою.</string>
-    <string name="MissingLanguageModel">Відсутня модель мови</string>
     <string name="DownloadingModel">Завантаження моделі…</string>
-    <string name="DownloadingModelInfo">Будь ласка, не закривайте це вікно доки не закінчиться завантаження мовної моделі.</string>
-    <string name="ModelDownload">Завантажити (%1$s)</string>
-    <string name="ModelDownloadInfo">Для продовження вам потрібно завантажити мовну модель \"**%1$s**\".</string>
-    <string name="ModelDownloaded">Модель успішно завантажена.</string>
-    <string name="ModelError">Помилка під час завантаження моделі.</string>
-    <string name="ModelUnzipping">Розпакування…</string>
-    <string name="DeleteRecognitionModel">Видалити модель</string>
-    <string name="DeleteRecognitionModelInfo">Ви впевнені, що хочете видалити мовну модель \"**%1$s**\"?</string>
-    <string name="RecognitionModelDeleted">Модель успішно видалено.</string>
-    <string name="RecognitionModelDeleteError">Помилка під час завантаження моделі.</string>
-    <string name="PostProcessingWithAi">Використовуйте ШІ для постобробки</string>
-    <string name="PostProcessingWithAiInfo">ШІ покращує читабельність коригуючи помилки, додаючи пунктуацію та уточнюючи незрозумілі частини.</string>
     <!-- Camera -->
     <string name="CameraType">Тип камери</string>
     <string name="ExtendedSettings">Розширені налаштування</string>

@@ -305,22 +305,7 @@
     <string name="MessagePreviewDialogMessage">Puedo comer vidrio y no me duele.</string>
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
-    <string name="RecognitionLanguage">Idioma de Reconocimiento</string>
-    <string name="RecognitionInfo">Utiliza la API de Vosk. Funciona sin conexión. La calidad del texto transcrito puede ser baja.</string>
-    <string name="MissingLanguageModel">Falta el modelo de idioma</string>
     <string name="DownloadingModel">Descargando modelo…</string>
-    <string name="DownloadingModelInfo">Mantenga esta ventana abierta mientras se descarga el modelo de idioma.</string>
-    <string name="ModelDownload">Descargar (%1$s)</string>
-    <string name="ModelDownloadInfo">Para continuar, debe descargar el modelo de lenguaje \"**%1$s**\".</string>
-    <string name="ModelDownloaded">Modelo descargado exitosamente.</string>
-    <string name="ModelError">Error al descargar el modelo.</string>
-    <string name="ModelUnzipping">Descomprimiendo…</string>
-    <string name="DeleteRecognitionModel">Eliminar modelo</string>
-    <string name="DeleteRecognitionModelInfo">¿Estás seguro de que quieres eliminar el modelo de idioma \"**%1$s**\"?</string>
-    <string name="RecognitionModelDeleted">Modelo eliminado correctamente.</string>
-    <string name="RecognitionModelDeleteError">Error al eliminar el modelo.</string>
-    <string name="PostProcessingWithAi">Utilice IA para el preprocesamiento</string>
-    <string name="PostProcessingWithAiInfo">La IA mejorará la legibilidad corrigiendo errores, agregando puntuación y aclarando partes poco claras.</string>
     <!-- Camera -->
     <string name="CameraType">Tipo de cámara</string>
     <string name="SeamlessSwitching">Cambio sin interrupciones</string>

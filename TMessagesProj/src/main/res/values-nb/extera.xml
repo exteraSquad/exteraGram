@@ -307,22 +307,7 @@
     <string name="MessagePreviewDialogMessage">Jeg kan spise glass, og det skader meg ikke.</string>
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
-    <string name="RecognitionLanguage">Gjenkjenningsspråk</string>
-    <string name="RecognitionInfo">Bruker Vosk API. Fungerer offline. Kvaliteten på den transkriberte teksten kan være lav.</string>
-    <string name="MissingLanguageModel">Manglende språkmodell</string>
     <string name="DownloadingModel">Laster ned modellen…</string>
-    <string name="DownloadingModelInfo">Vennligst hold dette vinduet åpent mens språkmodellen lastes ned.</string>
-    <string name="ModelDownload">Last ned (%1$s)</string>
-    <string name="ModelDownloadInfo">For å fortsette må du laste ned språkmodellen \"**%1$s**\".</string>
-    <string name="ModelDownloaded">Modellen er lastet ned.</string>
-    <string name="ModelError">Feil under nedlasting av modellen.</string>
-    <string name="ModelUnzipping">Utpakking…</string>
-    <string name="DeleteRecognitionModel">Slett modell</string>
-    <string name="DeleteRecognitionModelInfo">Er du sikker på at du vil slette språkmodellen \"**%1$s**\"?</string>
-    <string name="RecognitionModelDeleted">Modellen ble slettet.</string>
-    <string name="RecognitionModelDeleteError">Feil under sletting av modellen.</string>
-    <string name="PostProcessingWithAi">Bruk AI til etterbehandling</string>
-    <string name="PostProcessingWithAiInfo">AI vil forbedre lesbarheten ved å korrigere feil, legge til tegnsetting og tydeliggjøre uklare deler.</string>
     <!-- Camera -->
     <string name="CameraType">Kameratype</string>
     <string name="ExtendedSettings">Utvidede innstillinger</string>

@@ -385,22 +385,7 @@
     <string name="MessagePreviewDialogMessage">Cam da yerim bana mısın demez.</string>
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
-    <string name="RecognitionLanguage">Ses Tanıma Dili</string>
-    <string name="RecognitionInfo">Vosk API kullanır. Çevrim dışı çalışır. Yazıya dökülen metnin doğruluğu ortama göre değişebilir.</string>
-    <string name="MissingLanguageModel">Dil Modeli Eksik</string>
     <string name="DownloadingModel">Dil modeli indiriliyor…</string>
-    <string name="DownloadingModelInfo">Dil modeli indirilirken lütfen bu pencereyi açık tutun.</string>
-    <string name="ModelDownload">İndir (%1$s)</string>
-    <string name="ModelDownloadInfo">Devam edebilmek için \"**%1$s**\" dil modelini indirmeniz gerekiyor.</string>
-    <string name="ModelDownloaded">Dil modeli başarıyla indirildi.</string>
-    <string name="ModelError">Model indirilirken bir hata oluştu.</string>
-    <string name="ModelUnzipping">Arşivden çıkarılıyor…</string>
-    <string name="DeleteRecognitionModel">Modeli Sil</string>
-    <string name="DeleteRecognitionModelInfo">\"**%1$s**\" dil modelini silmek istediğinize emin misiniz?</string>
-    <string name="RecognitionModelDeleted">Dil modeli başarıyla silindi.</string>
-    <string name="RecognitionModelDeleteError">Model silinirken bir hata oluştu.</string>
-    <string name="PostProcessingWithAi">Yapay Zekâ ile Metni İyileştir</string>
-    <string name="PostProcessingWithAiInfo">Yapay zekâ; yazım hatalarını düzelterek, noktalama işaretleri ekleyerek ve anlaşılmayan sözleri toparlayarak metni daha okunaklı kılar.</string>
     <!-- Camera -->
     <string name="CameraType">Kamera Türü</string>
     <string name="ExtendedSettings">Gelişmiş Ayarlar</string>
