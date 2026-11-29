@@ -87,6 +87,8 @@ public final class XrayAutomation implements NotificationCenter.NotificationCent
 
     void round(JSONObject snapshot, XrayController.Callback callback) {
         if (!ownsSwitching() || XrayVpnController.isPaused() || checking) { callback.onComplete(true); return; }
+        if ((state.tier == XrayLadderState.Tier.DIRECT || state.tier == XrayLadderState.Tier.BLOCKED)
+                && !state.recoveryDue(System.currentTimeMillis())) { callback.onComplete(true); return; }
         checking = true;
         int token = revision;
         long now = System.currentTimeMillis();
@@ -111,11 +113,8 @@ public final class XrayAutomation implements NotificationCenter.NotificationCent
             else { successfulAuto = best; autoWins = best == null ? 0 : 1; }
             long evidence = state.tier == XrayLadderState.Tier.XRAY ? selected == null ? 0 : selected.optLong("checkedAt")
                     : automatic.isEmpty() ? checked : autoEvidence;
-            SharedConfig.ProxyInfo currentProxy = proxies.getCurrentProxy();
-            boolean healthy = state.tier == XrayLadderState.Tier.XRAY ? currentHealthy
-                    : currentProxy != null && currentProxy.available && proxies.isAutomaticProxy(currentProxy)
-                    && SystemClock.elapsedRealtime() - currentProxy.availableCheckTime >= 0
-                    && SystemClock.elapsedRealtime() - currentProxy.availableCheckTime < 15_000;
+            XrayLadderState before = state.copy();
+            boolean healthy = state.tier == XrayLadderState.Tier.XRAY ? currentHealthy : best != null;
             boolean moved = state.currentCheck(healthy, evidence, best != null, XrayAutomationSettings.allowDirect(), checked, parameters);
             String upperNode = stableNode(snapshot, checked);
             if (!moved && state.recoveryDue(checked)) {
@@ -129,7 +128,15 @@ public final class XrayAutomation implements NotificationCenter.NotificationCent
             persist();
             if (moved || state.tier == XrayLadderState.Tier.AUTO && best != null && best != proxies.getCurrentProxy()
                     && (proxies.getCurrentProxy() == null || !proxies.getCurrentProxy().available)) {
-                apply(best, upperNode, callback);
+                boolean recoveringXray = moved && state.tier == XrayLadderState.Tier.XRAY;
+                apply(best, upperNode, success -> {
+                    if (!success && recoveringXray && token == revision && !XrayVpnController.isPaused()) {
+                        state = before;
+                        state.recovery(null, System.currentTimeMillis(), parameters);
+                        persist();
+                    }
+                    callback.onComplete(success);
+                });
             } else callback.onComplete(true);
         });
     }

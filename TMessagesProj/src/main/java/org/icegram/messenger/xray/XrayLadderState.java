@@ -17,6 +17,20 @@ final class XrayLadderState {
 
     XrayLadderState() {}
 
+    XrayLadderState copy() {
+        XrayLadderState result = new XrayLadderState();
+        result.tier = tier;
+        result.reason = reason;
+        result.failures = failures;
+        result.recoveryWins = recoveryWins;
+        result.recoveryAttempt = recoveryAttempt;
+        result.recoveryTarget = recoveryTarget;
+        result.nextRecovery = nextRecovery;
+        result.lastEvidence = lastEvidence;
+        result.recoveryEvidence = recoveryEvidence;
+        return result;
+    }
+
     XrayLadderState(JSONObject value) {
         try { tier = Tier.valueOf(value.optString("tier", "XRAY")); } catch (Exception ignored) {}
         reason = value.optString("reason", "selected");

@@ -117,6 +117,10 @@ public final class XrayAutomationJvmTest {
         check(state.failures == 1);
         check(!state.currentCheck(true, NOW + 1, true, true, NOW + 1, NORMAL));
         check(state.failures == 0);
+        XrayLadderState copied = state.copy();
+        check(copied != state && copied.json().toString().equals(state.json().toString()));
+        copied.failures++;
+        check(copied.failures != state.failures);
         state.tier = XrayLadderState.Tier.AUTO;
         state.nextRecovery = NOW;
         check(!state.recovery(XrayLadderState.Tier.XRAY, NOW, NOW, NORMAL));
