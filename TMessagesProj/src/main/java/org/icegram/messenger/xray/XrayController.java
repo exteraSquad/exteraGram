@@ -59,6 +59,7 @@ public final class XrayController {
     }
 
     public boolean hasSubscriptions() { return isSupported() && preferences().getBoolean("hasSubscriptions", false); }
+    boolean hasBackgroundIntent() { return wanted || wasXrayRequested() || XrayAutomation.getInstance().isArmed(); }
 
     public void init() {
         if (initialized) return;
@@ -123,7 +124,7 @@ public final class XrayController {
     public void refresh(boolean background, Callback callback) {
         handler.post(() -> {
             if (measurements != null || operations > 0 || !XrayVpnController.isReady()) { callback.onComplete(true); return; }
-            if (XrayVpnController.isPaused() || background && (!hasSubscriptions() || UltraEconomyController.isBackgroundWorkPaused())) {
+            if (XrayVpnController.isPaused() || background && (!hasSubscriptions() || !hasBackgroundIntent() || UltraEconomyController.isBackgroundWorkPaused())) {
                 callback.onComplete(true);
                 return;
             }
@@ -217,6 +218,7 @@ public final class XrayController {
         preferences().edit().putBoolean("enabled", false).apply();
         if (core != null) { XrayIpc previous = core; core = null; previous.close(); }
         ProxyController.getInstance().removeXrayProxies();
+        XrayScheduler.sync();
     }
 
     void pauseForVpn() {
@@ -280,6 +282,7 @@ public final class XrayController {
                 ConnectionsManager.setProxySettings(true, endpoint);
                 lastSwitch = System.currentTimeMillis();
                 preferences().edit().putLong("lastSwitch", lastSwitch).apply();
+                XrayScheduler.sync();
                 changed();
                 callback.onComplete(true);
             });
@@ -325,6 +328,7 @@ public final class XrayController {
         endpoint = null;
         if (core != null) { XrayIpc previous = core; core = null; previous.close(); }
         ProxyController.getInstance().removeXrayProxies();
+        XrayScheduler.sync();
         changed();
     }
 
@@ -344,6 +348,7 @@ public final class XrayController {
             INSTANCE.endpoint = null;
             if (INSTANCE.core != null) { XrayIpc previous = INSTANCE.core; INSTANCE.core = null; previous.close(); }
             ProxyController.getInstance().removeXrayProxies();
+            XrayScheduler.sync();
             INSTANCE.changed();
         };
         if (Looper.myLooper() == Looper.getMainLooper()) stop.run();

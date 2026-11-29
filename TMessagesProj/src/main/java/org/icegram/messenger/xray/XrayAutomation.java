@@ -22,7 +22,7 @@ public final class XrayAutomation implements NotificationCenter.NotificationCent
     private static final XrayAutomation INSTANCE = new XrayAutomation();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private XrayLadderState state = new XrayLadderState();
-    private boolean armed;
+    private volatile boolean armed;
     private boolean initialized;
     private boolean checking;
     private volatile boolean applying;
@@ -43,7 +43,7 @@ public final class XrayAutomation implements NotificationCenter.NotificationCent
     void init() {
         if (initialized) return;
         initialized = true;
-        armed = XrayAutomationSettings.preferences().getBoolean("armed", false);
+        armed = XrayController.isSupported() && XrayAutomationSettings.preferences().getBoolean("armed", false);
         try { state = new XrayLadderState(new JSONObject(XrayAutomationSettings.preferences().getString("ladderState", "{}"))); }
         catch (Exception ignored) { state = new XrayLadderState(); }
         for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
@@ -114,7 +114,8 @@ public final class XrayAutomation implements NotificationCenter.NotificationCent
             SharedConfig.ProxyInfo currentProxy = proxies.getCurrentProxy();
             boolean healthy = state.tier == XrayLadderState.Tier.XRAY ? currentHealthy
                     : currentProxy != null && currentProxy.available && proxies.isAutomaticProxy(currentProxy)
-                    && checked - (System.currentTimeMillis() - SystemClock.elapsedRealtime() + currentProxy.availableCheckTime) < 15_000;
+                    && SystemClock.elapsedRealtime() - currentProxy.availableCheckTime >= 0
+                    && SystemClock.elapsedRealtime() - currentProxy.availableCheckTime < 15_000;
             boolean moved = state.currentCheck(healthy, evidence, best != null, XrayAutomationSettings.allowDirect(), checked, parameters);
             String upperNode = stableNode(snapshot, checked);
             if (!moved && state.recoveryDue(checked)) {
@@ -253,6 +254,7 @@ public final class XrayAutomation implements NotificationCenter.NotificationCent
     private void persist() {
         try { XrayAutomationSettings.preferences().edit().putBoolean("armed", armed).putString("ladderState", state.json().toString()).apply(); }
         catch (Exception ignored) {}
+        XrayScheduler.sync();
         XrayController.getInstance().notifyStateChanged();
     }
 

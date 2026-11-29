@@ -26,7 +26,8 @@ public final class XrayScheduler {
         return new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build();
     }
     private static boolean eligible() {
-        return XrayController.getInstance().hasSubscriptions() && !UltraEconomyController.isBackgroundWorkPaused();
+        return XrayController.getInstance().hasSubscriptions() && XrayController.getInstance().hasBackgroundIntent()
+                && !XrayVpnController.isPaused() && !UltraEconomyController.isBackgroundWorkPaused();
     }
     private static OneTimeWorkRequest once(long delay, TimeUnit unit) {
         OneTimeWorkRequest.Builder builder = new OneTimeWorkRequest.Builder(XrayAutomationWorker.class).setConstraints(constraints())

@@ -43,7 +43,7 @@ def source_checks():
         assert token in store
     assert 'put("subscriptions", new JSONArray())' in store
     assert "http://" not in store and "https://" not in store
-    for path in XRAY.glob("*.java"):
+    for path in [*XRAY.glob("*.java"), *XRAY.glob("*.kt")]:
         text = path.read_text()
         for forbidden in ("FileLog.", "Log.", "printStackTrace", "System.out", "System.err", "startForeground"):
             assert forbidden not in text, "Unexpected logging/foreground API: " + path.name

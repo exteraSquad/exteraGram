@@ -67,12 +67,16 @@ public final class XrayAutomationJvmTest {
             if (index < NORMAL.wins - 1) check(XrayStability.select(values, memory, "current", false,
                     NOW + index * 60_000L, 0, 3_600_000, NORMAL).isEmpty());
         }
-        JSONObject weaker = node("near", 500, 500, 500, 500, 500);
+        JSONObject weaker = node("near", 330, 330, 330, 330, 330);
         JSONArray noMargin = new JSONArray().put(current).put(weaker);
+        JSONObject marginMemory = new JSONObject();
+        check(stats(weaker).getDouble("score") > stats(current).getDouble("score"));
+        check(stats(weaker).getDouble("score") < stats(current).getDouble("score") * (1 + NORMAL.margin));
         for (int index = 0; index < 10; index++) {
-            XrayStability.record(weaker, 500, NOW + index * 1000);
-            check(XrayStability.select(noMargin, new JSONObject(), "current", false, NOW + index * 1000,
+            XrayStability.record(weaker, 330, NOW + index * 1000);
+            check(XrayStability.select(noMargin, marginMemory, "current", false, NOW + index * 1000,
                     0, 3_600_000, NORMAL).isEmpty());
+            check(marginMemory.optInt("wins") == 0);
         }
         for (String mode : new String[]{"aggressive", "normal", "cautious"}) {
             XrayStability.Parameters parameters = new XrayStability.Parameters(mode);
@@ -167,6 +171,12 @@ public final class XrayAutomationJvmTest {
 
     private static void classification() throws Exception {
         for (String protocol : new String[]{"vless", "vmess", "trojan", "shadowsocks"}) {
+            JSONObject canonical = new JSONObject().put("protocol", protocol).put("settings", new JSONObject().put("address", "192.0.2.10").put("port", 443));
+            check(!XrayNodeRules.service(canonical, "Node"));
+            canonical.getJSONObject("settings").put("address", "127.0.0.1");
+            check(XrayNodeRules.service(canonical, "Node"));
+            canonical.getJSONObject("settings").put("address", "192.0.2.10").put("port", 1);
+            check(XrayNodeRules.service(canonical, "Node"));
             check(!XrayNodeRules.service(outbound(protocol, "192.0.2.10", 443), "Node"));
             for (String host : new String[]{"", "0.0.0.0", "127.0.0.1", "127.6.5.4", "::1", "::", "localhost", "test.invalid", "fake", "example.com"}) {
                 check(XrayNodeRules.service(outbound(protocol, host, 443), "Node"));

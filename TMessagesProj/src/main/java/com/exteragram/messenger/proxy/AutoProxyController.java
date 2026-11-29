@@ -82,6 +82,10 @@ public final class AutoProxyController {
         if (callback == null) {
             return;
         }
+        if (org.icegram.messenger.xray.XrayVpnController.isPaused()) {
+            callback.onComplete(new Result(true, 0, 0, 0, 0, false));
+            return;
+        }
         if (background && org.icegram.messenger.UltraEconomyController.isBackgroundWorkPaused()) {
             callback.onComplete(new Result(true, 0, 0, 0, 0, false));
             return;
@@ -297,6 +301,7 @@ public final class AutoProxyController {
             if (pumping || completed) {
                 return;
             }
+            if (org.icegram.messenger.xray.XrayVpnController.isPaused()) { cancelBackground(); return; }
             // checkProxy may throw or call back synchronously; do not recurse or complete twice.
             pumping = true;
             try {

@@ -30,7 +30,7 @@ public final class XrayVpnController {
     private volatile boolean systemVpn;
     private volatile boolean applying;
     private boolean initialized;
-    private boolean ready;
+    private volatile boolean ready;
     private boolean restoreXray;
 
     private XrayVpnController() {}
@@ -122,6 +122,7 @@ public final class XrayVpnController {
             XrayController.getInstance().cancelMeasurements();
         }
         if (!isPaused()) XrayAutomation.getInstance().enforceDirectPolicy();
+        XrayScheduler.sync();
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.proxySettingsChanged);
         XrayController.getInstance().notifyStateChanged();
     }

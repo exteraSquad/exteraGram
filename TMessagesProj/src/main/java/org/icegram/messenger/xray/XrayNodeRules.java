@@ -17,6 +17,9 @@ final class XrayNodeRules {
                 && !protocol.equals("shadowsocks")) return true;
         JSONObject settings = outbound.optJSONObject("settings");
         if (settings == null) return true;
+        if (settings.has("address") || settings.has("port")) {
+            return invalidHost(settings.optString("address")) || settings.optInt("port") <= 1 || settings.optInt("port") > 65535;
+        }
         JSONArray servers = settings.optJSONArray(protocol.equals("vless") || protocol.equals("vmess") ? "vnext" : "servers");
         if (servers == null || servers.length() == 0) return true;
         for (int index = 0; index < servers.length(); index++) {
