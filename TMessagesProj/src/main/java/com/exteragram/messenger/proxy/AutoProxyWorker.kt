@@ -15,20 +15,11 @@ class AutoProxyWorker(
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result {
-        val xray = org.icegram.messenger.xray.XrayController.getInstance()
-        if ((!IcegramConfig.isAutoProxyEnabled() && !xray.hasSubscriptions()) || org.icegram.messenger.UltraEconomyController.isBackgroundWorkPaused()) {
+        if (!IcegramConfig.isAutoProxyEnabled() || org.icegram.messenger.UltraEconomyController.isBackgroundWorkPaused()) {
             return Result.success()
         }
 
         return try {
-            val xrayOk = if (xray.hasSubscriptions()) suspendCancellableCoroutine<Boolean> { continuation ->
-                xray.refresh(true) { success ->
-                    if (continuation.isActive) continuation.resume(success)
-                }
-            } else true
-            if (!IcegramConfig.isAutoProxyEnabled()) {
-                return if (xrayOk || runAttemptCount >= 2) Result.success() else Result.retry()
-            }
             val result = suspendCancellableCoroutine { continuation ->
                 AutoProxyController.getInstance().refresh(true) { refreshResult ->
                     if (continuation.isActive) {

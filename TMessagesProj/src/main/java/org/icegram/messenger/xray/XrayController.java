@@ -63,6 +63,8 @@ public final class XrayController {
         if (initialized || !isSupported()) return;
         initialized = true;
         selectedId = preferences().getString("selectedId", "");
+        lastSwitch = preferences().getLong("lastSwitch", 0);
+        XrayScheduler.sync();
         if (!preferences().getBoolean("enabled", false)) return;
         ProxyController controller = ProxyController.getInstance();
         SharedConfig.ProxyInfo current = controller.getCurrentProxy();
@@ -118,11 +120,34 @@ public final class XrayController {
                     operations--;
                     boolean measured = updateSnapshot(result);
                     changed();
-                    callback.onComplete(measured && !snapshot.optString("status").equals("failed"));
+                    if (measured) evaluate(callback); else callback.onComplete(false);
                 });
                 measurements.start();
             });
         });
+    }
+
+    public void cancelMeasurements() {
+        handler.post(() -> { if (measurements != null) measurements.cancel(); });
+    }
+
+    private void evaluate(Callback callback) {
+        if (!wanted || !XrayAutomationSettings.autoSelect() || !XrayAutomationSettings.pinned().isEmpty()) {
+            callback.onComplete(true);
+            return;
+        }
+        try {
+            JSONObject options = new JSONObject().put("current", selectedId).put("lastSwitch", lastSwitch)
+                    .put("pinned", !XrayAutomationSettings.pinned().isEmpty()).put("sensitivity", XrayAutomationSettings.sensitivity())
+                    .put("freshness", XrayAutomationSettings.interval() * 120_000L);
+            int revision = generation;
+            request("evaluate", options.toString(), false, success -> {
+                String next = snapshot.optString("switchId");
+                if (success && revision == generation && wanted && !next.isEmpty() && XrayAutomationSettings.pinned().isEmpty()) {
+                    activate(next, callback);
+                } else callback.onComplete(success);
+            });
+        } catch (Exception ignored) { callback.onComplete(false); }
     }
 
     public void setEnabled(boolean enabled, Callback callback) {
@@ -137,7 +162,14 @@ public final class XrayController {
     }
 
     public void select(String node, Callback callback) {
-        handler.post(() -> { recoveries = 0; activate(node, callback); });
+        handler.post(() -> {
+            recoveries = 0;
+            activate(node, success -> {
+                if (success) XrayAutomationSettings.pin(node);
+                changed();
+                callback.onComplete(success);
+            });
+        });
     }
 
     private void activate(String node, Callback callback) {
@@ -183,7 +215,8 @@ public final class XrayController {
                 selectedId = node;
                 preferences().edit().putBoolean("enabled", true).putString("selectedId", node).apply();
                 ConnectionsManager.setProxySettings(true, endpoint);
-                lastSwitch = SystemClock.elapsedRealtime();
+                lastSwitch = System.currentTimeMillis();
+                preferences().edit().putLong("lastSwitch", lastSwitch).apply();
                 changed();
                 callback.onComplete(true);
             });
@@ -204,6 +237,7 @@ public final class XrayController {
         SharedConfig.ProxyInfo current = ProxyController.getInstance().getCurrentProxy();
         if (current != null && current.xray) current.available = false;
         changed();
+        XrayScheduler.problem();
         if (++recoveries > 3 || selectedId.isEmpty()) return;
         int revision = generation;
         handler.postDelayed(() -> {
@@ -267,6 +301,7 @@ public final class XrayController {
             if (hasSubscriptions != preferences().getBoolean("hasSubscriptions", false)) {
                 preferences().edit().putBoolean("hasSubscriptions", hasSubscriptions).apply();
                 AutoProxyScheduler.sync();
+                XrayScheduler.sync();
             }
             return true;
         } catch (Exception ignored) {

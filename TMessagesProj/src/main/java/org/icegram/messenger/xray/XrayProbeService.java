@@ -60,6 +60,24 @@ public final class XrayProbeService extends XrayBoundService {
                 if (!found) throw new IllegalArgumentException("Subscription unavailable");
                 store.write(state);
                 break;
+            case "favorite":
+                JSONArray favorites = state.getJSONArray("nodes");
+                for (int index = 0; index < favorites.length(); index++) {
+                    JSONObject node = favorites.getJSONObject(index);
+                    if (argument.equals(node.getString("id")) && !node.optBoolean("service")) node.put("favorite", !node.optBoolean("favorite"));
+                }
+                store.write(state);
+                break;
+            case "evaluate":
+                JSONObject options = new JSONObject(argument);
+                JSONObject memory = state.optJSONObject("selection");
+                if (memory == null) memory = new JSONObject();
+                String switchId = XrayStability.select(state.getJSONArray("nodes"), memory, options.optString("current"),
+                        options.optBoolean("pinned"), System.currentTimeMillis(), options.optLong("lastSwitch"),
+                        options.optLong("freshness", 1_800_000), new XrayStability.Parameters(options.optString("sensitivity")));
+                state.put("selection", memory).put("switchId", switchId);
+                store.write(state);
+                break;
             case "refresh":
                 if (input.getBoolean("force") || System.currentTimeMillis() - state.optLong("lastRefresh") > 300_000) {
                     refresh(state);
@@ -92,7 +110,7 @@ public final class XrayProbeService extends XrayBoundService {
                 for (int index = 0; index < measured.length(); index++) {
                     JSONObject node = measured.getJSONObject(index);
                     if (argument.equals(node.getString("id")) && !node.optBoolean("service")) {
-                        node.put("ping", input.getLong("ping", -1)).put("checkedAt", System.currentTimeMillis());
+                        XrayStability.record(node, input.getLong("ping", -1), System.currentTimeMillis());
                     }
                 }
                 store.write(state);
@@ -127,7 +145,7 @@ public final class XrayProbeService extends XrayBoundService {
                     for (int previous = 0; previous < nodes.length(); previous++) {
                         JSONObject cached = nodes.getJSONObject(previous);
                         if (cached.getString("id").equals(replacementNode.getString("id")) && !replacementNode.optBoolean("service")) {
-                            for (String field : new String[]{"ping", "checkedAt", "history"}) {
+                            for (String field : new String[]{"ping", "checkedAt", "history", "favorite"}) {
                                 if (cached.has(field)) replacementNode.put(field, cached.get(field));
                             }
                             break;
@@ -162,6 +180,7 @@ public final class XrayProbeService extends XrayBoundService {
         JSONObject result = new JSONObject().put("subscriptions", new JSONArray()).put("nodes", new JSONArray())
                 .put("lastRefresh", state.optLong("lastRefresh")).put("status", state.optString("status", "empty"))
                 .put("available", state.optInt("available")).put("failed", state.optInt("failed"));
+        result.put("switchId", state.optString("switchId"));
         JSONArray subscriptions = state.getJSONArray("subscriptions");
         for (int index = 0; index < subscriptions.length(); index++) {
             JSONObject subscription = subscriptions.getJSONObject(index);
@@ -180,6 +199,9 @@ public final class XrayProbeService extends XrayBoundService {
             JSONObject publicNode = new JSONObject();
             for (String field : new String[]{"id", "subscriptionId", "name", "ping", "checkedAt"}) publicNode.put(field, node.get(field));
             publicNode.put("service", node.optBoolean("service"));
+            publicNode.put("favorite", node.optBoolean("favorite"));
+            publicNode.put("health", XrayStability.statistics(node, System.currentTimeMillis(), 3_600_000,
+                    new XrayStability.Parameters("normal")));
             result.getJSONArray("nodes").put(publicNode);
             long ping = node.optLong("ping", -1);
             if (!node.optBoolean("service") && ping > 0 && System.currentTimeMillis() - node.optLong("checkedAt") < 1_800_000) available++;

@@ -55,12 +55,13 @@ final class XrayTelegramProbe {
                 if (!closed && revision == sequence) { sequence++; record(id, -1, true); }
             };
             handler.postDelayed(timeout, 8_000);
+            long started = SystemClock.elapsedRealtime();
             try {
                 ConnectionsManager.getInstance(UserConfig.selectedAccount).checkProxy(settings, ping -> handler.post(() -> {
                     if (closed || revision != sequence) return;
                     handler.removeCallbacks(timeout);
                     sequence++;
-                    record(id, ping < 0 ? -1 : Math.max(1, ping), false);
+                    record(id, ping < 0 ? -1 : Math.max(1, SystemClock.elapsedRealtime() - started), false);
                 }));
             } catch (Exception ignored) {
                 handler.removeCallbacks(timeout);
