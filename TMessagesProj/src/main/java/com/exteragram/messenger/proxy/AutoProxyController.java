@@ -31,7 +31,7 @@ import java.util.regex.Pattern;
 
 public final class AutoProxyController {
     public static final String SOURCE_CHANNEL = "ProxyMTProto";
-    public static final int MAX_PARALLEL_CHECKS = 5;
+    public static final int MAX_PARALLEL_CHECKS = 3;
     private static final int MAX_DISCOVERED_PROXIES = 100;
     private static final long SOURCE_TIMEOUT_MILLIS = 60_000L;
     private static final long CHECK_TIMEOUT_MILLIS = 15_000L;
@@ -396,6 +396,7 @@ public final class AutoProxyController {
             boolean switched = switchToBestAutomaticProxy(best, initialProxy, initiallyEnabled);
             int removed = 0;
             for (SharedConfig.ProxyInfo stored : toRemove) {
+                if (org.icegram.messenger.xray.XrayAutomation.ownsSwitching() && stored == controller.getCurrentProxy()) continue;
                 if (controller.isAutomaticProxy(stored)) {
                     controller.deleteProxy(stored);
                     removed++;
@@ -429,6 +430,7 @@ public final class AutoProxyController {
 
     private boolean switchToBestAutomaticProxy(SharedConfig.ProxyInfo best, SharedConfig.ProxyInfo initialProxy,
                                               boolean initiallyEnabled) {
+        if (org.icegram.messenger.xray.XrayAutomation.ownsSwitching()) return false;
         if (!IcegramConfig.isAutoProxyAutoSwitchEnabled() || best == null) {
             return false;
         }

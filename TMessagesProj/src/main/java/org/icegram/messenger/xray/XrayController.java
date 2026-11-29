@@ -46,7 +46,7 @@ public final class XrayController {
 
     public static XrayController getInstance() { return INSTANCE; }
     public static boolean isSupported() { return BuildConfig.FLAVOR.toLowerCase(java.util.Locale.ROOT).contains("arm64"); }
-    public boolean isEnabled() { return wanted; }
+    public boolean isEnabled() { return wanted || XrayAutomation.getInstance().isArmed(); }
     public boolean isBusy() { return operations > 0; }
     public String getSelectedId() { return selectedId; }
     public JSONObject getSnapshot() { return snapshot; }
@@ -62,6 +62,7 @@ public final class XrayController {
     public void init() {
         if (initialized || !isSupported()) return;
         initialized = true;
+        XrayAutomation.getInstance().init();
         selectedId = preferences().getString("selectedId", "");
         lastSwitch = preferences().getLong("lastSwitch", 0);
         XrayScheduler.sync();
@@ -112,6 +113,10 @@ public final class XrayController {
                 callback.onComplete(true);
                 return;
             }
+            if (background && !XrayAutomation.getInstance().shouldProbeXray()) {
+                XrayAutomation.getInstance().round(snapshot, callback);
+                return;
+            }
             request("refresh", "", !background, success -> {
                 if (!success) { callback.onComplete(false); return; }
                 operations++;
@@ -120,7 +125,8 @@ public final class XrayController {
                     operations--;
                     boolean measured = updateSnapshot(result);
                     changed();
-                    if (measured) evaluate(callback); else callback.onComplete(false);
+                    if (measured) evaluate(success -> XrayAutomation.getInstance().round(snapshot, callback));
+                    else callback.onComplete(false);
                 });
                 measurements.start();
             });
@@ -152,12 +158,19 @@ public final class XrayController {
 
     public void setEnabled(boolean enabled, Callback callback) {
         handler.post(() -> {
-            if (!enabled) { disable(); callback.onComplete(true); return; }
+            if (!enabled) {
+                if (XrayAutomation.getInstance().isArmed()) XrayAutomation.getInstance().disableRequested(); else disable();
+                callback.onComplete(true);
+                return;
+            }
             String best = snapshot.optString("bestId");
             String node = best.isEmpty() ? selectedId : best;
             if (node.isEmpty()) { callback.onComplete(false); return; }
             recoveries = 0;
-            activate(node, callback);
+            activate(node, success -> {
+                if (success) XrayAutomation.getInstance().arm();
+                callback.onComplete(success);
+            });
         });
     }
 
@@ -166,10 +179,22 @@ public final class XrayController {
             recoveries = 0;
             activate(node, success -> {
                 if (success) XrayAutomationSettings.pin(node);
+                if (success) XrayAutomation.getInstance().arm();
                 changed();
                 callback.onComplete(success);
             });
         });
+    }
+
+    void activateAutomatic(String node, Callback callback) { activate(node, callback); }
+
+    void stopForAutomation() {
+        generation++;
+        wanted = false;
+        endpoint = null;
+        preferences().edit().putBoolean("enabled", false).apply();
+        if (core != null) { XrayIpc previous = core; core = null; previous.close(); }
+        ProxyController.getInstance().removeXrayProxies();
     }
 
     private void activate(String node, Callback callback) {
@@ -269,6 +294,7 @@ public final class XrayController {
     }
 
     public static void onProxyChanged(boolean enabled, ProxySettings settings) {
+        XrayAutomation.onProxyChanged(enabled, settings);
         if (!INSTANCE.wanted || enabled && isEndpoint(settings)) return;
         Runnable stop = () -> {
             if (enabled && isEndpoint(settings)) return;
