@@ -13,6 +13,8 @@ public final class XrayProbeService extends XrayBoundService {
     protected Bundle handle(Bundle input) throws Exception {
         XrayStore store = new XrayStore(this);
         JSONObject state = store.read();
+        state.put("healthSensitivity", input.getString("sensitivity", "normal"))
+                .put("healthFreshness", input.getLong("freshness", 1_800_000));
         JSONArray existing = state.getJSONArray("nodes");
         for (int index = 0; index < existing.length(); index++) {
             JSONObject node = existing.getJSONObject(index);
@@ -192,6 +194,7 @@ public final class XrayProbeService extends XrayBoundService {
         }
         JSONArray nodes = state.getJSONArray("nodes");
         String best = "";
+        XrayStability.Parameters parameters = new XrayStability.Parameters(state.optString("healthSensitivity", "normal"));
         int available = 0;
         long lowest = Long.MAX_VALUE;
         for (int index = 0; index < nodes.length(); index++) {
@@ -200,8 +203,8 @@ public final class XrayProbeService extends XrayBoundService {
             for (String field : new String[]{"id", "subscriptionId", "name", "ping", "checkedAt"}) publicNode.put(field, node.get(field));
             publicNode.put("service", node.optBoolean("service"));
             publicNode.put("favorite", node.optBoolean("favorite"));
-            publicNode.put("health", XrayStability.statistics(node, System.currentTimeMillis(), 3_600_000,
-                    new XrayStability.Parameters("normal")));
+            publicNode.put("health", XrayStability.statistics(node, System.currentTimeMillis(),
+                    state.optLong("healthFreshness", 1_800_000), parameters));
             result.getJSONArray("nodes").put(publicNode);
             long ping = node.optLong("ping", -1);
             if (!node.optBoolean("service") && ping > 0 && System.currentTimeMillis() - node.optLong("checkedAt") < 1_800_000) available++;

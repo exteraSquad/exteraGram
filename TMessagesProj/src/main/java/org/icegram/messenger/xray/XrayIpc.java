@@ -45,6 +45,10 @@ final class XrayIpc implements ServiceConnection {
     }
 
     void request(Bundle input, Callback callback) {
+        if (service == XrayProbeService.class) {
+            input.putString("sensitivity", XrayAutomationSettings.sensitivity());
+            input.putLong("freshness", XrayAutomationSettings.interval() * 120_000L);
+        }
         if (pending.size() >= 4) { callback.complete(new Bundle()); return; }
         int identifier = ++sequence;
         Pending item = new Pending();

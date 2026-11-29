@@ -301,7 +301,12 @@ public final class AutoProxyController {
             pumping = true;
             try {
                 while (inFlight < MAX_PARALLEL_CHECKS && nextIndex < candidates.size()) {
-                    check(candidates.get(nextIndex++));
+                    org.icegram.messenger.xray.XrayCheckBudget.Lease lease = org.icegram.messenger.xray.XrayCheckBudget.acquire();
+                    if (lease == null) {
+                        if (inFlight == 0) cancelBackground();
+                        break;
+                    }
+                    check(candidates.get(nextIndex++), lease);
                 }
             } finally {
                 pumping = false;
@@ -314,14 +319,17 @@ public final class AutoProxyController {
             }
         }
 
-        private void check(Candidate candidate) {
+        private void check(Candidate candidate, org.icegram.messenger.xray.XrayCheckBudget.Lease lease) {
             inFlight++;
             candidate.timeout = () -> finish(candidate, -1L);
             AndroidUtilities.runOnUIThread(candidate.timeout, CHECK_TIMEOUT_MILLIS);
             try {
-                AccountInstance.getInstance(account).getConnectionsManager().checkProxy(candidate.result.settings, time ->
-                        AndroidUtilities.runOnUIThread(() -> finish(candidate, time)));
+                AccountInstance.getInstance(account).getConnectionsManager().checkProxy(candidate.result.settings, time -> {
+                    lease.close();
+                    AndroidUtilities.runOnUIThread(() -> finish(candidate, time));
+                });
             } catch (Throwable e) {
+                lease.close();
                 FileLog.e(e);
                 finish(candidate, -1L);
             }

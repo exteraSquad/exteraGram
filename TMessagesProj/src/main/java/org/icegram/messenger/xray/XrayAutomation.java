@@ -29,6 +29,7 @@ public final class XrayAutomation implements NotificationCenter.NotificationCent
     private int revision;
     private SharedConfig.ProxyInfo successfulAuto;
     private int autoWins;
+    private long autoEvidence;
 
     private XrayAutomation() {}
     public static XrayAutomation getInstance() { return INSTANCE; }
@@ -91,7 +92,8 @@ public final class XrayAutomation implements NotificationCenter.NotificationCent
         long now = System.currentTimeMillis();
         XrayStability.Parameters parameters = new XrayStability.Parameters(XrayAutomationSettings.sensitivity());
         JSONObject selected = node(snapshot, XrayController.getInstance().getSelectedId());
-        boolean currentHealthy = selected != null && selected.optLong("ping", -1) > 0
+        boolean currentHealthy = XrayController.getInstance().isCoreRunning() && selected != null
+                && !selected.optBoolean("service") && selected.optLong("ping", -1) > 0
                 && now - selected.optLong("checkedAt") <= XrayAutomationSettings.interval() * 120_000L;
         boolean needAuto = state.tier != XrayLadderState.Tier.XRAY || !currentHealthy;
         ArrayList<SharedConfig.ProxyInfo> automatic = new ArrayList<>();
@@ -100,20 +102,28 @@ public final class XrayAutomation implements NotificationCenter.NotificationCent
             if (!proxy.xray && proxies.isAutomaticProxy(proxy) && proxy.settings.getType() == ProxySettings.Type.MTPROTO) automatic.add(proxy);
         }
         automatic.sort(Comparator.comparingLong(proxy -> proxy == proxies.getCurrentProxy() ? -1 : proxy.ping > 0 ? proxy.ping : Long.MAX_VALUE));
+        autoEvidence = 0;
         probeAutomatic(automatic, 0, null, token, best -> {
             checking = false;
-            if (token != revision || !ownsSwitching()) { callback.onComplete(true); return; }
+            if (token != revision || !ownsSwitching() || XrayVpnController.isPaused()) { callback.onComplete(true); return; }
             long checked = System.currentTimeMillis();
             if (best != null && best == successfulAuto) autoWins++;
             else { successfulAuto = best; autoWins = best == null ? 0 : 1; }
-            long evidence = state.tier == XrayLadderState.Tier.XRAY ? selected == null ? 0 : selected.optLong("checkedAt") : checked;
-            boolean healthy = state.tier == XrayLadderState.Tier.XRAY ? currentHealthy : best != null;
+            long evidence = state.tier == XrayLadderState.Tier.XRAY ? selected == null ? 0 : selected.optLong("checkedAt")
+                    : automatic.isEmpty() ? checked : autoEvidence;
+            SharedConfig.ProxyInfo currentProxy = proxies.getCurrentProxy();
+            boolean healthy = state.tier == XrayLadderState.Tier.XRAY ? currentHealthy
+                    : currentProxy != null && currentProxy.available && proxies.isAutomaticProxy(currentProxy)
+                    && checked - (System.currentTimeMillis() - SystemClock.elapsedRealtime() + currentProxy.availableCheckTime) < 15_000;
             boolean moved = state.currentCheck(healthy, evidence, best != null, XrayAutomationSettings.allowDirect(), checked, parameters);
             String upperNode = stableNode(snapshot, checked);
             if (!moved && state.recoveryDue(checked)) {
                 XrayLadderState.Tier upper = !upperNode.isEmpty() ? XrayLadderState.Tier.XRAY
                         : autoWins >= 3 ? XrayLadderState.Tier.AUTO : null;
-                moved = state.recovery(upper, checked, parameters);
+                JSONObject upperEvidence = node(snapshot, upperNode);
+                long recoveryEvidence = upper == XrayLadderState.Tier.XRAY && upperEvidence != null
+                        ? upperEvidence.optLong("checkedAt") : autoEvidence;
+                moved = state.recovery(upper, recoveryEvidence, checked, parameters);
             }
             persist();
             if (moved || state.tier == XrayLadderState.Tier.AUTO && best != null && best != proxies.getCurrentProxy()
@@ -128,29 +138,38 @@ public final class XrayAutomation implements NotificationCenter.NotificationCent
     private void probeAutomatic(ArrayList<SharedConfig.ProxyInfo> values, int index, SharedConfig.ProxyInfo best, int token, AutoCallback callback) {
         if (token != revision || index >= Math.min(3, values.size())) { callback.done(best); return; }
         SharedConfig.ProxyInfo candidate = values.get(index);
+        XrayCheckBudget.Lease lease = XrayCheckBudget.acquire();
+        if (lease == null) { callback.done(best); return; }
         boolean[] completed = {false};
         long started = SystemClock.elapsedRealtime();
         Runnable timeout = () -> {
             if (completed[0]) return;
             completed[0] = true;
+            autoEvidence = System.currentTimeMillis();
             callback.done(best);
         };
         handler.postDelayed(timeout, 8_000);
         try {
-            ConnectionsManager.getInstance(UserConfig.selectedAccount).checkProxy(candidate.settings, ping -> handler.post(() -> {
-                if (completed[0]) return;
-                completed[0] = true;
-                handler.removeCallbacks(timeout);
-                if (token != revision) { callback.done(null); return; }
-                candidate.available = ping >= 0;
-                candidate.ping = ping < 0 ? 0 : Math.max(1, SystemClock.elapsedRealtime() - started);
-                candidate.availableCheckTime = SystemClock.elapsedRealtime();
-                SharedConfig.ProxyInfo next = candidate.available && (best == null || candidate.ping < best.ping) ? candidate : best;
-                probeAutomatic(values, index + 1, next, token, callback);
-            }));
+            ConnectionsManager.getInstance(UserConfig.selectedAccount).checkProxy(candidate.settings, ping -> {
+                lease.close();
+                handler.post(() -> {
+                    if (completed[0]) return;
+                    completed[0] = true;
+                    handler.removeCallbacks(timeout);
+                    if (token != revision || XrayVpnController.isPaused()) { callback.done(null); return; }
+                    autoEvidence = System.currentTimeMillis();
+                    candidate.available = ping >= 0;
+                    candidate.ping = ping < 0 ? 0 : Math.max(1, SystemClock.elapsedRealtime() - started);
+                    candidate.availableCheckTime = SystemClock.elapsedRealtime();
+                    SharedConfig.ProxyInfo next = candidate.available && (best == null || candidate.ping < best.ping) ? candidate : best;
+                    probeAutomatic(values, index + 1, next, token, callback);
+                });
+            });
         } catch (Exception ignored) {
+            lease.close();
             handler.removeCallbacks(timeout);
             completed[0] = true;
+            autoEvidence = System.currentTimeMillis();
             callback.done(best);
         }
     }
@@ -183,6 +202,7 @@ public final class XrayAutomation implements NotificationCenter.NotificationCent
     }
 
     private void apply(SharedConfig.ProxyInfo automatic, String xrayNode, XrayController.Callback callback) {
+        if (XrayVpnController.isPaused()) { callback.onComplete(true); return; }
         if (state.tier == XrayLadderState.Tier.XRAY) {
             int token = revision;
             XrayController.getInstance().activateAutomatic(xrayNode, success -> {
@@ -216,14 +236,18 @@ public final class XrayAutomation implements NotificationCenter.NotificationCent
     public void settingsChanged() {
         revision++;
         XrayVpnController.settingsChanged();
-        if (armed && !XrayAutomationSettings.allowDirect() && state.tier == XrayLadderState.Tier.DIRECT) {
+        enforceDirectPolicy();
+        XrayScheduler.sync();
+        XrayController.getInstance().notifyStateChanged();
+    }
+
+    void enforceDirectPolicy() {
+        if (armed && !XrayVpnController.isPaused() && !XrayAutomationSettings.allowDirect() && state.tier == XrayLadderState.Tier.DIRECT) {
             state.currentCheck(false, System.currentTimeMillis(), false, false, System.currentTimeMillis(),
                     new XrayStability.Parameters(XrayAutomationSettings.sensitivity()));
             persist();
             apply(null, "", success -> {});
         }
-        XrayScheduler.sync();
-        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.proxySettingsChanged);
     }
 
     private void persist() {

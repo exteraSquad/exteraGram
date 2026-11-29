@@ -113,6 +113,13 @@ public final class XrayAutomationJvmTest {
         check(state.failures == 1);
         check(!state.currentCheck(true, NOW + 1, true, true, NOW + 1, NORMAL));
         check(state.failures == 0);
+        state.tier = XrayLadderState.Tier.AUTO;
+        state.nextRecovery = NOW;
+        check(!state.recovery(XrayLadderState.Tier.XRAY, NOW, NOW, NORMAL));
+        int wins = state.recoveryWins;
+        check(!state.recovery(XrayLadderState.Tier.XRAY, NOW, NOW + NORMAL.cooldown, NORMAL));
+        check(state.recoveryWins == wins);
+        check(!state.recovery(XrayLadderState.Tier.XRAY, NOW + NORMAL.cooldown * 2, NOW + NORMAL.cooldown, NORMAL));
     }
 
     private static void vpn() throws Exception {
@@ -191,6 +198,19 @@ public final class XrayAutomationJvmTest {
         vpn();
         userInfo();
         classification();
+        XrayCheckBudget.Lease first = XrayCheckBudget.acquire();
+        XrayCheckBudget.Lease second = XrayCheckBudget.acquire();
+        XrayCheckBudget.Lease third = XrayCheckBudget.acquire();
+        check(first != null && second != null && third != null);
+        check(XrayCheckBudget.acquire() == null);
+        first.close();
+        first.close();
+        XrayCheckBudget.Lease fourth = XrayCheckBudget.acquire();
+        check(fourth != null);
+        check(XrayCheckBudget.acquire() == null);
+        second.close();
+        third.close();
+        fourth.close();
         System.out.println("PASS: " + checks + " Xray2 JVM assertions (NetworkCapabilities fixture; not Android/device)");
     }
 }

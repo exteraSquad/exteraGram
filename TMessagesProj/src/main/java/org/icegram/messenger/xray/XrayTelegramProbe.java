@@ -51,19 +51,25 @@ final class XrayTelegramProbe {
             if (!endpoint.getBoolean("ok")) { record(id, -1, false); return; }
             ProxySettings settings = ProxySettings.builder().setAddress("127.0.0.1").setPort(endpoint.getInt("port"))
                     .setUser(endpoint.getString("user")).setPassword(endpoint.getString("password")).build();
+            XrayCheckBudget.Lease lease = XrayCheckBudget.acquire();
+            if (lease == null) { finish(); return; }
             Runnable timeout = () -> {
                 if (!closed && revision == sequence) { sequence++; record(id, -1, true); }
             };
             handler.postDelayed(timeout, 8_000);
             long started = SystemClock.elapsedRealtime();
             try {
-                ConnectionsManager.getInstance(UserConfig.selectedAccount).checkProxy(settings, ping -> handler.post(() -> {
-                    if (closed || revision != sequence) return;
-                    handler.removeCallbacks(timeout);
-                    sequence++;
-                    record(id, ping < 0 ? -1 : Math.max(1, SystemClock.elapsedRealtime() - started), false);
-                }));
+                ConnectionsManager.getInstance(UserConfig.selectedAccount).checkProxy(settings, ping -> {
+                    lease.close();
+                    handler.post(() -> {
+                        if (closed || revision != sequence) return;
+                        handler.removeCallbacks(timeout);
+                        sequence++;
+                        record(id, ping < 0 ? -1 : Math.max(1, SystemClock.elapsedRealtime() - started), false);
+                    });
+                });
             } catch (Exception ignored) {
+                lease.close();
                 handler.removeCallbacks(timeout);
                 sequence++;
                 record(id, -1, true);

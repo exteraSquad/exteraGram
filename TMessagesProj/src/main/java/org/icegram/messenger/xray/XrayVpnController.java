@@ -25,6 +25,7 @@ public final class XrayVpnController {
     private static final XrayVpnController INSTANCE = new XrayVpnController();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final HashSet<Network> networks = new HashSet<>();
+    private final HashSet<Network> touchedDuringInit = new HashSet<>();
     private XrayVpnState state = new XrayVpnState();
     private volatile boolean systemVpn;
     private volatile boolean applying;
@@ -47,11 +48,14 @@ public final class XrayVpnController {
         executor.execute(() -> {
             ConnectivityManager manager = (ConnectivityManager) ApplicationLoader.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE);
             try {
-                for (Network network : manager.getAllNetworks()) {
-                    if (XrayVpnState.isVpn(manager.getNetworkCapabilities(network))) synchronized (INSTANCE.networks) { INSTANCE.networks.add(network); }
-                }
                 manager.registerNetworkCallback(new NetworkRequest.Builder().clearCapabilities()
                         .addTransportType(NetworkCapabilities.TRANSPORT_VPN).build(), INSTANCE.callback);
+                for (Network network : manager.getAllNetworks()) {
+                    boolean vpn = XrayVpnState.isVpn(manager.getNetworkCapabilities(network));
+                    synchronized (INSTANCE.networks) {
+                        if (vpn && !INSTANCE.touchedDuringInit.contains(network)) INSTANCE.networks.add(network);
+                    }
+                }
             } catch (Exception ignored) {}
             INSTANCE.handler.post(() -> {
                 INSTANCE.ready = true;
@@ -66,6 +70,7 @@ public final class XrayVpnController {
         @Override
         public void onCapabilitiesChanged(Network network, NetworkCapabilities capabilities) {
             synchronized (networks) {
+                if (!ready) touchedDuringInit.add(network);
                 if (XrayVpnState.isVpn(capabilities)) networks.add(network); else networks.remove(network);
             }
             handler.post(INSTANCE::update);
@@ -73,7 +78,10 @@ public final class XrayVpnController {
 
         @Override
         public void onLost(Network network) {
-            synchronized (networks) { networks.remove(network); }
+            synchronized (networks) {
+                if (!ready) touchedDuringInit.add(network);
+                networks.remove(network);
+            }
             handler.post(INSTANCE::update);
         }
     };
@@ -113,6 +121,7 @@ public final class XrayVpnController {
             XrayController.getInstance().pauseForVpn();
             XrayController.getInstance().cancelMeasurements();
         }
+        if (!isPaused()) XrayAutomation.getInstance().enforceDirectPolicy();
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.proxySettingsChanged);
         XrayController.getInstance().notifyStateChanged();
     }

@@ -13,6 +13,7 @@ final class XrayLadderState {
     Tier recoveryTarget;
     long nextRecovery;
     long lastEvidence;
+    long recoveryEvidence;
 
     XrayLadderState() {}
 
@@ -24,6 +25,7 @@ final class XrayLadderState {
         recoveryAttempt = value.optInt("recoveryAttempt");
         nextRecovery = value.optLong("nextRecovery");
         lastEvidence = value.optLong("lastEvidence");
+        recoveryEvidence = value.optLong("recoveryEvidence");
         try { recoveryTarget = Tier.valueOf(value.optString("recoveryTarget")); } catch (Exception ignored) {}
     }
 
@@ -31,6 +33,7 @@ final class XrayLadderState {
         return new JSONObject().put("tier", tier.name()).put("reason", reason).put("failures", failures)
                 .put("recoveryWins", recoveryWins).put("recoveryAttempt", recoveryAttempt)
                 .put("nextRecovery", nextRecovery).put("lastEvidence", lastEvidence)
+                .put("recoveryEvidence", recoveryEvidence)
                 .put("recoveryTarget", recoveryTarget == null ? "" : recoveryTarget.name());
     }
 
@@ -52,8 +55,14 @@ final class XrayLadderState {
     }
 
     boolean recovery(Tier stableUpper, long now, XrayStability.Parameters parameters) {
+        return recovery(stableUpper, now, now, parameters);
+    }
+
+    boolean recovery(Tier stableUpper, long evidence, long now, XrayStability.Parameters parameters) {
         if (!recoveryDue(now)) return false;
         if (stableUpper != null && stableUpper.ordinal() < tier.ordinal()) {
+            if (evidence <= recoveryEvidence || evidence > now) return false;
+            recoveryEvidence = evidence;
             if (stableUpper != recoveryTarget) recoveryWins = 0;
             recoveryTarget = stableUpper;
             recoveryWins++;
@@ -80,6 +89,7 @@ final class XrayLadderState {
         recoveryAttempt = 0;
         recoveryTarget = null;
         lastEvidence = 0;
+        recoveryEvidence = 0;
         nextRecovery = now + parameters.cooldown;
     }
 }

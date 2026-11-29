@@ -93,6 +93,7 @@ final class XrayStability {
                 bestStats = stats;
             }
         }
+        if (lastSwitch > now) lastSwitch = now;
         if (pinned || best == null || best.getString("id").equals(currentId)
                 || current != null && current.optBoolean("stable")
                 || lastSwitch > now || now - lastSwitch < parameters.cooldown

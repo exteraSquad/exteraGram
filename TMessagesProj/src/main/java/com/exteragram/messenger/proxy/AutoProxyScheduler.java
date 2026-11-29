@@ -20,6 +20,7 @@ public final class AutoProxyScheduler {
     }
 
     public static void sync() {
+        org.icegram.messenger.xray.XrayScheduler.sync();
         try {
             WorkManager workManager = WorkManager.getInstance(ApplicationLoader.applicationContext);
             if (!IcegramConfig.isAutoProxyEnabled()

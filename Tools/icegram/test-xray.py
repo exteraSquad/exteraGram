@@ -55,6 +55,20 @@ def source_checks():
     assert "checkProxy(settings" in measurements and "SystemClock.elapsedRealtime() - started" in measurements
     assert "pingBatch" not in probe and "telegram.org" not in probe
     assert 'optBoolean("service")' in measurements and "90_000" in measurements and "8_000" in measurements
+    automation = (XRAY / "XrayAutomation.java").read_text()
+    auto_proxy = (JAVA / "com/exteragram/messenger/proxy/AutoProxyController.java").read_text()
+    for source in (measurements, automation, auto_proxy):
+        assert "XrayCheckBudget.acquire()" in source and "lease.close()" in source
+    assert "active >= 3" in (XRAY / "XrayCheckBudget.java").read_text()
+    vpn = (XRAY / "XrayVpnController.java").read_text()
+    assert "registerNetworkCallback" in vpn and "TRANSPORT_VPN" in vpn and "clearCapabilities()" in vpn
+    assert "postDelayed" not in vpn and "scheduleAtFixedRate" not in vpn
+    assert "manualChange()" in vpn and "isPaused()" in automation
+    scheduler = (XRAY / "XrayScheduler.java").read_text()
+    assert "NetworkType.CONNECTED" in scheduler and "APPEND_OR_REPLACE" in scheduler
+    assert "UltraEconomyController.isBackgroundWorkPaused()" in scheduler
+    for source in (automation, (XRAY / "XrayController.java").read_text()):
+        assert "XrayVpnController.isPaused()" in source
     assert "withoutOwner(nodes, owner)" in probe
     snapshot = probe[probe.index("private static Bundle snapshot("):]
     assert 'getString("url")' not in snapshot and 'getJSONObject("outbound")' not in snapshot
@@ -118,7 +132,7 @@ def java_tests(native):
     classes.mkdir(exist_ok=True)
     subprocess.run(["javac", "-encoding", "UTF-8", "-cp", str(jar), "-d", str(classes),
                     *[str(XRAY / name) for name in ("XrayConfig.java", "XraySubscription.java", "XrayUserInfo.java",
-                       "XrayNodeRules.java", "XrayStability.java", "XrayLadderState.java", "XrayVpnState.java")],
+                       "XrayNodeRules.java", "XrayStability.java", "XrayLadderState.java", "XrayVpnState.java", "XrayCheckBudget.java")],
                     str(ROOT / "Tools/icegram/tests/android/net/NetworkCapabilities.java"),
                     str(ROOT / "Tools/icegram/tests/android/util/Base64.java"),
                     str(ROOT / "Tools/icegram/tests/XrayAutomationJvmTest.java"),

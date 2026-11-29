@@ -48,6 +48,7 @@ public final class XrayController {
     public static boolean isSupported() { return BuildConfig.FLAVOR.toLowerCase(java.util.Locale.ROOT).contains("arm64"); }
     public boolean isEnabled() { return wanted || XrayAutomation.getInstance().isArmed(); }
     public boolean isBusy() { return operations > 0; }
+    boolean isCoreRunning() { return wanted && endpoint != null && core != null; }
     public String getSelectedId() { return selectedId; }
     public JSONObject getSnapshot() { return snapshot; }
     public void addListener(Runnable listener) { listeners.add(listener); }
@@ -70,8 +71,12 @@ public final class XrayController {
         if (!isSupported()) return;
         selectedId = preferences().getString("selectedId", "");
         lastSwitch = preferences().getLong("lastSwitch", 0);
+        if (lastSwitch > System.currentTimeMillis()) {
+            lastSwitch = System.currentTimeMillis();
+            preferences().edit().putLong("lastSwitch", lastSwitch).apply();
+        }
         XrayScheduler.sync();
-        if (XrayVpnController.isPaused()) return;
+        if (XrayVpnController.isPaused() || wanted || operations > 0) return;
         if (!preferences().getBoolean("enabled", false)) return;
         ProxyController controller = ProxyController.getInstance();
         SharedConfig.ProxyInfo current = controller.getCurrentProxy();
@@ -106,7 +111,10 @@ public final class XrayController {
         probe.request(input, output -> {
             operations--;
             boolean success = updateSnapshot(output);
-            if (success && operation.equals("delete") && wanted && !containsNode(selectedId)) disable();
+            if (success && operation.equals("delete") && isEnabled() && !containsNode(selectedId)) {
+                XrayAutomation.getInstance().disableRequested();
+                XrayAutomationSettings.pin("");
+            }
             changed();
             callback.onComplete(success);
         });
@@ -114,7 +122,7 @@ public final class XrayController {
 
     public void refresh(boolean background, Callback callback) {
         handler.post(() -> {
-            if (measurements != null || operations > 0) { callback.onComplete(true); return; }
+            if (measurements != null || operations > 0 || !XrayVpnController.isReady()) { callback.onComplete(true); return; }
             if (XrayVpnController.isPaused() || background && (!hasSubscriptions() || UltraEconomyController.isBackgroundWorkPaused())) {
                 callback.onComplete(true);
                 return;
@@ -124,14 +132,17 @@ public final class XrayController {
                 return;
             }
             request("refresh", "", !background, success -> {
-                if (!success) { callback.onComplete(false); return; }
+                if (!success || XrayVpnController.isPaused()) { callback.onComplete(false); return; }
+                Runnable cancellation = this::cancelMeasurements;
+                if (background) UltraEconomyController.registerBackgroundCancellation(cancellation);
                 operations++;
                 measurements = new XrayTelegramProbe(snapshot.optJSONArray("nodes"), result -> {
                     measurements = null;
+                    UltraEconomyController.unregisterBackgroundCancellation(cancellation);
                     operations--;
                     boolean measured = updateSnapshot(result);
                     changed();
-                    if (measured) evaluate(success -> XrayAutomation.getInstance().round(snapshot, callback));
+                    if (measured) evaluate(evaluated -> XrayAutomation.getInstance().round(snapshot, callback));
                     else callback.onComplete(false);
                 });
                 measurements.start();
@@ -155,7 +166,8 @@ public final class XrayController {
             int revision = generation;
             request("evaluate", options.toString(), false, success -> {
                 String next = snapshot.optString("switchId");
-                if (success && revision == generation && wanted && !next.isEmpty() && XrayAutomationSettings.pinned().isEmpty()) {
+                if (success && revision == generation && wanted && !next.isEmpty() && !XrayVpnController.isPaused()
+                        && XrayAutomationSettings.autoSelect() && XrayAutomationSettings.pinned().isEmpty()) {
                     activate(next, callback);
                 } else callback.onComplete(success);
             });
@@ -171,7 +183,8 @@ public final class XrayController {
                 return;
             }
             String best = snapshot.optString("bestId");
-            String node = best.isEmpty() ? selectedId : best;
+            String pinned = XrayAutomationSettings.pinned();
+            String node = !pinned.isEmpty() ? pinned : best.isEmpty() ? selectedId : best;
             if (node.isEmpty()) { callback.onComplete(false); return; }
             recoveries = 0;
             activate(node, success -> {
@@ -283,7 +296,8 @@ public final class XrayController {
     }
 
     private void coreLost() {
-        if (!wanted) return;
+        if (!wanted || XrayVpnController.isPaused()) return;
+        endpoint = null;
         SharedConfig.ProxyInfo current = ProxyController.getInstance().getCurrentProxy();
         if (current != null && current.xray) current.available = false;
         changed();
