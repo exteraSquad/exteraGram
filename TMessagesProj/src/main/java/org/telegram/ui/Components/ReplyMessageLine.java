@@ -116,6 +116,9 @@ public class ReplyMessageLine {
     }
 
     public int getColor() {
+        if (collectible) {
+            return nameColor;
+        }
         return reversedOut ? color2 : color1;
     }
 
@@ -131,6 +134,7 @@ public class ReplyMessageLine {
     /** Applies a flat color without changing the defaults used by {@link #check}. */
     public void setSimpleColor(int color, boolean dark) {
         themedDefault = false;
+        collectible = false;
         reversedOut = false;
         hasColor2 = hasColor3 = false;
         color1 = color2 = color3 = color;
@@ -197,6 +201,7 @@ public class ReplyMessageLine {
         }
 
         reversedOut = false;
+        collectible = ExteraConfig.getReplyColors();
 
         if (!ExteraConfig.getReplyColors()) {
             hasColor2 = false;
@@ -283,6 +288,7 @@ public class ReplyMessageLine {
 
     public int check(MessageObject messageObject, TLRPC.User currentUser, TLRPC.Chat currentChat, Theme.ResourcesProvider resourcesProvider, final int type) {
         themedDefault = false;
+        collectible = false;
         final boolean dark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
         if (messageObject != null && !(messageObject.isOutOwner() || type == TYPE_CODE) && messageObject.overrideLinkPeerColor != null) {
             return resolveCollectionColor(messageObject, messageObject.overrideLinkPeerColor, resourcesProvider);
@@ -575,6 +581,7 @@ public class ReplyMessageLine {
 
     public int setFactCheck(Theme.ResourcesProvider resourcesProvider) {
         themedDefault = false;
+        collectible = false;
         nameColor = Theme.getColor(Theme.key_text_RedBold, resourcesProvider);
         color1 = Theme.getColor(Theme.key_text_RedBold, resourcesProvider);
         hasColor2 = false;
@@ -612,6 +619,7 @@ public class ReplyMessageLine {
     }
 
     private boolean reversedOut;
+    private boolean collectible;
     private boolean loading;
     private float loadingT;
     private float loadingTranslationT;
