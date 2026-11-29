@@ -1113,6 +1113,7 @@ public class ConnectionsManager extends BaseController {
     }
 
     public static void setProxySettings(boolean enabled, ProxySettings settings) {
+        if (org.icegram.messenger.xray.XrayVpnController.beforeProxyChange(enabled, settings)) enabled = false;
         org.icegram.messenger.xray.XrayController.onProxyChanged(enabled, settings);
         String address = "";
         int port = 0;

@@ -60,12 +60,18 @@ public final class XrayController {
     public boolean hasSubscriptions() { return isSupported() && preferences().getBoolean("hasSubscriptions", false); }
 
     public void init() {
-        if (initialized || !isSupported()) return;
+        if (initialized) return;
         initialized = true;
         XrayAutomation.getInstance().init();
+        XrayVpnController.init(this::restoreStartup);
+    }
+
+    private void restoreStartup() {
+        if (!isSupported()) return;
         selectedId = preferences().getString("selectedId", "");
         lastSwitch = preferences().getLong("lastSwitch", 0);
         XrayScheduler.sync();
+        if (XrayVpnController.isPaused()) return;
         if (!preferences().getBoolean("enabled", false)) return;
         ProxyController controller = ProxyController.getInstance();
         SharedConfig.ProxyInfo current = controller.getCurrentProxy();
@@ -109,7 +115,7 @@ public final class XrayController {
     public void refresh(boolean background, Callback callback) {
         handler.post(() -> {
             if (measurements != null || operations > 0) { callback.onComplete(true); return; }
-            if (background && (!hasSubscriptions() || UltraEconomyController.isBackgroundWorkPaused())) {
+            if (XrayVpnController.isPaused() || background && (!hasSubscriptions() || UltraEconomyController.isBackgroundWorkPaused())) {
                 callback.onComplete(true);
                 return;
             }
@@ -158,6 +164,7 @@ public final class XrayController {
 
     public void setEnabled(boolean enabled, Callback callback) {
         handler.post(() -> {
+            XrayVpnController.manualChoice();
             if (!enabled) {
                 if (XrayAutomation.getInstance().isArmed()) XrayAutomation.getInstance().disableRequested(); else disable();
                 callback.onComplete(true);
@@ -176,6 +183,7 @@ public final class XrayController {
 
     public void select(String node, Callback callback) {
         handler.post(() -> {
+            XrayVpnController.manualChoice();
             recoveries = 0;
             activate(node, success -> {
                 if (success) XrayAutomationSettings.pin(node);
@@ -197,8 +205,24 @@ public final class XrayController {
         ProxyController.getInstance().removeXrayProxies();
     }
 
+    void pauseForVpn() {
+        generation++;
+        wanted = false;
+        endpoint = null;
+        if (core != null) { XrayIpc previous = core; core = null; previous.close(); }
+    }
+
+    boolean wasXrayRequested() { return preferences().getBoolean("enabled", false); }
+
+    void forgetVpnRestore() { preferences().edit().putBoolean("enabled", false).apply(); }
+
+    void resumeAfterVpn() {
+        if (selectedId.isEmpty()) selectedId = preferences().getString("selectedId", "");
+        if (!selectedId.isEmpty()) activate(selectedId, success -> {});
+    }
+
     private void activate(String node, Callback callback) {
-        if (!isSupported() || node.isEmpty()) { callback.onComplete(false); return; }
+        if (!isSupported() || node.isEmpty() || !XrayVpnController.isReady() || XrayVpnController.isPaused()) { callback.onComplete(false); return; }
         int revision = ++generation;
         wanted = true;
         if (probe == null) probe = new XrayIpc(ApplicationLoader.applicationContext, XrayProbeService.class, false, null);
@@ -294,6 +318,7 @@ public final class XrayController {
     }
 
     public static void onProxyChanged(boolean enabled, ProxySettings settings) {
+        if (XrayVpnController.isApplying()) return;
         XrayAutomation.onProxyChanged(enabled, settings);
         if (!INSTANCE.wanted || enabled && isEndpoint(settings)) return;
         Runnable stop = () -> {

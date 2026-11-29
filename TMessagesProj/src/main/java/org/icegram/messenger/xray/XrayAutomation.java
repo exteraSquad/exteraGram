@@ -32,7 +32,7 @@ public final class XrayAutomation implements NotificationCenter.NotificationCent
 
     private XrayAutomation() {}
     public static XrayAutomation getInstance() { return INSTANCE; }
-    public static boolean ownsSwitching() { return INSTANCE.armed && XrayAutomationSettings.ladder(); }
+    public static boolean ownsSwitching() { return INSTANCE.armed && XrayAutomationSettings.ladder() || XrayVpnController.isPaused(); }
     static boolean isApplying() { return INSTANCE.applying; }
     public boolean isArmed() { return armed; }
     public String tier() { return armed ? state.tier.name() : "OFF"; }
@@ -79,13 +79,13 @@ public final class XrayAutomation implements NotificationCenter.NotificationCent
     }
 
     public static void onProxyChanged(boolean enabled, ProxySettings settings) {
-        if (INSTANCE.applying || enabled && XrayController.isEndpoint(settings)) return;
+        if (INSTANCE.applying || XrayVpnController.isApplying() || enabled && XrayController.isEndpoint(settings)) return;
         Runnable manual = () -> { if (!INSTANCE.applying) INSTANCE.disarm(); };
         if (Looper.myLooper() == Looper.getMainLooper()) manual.run(); else INSTANCE.handler.post(manual);
     }
 
     void round(JSONObject snapshot, XrayController.Callback callback) {
-        if (!ownsSwitching() || checking) { callback.onComplete(true); return; }
+        if (!ownsSwitching() || XrayVpnController.isPaused() || checking) { callback.onComplete(true); return; }
         checking = true;
         int token = revision;
         long now = System.currentTimeMillis();
@@ -215,6 +215,7 @@ public final class XrayAutomation implements NotificationCenter.NotificationCent
 
     public void settingsChanged() {
         revision++;
+        XrayVpnController.settingsChanged();
         if (armed && !XrayAutomationSettings.allowDirect() && state.tier == XrayLadderState.Tier.DIRECT) {
             state.currentCheck(false, System.currentTimeMillis(), false, false, System.currentTimeMillis(),
                     new XrayStability.Parameters(XrayAutomationSettings.sensitivity()));
