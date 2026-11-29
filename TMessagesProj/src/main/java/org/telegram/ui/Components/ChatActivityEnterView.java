@@ -9151,7 +9151,7 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     public void updateAiAlways() {
         if (!(sendButton instanceof SendButton)) return;
-        final boolean on = AiAlways.get(currentAccount, aiDialogId()) != null;
+        final boolean on = ExteraConfig.getTelegramAiEditor() && AiAlways.get(currentAccount, aiDialogId()) != null;
         if (aiFx == null) {
             if (!on) return;
             aiFx = new AiAlways.SendFx(sendButton);
@@ -9207,6 +9207,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (aiBusy) return true; // a rewrite is running: taps are no-ops
         if (messageEditText == null || editingMessageObject != null || richDraftActive || isInScheduleMode()) return false;
         if (parentFragment != null && parentFragment.isSecretChat()) return false;
+        if (!ExteraConfig.getTelegramAiEditor()) return false;
         final AiAlways.Setting setting = AiAlways.get(currentAccount, aiDialogId());
         if (setting == null) return false;
         final Editable ed = messageEditText.getText();
