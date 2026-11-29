@@ -18,6 +18,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.drawable.Drawable
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -57,6 +58,7 @@ object AccountsUiHelper {
     private const val ROW_AVATAR_INNER_SIZE_DP = ROW_AVATAR_SIZE_DP - ROW_AVATAR_INSET_DP * 2
     private const val SELECTED_AVATAR_SCALE = 0.833f
     private const val SELECTED_STROKE_WIDTH_DP = 1.33f
+    private const val AVATAR_SCRIM_PADDING_DP = 4
 
     @JvmStatic
     @JvmOverloads
@@ -184,6 +186,17 @@ object AccountsUiHelper {
     }
 
     @JvmStatic
+    fun avatarScrimBackground(resourcesProvider: Theme.ResourcesProvider?, avatarSizeDp: Int): Drawable {
+        val size = dp((avatarSizeDp + AVATAR_SCRIM_PADDING_DP * 2).toFloat())
+        val radius = getAvatarCorners(avatarSizeDp.toFloat()) + dp(AVATAR_SCRIM_PADDING_DP.toFloat())
+        val background = Theme.createRoundRectDrawable(radius, Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider))
+        background.intrinsicWidth = size
+        background.intrinsicHeight = size
+        background.paint.setShadowLayer(dp(6f).toFloat(), 0f, dp(1f).toFloat(), Theme.multAlpha(0xFF000000.toInt(), 0.15f))
+        return background
+    }
+
+    @JvmStatic
     fun menu(fragment: BaseFragment, anchor: View): Builder = Builder(fragment, anchor)
 
     class Builder internal constructor(private val fragment: BaseFragment, private val anchor: View) {
@@ -196,6 +209,7 @@ object AccountsUiHelper {
         private var container: ViewGroup? = null
         private var filter: IntPredicate? = null
         private var gravity: Int? = null
+        private var scrimBackground: Drawable? = null
 
         fun fromBottom(fromBottom: Boolean) = apply { this.fromBottom = fromBottom }
 
@@ -212,6 +226,8 @@ object AccountsUiHelper {
         fun filter(filter: IntPredicate?) = apply { this.filter = filter }
 
         fun gravity(gravity: Int) = apply { this.gravity = gravity }
+
+        fun scrimBackground(scrimBackground: Drawable?) = apply { this.scrimBackground = scrimBackground }
 
         @SuppressLint("ClickableViewAccessibility")
         fun show(): Boolean {
@@ -272,7 +288,7 @@ object AccountsUiHelper {
                 .setDismissOnMoveOutside(true)
             gravity?.let { options.setGravity(it) }
             if (container == null) {
-                options.setScrimViewBackground(MainTabsUiHelper.createMainTabsScrimBackground(resourcesProvider, fromBottom))
+                options.setScrimViewBackground(scrimBackground ?: MainTabsUiHelper.createMainTabsScrimBackground(resourcesProvider, fromBottom))
             }
             options.show()
             return true

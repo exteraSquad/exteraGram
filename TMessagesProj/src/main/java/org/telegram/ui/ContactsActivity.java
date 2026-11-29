@@ -1537,6 +1537,7 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
         var fragment = hasMainTabs ? null : this;
         otherItem.showOptions(ItemOptions.makeOptions(this, otherItem)
                 .setDimAlpha(0x08)
+                .setDismissOnMoveOutside(true)
                 .addIf(getUserConfig().showContactsTab, R.drawable.msg_archive_hide, getString(R.string.HideContactsTab), () -> getUserConfig().setShowContactsTab(fragment, false))
                 .addIf(!getUserConfig().showContactsTab, R.drawable.menu_add_tab_24, getString(R.string.ShowContactsTab), () -> getUserConfig().setShowContactsTab(fragment, true))
                 .translate(0, -dp(64)));

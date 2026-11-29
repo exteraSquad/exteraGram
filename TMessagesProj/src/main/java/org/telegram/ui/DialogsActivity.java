@@ -2845,6 +2845,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
         return AccountsUiHelper.menu(this, view)
                 .withAddAccount(false)
+                .scrimBackground(AccountsUiHelper.avatarScrimBackground(getResourceProvider(), 36))
                 .touchRelay(view)
                 .onSelected(this::switchAccountKeepingSelection)
                 .show();
@@ -13933,6 +13934,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         ItemOptions io = ItemOptions.makeOptions(this, optionsItem, true);
         //io.setColors(getThemedColor(Theme.key_actionBarDefaultTitle), getThemedColor(Theme.key_actionBarDefaultTitle));
         io.setDimAlpha(0x08);
+        io.setDismissOnMoveOutside(true);
         io.setSwipebackGravity(true, false);
 
         final var fragment = LaunchActivity.getSafeLastFragment();

@@ -230,6 +230,7 @@ public class ActionBarMenuItem extends FrameLayout {
     private boolean longClickEnabled;
     private boolean longClickSet;
     private boolean opensMenuOnClick;
+    private boolean longClickedInGesture;
     private boolean animateClear = true;
     private boolean measurePopup = true;
     private boolean forceSmoothKeyboard;
@@ -367,6 +368,7 @@ public class ActionBarMenuItem extends FrameLayout {
         final boolean menuOnClick = opensMenuOnClick && isEnabled();
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
             subMenuOpenedByGesture = false;
+            longClickedInGesture = false;
             if ((longClickEnabled || overlayMenu || !longClickSet && !isLongClickable()) && (hasSubMenu() || menuOnClick) && !popupShown && !overlayShown) {
                 cancelShowMenuByLongPress();
                 showMenuRunnable = () -> {
@@ -383,7 +385,7 @@ public class ActionBarMenuItem extends FrameLayout {
                 cancelShowMenuByLongPress();
             }
             if (showSubmenuByMove && (hasSubMenu() || menuOnClick) && !popupShown && !overlayShown) {
-                if (event.getY() > getHeight()) {
+                if (!longClickedInGesture && event.getY() > getHeight()) {
                     openMenuByGesture();
                     return true;
                 }
@@ -450,6 +452,16 @@ public class ActionBarMenuItem extends FrameLayout {
             }
         }
         return super.onTouchEvent(event);
+    }
+
+    @Override
+    public boolean performLongClick() {
+        final boolean handled = super.performLongClick();
+        if (handled) {
+            longClickedInGesture = true;
+            cancelShowMenuByLongPress();
+        }
+        return handled;
     }
 
     private void openMenuByGesture() {

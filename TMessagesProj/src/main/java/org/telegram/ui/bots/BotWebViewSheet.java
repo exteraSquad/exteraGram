@@ -1804,6 +1804,7 @@ public class BotWebViewSheet extends Dialog implements NotificationCenter.Notifi
             options.dismiss();
         }
         final ItemOptions o = options = ItemOptions.makeOptions(windowView, resourcesProvider, fullscreen ? fullscreenButtons : optionsItem, true);
+        o.setDismissOnMoveOutside(true);
         final BotDownloads botDownloads = BotDownloads.get(getContext(), currentAccount, botId);
         fileItems.clear();
         if (botDownloads.hasFiles()) {
