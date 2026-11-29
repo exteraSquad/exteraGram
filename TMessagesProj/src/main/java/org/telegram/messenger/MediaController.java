@@ -1238,6 +1238,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                 int len = audioRecorder.read(buffer, buffer.capacity());
                 if (len > 0) {
                     buffer.limit(len);
+                    VoiceLiveTap.feed(buffer, len, sampleRate, VoiceLiveTap.SOURCE_LEGACY); // [VOICE-LIVE] live transcript tap (no-op without a sink)
                     double sum = 0;
                     try {
                         long newSamplesCount = samplesCount + len / 2;
@@ -1732,6 +1733,8 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                                     currentPlayingMessageObject.audioPlayerDuration = (int) (duration / 1000);
                                     currentPlayingMessageObject.audioProgress = value;
                                     currentPlayingMessageObject.audioProgressSec = (int) (lastProgress / 1000);
+                                    currentPlayingMessageObject.audioPositionMs = lastProgress;
+                                    currentPlayingMessageObject.audioDurationMs = duration;
                                     currentPlayingMessageObject.bufferedProgress = bufferedValue;
                                     if (value >= 0 && shouldSavePositionForCurrentAudio != null && SystemClock.elapsedRealtime() - lastSaveTime >= 1000) {
                                         final String saveFor = shouldSavePositionForCurrentAudio;
@@ -2750,6 +2753,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                     audioPlayer.seekTo(seekTo);
                     lastProgress = seekTo;
                     playingMessageObject.audioProgressSec = seekTo / 1000;
+                    playingMessageObject.audioPositionMs = seekTo; // the highlighted word follows at once, paused too
                     if (!ignorePlayerUpdate) {
                         CastSync.seekTo(seekTo);
                     }
@@ -2783,6 +2787,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                 audioPlayer.seekTo(progressMs);
                 lastProgress = progressMs;
                 playingMessageObject.audioProgressSec = (int) (progressMs / 1000);
+                playingMessageObject.audioPositionMs = progressMs;
                 if (!ignorePlayerUpdate) {
                     CastSync.seekTo(progressMs);
                 }
@@ -7299,6 +7304,10 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                 videoConvertQueue.remove(message);
                 foregroundConvertingMessages.remove(message);
                 checkForegroundConvertMessage(cancelled || error);
+                if (message.foregroundConversion) {
+                    // nothing is uploaded after conversion-only messages, so the service won't get fileUploaded for it
+                    VideoEncodingService.onConversionFinished(message);
+                }
                 startVideoConvertFromQueue();
             }
             if (error) {

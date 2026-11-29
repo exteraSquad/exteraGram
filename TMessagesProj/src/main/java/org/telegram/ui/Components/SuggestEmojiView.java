@@ -79,6 +79,14 @@ public class SuggestEmojiView extends FrameLayout implements NotificationCenter.
         EditTextBoldCursor getEditField();
         CharSequence getFieldText();
         Editable getEditText();
+        /** [DICTATION] speech is being transcribed into the field: no suggestions meanwhile. */
+        default boolean isDictationListening() {
+            return false;
+        }
+        /** How far the field's bottom is above the input's (a row under the field: the agent chats' model chips). */
+        default float getEditFieldBottomOffset() {
+            return 0;
+        }
     }
 
     private ContentPreviewViewer.ContentPreviewViewerDelegate previewDelegate;
@@ -484,6 +492,13 @@ public class SuggestEmojiView extends FrameLayout implements NotificationCenter.
             }
             return;
         }
+        if (enterView.isDictationListening()) { // [DICTATION] not while speech is being transcribed
+            show = false;
+            if (containerView != null) {
+                containerView.invalidate();
+            }
+            return;
+        }
         int selectionStart = enterView.getEditField().getSelectionStart();
         int selectionEnd = enterView.getEditField().getSelectionEnd();
         if (selectionStart != selectionEnd) {
@@ -855,9 +870,9 @@ public class SuggestEmojiView extends FrameLayout implements NotificationCenter.
 
         if (enterView != null && enterView.getEditField() != null) {
             if (direction == DIRECTION_TO_BOTTOM) {
-                containerView.setTranslationY(-enterView.getEditField().getHeight() - enterView.getEditField().getScrollY() + lastSpanY + AndroidUtilities.dp(5));
+                containerView.setTranslationY(-enterView.getEditField().getHeight() - enterView.getEditField().getScrollY() + lastSpanY + AndroidUtilities.dp(5) - enterView.getEditFieldBottomOffset());
             } else if (direction == DIRECTION_TO_TOP) {
-                containerView.setTranslationY(-getMeasuredHeight() - enterView.getEditField().getScrollY() + lastSpanY + AndroidUtilities.dp(20) + containerView.getHeight());
+                containerView.setTranslationY(-getMeasuredHeight() - enterView.getEditField().getScrollY() + lastSpanY + AndroidUtilities.dp(20) + containerView.getHeight() - enterView.getEditFieldBottomOffset());
             }
         }
         int listViewPaddingLeft = (int) Math.max(this.arrowX - Math.max(width / 4f, Math.min(width / 2f, AndroidUtilities.dp(66))) - listView.getLeft(), 0);

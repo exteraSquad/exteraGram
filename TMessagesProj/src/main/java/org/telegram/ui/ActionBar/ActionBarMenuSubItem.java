@@ -422,6 +422,10 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
         subtextView.setText(text);
     }
 
+    public TextView getSubtextView() {
+        return subtextView;
+    }
+
     public AnimatedEmojiSpan.TextViewEmojis getTextView() {
         return textView;
     }
@@ -507,10 +511,6 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
 
     public ImageView getRightIcon() {
         return rightIcon;
-    }
-
-    public TextView getSubtextView() {
-        return subtextView;
     }
 
     @Override

@@ -90,7 +90,7 @@ public class UnreadCounterTextView extends View {
 
         int maxWidth = AndroidUtilities.displaySize.x - horizontalPadding * 2;
         if (singleLine) {
-            layoutTextWidth = (int) Math.ceil(layoutPaint.measureText(text, 0, text.length()));
+            layoutTextWidth = (int) Math.ceil(Layout.getDesiredWidth(text, layoutPaint));
         } else {
             layoutTextWidth = 0;
             StaticLayout temp = new StaticLayout(text, layoutPaint, maxWidth, Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, true);
@@ -129,7 +129,7 @@ public class UnreadCounterTextView extends View {
 
         int maxWidth = AndroidUtilities.displaySize.x - horizontalPadding * 2;
         if (singleLine) {
-            layoutTextWidth = (int) Math.ceil(layoutPaint.measureText(text, 0, text.length()));
+            layoutTextWidth = (int) Math.ceil(Layout.getDesiredWidth(text, layoutPaint));
         } else {
             layoutTextWidth = 0;
             StaticLayout temp = new StaticLayout(text, layoutPaint, maxWidth, Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, true);
@@ -153,7 +153,7 @@ public class UnreadCounterTextView extends View {
         layoutPaint.setTypeface(null);
         int maxWidth = AndroidUtilities.displaySize.x - horizontalPadding * 2;
         if (singleLine) {
-            layoutTextWidth = (int) Math.ceil(layoutPaint.measureText(text, 0, text.length()));
+            layoutTextWidth = (int) Math.ceil(Layout.getDesiredWidth(text, layoutPaint));
         } else {
             layoutTextWidth = 0;
             StaticLayout temp = new StaticLayout(text, layoutPaint, maxWidth, Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, true);
@@ -177,7 +177,7 @@ public class UnreadCounterTextView extends View {
         layoutPaint.setTypeface(null);
         int maxWidth = AndroidUtilities.displaySize.x - horizontalPadding * 2;
         if (singleLine) {
-            layoutTextWidth = (int) Math.ceil(layoutPaint.measureText(text, 0, text.length()));
+            layoutTextWidth = (int) Math.ceil(Layout.getDesiredWidth(text, layoutPaint));
         } else {
             layoutTextWidth = 0;
             StaticLayout temp = new StaticLayout(text, layoutPaint, maxWidth, Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, true);
