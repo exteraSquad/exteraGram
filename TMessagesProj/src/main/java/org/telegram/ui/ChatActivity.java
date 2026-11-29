@@ -32022,9 +32022,10 @@ public class ChatActivity extends BaseFragment implements
             if (chatWithAdminTextView == null) {
                 chatWithAdminTextView = new TextView(getContext());
                 chatWithAdminTextView.setGravity(Gravity.CENTER_VERTICAL);
-                chatWithAdminTextView.setPadding(AndroidUtilities.dp(14), 0, AndroidUtilities.dp(46), 0);
+                chatWithAdminTextView.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(6), AndroidUtilities.dp(46), AndroidUtilities.dp(6));
+                chatWithAdminTextView.setMinHeight(AndroidUtilities.dp(48));
                 ThemeBind.selectorBackground(chatWithAdminTextView, Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), 2), null, ThemeBind.of(Theme.key_listSelector), getResourceProvider());
-                topPanelLayout.addView(chatWithAdminTextView, 0, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
+                topPanelLayout.addView(chatWithAdminTextView, 0, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
                 topPanelLayout.setPriority(chatWithAdminTextView, 9);
                 topPanelLayout.setDebugName(chatWithAdminTextView, "chat with admin text view");
                 ThemeBind.textColor(chatWithAdminTextView, Theme.key_windowBackgroundWhiteBlackText);
