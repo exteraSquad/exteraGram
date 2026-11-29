@@ -229,6 +229,7 @@ public final class XrayAutomation implements NotificationCenter.NotificationCent
     private void persist() {
         try { XrayAutomationSettings.preferences().edit().putBoolean("armed", armed).putString("ladderState", state.json().toString()).apply(); }
         catch (Exception ignored) {}
+        XrayController.getInstance().notifyStateChanged();
     }
 
     @Override

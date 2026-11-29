@@ -184,6 +184,7 @@ public final class XrayController {
     public void select(String node, Callback callback) {
         handler.post(() -> {
             XrayVpnController.manualChoice();
+            XrayAutomation.getInstance().disarm();
             recoveries = 0;
             activate(node, success -> {
                 if (success) XrayAutomationSettings.pin(node);
@@ -359,6 +360,8 @@ public final class XrayController {
             return false;
         }
     }
+
+    void notifyStateChanged() { handler.post(this::changed); }
 
     private void changed() {
         for (Runnable listener : new HashSet<>(listeners)) listener.run();

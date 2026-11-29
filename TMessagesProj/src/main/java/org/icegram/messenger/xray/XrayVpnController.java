@@ -114,6 +114,7 @@ public final class XrayVpnController {
             XrayController.getInstance().cancelMeasurements();
         }
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.proxySettingsChanged);
+        XrayController.getInstance().notifyStateChanged();
     }
 
     public static boolean beforeProxyChange(boolean enabled, ProxySettings settings) {

@@ -7,6 +7,9 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import org.icegram.messenger.xray.XrayController
+import org.icegram.messenger.xray.XrayAutomation
+import org.icegram.messenger.xray.XrayAutomationSettings
+import org.icegram.messenger.xray.XrayVpnController
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.LocaleController.formatString
 import org.telegram.messenger.LocaleController.getString
@@ -22,7 +25,7 @@ import java.util.Date
 import org.json.JSONObject
 
 class XrayPreferencesActivity : BasePreferencesActivity() {
-    private enum class Item { ENABLED, ADD, REFRESH, SERVICE }
+    private enum class Item { ENABLED, ADD, REFRESH, SERVICE, AUTOMATION }
     private val controller = XrayController.getInstance()
     private val subscriptions = ArrayList<String>()
     private val nodes = ArrayList<String>()
@@ -51,6 +54,8 @@ class XrayPreferencesActivity : BasePreferencesActivity() {
         items.add(uButton(Item.ADD, getString(R.string.IcegramXrayAdd)))
         items.add(uButton(Item.REFRESH, getString(R.string.IcegramXrayRefresh),
             value = if (controller.isBusy) getString(R.string.IcegramXrayBusy) else null))
+        items.add(uButton(Item.AUTOMATION, getString(R.string.IcegramXrayAutomation)))
+        items.add(UItem.asShadow(routeStatus()))
         val last = state.optLong("lastRefresh")
         val summary = if (!XrayController.isSupported()) getString(R.string.IcegramXrayArm64Only)
         else if (last <= 0) getString(R.string.IcegramXrayNever)
@@ -87,7 +92,8 @@ class XrayPreferencesActivity : BasePreferencesActivity() {
                 val id = node.optString("id")
                 val ping = node.optLong("ping", -1)
                 nodes.add(id)
-                items.add(uCheck(2000 + nodes.lastIndex, node.optString("name"),
+                val label = (if (node.optBoolean("favorite")) "★ " else "") + node.optString("name")
+                items.add(uCheck(2000 + nodes.lastIndex, label,
                     controller.isEnabled && id == controller.selectedId,
                     if (ping > 0) formatString(R.string.IcegramXrayPing, ping)
                     else getString(R.string.IcegramXrayUnavailable), searchable = false))
@@ -110,6 +116,7 @@ class XrayPreferencesActivity : BasePreferencesActivity() {
             item.id == Item.ADD.ordinal + 1 -> addSubscription()
             item.id == Item.REFRESH.ordinal + 1 -> controller.refresh(false, ::showResult)
             item.id == Item.SERVICE.ordinal + 1 -> { showService = !showService; listView.adapter?.update(true) }
+            item.id == Item.AUTOMATION.ordinal + 1 -> presentFragment(XrayAutomationPreferencesActivity())
             item.id in 1000 until 1000 + subscriptions.size -> {
                 val id = subscriptions[item.id - 1000]
                 val context = parentActivity ?: return
@@ -124,6 +131,46 @@ class XrayPreferencesActivity : BasePreferencesActivity() {
                     }.create())
             }
             item.id in 2000 until 2000 + nodes.size -> controller.select(nodes[item.id - 2000], ::showResult)
+        }
+    }
+
+    override fun onLongClick(item: UItem, view: View, position: Int, x: Float, y: Float): Boolean {
+        if (item.id !in 2000 until 2000 + nodes.size || controller.isBusy) return false
+        val context = parentActivity ?: return false
+        val id = nodes[item.id - 2000]
+        val pinned = XrayAutomationSettings.pinned() == id
+        showDialog(AlertDialog.Builder(context).setItems(arrayOf(
+            getString(R.string.IcegramXraySelectPin), getString(R.string.IcegramXrayFavorite),
+            getString(if (pinned) R.string.IcegramXrayUnpin else R.string.Cancel))) { _, which ->
+            when (which) {
+                0 -> controller.select(id, ::showResult)
+                1 -> controller.command("favorite", id, false, ::showResult)
+                2 -> if (pinned) { XrayAutomationSettings.pin(""); XrayAutomation.getInstance().settingsChanged() }
+            }
+        }.create())
+        return true
+    }
+
+    companion object {
+        fun routeStatus(): String {
+            if (XrayVpnController.isPaused()) return getString(R.string.IcegramXrayVpnPaused)
+            val automation = XrayAutomation.getInstance()
+            val tier = getString(when (automation.tier()) {
+                "XRAY" -> R.string.IcegramXrayTierXray
+                "AUTO" -> R.string.IcegramXrayTierAuto
+                "DIRECT" -> R.string.IcegramXrayTierDirect
+                "BLOCKED" -> R.string.IcegramXrayTierBlocked
+                else -> R.string.IcegramXrayTierOff
+            })
+            val reason = getString(when (automation.reason()) {
+                "xray_failed" -> R.string.IcegramXrayReasonXray
+                "auto_failed" -> R.string.IcegramXrayReasonAuto
+                "upper_stable" -> R.string.IcegramXrayReasonRecovered
+                "direct_blocked" -> R.string.IcegramXrayReasonBlocked
+                "manual" -> R.string.IcegramXrayReasonManual
+                else -> R.string.IcegramXrayReasonSelected
+            })
+            return formatString(R.string.IcegramXrayRouteStatus, tier, reason)
         }
     }
 
