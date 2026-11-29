@@ -64,7 +64,7 @@ public class WebPagePreviewView extends FrameLayout {
         final LinearLayout textBlock = new LinearLayout(getContext());
         textBlock.setOrientation(LinearLayout.VERTICAL);
 
-        if (webPage.site_name != null) {
+        if (!TextUtils.isEmpty(webPage.site_name)) {
             final TextView siteNameView = new TextView(getContext());
             siteNameView.setTypeface(AndroidUtilities.bold());
             siteNameView.setText(webPage.site_name);
@@ -75,7 +75,7 @@ public class WebPagePreviewView extends FrameLayout {
             textBlock.addView(siteNameView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 0));
         }
 
-        if (webPage.title != null) {
+        if (!TextUtils.isEmpty(webPage.title)) {
             final TextView titleView = new TextView(getContext());
             titleView.setTypeface(AndroidUtilities.bold());
             titleView.setText(webPage.title);
@@ -86,7 +86,7 @@ public class WebPagePreviewView extends FrameLayout {
             textBlock.addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 0));
         }
 
-        if (webPage.description != null) {
+        if (!TextUtils.isEmpty(webPage.description)) {
             final TextView descView = new TextView(getContext());
             descView.setText(webPage.description);
             descView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
@@ -118,6 +118,6 @@ public class WebPagePreviewView extends FrameLayout {
     }
 
     public static boolean hasPreview(TLRPC.WebPage webPage) {
-        return webPage != null && (webPage.site_name != null || webPage.title != null || webPage.description != null || webPage.photo != null || webPage.document != null);
+        return webPage != null && (!TextUtils.isEmpty(webPage.site_name) || !TextUtils.isEmpty(webPage.title) || !TextUtils.isEmpty(webPage.description) || webPage.photo != null);
     }
 }
