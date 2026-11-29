@@ -654,7 +654,7 @@ final class RoundVideoCameraController extends RoundVideoCamera {
      * concurrently, so the first zoom ends dual-active and is applied once the standby closed.
      */
     private void applyZoomRequest() {
-        if (dualActiveMode && zoomProgress > 0f) {
+        if (dualActiveMode && getCurrentZoomRatio() != RoundVideoCamera2Helper.getInitialZoomRatio(characteristics)) {
             if (!active || switchingCamera || captureSession == null
                     || !activeDualSessionConfigured) {
                 return;
@@ -2002,7 +2002,7 @@ final class RoundVideoCameraController extends RoundVideoCamera {
 
     private void applyZoom(@NonNull CaptureRequest.Builder builder) {
         // Zoom is applied only after dual-active ended, see applyZoomRequest().
-        float ratio = dualActiveMode ? 1f : getCurrentZoomRatio();
+        float ratio = dualActiveMode ? RoundVideoCamera2Helper.getInitialZoomRatio(characteristics) : getCurrentZoomRatio();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             Range<Float> range = characteristics == null
                     ? null
