@@ -118,4 +118,5 @@ Saved: %5$s
     <string name="IcegramIconInfo">The icegram ice crystal icon.</string>
     <string name="IcegramMapsDisabled">Maps and location pickers are not included in icegram.</string>
     <string name="IcegramPluginsKept">The exteraGram plugin engine is included. Only install plugins you trust: they run with the app’s permissions. Python and hooking increase the APK size.</string>
+    <string name="IcegramXrayService">Service / unsupported</string>
 </resources>

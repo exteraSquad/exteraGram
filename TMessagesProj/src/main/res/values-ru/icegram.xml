@@ -116,4 +116,5 @@
     <string name="IcegramPluginsKept">Движок плагинов exteraGram сохранён. Устанавливайте только доверенные плагины: они работают с правами приложения. Python и hooking увеличивают размер APK.</string>
     <string name="IcegramAttribution">На основе exteraGram</string>
     <string name="IcegramForkInfo">icegram — независимый изменённый клиент на основе exteraGram и Telegram для Android. Не является официальной версией Telegram или exteraGram. Лицензия GPL; см. LICENSE и ADDITIONAL_TERMS.md в исходниках.</string>
+    <string name="IcegramXrayService">Служебные / неподдерживаемые</string>
 </resources>

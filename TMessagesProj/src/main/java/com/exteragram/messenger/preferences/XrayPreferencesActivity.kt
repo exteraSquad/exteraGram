@@ -21,10 +21,11 @@ import java.util.ArrayList
 import java.util.Date
 
 class XrayPreferencesActivity : BasePreferencesActivity() {
-    private enum class Item { ENABLED, ADD, REFRESH }
+    private enum class Item { ENABLED, ADD, REFRESH, SERVICE }
     private val controller = XrayController.getInstance()
     private val subscriptions = ArrayList<String>()
     private val nodes = ArrayList<String>()
+    private var showService = false
     private val listener = Runnable { if (fragmentView != null) listView.adapter?.update(true) }
 
     override fun getTitle(): String = getString(R.string.IcegramXray)
@@ -78,8 +79,10 @@ class XrayPreferencesActivity : BasePreferencesActivity() {
         items.add(UItem.asHeader(getString(R.string.IcegramXrayNodes)))
         nodes.clear()
         state.optJSONArray("nodes")?.let { values ->
-            for (index in 0 until values.length()) {
-                val node = values.optJSONObject(index) ?: continue
+            val entries = (0 until values.length()).mapNotNull { values.optJSONObject(it) }
+            for (node in entries.filter { !it.optBoolean("service") }.sortedBy {
+                it.optLong("ping", -1).let { ping -> if (ping > 0) ping else Long.MAX_VALUE }
+            }) {
                 val id = node.optString("id")
                 val ping = node.optLong("ping", -1)
                 nodes.add(id)
@@ -87,6 +90,13 @@ class XrayPreferencesActivity : BasePreferencesActivity() {
                     controller.isEnabled && id == controller.selectedId,
                     if (ping > 0) formatString(R.string.IcegramXrayPing, ping)
                     else getString(R.string.IcegramXrayUnavailable), searchable = false))
+            }
+            val service = entries.filter { it.optBoolean("service") }
+            if (service.isNotEmpty()) {
+                items.add(uButton(Item.SERVICE, getString(R.string.IcegramXrayService), value = service.size.toString()))
+                if (showService) for (node in service) {
+                    items.add(UItem.asShadow(node.optString("name")))
+                }
             }
         }
         items.add(UItem.asShadow(getString(R.string.IcegramXrayPrivacy)))
@@ -98,6 +108,7 @@ class XrayPreferencesActivity : BasePreferencesActivity() {
             item.id == Item.ENABLED.ordinal + 1 -> controller.setEnabled(!controller.isEnabled, ::showResult)
             item.id == Item.ADD.ordinal + 1 -> addSubscription()
             item.id == Item.REFRESH.ordinal + 1 -> controller.refresh(false, ::showResult)
+            item.id == Item.SERVICE.ordinal + 1 -> { showService = !showService; listView.adapter?.update(true) }
             item.id in 1000 until 1000 + subscriptions.size -> {
                 val id = subscriptions[item.id - 1000]
                 val context = parentActivity ?: return

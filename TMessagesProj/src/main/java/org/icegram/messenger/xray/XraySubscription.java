@@ -12,6 +12,7 @@ import java.net.Proxy;
 import java.net.URI;
 import java.net.URL;
 import java.net.URLEncoder;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HashSet;
@@ -86,27 +87,41 @@ final class XraySubscription {
         if (text.length() > MAX_BYTES) throw new IllegalArgumentException("Subscription too large");
         Object decoded = core.call("decodeSubscriptionText", new JSONObject().put("text", text));
         String content = ((JSONObject) decoded).getString("text");
-        Object converted = core.call("convertShareLinksToXrayJson", new JSONObject().put("text", normalize(content)));
-        JSONObject source = converted instanceof JSONObject ? (JSONObject) converted : new JSONObject(converted.toString());
-        JSONArray outbounds = source.getJSONArray("outbounds");
+        content = content.trim();
+        if (!content.contains("://")) {
+            try { content = decodeBase64(content); } catch (Exception ignored) {}
+        }
         JSONArray nodes = new JSONArray();
         HashSet<String> identities = new HashSet<>();
-        for (int index = 0; index < Math.min(outbounds.length(), 120) && nodes.length() < MAX_NODES; index++) {
+        for (String raw : content.split("\\r?\\n")) {
+            String line = raw.trim();
+            if (line.isEmpty() || line.length() > 16384 || nodes.length() >= MAX_NODES) continue;
+            String id = identity(owner + "|" + line);
+            if (!identities.add(id)) continue;
+            String name = "—";
+            JSONObject node = new JSONObject().put("id", id).put("subscriptionId", owner)
+                    .put("ping", -1).put("checkedAt", 0).put("service", true);
             try {
-                JSONObject original = outbounds.getJSONObject(index);
-                String name = safeName(original.optString("tag"), original.getString("protocol"));
+                int fragment = line.lastIndexOf("#");
+                name = safeName(fragment >= 0 ? URLDecoder.decode(line.substring(fragment + 1), "UTF-8") : line, "—");
+                Object converted = core.call("convertShareLinksToXrayJson", new JSONObject().put("text", normalize(line)));
+                JSONObject source = converted instanceof JSONObject ? (JSONObject) converted : new JSONObject(converted.toString());
+                JSONObject original = source.getJSONArray("outbounds").getJSONObject(0);
+                name = safeName(original.optString("tag"), original.optString("protocol", "—"));
+                if (XrayNodeRules.service(original, name)) {
+                    nodes.put(node.put("name", name));
+                    continue;
+                }
                 JSONObject outbound = XrayConfig.outbound(original);
-                if (outbound.toString().length() > 32768) continue;
-                String id = identity(owner + "|" + outbound.toString());
-                if (!identities.add(id)) continue;
+                if (outbound.toString().length() > 32768) throw new IllegalArgumentException("Node too large");
                 JSONObject config = XrayConfig.build(outbound, 0, "", "");
                 core.call("testXray", new JSONObject().put("xrayJson", config.toString()));
-                nodes.put(new JSONObject().put("id", id).put("subscriptionId", owner).put("name", name)
-                        .put("outbound", outbound).put("ping", -1).put("checkedAt", 0));
+                node.put("outbound", outbound).put("service", false);
             } catch (Exception ignored) {
             }
+            nodes.put(node.put("name", name));
         }
-        if (nodes.length() == 0) throw new IllegalArgumentException("No supported nodes");
+        if (nodes.length() == 0) throw new IllegalArgumentException("No subscription entries");
         return nodes;
     }
 

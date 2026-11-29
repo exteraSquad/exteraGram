@@ -19,7 +19,11 @@ public final class XrayService extends XrayBoundService {
         if (!operation.equals("start")) throw new IllegalArgumentException("Unknown operation");
         String raw = input.getString("outbound", "");
         if (raw.length() > 65536) throw new IllegalArgumentException("Node too large");
-        JSONObject outbound = XrayConfig.outbound(new JSONObject(raw));
+        return start(new JSONObject(raw));
+    }
+
+    static Bundle start(JSONObject source) throws Exception {
+        JSONObject outbound = XrayConfig.outbound(source);
         XrayCore.call("stopXray", null);
         String user = randomToken();
         String password = randomToken();

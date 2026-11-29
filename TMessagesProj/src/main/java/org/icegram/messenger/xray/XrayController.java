@@ -40,6 +40,7 @@ public final class XrayController {
     private int recoveries;
     private String selectedId = "";
     private long lastSwitch;
+    private XrayTelegramProbe measurements;
 
     private XrayController() {}
 
@@ -98,17 +99,22 @@ public final class XrayController {
 
     public void refresh(boolean background, Callback callback) {
         handler.post(() -> {
+            if (measurements != null || operations > 0) { callback.onComplete(true); return; }
             if (background && (!hasSubscriptions() || UltraEconomyController.isBackgroundWorkPaused())) {
                 callback.onComplete(true);
                 return;
             }
             request("refresh", "", !background, success -> {
-                String best = snapshot.optString("bestId");
-                SharedConfig.ProxyInfo current = ProxyController.getInstance().getCurrentProxy();
-                if (success && wanted && current != null && current.xray && !best.isEmpty()
-                        && !best.equals(selectedId) && SystemClock.elapsedRealtime() - lastSwitch >= 300_000) {
-                    activate(best, callback);
-                } else callback.onComplete(success && !snapshot.optString("status").equals("failed"));
+                if (!success) { callback.onComplete(false); return; }
+                operations++;
+                measurements = new XrayTelegramProbe(snapshot.optJSONArray("nodes"), result -> {
+                    measurements = null;
+                    operations--;
+                    boolean measured = updateSnapshot(result);
+                    changed();
+                    callback.onComplete(measured && !snapshot.optString("status").equals("failed"));
+                });
+                measurements.start();
             });
         });
     }

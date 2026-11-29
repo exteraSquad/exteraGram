@@ -13,6 +13,12 @@ public final class XrayProbeService extends XrayBoundService {
     protected Bundle handle(Bundle input) throws Exception {
         XrayStore store = new XrayStore(this);
         JSONObject state = store.read();
+        JSONArray existing = state.getJSONArray("nodes");
+        for (int index = 0; index < existing.length(); index++) {
+            JSONObject node = existing.getJSONObject(index);
+            if (!node.has("service")) node.put("service", node.optJSONObject("outbound") == null
+                    || XrayNodeRules.service(node.getJSONObject("outbound"), node.optString("name")));
+        }
         JSONArray subscriptions = state.getJSONArray("subscriptions");
         String operation = input.getString("operation", "state");
         String argument = input.getString("argument", "");
@@ -49,13 +55,33 @@ public final class XrayProbeService extends XrayBoundService {
                 JSONArray nodes = state.getJSONArray("nodes");
                 for (int index = 0; index < nodes.length(); index++) {
                     JSONObject node = nodes.getJSONObject(index);
-                    if (argument.equals(node.getString("id"))) {
+                    if (argument.equals(node.getString("id")) && !node.optBoolean("service")) {
                         Bundle selected = snapshot(state);
                         selected.putString("outbound", node.getJSONObject("outbound").toString());
                         return selected;
                     }
                 }
                 throw new IllegalArgumentException("Node unavailable");
+            case "probeStart":
+                JSONArray candidates = state.getJSONArray("nodes");
+                for (int index = 0; index < candidates.length(); index++) {
+                    JSONObject candidate = candidates.getJSONObject(index);
+                    if (argument.equals(candidate.getString("id")) && !candidate.optBoolean("service")) {
+                        return XrayService.start(candidate.getJSONObject("outbound"));
+                    }
+                }
+                throw new IllegalArgumentException("Node unavailable");
+            case "probeResult":
+                XrayCore.call("stopXray", null);
+                JSONArray measured = state.getJSONArray("nodes");
+                for (int index = 0; index < measured.length(); index++) {
+                    JSONObject node = measured.getJSONObject(index);
+                    if (argument.equals(node.getString("id")) && !node.optBoolean("service")) {
+                        node.put("ping", input.getLong("ping", -1)).put("checkedAt", System.currentTimeMillis());
+                    }
+                }
+                store.write(state);
+                break;
             case "state":
                 break;
             default:
@@ -79,6 +105,18 @@ public final class XrayProbeService extends XrayBoundService {
             try {
                 String owner = subscription.getString("id");
                 JSONArray parsed = XraySubscription.parse(XraySubscription.fetch(subscription.getString("url")), owner, XrayCore::call);
+                for (int position = 0; position < parsed.length(); position++) {
+                    JSONObject replacementNode = parsed.getJSONObject(position);
+                    for (int previous = 0; previous < nodes.length(); previous++) {
+                        JSONObject cached = nodes.getJSONObject(previous);
+                        if (cached.getString("id").equals(replacementNode.getString("id")) && !replacementNode.optBoolean("service")) {
+                            for (String field : new String[]{"ping", "checkedAt", "history"}) {
+                                if (cached.has(field)) replacementNode.put(field, cached.get(field));
+                            }
+                            break;
+                        }
+                    }
+                }
                 JSONArray replacement = withoutOwner(nodes, owner);
                 for (int position = 0; position < parsed.length() && replacement.length() < XraySubscription.MAX_NODES; position++) {
                     replacement.put(parsed.getJSONObject(position));
@@ -89,34 +127,9 @@ public final class XrayProbeService extends XrayBoundService {
                 failed++;
             }
         }
-        int available = 0;
-        for (int offset = 0; offset < nodes.length(); offset += 5) {
-            if (SystemClock.elapsedRealtime() > deadline) break;
-            JSONArray configs = new JSONArray();
-            int count = Math.min(5, nodes.length() - offset);
-            for (int position = 0; position < count; position++) {
-                JSONObject node = nodes.getJSONObject(offset + position);
-                node.put("ping", -1).put("checkedAt", System.currentTimeMillis());
-                configs.put(new JSONObject().put("xrayJson", XrayConfig.build(node.getJSONObject("outbound"), 0, "", "").toString())
-                        .put("outboundTag", "proxy"));
-            }
-            try {
-                JSONObject result = (JSONObject) XrayCore.call("pingBatch", new JSONObject().put("configs", configs)
-                        .put("timeout", 5).put("url", "https://telegram.org"));
-                JSONArray results = result.getJSONArray("results");
-                for (int position = 0; position < count; position++) {
-                    JSONObject probe = results.getJSONObject(position);
-                    if (probe.optBoolean("success") && probe.optLong("delay", -1) >= 0) {
-                        nodes.getJSONObject(offset + position).put("ping", Math.max(1, probe.getLong("delay")));
-                        available++;
-                    }
-                }
-            } catch (Exception ignored) {
-            }
-        }
         state.put("nodes", nodes).put("lastRefresh", System.currentTimeMillis())
                 .put("status", subscriptions.length() == 0 ? "empty" : refreshed == 0 ? "failed" : failed > 0 ? "partial" : "ok")
-                .put("available", available).put("failed", failed);
+                .put("failed", failed);
     }
 
     private static JSONArray withoutOwner(JSONArray nodes, String owner) throws Exception {
@@ -139,19 +152,22 @@ public final class XrayProbeService extends XrayBoundService {
         }
         JSONArray nodes = state.getJSONArray("nodes");
         String best = "";
+        int available = 0;
         long lowest = Long.MAX_VALUE;
         for (int index = 0; index < nodes.length(); index++) {
             JSONObject node = nodes.getJSONObject(index);
             JSONObject publicNode = new JSONObject();
             for (String field : new String[]{"id", "subscriptionId", "name", "ping", "checkedAt"}) publicNode.put(field, node.get(field));
+            publicNode.put("service", node.optBoolean("service"));
             result.getJSONArray("nodes").put(publicNode);
             long ping = node.optLong("ping", -1);
-            if (ping > 0 && ping < lowest && System.currentTimeMillis() - node.optLong("checkedAt") < 900_000) {
+            if (!node.optBoolean("service") && ping > 0 && System.currentTimeMillis() - node.optLong("checkedAt") < 1_800_000) available++;
+            if (!node.optBoolean("service") && ping > 0 && ping < lowest && System.currentTimeMillis() - node.optLong("checkedAt") < 1_800_000) {
                 best = node.getString("id");
                 lowest = ping;
             }
         }
-        result.put("bestId", best);
+        result.put("bestId", best).put("available", available);
         Bundle output = new Bundle();
         output.putString("state", result.toString());
         return output;
