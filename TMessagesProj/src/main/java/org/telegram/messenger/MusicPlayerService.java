@@ -717,7 +717,7 @@ public class MusicPlayerService extends Service implements NotificationCenter.No
                 metadataEditor.putLong(MediaMetadataRetriever.METADATA_KEY_DURATION, MediaController.getInstance().getPlayingMessageObject().audioPlayerDuration * 1000L);
                 if (fullAlbumArt != null) {
                     try {
-                        metadataEditor.putBitmap(RemoteControlClient.MetadataEditor.BITMAP_KEY_ARTWORK, fullAlbumArt);
+                        metadataEditor.putBitmap(RemoteControlClient.MetadataEditor.BITMAP_KEY_ARTWORK, fullAlbumArt.copy(Bitmap.Config.ARGB_8888, false));
                     } catch (Throwable e) {
                         FileLog.e(e);
                     }
