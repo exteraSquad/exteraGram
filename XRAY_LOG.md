@@ -57,7 +57,10 @@
 
 ## CI accounting and device status
 
-Task dispatches: 4/6. Do not cancel or attribute existing runs on other branches.
+Task dispatches: 4/6; on resumption the caller authorized two additional runs
+beyond the original six (four dispatches remaining; absolute ceiling eight).
+The intentionally cancelled run below still counts as an actual dispatch.
+Do not cancel or attribute existing runs on other branches.
 No device checks performed; host tests and CI are not on-device validation.
 
 ## Step 1 — official arm64 core dependency
@@ -340,7 +343,7 @@ The helper creates a new directory and does not overwrite prior measurements.
 Full run **46196370619** (#33), source
 `3a7fa62501dadbe119355a70f281d0a398e7654d`: native conversion/configuration,
 authenticated SOCKS lifecycle and license-audit job **passed**. Android release
-build is still running; no APK success is claimed yet. Host checks now include
+build was still running at that checkpoint; no APK success was claimed. Host checks include
 42 Java assertions plus all existing policy/history/ghost/sponsor/APK suites.
 
 Packaging audit while waiting: a generated copy of the official arm64 library
@@ -351,3 +354,25 @@ library. Added a narrowly scoped `keepDebugSymbols` rule for **libgojni.so only*
 so the APK can retain the exact pinned native bytes instead of relying on
 stripping being idempotent. No existing library/signing rule is changed. This is
 a host packaging diagnostic, not an Android app/device measurement.
+
+## Autonomous continuation — 2026-11-29
+
+- The preceding session stopped because access to the CLI was lost, not because
+  the task was complete. Run **46196370619** was **intentionally cancelled**:
+  Gradle packaging could strip `libgojni.so` again and change the pinned official
+  native bytes. GitHub now confirms `completed/cancelled`, source
+  `3a7fa62501dadbe119355a70f281d0a398e7654d`; this is not a build-error failure.
+- Inspected `XRAY_LOG.md`, `git log -10`, and
+  `git status --short --branch --ignore-submodules=all`. Remain on `codex/xray`.
+  The pre-existing uncommitted `NIGHT_LOG_5.md` change is left untouched.
+- Verified local commit `0d18aeced6c429979405636d31573d61bf9f7673` belongs to this
+  branch and inspected `git show --stat` and its exact diff. Ordinary push
+  advanced only `refs/heads/codex/xray` from `3a7fa625` to `0d18aece`.
+- `packaging.jniLibs.keepDebugSymbols += ['**/libgojni.so']` exempts only the
+  official Go library from another strip pass; existing native/signing rules
+  remain unchanged. The actual-APK Xray test already compares SHA-256 with the
+  verified AAR. Added an explicit fail-closed CI comparison of both SHA-256 and
+  complete bytes, printing native/APK hashes and compressed/uncompressed sizes.
+- Final size comparison will use the exact starting-revision baseline:
+  **84,791,940 bytes**, source `c7ea4dda9dca9de3c6d2c05c4e62122331b53f30`,
+  successful run **46191521136**. No successful new APK is claimed yet.

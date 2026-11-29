@@ -139,10 +139,22 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import subprocess, sys
+          import hashlib, json, subprocess, sys, zipfile
           apks = [path for path in Path('TMessagesProj/build/outputs/apk').rglob('*.apk')
                   if 'arm64' in str(path).lower() and 'release' in str(path).lower()]
           assert len(apks) == 1, 'Expected one actual arm64 release APK'
+          with zipfile.ZipFile(apks[0]) as apk, zipfile.ZipFile('build/icegram-xray/libXray-arm64.aar') as official:
+              native = apk.read('lib/arm64-v8a/libgojni.so')
+              original = official.read('jni/arm64-v8a/libgojni.so')
+              native_sha256 = hashlib.sha256(native).hexdigest()
+              original_sha256 = hashlib.sha256(original).hexdigest()
+              if native_sha256 != original_sha256 or native != original:
+                  raise SystemExit('Packaged libgojni.so differs from verified official core (possible repeated strip)')
+              print(json.dumps({'apkBytes': apks[0].stat().st_size,
+                                'apkSha256': hashlib.sha256(apks[0].read_bytes()).hexdigest(),
+                                'libgojniBytes': len(native), 'libgojniSha256': native_sha256,
+                                'officialLibgojniSha256': original_sha256,
+                                'libgojniCompressedBytes': apk.getinfo('lib/arm64-v8a/libgojni.so').compress_size}, indent=2))
           subprocess.run([sys.executable, 'Tools/icegram/test-xray.py', '--apk', str(apks[0])], check=True)
           PY
       - name: Record corresponding source revision
