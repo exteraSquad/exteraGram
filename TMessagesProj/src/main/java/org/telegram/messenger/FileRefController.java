@@ -458,6 +458,8 @@ public class FileRefController extends BaseController {
                 cacheKey = "fav";
             } else if ("update".equals(string)) {
                 cacheKey = "update";
+            } else if ("speech_model".equals(string)) { // [DICTATION] the speech models' list
+                cacheKey = "speech_model";
             }
         }
 
@@ -650,6 +652,11 @@ public class FileRefController extends BaseController {
                 favStickersWaiter.add(new Waiter(locationKey, parentKey));
             } else if ("update".equals(string)) {
                 UpdaterUtils.getAppUpdate((response, error) -> onRequestComplete(locationKey, parentKey, response, error, true, false));
+            } else if ("speech_model".equals(string)) {
+                // [DICTATION] a speech model (or the VAD) from messages.getTranscriptionModels: the list again, fresh references
+                TLRPC.TL_messages_getTranscriptionModels req = new TLRPC.TL_messages_getTranscriptionModels();
+                req.version = org.telegram.ui.Dictation.DictationAsr.version();
+                getConnectionsManager().sendRequest(req, (response, error) -> onRequestComplete(locationKey, parentKey, response, error, true, false));
             } else if (string.startsWith("avatar_")) {
                 long id = Utilities.parseLong(string);
                 if (id > 0) {
@@ -1329,7 +1336,9 @@ public class FileRefController extends BaseController {
                 if (!vector.objects.isEmpty()) {
                     for (int i = 0, size10 = vector.objects.size(); i < size10; i++) {
                         Object object = vector.objects.get(i);
-                        if (object instanceof TLRPC.User) {
+                        if (object instanceof TLRPC.TL_transcriptionModel) { // [DICTATION]
+                            result = getFileReference(((TLRPC.TL_transcriptionModel) object).document, null, requester.location, needReplacement, locationReplacement);
+                        } else if (object instanceof TLRPC.User) {
                             TLRPC.User user = (TLRPC.User) object;
                             result = getFileReference(user, requester.location, needReplacement, locationReplacement);
                             if (cache && result != null) {
@@ -1677,7 +1686,9 @@ public class FileRefController extends BaseController {
             if (!vector.objects.isEmpty()) {
                 for (int i = 0, size10 = vector.objects.size(); i < size10; i++) {
                     Object object = vector.objects.get(i);
-                    if (object instanceof TLRPC.User) {
+                    if (object instanceof TLRPC.TL_transcriptionModel) { // [DICTATION]
+                        result = getFileReference(((TLRPC.TL_transcriptionModel) object).document, null, location, needReplacement, locationReplacement);
+                    } else if (object instanceof TLRPC.User) {
                         TLRPC.User user = (TLRPC.User) object;
                         result = getFileReference(user, location, needReplacement, locationReplacement);
                     } else if (object instanceof TLRPC.Chat) {
@@ -2053,6 +2064,8 @@ public class FileRefController extends BaseController {
                 cacheKey = "fav";
             } else if ("update".equals(string)) {
                 cacheKey = "update";
+            } else if ("speech_model".equals(string)) { // [DICTATION] the speech models' list
+                cacheKey = "speech_model";
             }
         }
 
