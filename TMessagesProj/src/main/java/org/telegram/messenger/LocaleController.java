@@ -1481,7 +1481,6 @@ public class LocaleController {
             }
         }
         try {
-            Locale newLocale;
             String[] args;
             if (!TextUtils.isEmpty(localeInfo.pluralLangCode)) {
                 args = localeInfo.pluralLangCode.split("_");
@@ -1490,11 +1489,7 @@ public class LocaleController {
             } else {
                 args = localeInfo.shortName.split("_");
             }
-            if (args.length == 1) {
-                newLocale = new Locale(args[0]);
-            } else {
-                newLocale = new Locale(args[0], args[1]);
-            }
+            final Locale newLocale = resolveLocale(localeInfo);
             if (override) {
                 languageOverride = localeInfo.shortName;
 
@@ -2919,6 +2914,45 @@ public class LocaleController {
         return "LOC_ERR";
     }
 
+    private static volatile HashSet<String> icuLanguages;
+
+    private static boolean hasLocaleData(Locale locale) {
+        HashSet<String> languages = icuLanguages;
+        if (languages == null) {
+            languages = new HashSet<>();
+            for (Locale available : Locale.getAvailableLocales()) {
+                languages.add(available.getLanguage());
+            }
+            icuLanguages = languages;
+        }
+        return languages.contains(locale.getLanguage());
+    }
+
+    private static Locale localeFromCode(String code) {
+        final String[] args = code.split("_");
+        return args.length == 1 ? new Locale(args[0]) : new Locale(args[0], args[1]);
+    }
+
+    private Locale resolveLocale(LocaleInfo localeInfo) {
+        Locale first = null;
+        for (String code : new String[]{localeInfo.pluralLangCode, localeInfo.baseLangCode, localeInfo.shortName}) {
+            if (TextUtils.isEmpty(code)) {
+                continue;
+            }
+            final Locale locale = localeFromCode(code);
+            if (hasLocaleData(locale)) {
+                return locale;
+            }
+            if (first == null) {
+                first = locale;
+            }
+        }
+        if (systemDefaultLocale != null && hasLocaleData(systemDefaultLocale)) {
+            return systemDefaultLocale;
+        }
+        return first != null ? first : Locale.ENGLISH;
+    }
+
     private FastDateFormat createFormatter(Locale locale, String format, String defaultFormat) {
         if (format == null || format.length() == 0) {
             format = defaultFormat;
@@ -3438,20 +3472,7 @@ public class LocaleController {
                 saveOtherLanguages();
                 try {
                     if (currentLocaleInfo == localeInfo) {
-                        Locale newLocale;
-                        String[] args;
-                        if (!TextUtils.isEmpty(localeInfo.pluralLangCode)) {
-                            args = localeInfo.pluralLangCode.split("_");
-                        } else if (!TextUtils.isEmpty(localeInfo.baseLangCode)) {
-                            args = localeInfo.baseLangCode.split("_");
-                        } else {
-                            args = localeInfo.shortName.split("_");
-                        }
-                        if (args.length == 1) {
-                            newLocale = new Locale(args[0]);
-                        } else {
-                            newLocale = new Locale(args[0], args[1]);
-                        }
+                        final Locale newLocale = resolveLocale(localeInfo);
                         languageOverride = localeInfo.shortName;
 
                         SharedPreferences preferences = MessagesController.getGlobalMainSettings();
