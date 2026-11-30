@@ -112,7 +112,8 @@ android {
         buildConfigField 'boolean', 'DEBUG_PRIVATE_VERSION', 'false'
 
         // Google Console: https://console.cloud.google.com/google/maps-apis/credentials
-        resValue 'string', 'MAPS_V2_API', localProperties.getProperty("MAPS_V2_API")
+        // Maps API disabled for this build; keep the resource empty so no paid key is required.
+        resValue 'string', 'MAPS_V2_API', '""'
 
         vectorDrawables.generatedDensities = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi']
         multiDexEnabled = true
