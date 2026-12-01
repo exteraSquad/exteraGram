@@ -44,3 +44,6 @@ API_KEYS*
 **.project
 **/.settings
 **.classpath
+
+# Local tooling
+.android/

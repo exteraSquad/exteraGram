@@ -5,7 +5,7 @@ buildscript {
         google()
     }
     dependencies {
-        classpath 'com.android.tools.build:gradle:9.1.1'
+        classpath 'com.android.tools.build:gradle:9.5.3'
         classpath 'com.google.gms:google-services:4.6.0'
         classpath 'com.google.firebase:firebase-crashlytics-gradle:3.0.8'
         classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:2.3.20"
@@ -16,6 +16,7 @@ plugins {
     id("com.chaquo.python") version "17.0.2" apply false
     id("com.google.devtools.ksp") version '2.3.14' apply false
     id 'androidx.baselineprofile' version '1.5.0' apply false
+    id 'com.google.gms.google-services' version '4.6.0' apply false
 }
 repositories {
     google()

@@ -23,7 +23,7 @@ repositories {
 
 dependencies {
     implementation(gradleApi())
-    implementation("com.android.tools.build:gradle:9.1.1")
+    implementation("com.android.tools.build:gradle:9.5.3")
     implementation("com.android.tools:sdk-common:32.1.1")
     implementation("com.google.code.gson:gson:2.15.0")
 }
