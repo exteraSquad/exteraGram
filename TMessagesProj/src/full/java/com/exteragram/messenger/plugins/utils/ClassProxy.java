@@ -57,8 +57,7 @@ public class ClassProxy {
     private static final String PYTHON_PEER_FIELD_NAME = "__extera_internal_python_peer__";
     private static final Object[] EMPTY_ARGS = new Object[0];
     private static final ConcurrentHashMap<String, Serializable> mvelExpressionCache = new ConcurrentHashMap<>();
-    private static final Object generatedClassLoaderLock = new Object();
-    private static volatile ClassLoader sharedGeneratedClassLoader;
+
 
     @Keep
     public static void runPythonRunnable(PyObject callback) {
@@ -253,21 +252,11 @@ public class ClassProxy {
         }
 
         byte[] dexBytes = dexMaker.generate();
-        Class<?> proxyClass;
-        synchronized (generatedClassLoaderLock) {
-            ClassLoader parentLoader = sharedGeneratedClassLoader;
-            if (parentLoader == null) {
-                parentLoader = ApplicationLoader.applicationContext.getClassLoader();
-            }
-
-            InMemoryDexClassLoader loader = new InMemoryDexClassLoader(
-                    ByteBuffer.wrap(dexBytes),
-                    parentLoader
-            );
-
-            proxyClass = loader.loadClass(fullClassName);
-            sharedGeneratedClassLoader = loader;
-        }
+        InMemoryDexClassLoader loader = new InMemoryDexClassLoader(
+                ByteBuffer.wrap(dexBytes),
+                ApplicationLoader.applicationContext.getClassLoader()
+        );
+        Class<?> proxyClass = loader.loadClass(fullClassName);
 
         java.lang.reflect.Field field = proxyClass.getDeclaredField("staticHandler");
         field.setAccessible(true);
