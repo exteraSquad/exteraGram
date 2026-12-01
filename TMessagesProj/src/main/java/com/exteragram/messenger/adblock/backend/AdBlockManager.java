@@ -122,21 +122,23 @@ public class AdBlockManager {
     }
 
     private static void build() {
-        loading = false;
-        if (ExteraConfig.getEnableAdBlock()) {
-            AdBlock.build();
-        }
-        if (readyCallbacks.isEmpty()) {
-            return;
-        }
-        var callbacks = new ArrayList<>(readyCallbacks);
-        readyCallbacks.clear();
-        if (AdBlock.isReady()) {
-            AndroidUtilities.runOnUIThread(() -> {
-                for (var callback : callbacks) {
-                    callback.run();
+        try {
+            if (ExteraConfig.getEnableAdBlock()) {
+                AdBlock.build();
+            }
+        } finally {
+            loading = false;
+            if (!readyCallbacks.isEmpty()) {
+                var callbacks = new ArrayList<>(readyCallbacks);
+                readyCallbacks.clear();
+                if (AdBlock.isReady()) {
+                    AndroidUtilities.runOnUIThread(() -> {
+                        for (var callback : callbacks) {
+                            callback.run();
+                        }
+                    });
                 }
-            });
+            }
         }
     }
 }
