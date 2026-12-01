@@ -129,8 +129,9 @@ class Plugin(
         if (iconIndex == -1) {
             return
         }
+        val parsedIndex = link.substring(iconIndex + 1).toIntOrNull() ?: return
         pack = link.substring(0, iconIndex)
-        index = link.substring(iconIndex + 1).toInt()
+        index = parsedIndex
     }
 
     override fun equals(other: Any?): Boolean {
