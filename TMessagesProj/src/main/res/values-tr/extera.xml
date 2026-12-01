@@ -387,7 +387,6 @@
     <!-- Voice & Video Recognition -->
     <string name="DownloadingModel">Dil modeli indiriliyor…</string>
     <!-- Camera -->
-    <string name="CameraType">Kamera Türü</string>
     <string name="ExtendedSettings">Gelişmiş Ayarlar</string>
     <string name="SeamlessSwitching">Kesintisiz Kamera Değişimi</string>
     <string name="ExtendedFramesPerSecond">Genişletilmiş FPS Aralığı</string>

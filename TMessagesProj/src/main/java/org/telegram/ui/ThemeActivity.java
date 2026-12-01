@@ -1698,9 +1698,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
     public static void verifyAge(Context context, int currentAccount, Utilities.Callback<Boolean> done, Theme.ResourcesProvider resourcesProvider) {
         final MessagesController messagesController = MessagesController.getInstance(currentAccount);
-        final String username = messagesController.verifyAgeBotUsername;
-        final String country = messagesController.verifyAgeCountry;
-        final int minAge = messagesController.verifyAgeMin;
+        final String username = messagesController.config.verifyAgeBotUsername.get();
+        final String country = messagesController.config.verifyAgeCountry.get();
+        final int minAge = messagesController.config.verifyAgeMin.get();
         if (TextUtils.isEmpty(username) || !messagesController.config.needAgeVideoVerification.get()) {
             done.run(true);
             return;
@@ -2528,10 +2528,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         } else {
                             Theme.ThemeAccent accent = accentsAdapter.getAccent(position);
 
-                            if (MonetAccentHelper.hasRemotePatternWallpaper(accent) && accent.id != Theme.DEFALT_THEME_ACCENT_ID) {
-                                Theme.PatternsLoader.createLoader(false);
-                            }
-
                             if (currentTheme.currentAccentId != accent.id) {
                                 Theme.switchThemeWithReveal(currentTheme, currentType == THEME_TYPE_NIGHT, accent.id, view1);
                                 EmojiThemes.saveCustomTheme(currentTheme, accent.id);
@@ -2909,8 +2905,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         cell.imageLeft = 20;
                     } else if (position == speechRow) {
                         cell.setColors(Theme.key_dialogIcon, Theme.key_windowBackgroundWhiteBlackText);
-                        cell.setTextAndIcon(LocaleController.getString(R.string.SpeechToTextTitle), R.drawable.msg2_speech, false);
-                        cell.setSubtitle(LocaleController.getString(R.string.SpeechToTextSettingsSubtitle));
+                        cell.setTextAndIcon(LocaleController.getString(R.string.SpeechToTextPageTitle), R.drawable.msg2_speech, false);
+                        cell.setSubtitle(LocaleController.getString(R.string.SpeechToTextDictationRowSubtitle));
                         cell.offsetFromImage = 64;
                         cell.heightDp = 60;
                         cell.imageLeft = 20;

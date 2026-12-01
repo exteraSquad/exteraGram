@@ -306,7 +306,6 @@
     <!-- Voice & Video Recognition -->
     <string name="DownloadingModel">Descarregant el model…</string>
     <!-- Camera -->
-    <string name="CameraType">Tipus de càmera</string>
     <string name="ExtendedSettings">Configuració ampliada</string>
     <string name="SeamlessSwitching">Canvi sense interrupcions</string>
     <string name="ExtendedFramesPerSecond">Rang de FPS ampliat</string>

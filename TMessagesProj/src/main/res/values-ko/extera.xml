@@ -312,7 +312,6 @@
     <!-- Voice & Video Recognition -->
     <string name="DownloadingModel">모델 다운로드 중…</string>
     <!-- Camera -->
-    <string name="CameraType">카메라 유형</string>
     <string name="ExtendedSettings">고급 설정</string>
     <string name="SeamlessSwitching">매끄러운 전환</string>
     <string name="ExtendedFramesPerSecond">확장 FPS 범위</string>

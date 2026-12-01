@@ -578,7 +578,6 @@
     <!-- Voice & Video Recognition -->
     <string name="DownloadingModel">Завантаження моделі…</string>
     <!-- Camera -->
-    <string name="CameraType">Тип камери</string>
     <string name="ExtendedSettings">Розширені налаштування</string>
     <string name="SeamlessSwitching">Плавне перемикання</string>
     <string name="ExtendedFramesPerSecond">Розширений діапазон FPS</string>

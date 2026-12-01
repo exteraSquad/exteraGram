@@ -306,7 +306,6 @@
     <!-- Voice & Video Recognition -->
     <string name="DownloadingModel">Memuat turun model…</string>
     <!-- Camera -->
-    <string name="CameraType">Jenis Kamera</string>
     <string name="ExtendedSettings">Tetapan Lanjutan</string>
     <string name="SeamlessSwitching">Penukaran Lancar</string>
     <string name="ExtendedFramesPerSecond">Julat FPS Lanjutan</string>

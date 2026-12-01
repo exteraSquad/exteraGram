@@ -309,7 +309,6 @@
     <!-- Voice & Video Recognition -->
     <string name="DownloadingModel">Laster ned modellen…</string>
     <!-- Camera -->
-    <string name="CameraType">Kameratype</string>
     <string name="ExtendedSettings">Utvidede innstillinger</string>
     <string name="SeamlessSwitching">Sømløs bytte</string>
     <string name="ExtendedFramesPerSecond">Utvidet FPS-område</string>

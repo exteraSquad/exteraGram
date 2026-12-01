@@ -84,7 +84,7 @@ class DebugActivity : BasePreferencesActivity() {
     override fun getTitle(): String = "Debug"
 
     override fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
-        items.add(UItem.asCheck(DebugItem.DEBUG_CAMERA_METRICS.getId(), "Metrics in InstantCameraView")
+        items.add(UItem.asCheck(DebugItem.DEBUG_CAMERA_METRICS.getId(), "Round video camera metrics")
             .setChecked(debugCameraMetrics))
         items.add(UItem.asCheck(DebugItem.FORCE_COMPACT_SAVED_MUSIC.getId(), "Compact Saved Music view")
             .setChecked(forceCompactSavedMusic))

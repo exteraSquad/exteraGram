@@ -68,7 +68,6 @@ private const val DEFAULT_SECTION_RADIUS_DP = 20
 const val SECTION_RADIUS_MAX_DP = 28
 
 enum class CameraType(override val prefId: Int) : PrefEnum {
-    CAMERA_1(0),
     CAMERA_2(1),
     CAMERA_X(2)
 }
@@ -373,7 +372,7 @@ var showGenerateButton by BooleanPref(true)
 var showDetailsButton by BooleanPref(false)
 var groupMessageMenu by BooleanPref(true)
 
-var cameraType by EnumPref(if (SharedConfig.getDevicePerformanceClass() == SharedConfig.PERFORMANCE_CLASS_HIGH) CameraType.CAMERA_X else CameraType.CAMERA_1)
+var cameraType by EnumPref(if (SharedConfig.getDevicePerformanceClass() == SharedConfig.PERFORMANCE_CLASS_HIGH) CameraType.CAMERA_X else CameraType.CAMERA_2)
 var extendedFramesPerSecond by BooleanPref(false)
 var cameraStabilization by BooleanPref(false)
 var cameraMirrorMode by BooleanPref(true)
@@ -492,6 +491,11 @@ private fun migrateStickerTimeMode() {
     editor.remove("hideStickerTime").apply()
 }
 
+private fun migrateCameraType() {
+    if (preferences.getInt("cameraType", -1) == 0)
+        cameraType = CameraType.CAMERA_2
+}
+
 private fun migrateTabCounterMode() {
     if (!preferences.contains("tabCounter")) return
     if (!preferences.getBoolean("tabCounter", true))
@@ -540,6 +544,7 @@ fun loadConfig() {
         migrateStickerTimeMode()
         migrateTransitionAnimation()
         migrateTabCounterMode()
+        migrateCameraType()
         migrateInlineCurrencyRates()
         migrateInlineResults()
         deleteVoskModels()

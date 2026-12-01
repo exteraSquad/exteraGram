@@ -140,7 +140,6 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
     private lateinit var bottomButtonOptions: Array<CharSequence>
     private lateinit var videoMessagesCameraOptions: Array<CharSequence>
     private lateinit var doubleTapSeekDurationOptions: Array<CharSequence>
-    private lateinit var cameraTypeOptions: Array<CharSequence>
 
     private var resetItem: ActionBarMenuItem? = null
     private var stickerSizeCell: SliderPreviewCell? = null
@@ -209,7 +208,7 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
             )
             add(ChatsItem.EXTENDED_FRAMES_PER_SECOND, R.string.ExtendedFramesPerSecond, ::extendedFramesPerSecond)
             add(ChatsItem.CAMERA_STABILIZATION, R.string.CameraStabilization, ::cameraStabilization)
-            addIf({ cameraType != CameraType.CAMERA_2 }, ChatsItem.CAMERA_MIRROR_MODE, R.string.CameraMirrorMode, ::cameraMirrorMode)
+            addIf({ cameraType == CameraType.CAMERA_X }, ChatsItem.CAMERA_MIRROR_MODE, R.string.CameraMirrorMode, ::cameraMirrorMode)
             addIf({ cameraType == CameraType.CAMERA_X }, ChatsItem.START_WITH_WIDE_ANGLE_CAMERA, R.string.StartWithWideAngleCamera, ::startWithWideAngleCamera)
             markNew("Camera-ExtendedSettings-StartWithWideAngle")
         }
@@ -244,11 +243,6 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
             LocaleController.formatPluralString("Seconds", 10),
             LocaleController.formatPluralString("Seconds", 15),
             LocaleController.formatPluralString("Seconds", 30)
-        )
-        cameraTypeOptions = arrayOf(
-            "Camera 1",
-            "Camera 2",
-            "Camera X"
         )
     }
 
@@ -380,12 +374,10 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
         items.add(UItem.asShadow(getString(R.string.GroupMessageMenuInfo)))
 
         items.add(UItem.asHeader(getString(R.string.VoipCamera)))
-        items.add(uButton(ChatsItem.CAMERA_TYPE, getString(R.string.CameraType), value = cameraTypeOptions[cameraType.ordinal], linkAlias = "cameraType"))
-        if (cameraType != CameraType.CAMERA_1) {
-            cameraSettings.fill(items)
-            if (!isSeamlessSwitchingAvailable())
-                MessagesController.getGlobalMainSettings().edit { putBoolean("rounddual_available", false) }
-        }
+        items.add(uCheck(ChatsItem.CAMERA_TYPE, getString(R.string.UseCameraX), cameraType == CameraType.CAMERA_X, linkAlias = "cameraType"))
+        cameraSettings.fill(items)
+        if (!isSeamlessSwitchingAvailable())
+            MessagesController.getGlobalMainSettings().edit { putBoolean("rounddual_available", false) }
         items.add(uButton(ChatsItem.VIDEO_MESSAGES_CAMERA, getString(R.string.VideoMessagesCamera), value = videoMessagesCameraOptions[videoMessagesCamera.ordinal], linkAlias = "videoMessagesCamera"))
         items.addIf(videoMessagesCamera != VideoMessagesCamera.ASK, uCheck(ChatsItem.REMEMBER_LAST_USED_CAMERA, getString(R.string.RememberLastUsedCamera), rememberLastUsedCamera, getString(R.string.RememberLastUsedCameraInfo), linkAlias = "rememberLastUsedCamera"))
         items.add(uCheck(ChatsItem.ZOOM_SLIDER, getString(R.string.ZoomSlider), zoomSlider, getString(R.string.ZoomSliderInfo), linkAlias = "zoomSlider"))
@@ -479,7 +471,7 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
             }
             ChatsItem.MESSAGE_MENU, ChatsItem.COPY_PHOTO, ChatsItem.SAVE, ChatsItem.REPEAT, ChatsItem.CLEAR, ChatsItem.HISTORY, ChatsItem.REPORT, ChatsItem.GENERATE, ChatsItem.DETAILS -> messageMenu.onClick(item)
             ChatsItem.GROUP_MESSAGE_MENU -> toggleBooleanSettingAndRefresh(item) { groupMessageMenu = it }
-            ChatsItem.CAMERA_TYPE -> showListDialog(item, cameraTypeOptions, getString(R.string.CameraType), cameraType.ordinal) { i -> cameraType = CameraType.entries[i] }
+            ChatsItem.CAMERA_TYPE -> toggleBooleanSettingAndRefresh(item) { cameraType = if (it) CameraType.CAMERA_X else CameraType.CAMERA_2 }
             ChatsItem.CAMERA_SETTINGS, ChatsItem.DUAL_CAMERA, ChatsItem.EXTENDED_FRAMES_PER_SECOND, ChatsItem.CAMERA_STABILIZATION,
             ChatsItem.CAMERA_MIRROR_MODE, ChatsItem.START_WITH_WIDE_ANGLE_CAMERA -> cameraSettings.onClick(item)
             ChatsItem.VIDEO_MESSAGES_CAMERA -> showListDialog(item, videoMessagesCameraOptions, getString(R.string.VideoMessagesCamera), videoMessagesCamera.ordinal) { i -> videoMessagesCamera = VideoMessagesCamera.entries[i] }
@@ -508,8 +500,6 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
     }
 
     private fun isSeamlessSwitchingAvailable(): Boolean =
-        cameraType == CameraType.CAMERA_X
-                && CameraXSession.isSeamlessSwitchingAvailable(context)
-                || cameraType == CameraType.CAMERA_2
-                && DualCameraView.dualAvailableStatic(context)
+        if (cameraType == CameraType.CAMERA_X) CameraXSession.isSeamlessSwitchingAvailable(context)
+        else DualCameraView.dualAvailableStatic(context)
 }

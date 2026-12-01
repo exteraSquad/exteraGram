@@ -308,7 +308,6 @@
     <!-- Voice & Video Recognition -->
     <string name="DownloadingModel">Preuzimanje modela…</string>
     <!-- Camera -->
-    <string name="CameraType">Tip kamere</string>
     <string name="ExtendedSettings">Proširena podešavanja</string>
     <string name="SeamlessSwitching">Neprimetno prebacivanje</string>
     <string name="ExtendedFramesPerSecond">Prošireni FPS opseg</string>

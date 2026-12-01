@@ -99,10 +99,6 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="tel" />
         </intent>
-        <!-- [DICTATION] SpeechRecognizer needs to see the system recognition service on API 30+ -->
-        <intent>
-            <action android:name="android.speech.RecognitionService"/>
-        </intent>
     </queries>
 
     <application
@@ -123,6 +119,11 @@
         tools:replace="android:supportsRtl"
         android:usesCleartextTraffic="true"
         android:enableOnBackInvokedCallback="true">
+
+        <activity
+            android:name="androidx.media3.session.BluetoothValidationActivity"
+            tools:node="remove" />
+
 
         <meta-data
             android:name="com.google.android.maps.v2.API_KEY"

@@ -180,6 +180,7 @@ public class Bulletin {
     private int duration;
 
     private boolean allowBlurAnimation;
+    public static final int TAG_CHANNEL_MEMBERSHIP = 0x4e455753;
 
     private boolean pillStyle;
 

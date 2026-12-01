@@ -311,7 +311,6 @@
     <!-- Voice & Video Recognition -->
     <string name="DownloadingModel">Modell letöltése…</string>
     <!-- Camera -->
-    <string name="CameraType">Kamera típusa</string>
     <string name="ExtendedSettings">Kiterjesztett beállítások</string>
     <string name="SeamlessSwitching">Zökkenőmentes váltás</string>
     <string name="ExtendedFramesPerSecond">Kiterjesztett FPS tartomány</string>

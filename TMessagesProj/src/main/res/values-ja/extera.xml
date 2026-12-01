@@ -313,7 +313,6 @@
     <!-- Voice & Video Recognition -->
     <string name="DownloadingModel">モデルをダウンロード中…</string>
     <!-- Camera -->
-    <string name="CameraType">カメラの種類</string>
     <string name="ExtendedSettings">拡張設定</string>
     <string name="SeamlessSwitching">シームレスな切り替え</string>
     <string name="ExtendedFramesPerSecond">拡張FPS範囲</string>

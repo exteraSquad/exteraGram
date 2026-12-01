@@ -358,7 +358,6 @@
     <!-- Voice & Video Recognition -->
     <string name="DownloadingModel">Model yuklanmoqda…</string>
     <!-- Camera -->
-    <string name="CameraType">Kamera turi</string>
     <string name="ExtendedSettings">Kengaytirilgan Sozlamar</string>
     <string name="SeamlessSwitching">Silliq o\'tish</string>
     <string name="ExtendedFramesPerSecond">Kengaytirilgan FPS diapazoni</string>

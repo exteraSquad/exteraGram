@@ -350,7 +350,6 @@
     <!-- Voice & Video Recognition -->
     <string name="DownloadingModel">درحال دانلود مدل…</string>
     <!-- Camera -->
-    <string name="CameraType">نوع دوربین</string>
     <string name="ExtendedSettings">تنظیمات پیشرفته</string>
     <string name="SeamlessSwitching">تغییر یکپارچه</string>
     <string name="ExtendedFramesPerSecond">دامنه FPS گسترده</string>

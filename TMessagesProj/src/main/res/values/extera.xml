@@ -677,7 +677,7 @@
     <string name="DownloadingModel">Downloading model…</string>
 
     <!-- Camera -->
-    <string name="CameraType">Camera Type</string>
+    <string name="UseCameraX">Use CameraX</string>
     <string name="ExtendedSettings">Extended Settings</string>
     <string name="SeamlessSwitching">Seamless Switching</string>
     <string name="ExtendedFramesPerSecond">Extended FPS Range</string>

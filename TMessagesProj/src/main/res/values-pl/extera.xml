@@ -393,7 +393,6 @@
     <!-- Voice & Video Recognition -->
     <string name="DownloadingModel">Pobieranie modelu…</string>
     <!-- Camera -->
-    <string name="CameraType">Typ aparatu</string>
     <string name="ExtendedSettings">Ustawienia rozszerzone</string>
     <string name="SeamlessSwitching">Bezproblemowe przełączanie</string>
     <string name="ExtendedFramesPerSecond">Rozszerzony zakres FPS</string>

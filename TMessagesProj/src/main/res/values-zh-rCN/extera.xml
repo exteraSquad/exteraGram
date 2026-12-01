@@ -592,7 +592,6 @@
     <!-- Voice & Video Recognition -->
     <string name="DownloadingModel">模型下载中…</string>
     <!-- Camera -->
-    <string name="CameraType">相机类型</string>
     <string name="ExtendedSettings">扩展设置</string>
     <string name="SeamlessSwitching">无缝切换</string>
     <string name="ExtendedFramesPerSecond">扩展帧率范围</string>

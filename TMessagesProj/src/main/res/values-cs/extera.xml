@@ -310,7 +310,6 @@
     <!-- Voice & Video Recognition -->
     <string name="DownloadingModel">Stahování modelu…</string>
     <!-- Camera -->
-    <string name="CameraType">Typ kamery</string>
     <string name="ExtendedSettings">Rozšířená nastavení</string>
     <string name="SeamlessSwitching">Bezproblémové přepínání</string>
     <string name="ExtendedFramesPerSecond">Rozšířený rozsah FPS</string>

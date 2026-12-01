@@ -313,7 +313,6 @@
     <!-- Voice & Video Recognition -->
     <string name="DownloadingModel">Ladataan mallia…</string>
     <!-- Camera -->
-    <string name="CameraType">Kameratyyppi</string>
     <string name="ExtendedSettings">Laajennetut asetukset</string>
     <string name="SeamlessSwitching">Saumaton vaihto</string>
     <string name="ExtendedFramesPerSecond">Laajennettu FPS-alue</string>

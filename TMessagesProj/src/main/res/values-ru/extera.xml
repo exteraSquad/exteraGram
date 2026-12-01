@@ -554,7 +554,7 @@
     <string name="DownloadingModel">Загрузка модели…</string>
 
     <!-- Камера -->
-    <string name="CameraType">Тип камеры</string>
+    <string name="UseCameraX">Использовать CameraX</string>
     <string name="ExtendedSettings">Расширенные настройки</string>
     <string name="SeamlessSwitching">Бесшовное переключение</string>
     <string name="ExtendedFramesPerSecond">Расширенный диапазон FPS</string>

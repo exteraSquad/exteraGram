@@ -65,7 +65,7 @@ regress most often:
 | Shared settings cells and row spacing | The fork's row metrics and card design |
 | Avatar and story-ring geometry | Corner radius and ring offset math, repeated in several draw methods |
 | Action bar and glass chrome | Pill sizes and offsets, derived from the fork's avatar size |
-| Round-video camera base class | The fork's `InstantCameraView` next to upstream's second implementation: new abstract methods need an implementation, fork-only calls need an `instanceof` guard |
+| Round-video camera | Upstream's `InstantCameraView2` and `RoundVideoSession` are the only implementation since 13.4.0. The fork's part is `RoundVideoUiHelper.applySessionSettings(...)` (CameraX backend, facing, frame rate, bitrate) and the ASK-camera flow in `ChatActivityEnterView` |
 | `NotificationCenter` registration | When upstream moves a class to a weak `ObserversGroup`, a fork-added strong `addObserver(this, …)` in that class is never removed and becomes a leak. Search the pick for `createWeakObserversGroup` and `createObserversGroup` (see the `memory-leaks` skill) |
 
 Fixes the fork made inside upstream code (leaks, UI-thread database reads, a stale alpha write) are

@@ -305,7 +305,6 @@
     <!-- Voice & Video Recognition -->
     <string name="DownloadingModel">Download pacchetto…</string>
     <!-- Camera -->
-    <string name="CameraType">Tipo fotocamera</string>
     <string name="ExtendedSettings">Impostazioni estese</string>
     <string name="SeamlessSwitching">Cambio utente istantaneo</string>
     <string name="ExtendedFramesPerSecond">Frequenza fotogrammi estesa</string>

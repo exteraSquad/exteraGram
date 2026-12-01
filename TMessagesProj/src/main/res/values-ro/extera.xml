@@ -308,7 +308,6 @@
     <!-- Voice & Video Recognition -->
     <string name="DownloadingModel">Descărcare model…</string>
     <!-- Camera -->
-    <string name="CameraType">Tipul camerei foto</string>
     <string name="ExtendedSettings">Setări extinse</string>
     <string name="SeamlessSwitching">Comutare fără întreruperi</string>
     <string name="ExtendedFramesPerSecond">Interval FPS extins</string>

@@ -16,7 +16,7 @@ before adding code that is reached only by reflection, plugins or hooks.
 | Python and plugins SDK  | `TMessagesProj/gradle/extera-python.gradle`       | Chaquopy, SDK build, analyzer download (`full`)    |
 | Locale tooling          | `TMessagesProj/gradle/extera-locales.gradle`      | Locale tasks                                       |
 | App icon generator      | `TMessagesProj/gradle/extera-appicons.gradle`     | Manual `generateAppIcons`; its output is committed |
-| media3 module wiring    | `settings.gradle`, `TMessagesProj/gradle/media-library.gradle` | Submodule `TMessagesProj_Modules/media` |
+| media3 module wiring    | `settings.gradle` (included build)                              | Submodule `TMessagesProj_Modules/media` |
 | Keep rules              | `TMessagesProj/proguard-rules.pro`, `proguard-rules-full.pro`, `proguard-rules-lite.pro` | Shared, `full`-only, `lite`-only |
 | Baseline profile module | `baselineprofile/build.gradle`                    | Mirrors the app's flavors                          |
 | Build task classes      | `buildSrc/`                                       | `GenerateAppIconsTask`                             |

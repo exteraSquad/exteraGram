@@ -299,7 +299,6 @@
     <!-- Voice & Video Recognition -->
     <string name="DownloadingModel">Model downloaden…</string>
     <!-- Camera -->
-    <string name="CameraType">Cameratype</string>
     <string name="ExtendedSettings">Uitgebreide instellingen</string>
     <string name="SeamlessSwitching">Naadloos schakelen</string>
     <string name="ExtendedFramesPerSecond">Uitgebreid FPS-bereik</string>

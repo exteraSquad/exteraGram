@@ -298,7 +298,6 @@
     <!-- Voice & Video Recognition -->
     <string name="DownloadingModel">Téléchargement du modèle…</string>
     <!-- Camera -->
-    <string name="CameraType">Type d\'appareil photo</string>
     <string name="ExtendedSettings">Paramètres étendus</string>
     <string name="SeamlessSwitching">Commutation transparente</string>
     <string name="ExtendedFramesPerSecond">Plage d\'images par seconde étendue</string>

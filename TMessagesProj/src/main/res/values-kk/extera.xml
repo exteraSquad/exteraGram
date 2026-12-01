@@ -316,7 +316,6 @@
     <!-- Voice & Video Recognition -->
     <string name="DownloadingModel">Модель жүктелуде…</string>
     <!-- Camera -->
-    <string name="CameraType">Камера түрі</string>
     <string name="ExtendedSettings">Кеңейтілген параметрлер</string>
     <string name="SeamlessSwitching">Кедергісіз ауысу</string>
     <string name="ExtendedFramesPerSecond">Кеңейтілген FPS диапазоны</string>

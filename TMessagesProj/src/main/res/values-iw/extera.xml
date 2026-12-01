@@ -390,7 +390,6 @@
     <!-- Voice & Video Recognition -->
     <string name="DownloadingModel">מוריד מודל…</string>
     <!-- Camera -->
-    <string name="CameraType">סוג המצלמה</string>
     <string name="ExtendedSettings">הגדרות מורחבות</string>
     <string name="SeamlessSwitching">מיתוג חלק</string>
     <string name="ExtendedFramesPerSecond">טווח FPS מורחב</string>
