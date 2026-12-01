@@ -55,11 +55,7 @@ class PyMethodReplacement : XC_MethodReplacement, AutoCloseable {
 
     override fun replaceHookedMethod(param: MethodHookParam): Any? {
         if (disabled || !PluginsController.getInstance().isPluginActive(pluginId)) {
-            return try {
-                XposedBridge.invokeOriginalMethod(param.method, param.thisObject, param.args)
-            } catch (e: InvocationTargetException) {
-                throw e.targetException ?: e
-            }
+            return invokeOriginal(param)
         }
 
         var pyResult: PyObject? = null
@@ -70,11 +66,19 @@ class PyMethodReplacement : XC_MethodReplacement, AutoCloseable {
             javaResult
         } catch (t: Throwable) {
             handleHookError(t)
-            null
+            invokeOriginal(param)
         } finally {
             if (!PyObjectUtils.isSharedValue(javaResult)) {
                 PyObjectUtils.closeSafely(pyResult)
             }
+        }
+    }
+
+    private fun invokeOriginal(param: MethodHookParam): Any? {
+        return try {
+            XposedBridge.invokeOriginalMethod(param.method, param.thisObject, param.args)
+        } catch (e: InvocationTargetException) {
+            throw e.targetException ?: e
         }
     }
 
