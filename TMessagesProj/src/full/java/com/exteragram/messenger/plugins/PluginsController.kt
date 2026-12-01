@@ -83,6 +83,7 @@ class PluginsController private constructor() : PluginsHooks {
     private val menuItemsById = ConcurrentHashMap<String, MenuItemRecord>()
     private val menuItemsByMenuType =
         ConcurrentHashMap<String, CopyOnWriteArrayList<MenuItemRecord>>()
+    private val menuItemsLock = Any()
 
     private val hooks = ConcurrentHashMap<String, MutableSet<HookRecord>>()
     private val interestedPluginsCache = ConcurrentHashMap<String, List<String>>()
@@ -798,29 +799,31 @@ class PluginsController private constructor() : PluginsHooks {
             val record = MenuItemRecord(pluginId, pyMenuItemData)
             val menuType = record.menuType ?: return null
 
-            val existing = menuItemsById[record.itemId]
-            if (existing != null && existing.pluginId != pluginId) {
-                FileLog.w("Plugin $pluginId tried to add a menu item: ${record.itemId}, which is already used by plugin ${existing.pluginId}")
-                return null
-            }
-            if (existing != null) {
-                menuItemsByMenuType[existing.menuType]?.remove(existing)
-                existing.markRemoved()
-            }
-
-            menuItemsById[record.itemId] = record
-            menuItemsByMenuType.compute(menuType) { _, currentCowList ->
-                val mutableList = if (currentCowList == null) {
-                    ArrayList<MenuItemRecord>()
-                } else {
-                    ArrayList(currentCowList).apply {
-                        removeAll { it.itemId == record.itemId }
-                    }
+            synchronized(menuItemsLock) {
+                val existing = menuItemsById[record.itemId]
+                if (existing != null && existing.pluginId != pluginId) {
+                    FileLog.w("Plugin $pluginId tried to add a menu item: ${record.itemId}, which is already used by plugin ${existing.pluginId}")
+                    return null
                 }
-                mutableList.add(record)
-                mutableList.sortWith(Comparator.comparingInt<MenuItemRecord> { it.priority }
-                    .reversed())
-                CopyOnWriteArrayList(mutableList)
+                if (existing != null) {
+                    menuItemsByMenuType[existing.menuType]?.remove(existing)
+                    existing.markRemoved()
+                }
+
+                menuItemsById[record.itemId] = record
+                menuItemsByMenuType.compute(menuType) { _, currentCowList ->
+                    val mutableList = if (currentCowList == null) {
+                        ArrayList<MenuItemRecord>()
+                    } else {
+                        ArrayList(currentCowList).apply {
+                            removeAll { it.itemId == record.itemId }
+                        }
+                    }
+                    mutableList.add(record)
+                    mutableList.sortWith(Comparator.comparingInt<MenuItemRecord> { it.priority }
+                        .reversed())
+                    CopyOnWriteArrayList(mutableList)
+                }
             }
             FileLog.d("Added menu item: ${record.itemId} for plugin $pluginId in type $menuType")
             notifyMenuItemsUpdated()
@@ -835,38 +838,45 @@ class PluginsController private constructor() : PluginsHooks {
             return false
         }
 
-        val record = menuItemsById.remove(itemId)
-        if (record != null && record.menuType != null) {
-            if (record.pluginId != pluginId) {
-                menuItemsById[itemId] = record
-                return false
+        val removed = synchronized(menuItemsLock) {
+            val record = menuItemsById[itemId]
+            if (record != null && record.menuType != null && record.pluginId == pluginId) {
+                menuItemsById.remove(itemId)
+                menuItemsByMenuType[record.menuType]?.remove(record)
+                record.markRemoved()
+                true
+            } else {
+                false
             }
-            menuItemsByMenuType[record.menuType]?.remove(record)
-            record.markRemoved()
+        }
+        if (removed) {
             FileLog.d("Removed menu item: $itemId for plugin $pluginId")
             notifyMenuItemsUpdated()
-            return true
         }
-        return false
+        return removed
     }
 
     fun removeMenuItemsByPluginId(pluginId: String?) {
         if (pluginId.isNullOrEmpty()) {
             return
         }
-        val itemsToRemove = ArrayList<String>()
-        for (record in menuItemsById.values) {
-            if (record.pluginId == pluginId) {
-                itemsToRemove.add(record.itemId)
+        var removedAny = false
+        synchronized(menuItemsLock) {
+            val it = menuItemsById.values.iterator()
+            while (it.hasNext()) {
+                val record = it.next()
+                if (record.pluginId == pluginId) {
+                    it.remove()
+                    record.menuType?.let { menuItemsByMenuType[it]?.remove(record) }
+                    record.markRemoved()
+                    removedAny = true
+                }
             }
         }
-        if (itemsToRemove.isEmpty()) {
-            return
+        if (removedAny) {
+            FileLog.d("Removed all menu items for plugin: $pluginId")
+            notifyMenuItemsUpdated()
         }
-        for (itemId in itemsToRemove) {
-            removeMenuItem(pluginId, itemId)
-        }
-        FileLog.d("Removed all menu items for plugin: $pluginId")
     }
 
     fun getMenuItemsForLocation(
