@@ -219,24 +219,34 @@ public final class AppIconPreviewLoader {
 
         final boolean sampleAccent = !accents.containsKey(icon.id) && getAccent(icon) == 0;
         Utilities.globalQueue.postRunnable(() -> {
-            final Bitmap bitmap = render(icon, size);
-            final int accent = bitmap == null || !sampleAccent ? 0
-                    : extractAccent(bitmap, icon.isBackgroundColor() ? getBackgroundColor(icon) : 0);
-            AndroidUtilities.runOnUIThread(() -> {
-                if (bitmap != null) {
-                    getCache().put(key, bitmap);
+            Bitmap rendered = null;
+            int extractedAccent = 0;
+            try {
+                rendered = render(icon, size);
+                if (rendered != null && sampleAccent) {
+                    extractedAccent = extractAccent(rendered, icon.isBackgroundColor() ? getBackgroundColor(icon) : 0);
                 }
-                if (accent != 0 && !accents.containsKey(icon.id)) {
-                    accents.put(icon.id, accent);
-                }
-                List<Callback> waiting = pending.remove(key);
-                if (waiting == null || bitmap == null) {
-                    return;
-                }
-                for (Callback waiter : waiting) {
-                    waiter.onPreviewReady(icon, size, bitmap);
-                }
-            });
+            } catch (Throwable t) {
+                FileLog.e(t);
+            } finally {
+                final Bitmap bitmap = rendered;
+                final int accent = extractedAccent;
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (bitmap != null) {
+                        getCache().put(key, bitmap);
+                    }
+                    if (accent != 0 && !accents.containsKey(icon.id)) {
+                        accents.put(icon.id, accent);
+                    }
+                    List<Callback> waiting = pending.remove(key);
+                    if (waiting == null) {
+                        return;
+                    }
+                    for (Callback waiter : waiting) {
+                        waiter.onPreviewReady(icon, size, bitmap);
+                    }
+                });
+            }
         });
     }
 
