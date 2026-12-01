@@ -204,14 +204,14 @@ class PluginsController private constructor() : PluginsHooks {
                     editor.putBoolean(
                         "pluginsSafeMode",
                         true.also { pluginsSafeMode = true }).apply()
-                }
-                if (!manualCrash) {
-                    AndroidUtilities.runOnUIThread({
-                        val fragment = LaunchActivity.getLastFragment()
-                        if (fragment != null) {
-                            SafeModeBottomSheet(fragment).show()
-                        }
-                    }, 800)
+                    if (!manualCrash) {
+                        AndroidUtilities.runOnUIThread({
+                            val fragment = LaunchActivity.getLastFragment()
+                            if (fragment != null) {
+                                SafeModeBottomSheet(fragment).show()
+                            }
+                        }, 800)
+                    }
                 }
             } else {
                 editor.putBoolean(
