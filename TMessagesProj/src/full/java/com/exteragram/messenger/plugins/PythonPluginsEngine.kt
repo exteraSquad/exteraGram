@@ -43,6 +43,7 @@ import com.exteragram.messenger.plugins.ui.components.PythonSdkUpdateAlert
 import com.exteragram.messenger.plugins.updates.SignedArtifact
 import com.exteragram.messenger.plugins.updates.TelegramUpdateSource
 import com.exteragram.messenger.plugins.utils.PyObjectUtils
+import com.exteragram.messenger.plugins.utils.RustPluginBridge
 import com.exteragram.messenger.plugins.utils.SdkSignature
 import com.exteragram.messenger.pluginsDevMode
 import com.exteragram.messenger.pluginsEngine
@@ -2023,6 +2024,19 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
 
         val file = File(filePath)
         if (!file.exists() || !file.isFile) {
+            return metadata
+        }
+
+        // Fast path: parse the __meta__ block in Rust. Returns null when the
+        // source uses a construct outside the fast-path contract, in which case
+        // we fall through to the original Python parser below.
+        val fast = RustPluginBridge.parseMetadataFlat(filePath)
+        if (fast != null) {
+            var index = 0
+            while (index + 1 < fast.size) {
+                metadata[fast[index]] = fast[index + 1]
+                index += 2
+            }
             return metadata
         }
 

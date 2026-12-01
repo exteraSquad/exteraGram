@@ -11,13 +11,18 @@
  * Wiring: in TMessagesProj/jni/CMakeLists.txt, replace the `jni.c` entry in
  * add_library(${NATIVE_LIB} SHARED ...) with this file.
  *
- * The plugin-hooking branches (EXTERA_HOOK_EMBEDDED) from the original are
- * intentionally omitted: the plugin system is disabled for this rewrite.
+ * The plugin-hooking branch (EXTERA_HOOK_EMBEDDED) is preserved verbatim from
+ * the original jni.c so the Python plugin system keeps its native hook runtime
+ * in the `full` flavor.
  */
 
 #include <jni.h>
 #include <stdlib.h>
 #include <time.h>
+
+#ifdef EXTERA_HOOK_EMBEDDED
+#include "exterahook.h"
+#endif
 
 int registerNativeTgNetFunctions(JavaVM *vm, JNIEnv *env);
 int videoOnJNILoad(JavaVM *vm, JNIEnv *env);
@@ -31,6 +36,12 @@ JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved) {
     if ((*vm)->GetEnv(vm, (void **) &env, JNI_VERSION_1_6) != JNI_OK) {
         return -1;
     }
+
+#ifdef EXTERA_HOOK_EMBEDDED
+    if (ExteraHookJniOnLoad(vm) != JNI_VERSION_1_6) {
+        return -1;
+    }
+#endif
 
     if (videoOnJNILoad(vm, env) != JNI_TRUE) {
         return -1;
@@ -50,4 +61,7 @@ JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved) {
 }
 
 JNIEXPORT void JNI_OnUnload(JavaVM *vm, void *reserved) {
+#ifdef EXTERA_HOOK_EMBEDDED
+    ExteraHookJniOnUnload(vm);
+#endif
 }

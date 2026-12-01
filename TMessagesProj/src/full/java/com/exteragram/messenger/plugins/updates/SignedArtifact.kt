@@ -16,6 +16,7 @@ package com.exteragram.messenger.plugins.updates
 
 import android.system.Os
 import android.util.Base64
+import com.exteragram.messenger.plugins.utils.RustPluginBridge
 import org.telegram.messenger.FileLog
 import java.io.File
 import java.io.IOException
@@ -81,6 +82,8 @@ internal fun ByteArray.toHex(): String {
 internal fun ByteArray.sha256Hex(): String = MessageDigest.getInstance("SHA-256").digest(this).toHex()
 
 internal fun File.sha256Hex(): String {
+    // Fast path: hash in Rust. Falls back to MessageDigest below on any error.
+    RustPluginBridge.sha256File(path)?.let { return it }
     val digest = MessageDigest.getInstance("SHA-256")
     inputStream().use { input ->
         val buffer = ByteArray(64 * 1024)

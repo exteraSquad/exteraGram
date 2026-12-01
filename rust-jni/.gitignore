@@ -1,3 +1,7 @@
 /target
 **/*.rs.bk
 Cargo.lock
+
+# Per-ABI static archives produced by android/build-android.sh; rebuilt in CI or
+# locally before the app build, so they are not committed.
+android/prebuilt/

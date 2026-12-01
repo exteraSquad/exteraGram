@@ -59,6 +59,18 @@ def _metadata_statements(source):
 
 
 def get_metadata(file_path):
+    # Fast path: try the Rust implementation first. It returns None whenever the
+    # source uses a construct it cannot reproduce exactly, in which case we fall
+    # through to the reference pure-Python parser below.
+    try:
+        from . import rust_bridge
+
+        fast = rust_bridge.parse_metadata(file_path)
+        if fast is not None:
+            return fast
+    except Exception:
+        pass
+
     metadata = {}
 
     try:

@@ -13,7 +13,9 @@ Status legend: **Done** (reimplemented + tested) · **Next** · **Planned** ·
 
 | Source | Native surface | Status | Depends on | Notes |
 |---|---|---|---|---|
-| `jni.c` | 10 × `Utilities` (AES IGE/CTR/CBC, PBKDF2, dir size/clear) + `JNI_OnLoad` | **Done** | — | Crypto + FS ported & tested; `JNI_OnLoad` kept in `integration/jni_onload_stub.c`. |
+| `jni.c` | 10 × `Utilities` (AES IGE/CTR/CBC, PBKDF2, dir size/clear) + `JNI_OnLoad` | **Done** | — | Crypto + FS ported & tested; `JNI_OnLoad` kept in `integration/jni_onload_stub.c`, including the re-enabled `EXTERA_HOOK_EMBEDDED` branch. |
+| plugin metadata (`plugins-pysdk/extera_utils/metadata_parser.py`) | `RustPluginBridge.nativeParseMetadata` | **Done** | — | Fast, conservative reimplementation + mtime cache; differential fixtures from the real Python parser. |
+| plugin hashing (`SignedArtifact.sha256Hex`) | `RustPluginBridge.nativeSha256File` | **Done** | — | SHA-256 file streaming; `MessageDigest` remains the fallback. |
 | `fast-edge.cpp` | edge detector (internal, called by `image.cpp`) | **Next** | — | Pure algorithm; bundle with `image.cpp`. |
 | `genann.c` | tiny feed-forward NN (internal, used by OCR) | **Next** | — | Pure C, small; port alongside `secureid_ocr.cpp`. |
 | `utilities.cpp` | `readlink`, `readlinkFd`, `setupNativeCrashesListener` | **Next** | breakpad | `readlink*` trivial; crash listener needs breakpad linkage (keep C for now). |
@@ -32,7 +34,7 @@ Status legend: **Done** (reimplemented + tested) · **Next** · **Planned** ·
 | prisma bridge (`prisma/bridge/*.cpp`) | `PrismaHighlighter` | Planned | prisma engine | |
 | `twidget/*` | HTML widget sandbox (`WidgetSandboxNative`, client sources) | Planned | — | Separate `libtwidget.so` + client `twidget_client_sources`. |
 | `SensitiveRequestPolicy.cpp`, `SensitiveRequestSwitch.cpp` | internal policy/switch (no direct `Java_` exports) | Planned | — | Audit JNI registration path before porting. |
-| `native_crash_handler.cpp` | `com.exteragram.messenger.plugins.utils.NativeCrashHandler.init` | **Skip** | — | **Plugin system — disabled by request.** |
+| `native_crash_handler.cpp` | `com.exteragram.messenger.plugins.utils.NativeCrashHandler.init` | Keep (C) | — | Plugin system is **enabled**; the crash hook stays in C++ and `JNI_OnLoad` still runs the `EXTERA_HOOK_EMBEDDED` branch. |
 | `tests.cpp` | native test helpers (`nativeTest*`) | Skip | tgnet | Dev/test only. |
 
 ## Vendored engines — link as-is, never reimplemented

@@ -11,11 +11,14 @@
 //! still live in C++. Keeping the VM plumbing in C avoids fragile raw-JVMTI
 //! FFI and keeps this crate focused on the crypto/FS leaves.
 
-use jni::objects::{JByteArray, JByteBuffer, JClass, JString};
-use jni::sys::{jboolean, jbyte, jint, jlong};
+use jni::objects::{JByteArray, JByteBuffer, JClass, JObject, JObjectArray, JString};
+use jni::sys::{jboolean, jbyte, jint, jlong, jobjectArray, jstring};
 use jni::JNIEnv;
 
-use crate::{aes_modes, crypto, fs_scan};
+use std::path::Path;
+use std::ptr;
+
+use crate::{aes_modes, crypto, fs_scan, plugin_hash, plugin_meta};
 
 #[inline]
 fn throw(env: &mut JNIEnv, msg: &str) {
@@ -402,4 +405,96 @@ pub extern "system" fn Java_org_telegram_messenger_Utilities_clearDir<'local>(
         }
     };
     fs_scan::clear_dir(&s, doc_type, time, subdirs != 0);
+}
+
+// ---------------------------------------------------------------------------
+// Plugin-system bridge (`com.exteragram.messenger.plugins.utils.RustPluginBridge`)
+//
+// These entry points accelerate the Python plugin engine's hot startup paths:
+// metadata parsing for every `.py` plugin and SHA-256 verification of fetched
+// SDK archives. Every method is *advisory*: on any doubt it returns null and the
+// Kotlin/Python caller keeps using its original implementation.
+// ---------------------------------------------------------------------------
+
+/// Build a `java.lang.String[]` from a slice of Rust strings.
+fn string_array<'a>(
+    env: &mut JNIEnv<'a>,
+    items: &[String],
+) -> jni::errors::Result<JObjectArray<'a>> {
+    let string_class = env.find_class("java/lang/String")?;
+    let array = env.new_object_array(items.len() as i32, string_class, JObject::null())?;
+    for (index, item) in items.iter().enumerate() {
+        let value = env.new_string(item)?;
+        env.set_object_array_element(&array, index as i32, JObject::from(value))?;
+    }
+    Ok(array)
+}
+
+fn get_rust_string(env: &mut JNIEnv, value: &JString) -> Option<String> {
+    env.get_string(value).ok().map(|s| s.into())
+}
+
+/// Parse plugin metadata in Rust. Returns a flat `[key0, value0, key1, ...]`
+/// array, or null to signal "fall back to the Python parser".
+#[no_mangle]
+pub extern "system" fn Java_com_exteragram_messenger_plugins_utils_RustPluginBridge_nativeParseMetadata<
+    'local,
+>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    path: JString<'local>,
+) -> jobjectArray {
+    let Some(path) = get_rust_string(&mut env, &path) else {
+        return ptr::null_mut();
+    };
+    let Some(metadata) = plugin_meta::parse_file_cached(Path::new(&path)) else {
+        return ptr::null_mut();
+    };
+
+    let mut flat: Vec<String> = Vec::with_capacity(metadata.len() * 2);
+    for (key, value) in metadata {
+        flat.push(key);
+        flat.push(value);
+    }
+
+    match string_array(&mut env, &flat) {
+        Ok(array) => array.into_raw(),
+        Err(_) => ptr::null_mut(),
+    }
+}
+
+/// SHA-256 of a file as lowercase hex, or null on error.
+#[no_mangle]
+pub extern "system" fn Java_com_exteragram_messenger_plugins_utils_RustPluginBridge_nativeSha256File<
+    'local,
+>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    path: JString<'local>,
+) -> jstring {
+    let Some(path) = get_rust_string(&mut env, &path) else {
+        return ptr::null_mut();
+    };
+    let Some(digest) = plugin_hash::sha256_file(Path::new(&path)) else {
+        return ptr::null_mut();
+    };
+    match env.new_string(digest) {
+        Ok(value) => value.into_raw(),
+        Err(_) => ptr::null_mut(),
+    }
+}
+
+/// Identifies the Rust layer. Useful for logging / diagnostics from Kotlin and
+/// from Python via the Chaquopy bridge.
+#[no_mangle]
+pub extern "system" fn Java_com_exteragram_messenger_plugins_utils_RustPluginBridge_nativeVersion<
+    'local,
+>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+) -> jstring {
+    match env.new_string("tmessages-jni/0.2.0") {
+        Ok(value) => value.into_raw(),
+        Err(_) => ptr::null_mut(),
+    }
 }
