@@ -141,17 +141,22 @@ class PluginsWatchdog(private val controller: PluginsController) {
     fun forceDeletePlugin(pluginId: String, activity: Activity?) {
         disablePluginPref(pluginId)
         PluginsController.setPluginPinned(pluginId, false)
-        controller.cleanupPlugin(pluginId)
-        try {
-            PipController.uninstallDependencies(pluginId)
-        } catch (e: Exception) {
-            FileLog.e("Failed to uninstall dependencies for frozen plugin $pluginId", e)
+        controller.runOnPluginsQueue {
+            try {
+                controller.cleanupPlugin(pluginId)
+                try {
+                    PipController.uninstallDependencies(pluginId)
+                } catch (e: Exception) {
+                    FileLog.e("Failed to uninstall dependencies for frozen plugin $pluginId", e)
+                }
+                controller.clearPluginSettingsPreferences(pluginId, true)
+                File(controller.pluginsDir, "$pluginId.py").delete()
+                controller.plugins.remove(pluginId)
+                controller.notifyPluginsChanged()
+            } finally {
+                restartApp(activity)
+            }
         }
-        controller.clearPluginSettingsPreferences(pluginId, true)
-        File(controller.pluginsDir, "$pluginId.py").delete()
-        controller.plugins.remove(pluginId)
-        controller.notifyPluginsChanged()
-        restartApp(activity)
     }
 
     private fun disablePluginPref(pluginId: String) {
