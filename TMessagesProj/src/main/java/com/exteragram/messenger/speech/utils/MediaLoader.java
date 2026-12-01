@@ -28,6 +28,7 @@ import org.telegram.tgnet.TLRPC;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 public class MediaLoader implements NotificationCenter.NotificationCenterDelegate {
 
@@ -36,7 +37,8 @@ public class MediaLoader implements NotificationCenter.NotificationCenterDelegat
     private final HashMap<String, MessageObject> loadingMessageObjects = new HashMap<>();
     private final MessagesStorage.IntCallback onFinishRunnable;
     private int copiedFiles;
-    private CountDownLatch waitingForFile;
+    private static final long FILE_LOAD_TIMEOUT_SECONDS = 60;
+    private volatile CountDownLatch waitingForFile;
 
     private MediaLoader(AccountInstance accountInstance, ArrayList<MessageObject> messages, MessagesStorage.IntCallback onFinish) {
         currentAccount = accountInstance;
@@ -60,33 +62,35 @@ public class MediaLoader implements NotificationCenter.NotificationCenterDelegat
                     if (chatUtils.getPathToMessage(message) == null) {
                         waitingForFile = new CountDownLatch(1);
                         addMessageToLoad(message);
-                        waitingForFile.await();
+                        if (!waitingForFile.await(FILE_LOAD_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                            FileLog.w("MediaLoader timed out waiting for message " + message.getId());
+                        }
                     }
                     if (chatUtils.getPathToMessage(message) != null) {
                         copiedFiles++;
                     }
                 }
-                checkIfFinished();
             } catch (Exception e) {
                 FileLog.e(e);
+            } finally {
+                finish();
             }
         }).start();
     }
 
-    private void checkIfFinished() {
-        if (!loadingMessageObjects.isEmpty()) {
-            return;
-        }
+    private void finish() {
+        loadingMessageObjects.clear();
         AndroidUtilities.runOnUIThread(() -> {
             try {
                 if (onFinishRunnable != null) {
-                    AndroidUtilities.runOnUIThread(() -> onFinishRunnable.run(copiedFiles));
+                    onFinishRunnable.run(copiedFiles);
                 }
             } catch (Exception e) {
                 FileLog.e(e);
+            } finally {
+                currentAccount.getNotificationCenter().removeObserver(this, NotificationCenter.fileLoaded);
+                currentAccount.getNotificationCenter().removeObserver(this, NotificationCenter.fileLoadFailed);
             }
-            currentAccount.getNotificationCenter().removeObserver(this, NotificationCenter.fileLoaded);
-            currentAccount.getNotificationCenter().removeObserver(this, NotificationCenter.fileLoadFailed);
         });
     }
 
@@ -94,6 +98,10 @@ public class MediaLoader implements NotificationCenter.NotificationCenterDelegat
         AndroidUtilities.runOnUIThread(() -> {
             TLRPC.Document document = messageObject.getDocument();
             if (document == null) {
+                CountDownLatch latch = waitingForFile;
+                if (latch != null) {
+                    latch.countDown();
+                }
                 return;
             }
             String fileName = FileLoader.getAttachFileName(document);
