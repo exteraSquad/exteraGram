@@ -287,7 +287,7 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         if (controls != null) {
             controls.setColors(Theme.getColor(Theme.key_glass_defaultIcon, rp), Theme.getColor(Theme.key_chat_messagePanelSend, rp));
             controls.setPalette(dark, Theme.getColor(Theme.key_glass_defaultIcon, rp));
-            controls.setSendIconColor(Theme.getColor(Theme.key_chat_messagePanelVoicePressed, rp)); // = the native icon's tint
+            controls.setSendIconColor(Theme.isCurrentThemeMonet(rp) ? Theme.getColor(Theme.key_chats_actionIcon, rp) : 0xFFFFFFFF); // = the native icon's tint
         }
         if (textAnimator != null) {
             // [DICT-TEXT-TONE] user 11-12: the new words take the chat theme's own accent (the send button's colour — orange in

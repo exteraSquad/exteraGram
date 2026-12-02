@@ -448,7 +448,7 @@ public class DictationControlsView extends View {
         iconPaint.setStrokeCap(Paint.Cap.ROUND);
         iconPaint.setStrokeWidth(dpf2(2f));
         whitePaint.setColor(0xFFFFFFFF);
-        sendDrawable = context.getResources().getDrawable(R.drawable.send_plane_24).mutate(); // = the native send glyph
+        sendDrawable = context.getResources().getDrawable(R.drawable.send_extera_24).mutate(); // = the native send glyph
         sendDrawable.setColorFilter(new PorterDuffColorFilter(0xFFFFFFFF, PorterDuff.Mode.SRC_IN));
     }
 
@@ -669,12 +669,12 @@ public class DictationControlsView extends View {
         // the ■ island is drawn BEHIND the button (it folds back into it — on top it darkened the button for ~5 frames)
         drawStopIsland(canvas, t);
 
-        // the round button: stop (+ level ring) → dots → send. It sits EXACTLY on the native send circle (bottom-right of
-        // the mic/send slot, 3 dp inset — fully inside the field's right end, on the last line), so the hand-off is exact
+        // the round button: stop (+ level ring) → dots → send. It sits EXACTLY on the native send circle (flush with the
+        // right edge of the mic/send slot, centred in it, on the last line), so the hand-off is exact
         if (centerOf(rightAnchor, center)) {
-            float cx = center[0] + rightAnchor.getWidth() / 2f - dpf2(3) - dpf2(19);
-            float cy = center[1] + rightAnchor.getHeight() / 2f - dpf2(3) - dpf2(19);
-            float restR = dpf2(19);
+            float cx = center[0] + rightAnchor.getWidth() / 2f - dpf2(20);
+            float cy = center[1];
+            float restR = dpf2(20);
             final boolean exact = bubbleProvider != null && bubbleProvider.getSendRestInWindow(rest);
             int iconOffX = 0, iconOffY = 0;
             if (exact) {

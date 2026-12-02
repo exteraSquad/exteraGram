@@ -3086,7 +3086,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             cameraDrawable = getResources().getDrawable(R.drawable.input_video_pressed).mutate();
             ThemeBind.drawableColorFilter(this, cameraDrawable, Theme.key_chat_messagePanelVoicePressed, ChatActivityEnterView.this.resourcesProvider, PorterDuff.Mode.MULTIPLY);
 
-            sendDrawable = getResources().getDrawable(R.drawable.send_plane_24).mutate(); // [DICTATION] = the native send button's glyph
+            sendDrawable = getResources().getDrawable(R.drawable.send_extera_24).mutate(); // [DICTATION] = the native send button's glyph
             ThemeBind.drawableColorFilter(this, sendDrawable, Theme.key_chat_messagePanelVoicePressed, ChatActivityEnterView.this.resourcesProvider, PorterDuff.Mode.MULTIPLY);
 
             micOutline = getResources().getDrawable(R.drawable.input_mic).mutate();
@@ -3335,7 +3335,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                     // [DICT-VOICE] the text stays in the field: no grow-then-pop, and a paused circle leaves from the
                     // send button's size it rests at (it snapped back to the big one for the exit)
                     if (dictPausedT > 0) {
-                        float restR = dp(19);
+                        float restR = dp(20);
                         if (getSendRestInWindow(restTmp)) restR = restTmp[2];
                         radius = lerp(radius, restR, dictPausedT);
                     }
@@ -3351,7 +3351,7 @@ public class ChatActivityEnterView extends FrameLayout implements
 
             if (dictHold() && dictPausedT > 0 && exitTransition == 0) {
                 // [DICT-VOICE] ⏸: nothing is listening, so the big circle settles to the composer's own send button size
-                float restR = dp(19);
+                float restR = dp(20);
                 if (getSendRestInWindow(restTmp)) restR = restTmp[2];
                 radius = lerp(radius, restR, dictPausedT);
             }
@@ -4392,8 +4392,8 @@ public class ChatActivityEnterView extends FrameLayout implements
             @Override
             protected void onSizeChanged(int w, int h, int oldw, int oldh) {
                 super.onSizeChanged(w, h, oldw, oldh);
-                setPivotX(w - dp(22));
-                setPivotY(h - dp(22));
+                setPivotX(w - dp(20));
+                setPivotY(h / 2f);
             }
 
             @Override
@@ -4971,8 +4971,8 @@ public class ChatActivityEnterView extends FrameLayout implements
                 if (dictHold()) { // [DICT-HOLD] the dictation button's own glyph (round video, where allowed: the camera)
                     if (dictHoldIcon == null) {
                         dictHoldIcon = getResources().getDrawable(R.drawable.input_dictation).mutate();
-                        dictHoldIcon.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN));
                     }
+                    dictHoldIcon.setColorFilter(getColorFilter());
                     final int cx = getMeasuredWidth() / 2, cy = getMeasuredHeight() / 2, h = dp(12);
                     dictHoldIcon.setBounds(cx - h, cy - h, cx + h, cy + h);
                     dictHoldIcon.draw(canvas);

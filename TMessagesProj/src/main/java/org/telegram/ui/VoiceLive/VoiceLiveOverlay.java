@@ -275,7 +275,7 @@ public class VoiceLiveOverlay extends View {
         fadePaint.setShader(fadeShader);
         fadePaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_OUT));
         editIcon = context.getResources().getDrawable(R.drawable.msg_edit).mutate();
-        sendIcon = context.getResources().getDrawable(R.drawable.send_plane_24).mutate();
+        sendIcon = context.getResources().getDrawable(R.drawable.send_extera_24).mutate();
         editLabel = org.telegram.messenger.LocaleController.getString(R.string.Edit);
         sendLabel = org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextSendAsText); // user 11-13: clearer than "Send" next to a voice being recorded
         setVisibility(GONE);

@@ -195,7 +195,7 @@ public class VoiceFieldOverlay extends View {
         this.delegate = delegate;
         aiIcon = new AiButtonDrawable(context);
         aiIcon.setCallback(this);
-        sendIcon = context.getResources().getDrawable(R.drawable.send_plane_24).mutate();
+        sendIcon = context.getResources().getDrawable(R.drawable.send_extera_24).mutate();
         labelPaint.setTextSize(dp(15));
         labelPaint.setTypeface(AndroidUtilities.bold());
         rimPaint.setStyle(Paint.Style.STROKE);
@@ -288,7 +288,7 @@ public class VoiceFieldOverlay extends View {
         labelPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, rp));
         aiIcon.setColorFilter(new PorterDuffColorFilter(labelPaint.getColor(), PorterDuff.Mode.SRC_IN));
         sendPaint.setColor(sendColor);
-        sendIcon.setColorFilter(new PorterDuffColorFilter(0xFFFFFFFF, PorterDuff.Mode.SRC_IN));
+        sendIcon.setColorFilter(new PorterDuffColorFilter(Theme.isCurrentThemeMonet(rp) ? Theme.getColor(Theme.key_chats_actionIcon, rp) : 0xFFFFFFFF, PorterDuff.Mode.SRC_IN));
         caretPaint.setColor(accent);
         fillPaint.setColor(dark ? 0xD9262A31 : 0xEBFFFFFF);
         rimPaint.setColor(dark ? 0x26FFFFFF : 0x14000000);
