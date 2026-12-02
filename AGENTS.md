@@ -101,6 +101,7 @@ Skills live in `.agents/skills/`. Read the matching skill before changing the ar
 | Shared code that calls `full`-only plugin APIs   | `plugins-runtime`       |
 | Lists, rows, sheets, dialogs, custom drawing, touch | `ui-traps`           |
 | Temporary diagnostic logging                     | `debug-logging`         |
+| Reading runtime state or tracing calls on a device | `runtime-debug`       |
 | Applying an upstream Telegram release            | `upstream-merge`        |
 | A regression that appeared after an upstream release | `upstream-merge`    |
 | Memory leaks and `.hprof` analysis               | `memory-leaks`          |

@@ -107,6 +107,11 @@ class ServerTest(unittest.TestCase):
         reply = self.request({"@": "ping", "#": 7})
         self.assertEqual(json.loads(reply), {"#": 7, "pong": True})
 
+    def test_debug_actions_reach_the_debug_session(self):
+        self.peer_uid = 2000
+        reply = self.request({"@": "debug_eval", "#": 3, "code": "6 * 7", "thread": "server"})
+        self.assertEqual(json.loads(reply), {"#": 3, "value": 42, "handle": "_1"})
+
     def test_unknown_peer_uid_is_rejected(self):
         self.peer_uid = None
         self.assertEqual(self.request({"@": "ping", "#": 1}), b"")

@@ -129,6 +129,13 @@ class DevServer:
         cls._is_running = False
         _set_dev_mode(False)
 
+        debug_session = sys.modules.get("extera_utils.debug_session")
+        if debug_session is not None:
+            try:
+                debug_session.DebugSession.close()
+            except Exception as e:
+                log(f"Error closing debug session: {e}\n{traceback.format_exc()}")
+
         engine = PluginsController.getEngines().get("python")
         debugger_listener = engine.debuggerListener if engine else None
         if debugger_listener:
@@ -143,7 +150,7 @@ class DevServer:
 
         try:
             cls._server_socket.bind(cls._address())
-            cls._server_socket.listen(1)
+            cls._server_socket.listen(8)
             log(f"Server listening on localabstract:{cls.SOCKET_NAME}")
 
             while cls._is_running:
@@ -159,7 +166,7 @@ class DevServer:
                         client_socket.close()
                         continue
                     log(f"Accepted connection from uid {uid}")
-                    cls._handle_client(client_socket)
+                    threading.Thread(target=cls._handle_client, args=(client_socket,), daemon=True).start()
                 except socket.timeout:
                     continue
                 except Exception as e:
@@ -256,7 +263,9 @@ class DevServer:
         }
 
         handler = handlers.get(action)
-        if handler:
+        if cls._is_debug_action(action):
+            result = cls._handle_debug(action, command)
+        elif handler:
             result = handler(command) or {}
         else:
             log(f"Unknown action: {action}")
@@ -270,6 +279,18 @@ class DevServer:
             log(f"Sent response for request {request_id}")
         except Exception as e:
             log(f"Error sending response: {e}\n{traceback.format_exc()}")
+
+    @staticmethod
+    def _is_debug_action(action: Any) -> bool:
+        return isinstance(action, str) and action.startswith("debug_")
+
+    @classmethod
+    def _handle_debug(cls, action: str, command: Dict[str, Any]):
+        try:
+            from extera_utils import debug_session
+            return debug_session.handle(action, command)
+        except Exception:
+            return {"error": traceback.format_exc()}
 
     @classmethod
     def _handle_get_plugins(cls, command: Dict[str, Any]):
