@@ -7453,6 +7453,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 if (isCompactIn()) {
                     // matches MessageObject#getMaxMessageTextWidth: full chat width minus 16dp on each side
                     maxWidth = getCompactContentWidth();
+                } else if (messageObject.searchType == ChatActivity.SEARCH_FEED && drawAvatar && drawSideButton != 0) {
+                    maxWidth -= dp(14);
                 }
                 drawName = drawAvatar || hasCompactNameAvatar() || isPinnedChat || isSavedChat && !messageObject.isOutOwner() && (messageObject.getSavedDialogId() < 0 || messageObject.getSavedDialogId() == UserObject.ANONYMOUS) || (messageObject.messageOwner.peer_id != null && messageObject.messageOwner.peer_id.channel_id != 0 && (!messageObject.isOutOwner() || messageObject.isSupergroup())) || messageObject.isImportedForward() && messageObject.messageOwner.fwd_from.from_id == null;
 
