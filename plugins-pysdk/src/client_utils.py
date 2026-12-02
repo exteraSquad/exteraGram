@@ -58,6 +58,12 @@ EXTERNAL_NETWORK_QUEUE = "externalNetworkQueue"
 PLUGINS_QUEUE = "pluginsQueue"
 
 
+try:
+    from org.telegram.messenger import DispatchQueue2
+    _QUEUE_TYPES = (DispatchQueue, DispatchQueue2)
+except ImportError:
+    _QUEUE_TYPES = (DispatchQueue,)
+
 _hook_account = contextvars.ContextVar("extera_hook_account", default=None)
 _warned_account_mismatches = set()
 
@@ -102,12 +108,12 @@ def _account_instance(account: Optional[int], helper: str):
     return AccountInstance.getInstance(_resolve_account(account, helper))
 
 
-def get_queue_by_name(queue_name: str) -> Optional[DispatchQueue]:
+def get_queue_by_name(queue_name: str) -> Optional[Any]:
     try:
         field = Utilities.getClass().getField(queue_name)
         field.setAccessible(True)
         queue_instance = field.get(None)
-        return queue_instance if isinstance(queue_instance, DispatchQueue) else None
+        return queue_instance if isinstance(queue_instance, _QUEUE_TYPES) else None
     except Exception as e:
         log(f"Error getting queue '{queue_name}': {e}\n{traceback.format_exc()}")
         return None
