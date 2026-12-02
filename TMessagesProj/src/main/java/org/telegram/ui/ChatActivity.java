@@ -7642,11 +7642,13 @@ public class ChatActivity extends BaseFragment implements
                         }
                     }
                 }
+                animatorHideTopPanelBySearchingForUser.setValue(isReversed(), true);
                 updateMessageListAccessibilityVisibility();
             }
 
             @Override
             protected void onClose() {
+                animatorHideTopPanelBySearchingForUser.setValue(false, true);
                 updateMessageListAccessibilityVisibility();
             }
 
@@ -51109,7 +51111,8 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private void checkUi_topPanelLayoutVisibility() {
-        final float factor = 1f - animatorHideTopPanelByEmojiKeyboardExpanded.getFloatValue();
+        final float factor = (1f - animatorHideTopPanelByEmojiKeyboardExpanded.getFloatValue())
+            * (1f - animatorHideTopPanelBySearchingForUser.getFloatValue());
         topPanelLayout.setAlpha(factor);
         topPanelLayout.setVisibility(factor > 0 ? View.VISIBLE : View.GONE);
     }
@@ -51217,6 +51220,8 @@ public class ChatActivity extends BaseFragment implements
         } else if (id == ANIMATOR_ID_HIDE_TOP_PANEL_BY_EMOJI_KEYBOARD_EXPANDED) {
             checkUi_topPanelLayoutVisibility();
             checkUi_topicTabsVisibility();
+        } else if (id == ANIMATOR_ID_HIDE_TOP_PANEL_BY_SEARCHING_FOR_USER) {
+            checkUi_topPanelLayoutVisibility();
         } else if (id == ANIMATOR_ID_SEARCH_RESULT_LIST_VISIBILITY) {
             checkUi_messagesSearchListContainerVisibility();
             checkUi_fadeViewVisible();
@@ -51252,6 +51257,7 @@ public class ChatActivity extends BaseFragment implements
     private static final int ANIMATOR_ID_SEARCH_RESULT_LIST_VISIBILITY = 4;
     private static final int ANIMATOR_ID_SEARCH_FIELD_VISIBILITY = 5;
     private static final int ANIMATOR_ID_SEARCH_HASHTAG_HISTORY_VISIBILITY = 6;
+    private static final int ANIMATOR_ID_HIDE_TOP_PANEL_BY_SEARCHING_FOR_USER = 7;
 
     private final BoolAnimator animatorPullingDownContainerVisibility = new BoolAnimator(ANIMATOR_ID_PULLING_DOWN_CONTAINER_VISIBILITY, this, CubicBezierInterpolator.EASE_OUT_QUINT, 320);
     private final BoolAnimator animatorRoundMessageCameraVisibility = new BoolAnimator(ANIMATOR_ID_ROUND_MESSAGE_CAMERA_VISIBILITY, this, CubicBezierInterpolator.EASE_OUT_QUINT, 520);
@@ -51260,6 +51266,7 @@ public class ChatActivity extends BaseFragment implements
     private final BoolAnimator animatorSearchResultAsListVisibility = new BoolAnimator(ANIMATOR_ID_SEARCH_RESULT_LIST_VISIBILITY, this, CubicBezierInterpolator.EASE_OUT_QUINT, 320);
     private final BoolAnimator animatorSearchFieldVisibility = new BoolAnimator(ANIMATOR_ID_SEARCH_FIELD_VISIBILITY, this, CubicBezierInterpolator.EASE_OUT_QUINT, 320);
     private final BoolAnimator animatorSearchHashtagHistoryVisibility = new BoolAnimator(ANIMATOR_ID_SEARCH_HASHTAG_HISTORY_VISIBILITY, this, CubicBezierInterpolator.EASE_OUT_QUINT, 320);
+    private final BoolAnimator animatorHideTopPanelBySearchingForUser = new BoolAnimator(ANIMATOR_ID_HIDE_TOP_PANEL_BY_SEARCHING_FOR_USER, this, CubicBezierInterpolator.EASE_OUT_QUINT, 320);
 
     public static final int MESSAGE_INPUT_CONTAINER = 1;
     public static final int BOTTOM_OVERLAY_TEXT_CONTAINER = 2;
