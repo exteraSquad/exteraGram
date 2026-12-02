@@ -2417,14 +2417,17 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
     }
 
     private void updateRhythm() {
-        final boolean active = ExteraConfig.getPlayerRhythmBackground() && !tabletSheet && !isDismissed();
-        final boolean visible = active && isShowing() && playerLayout.getWindowVisibility() == View.VISIBLE
-                && LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND);
+        final boolean usable = !tabletSheet && !isDismissed();
+        final boolean background = usable && ExteraConfig.getPlayerRhythmBackground();
+        final boolean backgroundAnimating = background && LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND);
+        final boolean particles = usable && ExteraConfig.getPlayerParticles() && LiteMode.isEnabled(LiteMode.FLAG_PARTICLES);
+        final boolean visible = (backgroundAnimating || particles) && isShowing() && playerLayout.getWindowVisibility() == View.VISIBLE;
         final boolean animating = visible && !MediaController.getInstance().isMessagePaused();
         RhythmTap.setEnabled(visible);
-        rhythmBackground.setActive(active);
+        rhythmBackground.setActive(background);
+        rhythmBackground.setBackgroundAnimating(backgroundAnimating);
         rhythmBackground.setAnimating(animating);
-        rhythmBackground.setParticlesEnabled(ExteraConfig.getPlayerParticles() && LiteMode.isEnabled(LiteMode.FLAG_PARTICLES));
+        rhythmBackground.setParticlesEnabled(particles);
         playerLayout.invalidate();
     }
 

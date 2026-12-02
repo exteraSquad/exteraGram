@@ -163,6 +163,7 @@ public class RhythmBackground {
     private boolean dark = true;
 
     private boolean active;
+    private boolean backgroundAnimating;
     private boolean animating;
     private boolean particlesEnabled;
     private float presence;
@@ -217,6 +218,10 @@ public class RhythmBackground {
         this.active = active;
     }
 
+    public void setBackgroundAnimating(boolean backgroundAnimating) {
+        this.backgroundAnimating = backgroundAnimating;
+    }
+
     public void setAnimating(boolean animating) {
         if (this.animating != animating) {
             this.animating = animating;
@@ -225,7 +230,7 @@ public class RhythmBackground {
     }
 
     public boolean isVisible() {
-        return active || presence > SETTLED;
+        return active || presence > SETTLED || particlesEnabled && animating || particlePresence > SETTLED;
     }
 
     public boolean draw(Canvas canvas, RectF rect, float radius, RectF coverRect, float coverCorner, float coverVisibility, float compact) {
@@ -236,18 +241,35 @@ public class RhythmBackground {
         cover.set(coverRect);
         coverRadius = coverCorner;
         step(dt, coverVisibility * (1f - Utilities.clamp01(compact)));
-        final float dim = 1f - COMPACT_DIM * Utilities.clamp01(compact);
-        final float glowX = cover.isEmpty() ? rect.centerX() : cover.centerX();
-        final float glowY = cover.isEmpty() ? rect.centerY() : cover.centerY();
-        if (presence <= SETTLED || rect.isEmpty() || shaders[0] == null) {
+        if (rect.isEmpty() || shaders[0] == null) {
             return active != (presence > SETTLED);
         }
+        if (presence > SETTLED) {
+            drawBlobs(canvas, rect, radius, 1f - COMPACT_DIM * Utilities.clamp01(compact));
+        }
+        if (particlePresence > SETTLED && particlesReady) {
+            drawParticles(canvas);
+        }
+        if (presence > SETTLED) {
+            matrix.setScale(1f, rect.height() * (1f - SCRIM_FROM));
+            matrix.postTranslate(0, rect.top + rect.height() * SCRIM_FROM);
+            scrimShader.setLocalMatrix(matrix);
+            scrimPaint.setShader(scrimShader);
+            scrimPaint.setAlpha((int) (0xFF * presence));
+            canvas.drawRoundRect(rect, radius, radius, scrimPaint);
+        }
+        return needsFrame();
+    }
+
+    private void drawBlobs(Canvas canvas, RectF rect, float radius, float dim) {
+        final float glowX = cover.isEmpty() ? rect.centerX() : cover.centerX();
+        final float glowY = cover.isEmpty() ? rect.centerY() : cover.centerY();
         final float width = rect.width();
         final float height = rect.height();
         final float[] alphas = dark ? BLOB_ALPHA_DARK : BLOB_ALPHA_LIGHT;
         final float centerX = rect.centerX();
         final float centerY = rect.top + height * ORBIT_CENTER_Y;
-        final float liveliness = INTENSITY_ALPHA_BASE + INTENSITY_ALPHA_GAIN * intensity;
+        final float liveliness = INTENSITY_ALPHA_BASE + INTENSITY_ALPHA_GAIN * (backgroundAnimating ? intensity : NEUTRAL_INTENSITY);
         final int shift = (int) Math.floor(colorShift);
         final float blend = colorShift - shift;
         for (int i = 0; i < BLOB_COUNT; i++) {
@@ -268,16 +290,6 @@ public class RhythmBackground {
         if (bloom > SETTLED && bloomShader != null) {
             drawBlob(canvas, rect, radius, bloomShader, centerX, centerY, width * (BLOOM_START + BLOOM_GROWTH * (1f - bloom)), BLOOM_ALPHA * bloom * presence * dim);
         }
-        if (particlePresence > SETTLED && particlesReady) {
-            drawParticles(canvas);
-        }
-        matrix.setScale(1f, height * (1f - SCRIM_FROM));
-        matrix.postTranslate(0, rect.top + height * SCRIM_FROM);
-        scrimShader.setLocalMatrix(matrix);
-        scrimPaint.setShader(scrimShader);
-        scrimPaint.setAlpha((int) (0xFF * presence));
-        canvas.drawRoundRect(rect, radius, radius, scrimPaint);
-        return needsFrame();
     }
 
     private void drawBlob(Canvas canvas, RectF rect, float radius, RadialGradient shader, float x, float y, float r, float alpha) {
@@ -297,7 +309,7 @@ public class RhythmBackground {
         for (int i = 0; i < PARTICLE_COUNT; i++) {
             final float life = (float) Math.sin(particleLife[i] * Math.PI) * particleBrightness[i];
             final float flash = particleSpark[i] * shimmer;
-            final float alpha = Math.min(1f, life * (level + PARTICLE_SPARK_ALPHA * flash)) * particlePresence * presence;
+            final float alpha = Math.min(1f, life * (level + PARTICLE_SPARK_ALPHA * flash)) * particlePresence;
             if (alpha < 0.01f) {
                 continue;
             }
@@ -424,11 +436,13 @@ public class RhythmBackground {
             tap.read(state);
             if (state.beat > 0f) {
                 final float accent = Math.min(1f, state.beat / DOWNBEAT_FULL_STRENGTH);
-                pulse = Math.max(pulse, state.downbeat ? DOWNBEAT_PULSE * accent : BEAT_PULSE * state.beat);
+                if (backgroundAnimating) {
+                    pulse = Math.max(pulse, state.downbeat ? DOWNBEAT_PULSE * accent : BEAT_PULSE * state.beat);
+                }
                 surge = Math.max(surge, state.downbeat ? DOWNBEAT_SURGE * accent : BEAT_SURGE * state.beat);
                 kickParticles(state.downbeat ? accent : BEAT_KICK * state.beat);
             }
-            if (state.phrases > 0) {
+            if (backgroundAnimating && state.phrases > 0) {
                 colorTarget += state.phrases;
             }
             if (state.hat > MIN_HAT) {
@@ -436,17 +450,21 @@ public class RhythmBackground {
                 sparkle(HAT_SPARK_SHARE);
             }
             if (state.drop) {
-                bloom = 1f;
+                if (backgroundAnimating) {
+                    bloom = 1f;
+                }
                 surge = Math.max(surge, DROP_SURGE);
                 shimmer = 1f;
                 kickParticles(DROP_KICK);
                 sparkle(1f);
             }
             bpm = state.bpm;
-            targetEnergy = state.energy;
-            targetBass = state.bass;
-            targetMid = state.mid;
-            targetHigh = state.high;
+            if (backgroundAnimating) {
+                targetEnergy = state.energy;
+                targetBass = state.bass;
+                targetMid = state.mid;
+                targetHigh = state.high;
+            }
             targetIntensity = state.intensity;
         }
         presence = approach(presence, active ? 1f : 0f, dt, PRESENCE_TAU_S, PRESENCE_TAU_S);
@@ -472,7 +490,7 @@ public class RhythmBackground {
                 stepParticles(dt, lively * (1f + 0.6f * surge) * (animating ? 1f : PARTICLE_PAUSED_SPEED));
             }
         }
-        final float turns = !animating ? 0f : bpm > 0f ? bpm / 60f / BEATS_PER_TURN * lively : IDLE_TURNS_PER_S + ENERGY_TURNS_PER_S * energy;
+        final float turns = !animating || !backgroundAnimating ? 0f : bpm > 0f ? bpm / 60f / BEATS_PER_TURN * lively : IDLE_TURNS_PER_S + ENERGY_TURNS_PER_S * energy;
         spin = approach(spin, turns, dt, SPIN_TAU_S, SPIN_TAU_S);
         angle = (float) ((angle + dt * spin * (1f + SURGE_GAIN * surge) * 2 * Math.PI) % (Math.PI * 2 * 60));
     }
