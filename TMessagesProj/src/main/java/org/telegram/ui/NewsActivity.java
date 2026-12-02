@@ -1,6 +1,9 @@
 package org.telegram.ui;
 
 import com.exteragram.messenger.TabIconsMode;
+import com.exteragram.messenger.feed.FeedRecommendations;
+import com.exteragram.messenger.feed.ui.FeedChannelsActivity;
+import com.exteragram.messenger.feed.ui.FeedInterestsSheet;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
@@ -131,6 +134,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     private static final int RETRY_CATEGORIES = -2;
     private static final int ADDED = 1, SEARCH = 2;
     private static final int MODE_TOGGLE = 1;
+    private static final int MENU_OTHER = 2, MENU_INTERESTS = 3, MENU_FEED_SETTINGS = 4;
     private static final String EXPANDED_KEY = "news_expanded";
     private static final float MORPH_STIFFNESS = 460f;
     private final FeedState[] feeds = {new FeedState(), new FeedState(), new FeedState()};
@@ -258,14 +262,26 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             @Override public void onItemClick(int id) {
                 if (id == -1) finishFragment();
                 else if (id == MODE_TOGGLE) setExpandedMode(!expandedMode);
+                else if (id == MENU_INTERESTS) showDialog(new FeedInterestsSheet(NewsActivity.this, NewsActivity.this::onInterestsEdited));
+                else if (id == MENU_FEED_SETTINGS) presentFragment(new FeedChannelsActivity());
             }
         });
         if (isStandalone()) simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
         SimpleActionBarMenu menu = simpleActionBar.createMenu();
         headerMenu = menu;
-        // One button in the corner island: it shows the mode a tap switches to.
-        modeToggle = menu.addItem(MODE_TOGGLE, expandedMode ? R.drawable.news_compact : R.drawable.news_expanded);
-        updateModeToggle(false);
+        ActionBarMenuItem other = menu.addItem(MENU_OTHER, R.drawable.ic_ab_other);
+        other.setContentDescription(getString(R.string.AccDescrMoreOptions));
+        ActionBarMenuSubItem modeItem = other.addSubItem(MODE_TOGGLE, 0, "");
+        other.addSubItem(MENU_INTERESTS, R.drawable.msg_customize, getString(R.string.FeedInterests));
+        other.addSubItem(MENU_FEED_SETTINGS, R.drawable.msg_settings, getString(R.string.FeedSettings));
+        Runnable updateModeItem = () -> modeItem.setTextAndIcon(getString(expandedMode ? R.string.FeedCompactView : R.string.FeedExpandedView), expandedMode ? R.drawable.news_compact : R.drawable.news_expanded);
+        updateModeItem.run();
+        other.setSubMenuDelegate(new ActionBarMenuItem.ActionBarSubMenuItemDelegate() {
+            @Override public void onShowSubMenu() {
+                updateModeItem.run();
+            }
+            @Override public void onHideSubMenu() {}
+        });
         FrameLayout root = new FrameLayout(context) {
             @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                 updateListPaddings();
@@ -1079,6 +1095,21 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             // The fullscreen empty view subtracts list padding, so it shrinks above the keyboard.
             if (state.emptyView != null) state.emptyView.requestLayout();
         }
+    }
+
+    private void onInterestsEdited() {
+        if (destroyed) return;
+        HashSet<Integer> selected = FeedRecommendations.getInstance(currentAccount).getSelectedInterests();
+        selectedCategories.clear();
+        selectedCategories.addAll(selected);
+        savedCategories.clear();
+        savedCategories.addAll(selected);
+        categoriesSaved = true;
+        for (int i = feeds[0].items.size() - 1; i >= 0; i--) {
+            if (feeds[0].items.get(i) instanceof TL_feed.TL_feedItemInterestCategories) feeds[0].items.remove(i);
+        }
+        update(feeds[0]);
+        updateInterestsButton(true);
     }
 
     private void saveCategories() {

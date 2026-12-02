@@ -154,7 +154,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         views.setCompoundDrawablePadding(dp(3));
         Drawable eye = ContextCompat.getDrawable(context, R.drawable.msg_views).mutate();
         eye.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_chats_date, resourcesProvider), PorterDuff.Mode.SRC_IN));
-        eye.setBounds(0, 0, eye.getIntrinsicWidth(), eye.getIntrinsicHeight());
+        eye.setBounds(0, 0, eye.getIntrinsicWidth() * dp(10) / eye.getIntrinsicHeight(), dp(10));
         views.setCompoundDrawables(eye, null, null, null);
         addView(views);
         preview = text(context, 15, Theme.key_chats_message);

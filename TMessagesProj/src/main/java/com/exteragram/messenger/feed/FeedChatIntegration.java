@@ -220,7 +220,7 @@ public class FeedChatIntegration {
         if (!initialScrollApplied) {
             initialScrollApplied = true;
             FeedController feedController = FeedController.getInstance(currentAccount);
-            boolean initialUnreadScroll = feedController.consumeInitialUnreadScroll();
+            boolean initialUnreadScroll = !feedController.isShowingRecommendations() && feedController.consumeInitialUnreadScroll();
             FeedController.SavedScrollPosition savedPosition = restoreDrawerScrollPosition || restoreSavedScrollPosition
                     ? feedController.getSavedScrollPosition() : null;
             restoreSavedScrollPosition = false;
@@ -826,7 +826,9 @@ public class FeedChatIntegration {
         }
 
         boolean changed = removals > 0 || inserted;
-        changed |= normalizeDateHeaders(messages);
+        if (!FeedController.getInstance(currentAccount).isShowingRecommendations()) {
+            changed |= normalizeDateHeaders(messages);
+        }
         if (!changed) {
             return;
         }

@@ -56,6 +56,10 @@ public class ColoredImageSpan extends ReplacementSpan {
         this(ContextCompat.getDrawable(ApplicationLoader.applicationContext, imageRes).mutate(), verticalAlignment);
     }
 
+    public ColoredImageSpan(@Nullable android.content.Context context, int imageRes, int verticalAlignment) {
+        this(ContextCompat.getDrawable(context != null ? context : ApplicationLoader.applicationContext, imageRes).mutate(), verticalAlignment);
+    }
+
     public ColoredImageSpan(Drawable drawable, int verticalAlignment) {
         this.drawable = drawable;
         if (drawable != null) {

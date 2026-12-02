@@ -21,6 +21,7 @@ import android.widget.EditText
 import com.exteragram.messenger.feed.FeedChannelActions
 import com.exteragram.messenger.feed.FeedConfig
 import com.exteragram.messenger.feed.FeedController
+import com.exteragram.messenger.feed.FeedRecommendations
 import com.exteragram.messenger.preferences.BasePreferencesActivity
 import com.exteragram.messenger.sendReadingStats
 import com.exteragram.messenger.showFeedTab
@@ -51,7 +52,8 @@ class FeedChannelsActivity : BasePreferencesActivity(), NotificationCenter.Notif
         ARCHIVE,
         CREATE_CATEGORY,
         TELEGRAM_NEWS,
-        READING_STATS;
+        READING_STATS,
+        INTERESTS;
 
         val id: Int = ordinal + 1000
     }
@@ -187,14 +189,20 @@ class FeedChannelsActivity : BasePreferencesActivity(), NotificationCenter.Notif
         val filtering = !TextUtils.isEmpty(currentQuery)
         if (!filtering) {
             items.add(UItem.asHeader(getString(R.string.General)))
+            val newsAvailable = messagesController.newsFeedAvailable()
             items.add(uCheck(SettingItem.FEED_TAB.id, getString(R.string.FeedBottomTab), showFeedTab, subtext = getString(R.string.FeedBottomTabInfo), linkAlias = "feedBottomTab"))
+            if (newsAvailable) {
+                items.add(uCheck(SettingItem.TELEGRAM_NEWS.id, getString(R.string.FeedTelegramNews), telegramNews, subtext = getString(R.string.FeedTelegramNewsInfo), linkAlias = "feedTelegramNews"))
+            }
             items.add(uCheck(SettingItem.WIDE_POSTS.id, getString(R.string.WidePostsInFeed), widePostsInFeed, linkAlias = "feedWidePosts"))
             items.add(uCheck(SettingItem.UNREAD_COUNTER.id, getString(R.string.FeedUnreadCounter), showFeedUnreadCounter, linkAlias = "feedUnreadCounter"))
             items.add(uCheck(SettingItem.ARCHIVE.id, getString(R.string.FeedIncludeArchived), config.isIncludeArchived(), linkAlias = "feedIncludeArchived"))
             items.add(UItem.asShadow(getString(R.string.FeedIncludeArchivedInfo)))
-            if (messagesController.newsFeedAvailable()) {
-                items.add(UItem.asHeader(getString(R.string.NewsTitle)))
-                items.add(uCheck(SettingItem.TELEGRAM_NEWS.id, getString(R.string.FeedTelegramNews), telegramNews, subtext = getString(R.string.FeedTelegramNewsInfo), linkAlias = "feedTelegramNews"))
+            if (newsAvailable) {
+                items.add(UItem.asHeader(getString(R.string.FeedRecommendations)))
+                if (FeedRecommendations.getInstance(currentAccount).isAvailable) {
+                    items.add(uButton(SettingItem.INTERESTS.id, getString(R.string.FeedInterests), linkAlias = "feedInterests"))
+                }
                 items.add(uCheck(SettingItem.READING_STATS.id, getString(R.string.FeedReadingStats), sendReadingStats, linkAlias = "feedReadingStats"))
                 items.add(UItem.asShadow(getString(R.string.FeedReadingStatsInfo)))
             }
@@ -290,6 +298,7 @@ class FeedChannelsActivity : BasePreferencesActivity(), NotificationCenter.Notif
                 reloadChannels()
             }
             SettingItem.CREATE_CATEGORY -> presentFragment(FeedCategoryEditActivity(0, false))
+            SettingItem.INTERESTS -> showDialog(FeedInterestsSheet(this, null))
         }
     }
 

@@ -20,18 +20,26 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.content.Context;
+import android.graphics.Canvas;
 import android.graphics.RectF;
 import android.os.Bundle;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 
 import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.config.BottomNavigationBar;
 import com.exteragram.messenger.feed.FeedController;
 import com.exteragram.messenger.feed.FeedConfig;
+import com.exteragram.messenger.feed.FeedRecommendations;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -51,6 +59,7 @@ import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.INavigationLayout;
+import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.ChatActivityContainer;
@@ -58,19 +67,28 @@ import org.telegram.ui.LaunchActivity;
 import org.telegram.ui.MainTabsActivity;
 import org.telegram.ui.MainTabsActivityController;
 import org.telegram.ui.NewsActivity;
+import org.telegram.ui.Components.AnimatedTextView;
 import org.telegram.ui.Components.Bulletin;
 import org.telegram.ui.Components.BulletinFactory;
+import org.telegram.ui.Components.ChatAvatarContainer;
 import org.telegram.ui.Components.ChatSearchTabs;
+import org.telegram.ui.Components.ColoredImageSpan;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Dictation.DictationController;
+import org.telegram.ui.Gifts.GiftMarketMorphMenu;
 import org.telegram.utils.glass.source.GlassSourceRenderNode;
 
+import java.util.ArrayList;
 import java.util.List;
 
 public class FeedActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate, MainTabsActivity.TabFragmentDelegate {
 
     private final static int feed_settings = 75;
     private final static int feed_mark_read = 76;
+    private final static int feed_search = 77;
+    private final static int feed_interests = 78;
+    private final static long SEARCH_DELAY_MS = 400;
     private final static long CATEGORY_FADE_OUT_MS = 120;
     private final static long CATEGORY_FADE_IN_MS = 280;
     private final static int NO_PENDING_CATEGORY = -1;
@@ -83,6 +101,21 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
     private int headerAvatarShift;
     private int pendingCategoryId = NO_PENDING_CATEGORY;
     private ValueAnimator categoryTransitionAnimator;
+    private ActionBarMenuItem markReadItem;
+    private ActionBarMenuItem settingsItem;
+    private ActionBarMenuItem searchItem;
+    private ActionBarMenuItem interestsItem;
+    private boolean recommendationsShown;
+    private boolean searchOpen;
+    private Runnable searchRunnable;
+    private final Runnable interestsPromptListener = this::maybeShowInterestsPrompt;
+    private GiftMarketMorphMenu modeMenu;
+    private AnimatedTextView titleOverlay;
+    private Runnable titleOverlayEnd;
+    private ValueAnimator headerButtonsAnimator;
+    private Boolean titleRecommendations;
+    private final int[] backdropLocation = new int[2];
+    private final int[] rootLocation = new int[2];
     private final int[] headerLocation = new int[2];
     private final View.OnLayoutChangeListener headerAlignmentListener = (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
         if (left != oldLeft || right != oldRight) {
@@ -168,13 +201,20 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
         NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.feedNeedReload);
         FeedController.getInstance(currentAccount).activateSelectedTimeline();
         lastConfigGeneration = FeedConfig.getInstance(currentAccount).getGeneration();
-        lastSelectedCategoryId = FeedController.getInstance(currentAccount).getActiveTimelineId();
+        lastSelectedCategoryId = FeedConfig.getInstance(currentAccount).getSelectedCategoryId();
+        recommendationsShown = FeedController.getInstance(currentAccount).isRecommendationsMode();
+        FeedRecommendations.getInstance(currentAccount).setInterestsPromptListener(interestsPromptListener);
         return super.onFragmentCreate();
     }
 
     @Override
     public void onFragmentDestroy() {
         AndroidUtilities.cancelRunOnUIThread(loadNewPosts);
+        if (searchRunnable != null) {
+            AndroidUtilities.cancelRunOnUIThread(searchRunnable);
+            searchRunnable = null;
+        }
+        FeedRecommendations.getInstance(currentAccount).removeInterestsPromptListener(interestsPromptListener);
         destroyEmbeddedChat();
         if (uiResumedHeld) {
             uiResumedHeld = false;
@@ -192,6 +232,28 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
 
     private void destroyEmbeddedChat() {
         cancelCategoryTransition();
+        if (modeMenu != null) {
+            if (modeMenu.getParent() instanceof ViewGroup) {
+                ((ViewGroup) modeMenu.getParent()).removeView(modeMenu);
+            }
+            modeMenu = null;
+        }
+        if (titleOverlayEnd != null) {
+            AndroidUtilities.cancelRunOnUIThread(titleOverlayEnd);
+            titleOverlayEnd = null;
+        }
+        if (headerButtonsAnimator != null) {
+            ValueAnimator animator = headerButtonsAnimator;
+            headerButtonsAnimator = null;
+            animator.cancel();
+        }
+        if (titleOverlay != null) {
+            if (titleOverlay.getParent() instanceof ViewGroup) {
+                ((ViewGroup) titleOverlay.getParent()).removeView(titleOverlay);
+            }
+            titleOverlay = null;
+        }
+        titleRecommendations = null;
         if (chatContainer != null && chatContainer.chatActivity != null) {
             if (!hasMainTabs && embeddedChatCreated) {
                 chatContainer.chatActivity.saveFeedScrollPosition();
@@ -205,11 +267,29 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
         embeddedChatCreated = false;
         chatContainer = null;
         categoryTabs = null;
+        markReadItem = null;
+        settingsItem = null;
+        searchItem = null;
+        interestsItem = null;
+        searchOpen = false;
         headerAvatarShift = 0;
     }
 
     @Override
     public boolean onBackPressed(boolean invoked) {
+        if (modeMenu != null) {
+            if (invoked) {
+                modeMenu.close(null);
+            }
+            return false;
+        }
+        ActionBar chatActionBar = chatContainer != null && chatContainer.chatActivity != null ? chatContainer.chatActivity.getActionBar() : null;
+        if (chatActionBar != null && chatActionBar.isSearchFieldVisible()) {
+            if (invoked) {
+                chatActionBar.closeSearchField();
+            }
+            return false;
+        }
         if (chatContainer != null && chatContainer.chatActivity != null
                 && chatContainer.chatActivity.getActionBar() != null
                 && chatContainer.chatActivity.getActionBar().isActionModeShowed()) {
@@ -296,7 +376,7 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
                     super.initChatActivity();
                     applyFloatingWindowLayout();
                     setupChatActionBar();
-                    setupChatTitle();
+                    setupChatTitle(false);
                     setupCategoryTabs();
                     if (lastWindowInsets != null && fragmentView != null) {
                         ViewCompat.dispatchApplyWindowInsets(fragmentView, lastWindowInsets);
@@ -372,6 +452,7 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
             ViewCompat.dispatchApplyWindowInsets(fragmentView, lastWindowInsets);
         }
         reattachCurrentFeedVideoTexture();
+        syncRecommendationsMode();
         boolean categorySwitched = applyCategoryChanges();
         int generation = FeedConfig.getInstance(currentAccount).getGeneration();
         if (categorySwitched) {
@@ -389,7 +470,8 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
             }
         }
         resumedOnce = true;
-        updateFeedSubtitle();
+        updateModeUi(false);
+        maybeShowInterestsPrompt();
     }
 
     @Override
@@ -399,12 +481,19 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
         updateMainTabsVisibility();
         updateFeedViewportActive(true);
         reattachCurrentFeedVideoTexture();
+        maybeShowInterestsPrompt();
     }
 
     @Override
     public void onBecomeFullyHidden() {
         viewportFullyVisible = false;
         updateFeedViewportActive(false);
+        if (hasMainTabs && isLeavingForAnotherTab()) {
+            closeSearchField();
+            if (modeMenu != null) {
+                modeMenu.close(null);
+            }
+        }
         super.onBecomeFullyHidden();
     }
 
@@ -413,6 +502,9 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
         if (hasMainTabs) {
             viewportFullyVisible = false;
             updateFeedViewportActive(false);
+            if (!isOpen && searchItem != null && searchItem.isSearchFieldVisible() && isLeavingForAnotherTab()) {
+                AndroidUtilities.hideKeyboard(searchItem.getSearchField());
+            }
         }
         super.onTransitionAnimationStart(isOpen, backward);
     }
@@ -505,6 +597,63 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
             ActionBarMenuItem feedSettingsItem = menu.addItem(feed_settings, R.drawable.msg_settings, chatContainer.chatActivity.themeDelegate);
             feedSettingsItem.setContentDescription(LocaleController.getString(R.string.FeedSettings));
         }
+        if (menu.getItem(feed_search) == null) {
+            ActionBarMenuItem item = menu.addItem(feed_search, R.drawable.outline_header_search, chatContainer.chatActivity.themeDelegate);
+            item.setIsSearchField(true);
+            if (hasMainTabs) {
+                chatActionBar.menuOccupyBack = true;
+                item.setSearchPaddingStart(20);
+            } else {
+                item.setSearchPaddingStart(7);
+            }
+            item.setSearchFiltersStartOffset(9);
+            item.setSearchFieldHint(LocaleController.getString(R.string.Search));
+            item.setContentDescription(LocaleController.getString(R.string.Search));
+            item.setActionBarMenuItemSearchListener(new ActionBarMenuItem.ActionBarMenuItemSearchListener() {
+                @Override
+                public void onSearchExpand() {
+                    searchOpen = true;
+                    ImageView clearButton = item.getSearchClearButton();
+                    if (clearButton != null) {
+                        clearButton.setOnClickListener(v -> closeSearchField());
+                    }
+                    setHeaderTitleVisible(false);
+                    updateHeaderButtons(false);
+                }
+
+                @Override
+                public boolean forceShowClear() {
+                    return true;
+                }
+
+                @Override
+                public void onSearchCollapse() {
+                    searchOpen = false;
+                    setHeaderTitleVisible(true);
+                    applySearchQuery(null);
+                    updateHeaderButtons(false);
+                }
+
+                @Override
+                public void onTextChanged(EditText editText) {
+                    scheduleSearch(editText.getText().toString());
+                }
+
+                @Override
+                public void onSearchPressed(EditText editText) {
+                    applySearchQuery(editText.getText().toString());
+                }
+            });
+        }
+        if (menu.getItem(feed_interests) == null) {
+            ActionBarMenuItem item = menu.addItem(feed_interests, R.drawable.msg_customize, chatContainer.chatActivity.themeDelegate);
+            item.setContentDescription(LocaleController.getString(R.string.FeedInterests));
+        }
+        markReadItem = menu.getItem(feed_mark_read);
+        settingsItem = menu.getItem(feed_settings);
+        searchItem = menu.getItem(feed_search);
+        interestsItem = menu.getItem(feed_interests);
+        updateHeaderButtons(false);
         if (hasMainTabs) {
             applyMainTabsHeaderLayout();
         }
@@ -521,6 +670,10 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
                 }
                 if (id == feed_settings) {
                     presentFragment(new FeedChannelsActivity());
+                    return;
+                }
+                if (id == feed_interests) {
+                    showInterestsSheet();
                     return;
                 }
                 if (chatClickListener != null) {
@@ -602,7 +755,7 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
         });
         categoryTabs.attachTo(host);
         lastCategoriesVersion = FeedConfig.getInstance(currentAccount).getCategoriesVersion();
-        host.show(categoryTabs.hasCategories(), false);
+        host.show(shouldShowCategoryTabs(), false);
         if (hasMainTabs) {
             categoryTabs.addOnLayoutChangeListener(headerAlignmentListener);
             if (chatContainer.chatActivity.avatarContainer != null) {
@@ -636,8 +789,8 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
             lastCategoriesVersion = config.getCategoriesVersion();
             categoryTabs.update();
             ChatSearchTabs host = chatContainer != null && chatContainer.chatActivity != null ? chatContainer.chatActivity.hashtagSearchTabs : null;
-            if (host != null && host.isShown() != categoryTabs.hasCategories()) {
-                host.show(categoryTabs.hasCategories());
+            if (host != null && host.isShown() != shouldShowCategoryTabs()) {
+                host.show(shouldShowCategoryTabs());
             }
             updateHeaderAvatarAlignment();
         }
@@ -714,12 +867,15 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
         if (fadingOut) {
             return;
         }
+        animateFeedOut(listView, -getTransitionDirection(lastSelectedCategoryId, categoryId) * dp(24), this::applyPendingCategory);
+    }
+
+    private void animateFeedOut(View listView, float toTranslation, Runnable onEnd) {
         if (categoryTransitionAnimator != null) {
             categoryTransitionAnimator.cancel();
         }
         final float fromAlpha = listView.getAlpha();
         final float fromTranslation = listView.getTranslationX();
-        final float toTranslation = -getTransitionDirection(lastSelectedCategoryId, categoryId) * dp(24);
         ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
         animator.addUpdateListener(a -> {
             float t = (float) a.getAnimatedValue();
@@ -730,12 +886,32 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
             public void onAnimationEnd(Animator animation) {
                 if (categoryTransitionAnimator == animation) {
                     categoryTransitionAnimator = null;
-                    applyPendingCategory();
+                    onEnd.run();
                 }
             }
         });
         animator.setDuration((long) (CATEGORY_FADE_OUT_MS * fromAlpha));
         animator.setInterpolator(CubicBezierInterpolator.EASE_IN);
+        categoryTransitionAnimator = animator;
+        animator.start();
+    }
+
+    private void animateFeedIn(View listView, float fromTranslation) {
+        ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
+        animator.addUpdateListener(a -> {
+            float t = (float) a.getAnimatedValue();
+            setFeedContentTransform(listView, t, fromTranslation * (1f - t));
+        });
+        animator.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (categoryTransitionAnimator == animation) {
+                    categoryTransitionAnimator = null;
+                }
+            }
+        });
+        animator.setDuration(CATEGORY_FADE_IN_MS);
+        animator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
         categoryTransitionAnimator = animator;
         animator.start();
     }
@@ -757,23 +933,304 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
         final float fromTranslation = lastSelectedCategoryId == previousCategoryId
                 ? listView.getTranslationX()
                 : getTransitionDirection(previousCategoryId, lastSelectedCategoryId) * dp(24);
+        animateFeedIn(listView, fromTranslation);
+    }
+
+    private boolean shouldShowCategoryTabs() {
+        return categoryTabs != null && categoryTabs.hasCategories() && !FeedController.getInstance(currentAccount).isRecommendationsMode();
+    }
+
+    private void showModeMenu() {
+        ChatActivity chatActivity = getChatActivity();
+        if (chatActivity == null || chatActivity.avatarContainer == null || !(fragmentView instanceof FrameLayout) || modeMenu != null) {
+            return;
+        }
+        boolean recommendations = FeedController.getInstance(currentAccount).isRecommendationsMode();
+        if (!recommendations && !FeedRecommendations.getInstance(currentAccount).isAvailable()) {
+            return;
+        }
+        Context context = fragmentView.getContext();
+        GiftMarketMorphMenu menu = new GiftMarketMorphMenu(context, chatActivity.avatarContainer.getAvatarImageView(), chatActivity.getResourceProvider(), this::drawModeMenuBackdrop);
+        menu.setMinWidth(220).setAnchorFill(0).setKeepAnchorBackground(true);
+        int textColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, chatActivity.getResourceProvider());
+        menu.addRow(DictationController.makeCheckRow(context, LocaleController.getString(R.string.FeedMyChannels), textColor, !recommendations), 44, () -> switchModeAnimated(false));
+        menu.addRow(DictationController.makeCheckRow(context, LocaleController.getString(R.string.FeedRecommendations), textColor, recommendations), 44, () -> switchModeAnimated(true));
+        menu.setOnClosed(() -> {
+            if (modeMenu == menu) {
+                modeMenu = null;
+            }
+        });
+        menu.setFocusableInTouchMode(true);
+        menu.setOnKeyListener((v, keyCode, event) -> {
+            if (keyCode != KeyEvent.KEYCODE_BACK) {
+                return false;
+            }
+            if (event.getAction() == KeyEvent.ACTION_UP) {
+                menu.close(null);
+            }
+            return true;
+        });
+        ((FrameLayout) fragmentView).addView(menu, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        modeMenu = menu;
+        menu.requestFocus();
+        menu.open();
+    }
+
+    private void drawModeMenuBackdrop(Canvas canvas) {
+        if (chatContainer == null || fragmentView == null) {
+            return;
+        }
+        chatContainer.getLocationInWindow(backdropLocation);
+        fragmentView.getLocationInWindow(rootLocation);
+        canvas.save();
+        canvas.translate(backdropLocation[0] - rootLocation[0], backdropLocation[1] - rootLocation[1]);
+        chatContainer.draw(canvas);
+        canvas.restore();
+    }
+
+    private boolean isLeavingForAnotherTab() {
+        return getParentLayout() != null && getParentLayout().getLastFragment() instanceof MainTabsActivity;
+    }
+
+    private void switchModeAnimated(boolean recommendations) {
+        if (FeedController.getInstance(currentAccount).isRecommendationsMode() == recommendations) {
+            return;
+        }
+        closeSearchField();
+        View listView = getFeedListView();
+        if (listView == null || !viewportFullyVisible) {
+            cancelCategoryTransition();
+            applyRecommendationsMode(recommendations);
+            return;
+        }
+        cancelCategoryTransition();
+        final float translation = (recommendations ? 1 : -1) * dp(24);
+        animateFeedOut(listView, -translation, () -> {
+            applyRecommendationsMode(recommendations);
+            View currentListView = getFeedListView();
+            if (currentListView != null) {
+                animateFeedIn(currentListView, translation);
+            }
+        });
+    }
+
+    private void applyRecommendationsMode(boolean recommendations) {
+        FeedController controller = FeedController.getInstance(currentAccount);
+        int previousTimelineId = controller.getActiveTimelineId();
+        controller.setRecommendationsMode(recommendations);
+        recommendationsShown = recommendations;
+        switchTimeline(previousTimelineId);
+        updateModeUi(viewportFullyVisible);
+        maybeShowInterestsPrompt();
+    }
+
+    private void syncRecommendationsMode() {
+        FeedController controller = FeedController.getInstance(currentAccount);
+        if (controller.isRecommendationsMode() && !FeedRecommendations.getInstance(currentAccount).isAvailable()) {
+            closeSearchField();
+            applyRecommendationsMode(false);
+        } else if (controller.isRecommendationsMode() != recommendationsShown) {
+            recommendationsShown = controller.isRecommendationsMode();
+            switchTimeline(controller.getActiveTimelineId());
+        }
+    }
+
+    private void switchTimeline(int previousTimelineId) {
+        ChatActivity chatActivity = getChatActivity();
+        if (chatActivity == null) {
+            FeedController.getInstance(currentAccount).activateSelectedTimeline();
+            return;
+        }
+        if (chatActivity.getActionBar() != null && chatActivity.getActionBar().isActionModeShowed()) {
+            chatActivity.clearSelectionMode();
+        }
+        chatActivity.switchFeedTimeline(previousTimelineId);
+    }
+
+    private void updateModeUi(boolean animated) {
+        setupChatTitle(animated);
+        updateHeaderButtons(animated);
+        ChatSearchTabs host = chatContainer != null && chatContainer.chatActivity != null ? chatContainer.chatActivity.hashtagSearchTabs : null;
+        if (host != null && categoryTabs != null && host.isShown() != shouldShowCategoryTabs()) {
+            host.show(shouldShowCategoryTabs());
+        }
+    }
+
+    private void updateHeaderButtons(boolean animated) {
+        boolean recommendations = FeedController.getInstance(currentAccount).isRecommendationsMode();
+        boolean searching = searchOpen;
+        ArrayList<View> hide = new ArrayList<>();
+        ArrayList<View> show = new ArrayList<>();
+        collectHeaderButton(markReadItem, !recommendations, hide, show);
+        collectHeaderButton(settingsItem, !recommendations, hide, show);
+        collectHeaderButton(searchItem, recommendations && !searching, hide, show);
+        collectHeaderButton(interestsItem, recommendations && !searching, hide, show);
+        if (headerButtonsAnimator != null) {
+            ValueAnimator animator = headerButtonsAnimator;
+            headerButtonsAnimator = null;
+            animator.cancel();
+        }
+        if (!animated || hide.isEmpty() && show.isEmpty()) {
+            for (View view : hide) {
+                setHeaderButtonState(view, 1f);
+                view.setVisibility(View.GONE);
+            }
+            for (View view : show) {
+                setHeaderButtonState(view, 1f);
+                view.setVisibility(View.VISIBLE);
+            }
+            return;
+        }
+        final float split = .35f;
+        final boolean[] swapped = new boolean[1];
         ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
         animator.addUpdateListener(a -> {
-            float t = (float) a.getAnimatedValue();
-            setFeedContentTransform(listView, t, fromTranslation * (1f - t));
+            float value = (float) a.getAnimatedValue();
+            if (value < split) {
+                float t = CubicBezierInterpolator.EASE_IN.getInterpolation(value / split);
+                for (View view : hide) {
+                    setHeaderButtonState(view, 1f - t);
+                }
+                return;
+            }
+            if (!swapped[0]) {
+                swapped[0] = true;
+                for (View view : hide) {
+                    view.setVisibility(View.GONE);
+                    setHeaderButtonState(view, 1f);
+                }
+                for (View view : show) {
+                    setHeaderButtonState(view, 0f);
+                    view.setVisibility(View.VISIBLE);
+                }
+            }
+            float t = CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation((value - split) / (1f - split));
+            for (View view : show) {
+                setHeaderButtonState(view, t);
+            }
         });
         animator.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
-                if (categoryTransitionAnimator == animation) {
-                    categoryTransitionAnimator = null;
+                if (headerButtonsAnimator != animation) {
+                    return;
+                }
+                headerButtonsAnimator = null;
+                for (View view : hide) {
+                    view.setVisibility(View.GONE);
+                    setHeaderButtonState(view, 1f);
+                }
+                for (View view : show) {
+                    view.setVisibility(View.VISIBLE);
+                    setHeaderButtonState(view, 1f);
                 }
             }
         });
-        animator.setDuration(CATEGORY_FADE_IN_MS);
-        animator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-        categoryTransitionAnimator = animator;
+        animator.setDuration(340);
+        headerButtonsAnimator = animator;
         animator.start();
+    }
+
+    private static void collectHeaderButton(View view, boolean visible, ArrayList<View> hide, ArrayList<View> show) {
+        if (view == null) {
+            return;
+        }
+        boolean shown = view.getVisibility() == View.VISIBLE;
+        if (visible && !shown) {
+            show.add(view);
+        } else if (!visible && shown) {
+            hide.add(view);
+        }
+    }
+
+    private static void setHeaderButtonState(View view, float progress) {
+        view.setAlpha(progress);
+        view.setScaleX(.6f + .4f * progress);
+        view.setScaleY(.6f + .4f * progress);
+    }
+
+    private void setHeaderTitleVisible(boolean visible) {
+        View avatarContainer = chatContainer != null && chatContainer.chatActivity != null ? chatContainer.chatActivity.avatarContainer : null;
+        if (avatarContainer == null) {
+            return;
+        }
+        avatarContainer.animate().cancel();
+        if (visible) {
+            avatarContainer.setVisibility(View.VISIBLE);
+        }
+        avatarContainer.animate().alpha(visible ? 1f : 0f).setDuration(150).withEndAction(visible ? null : () -> avatarContainer.setVisibility(View.INVISIBLE)).start();
+    }
+
+    private void closeSearchField() {
+        if (searchRunnable != null) {
+            AndroidUtilities.cancelRunOnUIThread(searchRunnable);
+            searchRunnable = null;
+        }
+        ActionBar chatActionBar = chatContainer != null && chatContainer.chatActivity != null ? chatContainer.chatActivity.getActionBar() : null;
+        if (chatActionBar != null && chatActionBar.isSearchFieldVisible()) {
+            chatActionBar.closeSearchField();
+        }
+    }
+
+    private void scheduleSearch(String query) {
+        if (searchRunnable != null) {
+            AndroidUtilities.cancelRunOnUIThread(searchRunnable);
+            searchRunnable = null;
+        }
+        if (TextUtils.isEmpty(query.trim())) {
+            applySearchQuery(null);
+            return;
+        }
+        searchRunnable = () -> {
+            searchRunnable = null;
+            applySearchQuery(query);
+        };
+        AndroidUtilities.runOnUIThread(searchRunnable, SEARCH_DELAY_MS);
+    }
+
+    private void applySearchQuery(String query) {
+        if (searchRunnable != null) {
+            AndroidUtilities.cancelRunOnUIThread(searchRunnable);
+            searchRunnable = null;
+        }
+        FeedController controller = FeedController.getInstance(currentAccount);
+        if (!controller.isRecommendationsMode()) {
+            return;
+        }
+        int previousTimelineId = controller.getActiveTimelineId();
+        if (controller.setRecommendationsQuery(query)) {
+            switchTimeline(previousTimelineId);
+        }
+    }
+
+    private void showInterestsSheet() {
+        if (getParentActivity() == null) {
+            return;
+        }
+        showDialog(new FeedInterestsSheet(this, this::onInterestsSaved));
+    }
+
+    private void onInterestsSaved() {
+        ChatActivity chatActivity = getChatActivity();
+        if (chatActivity != null && FeedController.getInstance(currentAccount).getActiveTimelineId() == FeedController.RECOMMENDATIONS_TIMELINE) {
+            chatActivity.reloadFeed();
+        }
+    }
+
+    private void maybeShowInterestsPrompt() {
+        if (!viewportFullyVisible || isPaused() || getParentActivity() == null || !FeedController.getInstance(currentAccount).isRecommendationsMode()) {
+            return;
+        }
+        FeedRecommendations recommendations = FeedRecommendations.getInstance(currentAccount);
+        if (!recommendations.consumeInterestsPrompt()) {
+            return;
+        }
+        recommendations.loadInterests(loaded -> {
+            if (loaded && recommendations.getSelectedInterests().isEmpty() && fragmentView != null && viewportFullyVisible && !isPaused()
+                    && FeedController.getInstance(currentAccount).isRecommendationsMode()) {
+                showInterestsSheet();
+            }
+        });
     }
 
     private void cancelCategoryTransition() {
@@ -847,29 +1304,109 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
         }
     }
 
-    private void setupChatTitle() {
+    private void setupChatTitle(boolean animated) {
         if (chatContainer == null || chatContainer.chatActivity == null || chatContainer.chatActivity.avatarContainer == null) {
             return;
         }
-        chatContainer.chatActivity.avatarContainer.setTitle(LocaleController.getString(R.string.Feed));
+        boolean recommendations = FeedController.getInstance(currentAccount).isRecommendationsMode();
+        boolean titleChanged = titleRecommendations == null || titleRecommendations != recommendations;
+        titleRecommendations = recommendations;
+        CharSequence title = LocaleController.getString(recommendations ? R.string.FeedRecommendations : R.string.Feed);
+        if (recommendations || FeedRecommendations.getInstance(currentAccount).isAvailable()) {
+            SpannableStringBuilder text = new SpannableStringBuilder(title).append(" \uFFFC");
+            ColoredImageSpan arrow = new ColoredImageSpan(getContext(), R.drawable.news_menu_arrow, ColoredImageSpan.ALIGN_CENTER);
+            arrow.setSize(dp(18));
+            text.setSpan(arrow, text.length() - 1, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            title = text;
+        }
+        if (titleChanged || titleOverlayEnd == null) {
+            setHeaderTitle(title, animated && titleChanged);
+        }
         chatContainer.chatActivity.avatarContainer.setFeedAvatar();
+        chatContainer.chatActivity.avatarContainer.setOnClickListener(v -> showModeMenu());
+        chatContainer.chatActivity.avatarContainer.getAvatarImageView().setOnClickListener(v -> showModeMenu());
         updateFeedSubtitle();
+    }
+
+    private void setHeaderTitle(CharSequence title, boolean animated) {
+        ChatAvatarContainer avatarContainer = chatContainer.chatActivity.avatarContainer;
+        SimpleTextView titleView = avatarContainer.getTitleTextView();
+        if (titleOverlayEnd != null) {
+            AndroidUtilities.cancelRunOnUIThread(titleOverlayEnd);
+            titleOverlayEnd = null;
+        }
+        if (!animated || !(fragmentView instanceof FrameLayout) || titleView.getWidth() <= 0) {
+            hideTitleOverlay(titleView);
+            avatarContainer.setTitle(title);
+            return;
+        }
+        if (titleOverlay == null) {
+            titleOverlay = new AnimatedTextView(fragmentView.getContext(), true, true, true);
+            titleOverlay.setAnimationProperties(.3f, 0, 320, CubicBezierInterpolator.EASE_OUT_QUINT);
+            titleOverlay.setEllipsizeByGradient(true);
+            titleOverlay.setIncludeFontPadding(false);
+            titleOverlay.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            ((FrameLayout) fragmentView).addView(titleOverlay, new FrameLayout.LayoutParams(0, 0));
+        }
+        if (titleOverlay.getVisibility() != View.VISIBLE) {
+            titleOverlay.setTextSize(titleView.getTextPaint().getTextSize());
+            titleOverlay.setTypeface(titleView.getTextPaint().getTypeface());
+            titleOverlay.setTextColor(titleView.getTextPaint().getColor());
+            titleOverlay.setPadding(titleView.getPaddingLeft(), titleView.getPaddingTop(), titleView.getPaddingRight(),
+                    Math.max(0, titleView.getHeight() - titleView.getPaddingTop() - titleView.getTextHeight()));
+            ViewGroup.LayoutParams params = titleOverlay.getLayoutParams();
+            params.width = titleView.getWidth();
+            params.height = titleView.getHeight();
+            titleOverlay.setLayoutParams(params);
+            titleView.getLocationInWindow(backdropLocation);
+            fragmentView.getLocationInWindow(rootLocation);
+            titleOverlay.setTranslationX(backdropLocation[0] - rootLocation[0]);
+            titleOverlay.setTranslationY(backdropLocation[1] - rootLocation[1]);
+            titleOverlay.setText(titleView.getText(), false);
+            titleOverlay.setVisibility(View.VISIBLE);
+            titleView.setAlpha(0f);
+        }
+        titleOverlay.setText(title, true);
+        avatarContainer.setTitle(title);
+        titleOverlayEnd = () -> {
+            titleOverlayEnd = null;
+            hideTitleOverlay(titleView);
+        };
+        AndroidUtilities.runOnUIThread(titleOverlayEnd, 360);
+    }
+
+    private void hideTitleOverlay(SimpleTextView titleView) {
+        if (titleOverlay != null) {
+            titleOverlay.setVisibility(View.GONE);
+        }
+        titleView.setAlpha(1f);
     }
 
     private void updateFeedSubtitle() {
         FeedController controller = FeedController.getInstance(currentAccount);
+        if (controller.isRecommendationsMode()) {
+            setFeedSubtitle(LocaleController.getString(R.string.NewsForYou));
+            return;
+        }
         setFeedSubtitle(controller.getIncludedChannelCount());
-        controller.loadChannels((channels, includedCount, failed, configGeneration) ->
-                setFeedSubtitle(failed ? controller.getIncludedChannelCount() : includedCount));
+        controller.loadChannels((channels, includedCount, failed, configGeneration) -> {
+            if (!controller.isRecommendationsMode()) {
+                setFeedSubtitle(failed ? controller.getIncludedChannelCount() : includedCount);
+            }
+        });
     }
 
     private void setFeedSubtitle(int count) {
+        setFeedSubtitle(count < 0
+                ? LocaleController.getString(R.string.Loading)
+                : LocaleController.formatPluralString("Channels", count));
+    }
+
+    private void setFeedSubtitle(CharSequence text) {
         if (chatContainer == null || chatContainer.chatActivity == null || chatContainer.chatActivity.avatarContainer == null) {
             return;
         }
-        chatContainer.chatActivity.avatarContainer.setSubtitle(count < 0
-                ? LocaleController.getString(R.string.Loading)
-                : LocaleController.formatPluralString("Channels", count));
+        chatContainer.chatActivity.avatarContainer.setSubtitle(text);
         View subtitle = chatContainer.chatActivity.avatarContainer.getSubtitleTextView();
         if (subtitle != null) {
             subtitle.setVisibility(View.VISIBLE);

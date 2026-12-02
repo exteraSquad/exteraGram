@@ -26,11 +26,16 @@ public final class FeedStore {
     private final ArrayList<MessageObject> messages = new ArrayList<>();
     private final FeedMessageIdentityMap identityMap = new FeedMessageIdentityMap();
     private final HashSet<Long> hiddenDialogIds = new HashSet<>();
+    private final boolean recommendations;
 
     private final FeedTimelineLoader.Cursor oldestCursor = new FeedTimelineLoader.Cursor();
     private final FeedTimelineLoader.Cursor newestCursor = new FeedTimelineLoader.Cursor();
     private boolean endReached;
     private int count;
+
+    FeedStore(boolean recommendations) {
+        this.recommendations = recommendations;
+    }
 
     public ArrayList<MessageObject> getMessages() {
         return messages;
@@ -302,7 +307,7 @@ public final class FeedStore {
     }
 
     boolean trim(int cap) {
-        if (cap <= 0 || messages.size() <= cap) {
+        if (recommendations || cap <= 0 || messages.size() <= cap) {
             return false;
         }
         MessageObject cut = messages.get(cap - 1);

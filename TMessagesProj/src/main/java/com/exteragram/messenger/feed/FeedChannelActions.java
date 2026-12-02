@@ -24,6 +24,7 @@ import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.AlertsCreator;
+import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.ItemOptions;
 
 import java.util.ArrayList;
@@ -44,11 +45,14 @@ public final class FeedChannelActions {
         if (fragment == null || cell == null || chat == null) {
             return;
         }
+        boolean recommendations = FeedController.getInstance(fragment.getCurrentAccount()).isShowingRecommendations();
         ItemOptions.makeOptions(fragment, cell)
                 .add(chat.broadcast ? R.drawable.msg_channel : R.drawable.msg_discussion,
                         LocaleController.getString(chat.broadcast ? R.string.OpenChannel2 : R.string.OpenGroup2),
                         openChannel)
-                .add(R.drawable.menu_hide_gift, LocaleController.getString(R.string.FeedHideChannel),
+                .addIf(recommendations && chat.broadcast && ChatObject.isNotInChat(chat), R.drawable.msg_add,
+                        LocaleController.getString(R.string.ProfileJoinChannel), () -> joinChannel(fragment, chat))
+                .addIf(!recommendations, R.drawable.menu_hide_gift, LocaleController.getString(R.string.FeedHideChannel),
                         () -> fragment.hideFeedChannelWithUndo(-chat.id, chat.title))
                 .addIf(canLeave(chat), R.drawable.msg_leave,
                         LocaleController.getString(chat.broadcast ? R.string.LeaveChannelMenu : R.string.LeaveMegaMenu),
@@ -57,6 +61,11 @@ public final class FeedChannelActions {
                 .setGravity(Gravity.LEFT)
                 .forceBottom(true)
                 .show();
+    }
+
+    private static void joinChannel(BaseFragment fragment, TLRPC.Chat chat) {
+        fragment.getMessagesController().addUserToChat(chat.id, fragment.getUserConfig().getCurrentUser(), 0, null, fragment, () ->
+                BulletinFactory.of(fragment).createSimpleBulletin(R.raw.contact_check, LocaleController.formatString(R.string.YouJoinedChannel, chat.title)).show());
     }
 
     public static void leaveChannel(BaseFragment fragment, TLRPC.Chat chat,

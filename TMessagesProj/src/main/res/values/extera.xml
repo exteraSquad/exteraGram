@@ -1311,6 +1311,14 @@
     <string name="FeedTelegramNewsInfo">Open Telegram\'s News instead of the feed in the bottom tab and the side menu.</string>
     <string name="FeedReadingStats">Reading Statistics</string>
     <string name="FeedReadingStatsInfo">Tell Telegram which channel posts you view and for how long. News recommendations rely on it.</string>
+    <string name="FeedMyChannels">My Channels</string>
+    <string name="FeedRecommendations">Recommendations</string>
+    <string name="FeedRecommendationsEmpty">No recommendations yet.</string>
+    <string name="FeedInterests">Interests</string>
+    <string name="FeedInterestsInfo">Pick the topics you like, and recommendations will follow them.</string>
+    <string name="FeedCompactView">Compact View</string>
+    <string name="FeedExpandedView">Expanded View</string>
+    <string name="FeedRateRecommendation">Rate this recommendation</string>
     <string name="DisableMarkdown">Disable Markdown</string>
     <string name="EnableMarkdown">Enable Markdown</string>
 

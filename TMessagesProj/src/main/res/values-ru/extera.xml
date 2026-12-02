@@ -1266,6 +1266,14 @@
     <string name="FeedTelegramNewsInfo">На нижней панели и в боковом меню вместо ленты откроются «Новости» от Telegram.</string>
     <string name="FeedReadingStats">Статистика чтения</string>
     <string name="FeedReadingStatsInfo">Сообщать Telegram, какие посты каналов вы просматриваете и как долго. На этом основаны рекомендации в «Новостях».</string>
+    <string name="FeedMyChannels">Мои каналы</string>
+    <string name="FeedRecommendations">Рекомендации</string>
+    <string name="FeedRecommendationsEmpty">Пока нет рекомендаций.</string>
+    <string name="FeedInterests">Интересы</string>
+    <string name="FeedInterestsInfo">Выберите темы, и рекомендации подстроятся под них.</string>
+    <string name="FeedCompactView">Компактный вид</string>
+    <string name="FeedExpandedView">Развёрнутый вид</string>
+    <string name="FeedRateRecommendation">Оцените рекомендацию</string>
     <string name="DisableMarkdown">Отключить Markdown</string>
     <string name="EnableMarkdown">Включить Markdown</string>
 

@@ -145,6 +145,7 @@ import com.exteragram.messenger.feed.FeedController;
 import com.exteragram.messenger.feed.FeedChatIntegration;
 import com.exteragram.messenger.feed.FeedMessageUtils;
 import com.exteragram.messenger.feed.ui.FeedEmptyState;
+import com.exteragram.messenger.feed.ui.FeedRateView;
 import com.exteragram.messenger.messageexport.ChatScreenshotExportBridge;
 import com.exteragram.messenger.messageexport.MessageExport;
 import com.exteragram.messenger.messageexport.ui.MessageExportSheet;
@@ -5736,7 +5737,7 @@ public class ChatActivity extends BaseFragment implements
                     updateSkeletonColors();
                     updateSkeletonGradient();
 
-                    int lastTop = getHeight() - blurredViewBottomOffset - (int) (windowInsetsStateHolder.getAnimatedMaxBottomInset() + getTopicTabsSideSize(TopicsTabsView.Position.BOTTOM)) - dp(48 + 7 + 9 - 3);
+                    int lastTop = getHeight() - blurredViewBottomOffset - (int) (windowInsetsStateHolder.getAnimatedMaxBottomInset() + getTopicTabsSideSize(TopicsTabsView.Position.BOTTOM)) - (isFeedSearch() ? dp(48 - 3) + MainTabsUiHelper.getContentGapAboveTabs(hasMainTabs, dp(9 + 7)) : dp(48 + 7 + 9 - 3));
 
                     if (isBottomButtonHidden()) {
                         lastTop += dp(48);
@@ -12077,7 +12078,7 @@ public class ChatActivity extends BaseFragment implements
             float baseTranslationY2 = -windowInsetsStateHolder.getAnimatedMaxBottomInset()
                 - chatInputViewsContainer.getInputBubbleHeight()
                 - getTopicTabsSideSize(TopicsTabsView.Position.BOTTOM)
-                - dp(ChatInputViewsContainer.INPUT_BUBBLE_BOTTOM + 6);
+                - (isFeedSearch() ? MainTabsUiHelper.getContentGapAboveTabs(hasMainTabs, dp(ChatInputViewsContainer.INPUT_BUBBLE_BOTTOM + 6)) : dp(ChatInputViewsContainer.INPUT_BUBBLE_BOTTOM + 6));
             sideControlsButtonsLayout.setTranslationY(baseTranslationY2);
         }
 
@@ -13271,7 +13272,7 @@ public class ChatActivity extends BaseFragment implements
         if (isInsideContainer && parentChatActivity == null) {
             paddingBottom = AndroidUtilities.navigationBarHeight;
         } else {
-            paddingBottom = blurredViewBottomOffset + dp(9 + 7)
+            paddingBottom = blurredViewBottomOffset + (isFeedSearch() ? MainTabsUiHelper.getContentGapAboveTabs(hasMainTabs, dp(9 + 7)) : dp(9 + 7))
                 + inputIslandHeightCurrent
                 + getTopicTabsSideSize(TopicsTabsView.Position.BOTTOM)
                 + windowInsetsStateHolder.getAnimatedMaxBottomInset();
@@ -15138,7 +15139,7 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private void showFloatingDateView(boolean scroll) {
-        if (floatingDateView == null || isQuickRepliesOrWelcomeMessagesMode()) {
+        if (floatingDateView == null || isQuickRepliesOrWelcomeMessagesMode() || isFeedSearch() && FeedController.getInstance(currentAccount).isShowingRecommendations()) {
             return;
         }
         if (floatingDateView.getTag() == null) {
@@ -18377,14 +18378,14 @@ public class ChatActivity extends BaseFragment implements
         SpannableStringBuilder text = new SpannableStringBuilder();
         if (!joined || !currentChat.in_news) {
             text.append("\uFFFC ");
-            ColoredImageSpan leading = new ColoredImageSpan(icon, ColoredImageSpan.ALIGN_CENTER);
+            ColoredImageSpan leading = new ColoredImageSpan(getContext(), icon, ColoredImageSpan.ALIGN_CENTER);
             leading.setSize(dp(joined ? 20 : 24));
             text.setSpan(leading, 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         text.append(LocaleController.getString(label));
         if (joined) {
             text.append(" \uFFFC");
-            ColoredImageSpan arrow = new ColoredImageSpan(R.drawable.news_menu_arrow, ColoredImageSpan.ALIGN_CENTER);
+            ColoredImageSpan arrow = new ColoredImageSpan(getContext(), R.drawable.news_menu_arrow, ColoredImageSpan.ALIGN_CENTER);
             arrow.setSize(dp(18));
             text.setSpan(arrow, text.length() - 1, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
@@ -24041,7 +24042,7 @@ public class ChatActivity extends BaseFragment implements
             messagesDict[loadIndex].put(messageId, obj);
             ArrayList<MessageObject> dayArray = messagesByDays.get(obj.dateKey);
 
-            final boolean addDateObjects = !isQuickRepliesOrWelcomeMessagesMode();// && chatMode != MODE_SCHEDULED;
+            final boolean addDateObjects = !isQuickRepliesOrWelcomeMessagesMode() && !(isFeedSearch() && FeedController.getInstance(currentAccount).isShowingRecommendations());// && chatMode != MODE_SCHEDULED;
             if (dayArray == null) {
                 dayArray = new ArrayList<>();
                 messagesByDays.put(obj.dateKey, dayArray);
@@ -35126,6 +35127,14 @@ public class ChatActivity extends BaseFragment implements
                     rateTranscriptionLayout.addView(new ActionBarPopupWindow.GapView(contentView.getContext(), themeDelegate), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 8));
 
                     popupLayout.addView(rateTranscriptionLayout, rateTranscriptionLayoutParams);
+                }
+
+                if (isFeedSearch()) {
+                    View feedRateView = FeedRateView.create(contentView.getContext(), ChatActivity.this, selectedObject, selectedObjectGroup, themeDelegate,
+                            () -> closeMenu(), deletedIds -> processFeedDeletedMessages(deletedIds, 0, false, true));
+                    if (feedRateView != null) {
+                        popupLayout.addView(feedRateView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 89));
+                    }
                 }
 
                 if (selectedObject != null && selectedObject.isSponsored()) {

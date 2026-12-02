@@ -97,6 +97,13 @@ public final class MainTabsUiHelper {
         return hasMainTabs && BottomNavigationBar.floating() ? dp(getTabsViewHeightDp()) : 0;
     }
 
+    public static int getContentGapAboveTabs(boolean hasMainTabs, int fallback) {
+        if (!hasMainTabs || !BottomNavigationBar.visible()) {
+            return fallback;
+        }
+        return isMaterial3NavigationBar() ? dp(DialogsActivity.MAIN_TABS_MARGIN) : 0;
+    }
+
     public static int getTabsFabOffset(boolean hasMainTabs) {
         return hasMainTabs && BottomNavigationBar.visible() ? dp(getTabsFabOffsetDp()) : 0;
     }
