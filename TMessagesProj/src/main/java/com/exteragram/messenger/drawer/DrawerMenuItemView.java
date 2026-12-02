@@ -34,6 +34,7 @@ import com.exteragram.messenger.feed.FeedController;
 import com.exteragram.messenger.utils.ui.UIUtil;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.LayoutHelper;
@@ -98,6 +99,9 @@ public class DrawerMenuItemView extends FrameLayout {
             return MessagesStorage.getInstance(currentAccount).getArchiveUnreadCount();
         }
         if (layoutButtonId == MainMenuItem.FEED.getId()) {
+            if (MessagesController.getInstance(currentAccount).newsFeedAllowed()) {
+                return 0;
+            }
             return FeedController.getInstance(currentAccount).getUnreadCount();
         }
         return 0;

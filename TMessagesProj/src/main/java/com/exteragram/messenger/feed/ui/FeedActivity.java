@@ -57,6 +57,7 @@ import org.telegram.ui.ChatActivityContainer;
 import org.telegram.ui.LaunchActivity;
 import org.telegram.ui.MainTabsActivity;
 import org.telegram.ui.MainTabsActivityController;
+import org.telegram.ui.NewsActivity;
 import org.telegram.ui.Components.Bulletin;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.ChatSearchTabs;
@@ -138,6 +139,15 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
         } else if (from != null) {
             from.presentFragment(new FeedActivity());
         }
+    }
+
+    public static void presentNews(BaseFragment from) {
+        if (from == null) {
+            return;
+        }
+        Bundle args = new Bundle();
+        args.putBoolean("standalone", true);
+        from.presentFragment(new NewsActivity(args));
     }
 
     private final Runnable loadNewPosts = () -> {

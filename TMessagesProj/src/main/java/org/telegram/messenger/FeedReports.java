@@ -1,5 +1,7 @@
 package org.telegram.messenger;
 
+import com.exteragram.messenger.ExteraConfig;
+
 import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -135,6 +137,7 @@ public final class FeedReports {
         }
 
         @Override public void add(FeedTelemetry.Metric metric) {
+            if (!statsEnabled(account)) return;
             metric.eventTime = now(account);
             if (pending.isEmpty()) AndroidUtilities.runOnUIThread(flush, 1000);
             pending.add(metric);
@@ -213,10 +216,15 @@ public final class FeedReports {
 
     /** An action on a post: logged now, then batched, persisted and retried by the user's outbox (messages.reportFeedEvents). */
     public static void event(int account, FeedTelemetry.Event event) {
-        enqueue(owner(account), event);
+        enqueue(account, owner(account), event);
     }
 
-    private static void enqueue(String owner, FeedTelemetry.Event event) {
+    private static boolean statsEnabled(int account) {
+        return ExteraConfig.getSendReadingStats() && MessagesController.getInstance(account).newsFeedAvailable();
+    }
+
+    private static void enqueue(int account, String owner, FeedTelemetry.Event event) {
+        if (!statsEnabled(account) && !event.isCall()) return;
         if (owner != null) queue.postRunnable(() -> outbox(owner).enqueue(event));
     }
 
@@ -239,11 +247,12 @@ public final class FeedReports {
         return new FeedTelemetry.Timed(SystemClock::uptimeMillis, (event, duration) -> {
             if (event == ivEvent) ivEvent = null;
             event.duration = duration;
-            enqueue(owner, event);
+            enqueue(account, owner, event);
         });
     }
 
     public static void hold(int account, FeedTelemetry.Event event, String url) {
+        if (!statsEnabled(account)) return;
         ivEvent = url != null ? event : null;
         ivUrl = url;
         String owner = owner(account);

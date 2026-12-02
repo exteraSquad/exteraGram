@@ -311,6 +311,8 @@ var hideNavigationBarLabels by BooleanPref(false)
 
 var showFeedTab by BooleanPref(false)
 var showFeedUnreadCounter by BooleanPref(true)
+var telegramNews by BooleanPref(false)
+var sendReadingStats by BooleanPref(false)
 
 // Chats
 var stickerSize by FloatPref(12.0f)

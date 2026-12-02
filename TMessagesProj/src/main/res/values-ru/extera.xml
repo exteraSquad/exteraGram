@@ -1258,6 +1258,10 @@
     <string name="FeedCategoryAddChannels">Добавить каналы</string>
     <string name="FeedAllChannelsExcludedInfo">Скрытые каналы по-прежнему видны в своих категориях.</string>
     <string name="HideFeedTab">Скрыть вкладку ленты</string>
+    <string name="FeedTelegramNews">Новости Telegram</string>
+    <string name="FeedTelegramNewsInfo">На нижней панели и в боковом меню вместо ленты откроются «Новости» от Telegram.</string>
+    <string name="FeedReadingStats">Статистика чтения</string>
+    <string name="FeedReadingStatsInfo">Сообщать Telegram, какие посты каналов вы просматриваете и как долго. На этом основаны рекомендации в «Новостях».</string>
     <string name="DisableMarkdown">Отключить Markdown</string>
     <string name="EnableMarkdown">Включить Markdown</string>
 

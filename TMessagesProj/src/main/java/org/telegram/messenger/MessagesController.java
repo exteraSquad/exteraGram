@@ -52,6 +52,7 @@ import androidx.core.graphics.ColorUtils;
 import androidx.core.util.Consumer;
 
 import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.debug.DebugConfig;
 import com.exteragram.messenger.plugins.hooks.PluginsHooks;
 import com.exteragram.messenger.plugins.PluginsController;
 import com.exteragram.messenger.regdate.RegDateController;
@@ -22185,6 +22186,11 @@ public class MessagesController extends BaseController implements NotificationCe
 
     /** The news_feed app config: the News main tab offered to this user (else Contacts, and the optional Calls tab, as before it). */
     public boolean newsFeedAllowed() {
+        return ExteraConfig.getTelegramNews() && newsFeedAvailable();
+    }
+
+    public boolean newsFeedAvailable() {
+        if (DebugConfig.getForceNewsFeed()) return true;
         final String v = config.newsFeed.get();
         if (v == null) return false;
         switch (v) {
@@ -22200,7 +22206,7 @@ public class MessagesController extends BaseController implements NotificationCe
 
     /** The Calls main tab takes the place of Settings: the user turned it on, and News are not there instead. */
     public boolean callsTabShown() {
-        return getUserConfig().showCallsTab && !newsFeedAllowed();
+        return getUserConfig().showCallsTab;
     }
 
     /** The speech_to_text app config: on-device speech recognition offered to this user. */

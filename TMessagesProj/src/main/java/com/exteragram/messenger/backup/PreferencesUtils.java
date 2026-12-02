@@ -91,6 +91,7 @@ public class PreferencesUtils {
             "customWeatherLocation",
             "customWeatherAddress",
             "debugCameraMetrics",
+            "forceNewsFeed",
             "forceCompactSavedMusic",
             "disableApiRequests",
             "disableChatFadeWallpaperBlend",

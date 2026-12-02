@@ -1,5 +1,7 @@
 package org.telegram.ui;
 
+import com.exteragram.messenger.TabIconsMode;
+
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
@@ -169,6 +171,22 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     private String timedLink;
     private boolean wasSelected;
 
+    public NewsActivity() {
+        super();
+    }
+
+    public NewsActivity(Bundle args) {
+        super(args);
+    }
+
+    private boolean isStandalone() {
+        return arguments != null && arguments.getBoolean("standalone");
+    }
+
+    private int getBottomTabsInset() {
+        return isStandalone() ? 0 : dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS);
+    }
+
     private static class FeedState {
         final ArrayList<Object> items = new ArrayList<>();
         final HashSet<String> messageKeys = new HashSet<>();
@@ -192,6 +210,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         if (!super.onFragmentCreate()) return false;
         getNotificationCenter().addWeakObserver(this, NotificationCenter.channelNewsUpdated);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.didReceiveNewMessages);
+        if (isStandalone()) getNotificationCenter().addWeakObserver(this, NotificationCenter.callTabsVisibleToggled);
         for (int i = 0; i < reads.length; i++) reads[i] = new FeedReports.Reads(currentAccount, surface(i));
         AndroidUtilities.runOnUIThread(telemetryTick, 100);
         FeedReports.resume(currentAccount);
@@ -201,6 +220,8 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     @Override public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.channelNewsUpdated) {
             loadFeed(1, true);
+        } else if (id == NotificationCenter.callTabsVisibleToggled) {
+            if (!getMessagesController().newsFeedAllowed()) removeSelfFromStack();
         } else if (id == NotificationCenter.didReceiveNewMessages) {
             long dialogId = (Long) args[0];
             if ((Boolean) args[2] || (Integer) args[3] != 0 || dialogId >= 0) return;
@@ -235,9 +256,11 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         // A glass header as in Settings: the For you / Added switch in the middle, the "…" pill on the right.
         simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override public void onItemClick(int id) {
-                if (id == MODE_TOGGLE) setExpandedMode(!expandedMode);
+                if (id == -1) finishFragment();
+                else if (id == MODE_TOGGLE) setExpandedMode(!expandedMode);
             }
         });
+        if (isStandalone()) simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
         SimpleActionBarMenu menu = simpleActionBar.createMenu();
         headerMenu = menu;
         // One button in the corner island: it shows the mode a tap switches to.
@@ -389,7 +412,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         loadCategories();
         Bulletin.addDelegate(this, new Bulletin.Delegate() {
             @Override public int getBottomOffset(int tag) {
-                return navigationBarHeight + dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS + (isInterestsButtonVisible() ? 60 : 0));
+                return navigationBarHeight + getBottomTabsInset() + dp(isInterestsButtonVisible() ? 60 : 0);
             }
         });
         return root;
@@ -665,6 +688,11 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             searchRunnable = null;
             loadFeed(SEARCH, true);
         }, 500);
+    }
+
+    @Override public boolean isSwipeBackEnabled(MotionEvent event) {
+        if (!isStandalone()) return super.isSwipeBackEnabled(event);
+        return searchResultsVisible || pager == null || pager.getCurrentPosition() == 0;
     }
 
     @Override public boolean onBackPressed(boolean invoked) {
@@ -996,7 +1024,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     }
 
     private int getListBottomPadding(int page) {
-        int padding = navigationBarHeight + dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS + (isInterestsButtonVisible() ? 60 : 0));
+        int padding = navigationBarHeight + getBottomTabsInset() + dp(isInterestsButtonVisible() ? 60 : 0);
         return page == SEARCH ? Math.max(padding, imeHeight) : padding;
     }
 
@@ -1039,7 +1067,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             saveInterestsButton.setCount(selectedCategories.size(), animated);
             saveInterestsPill.setContentDescription(getString(R.string.NewsSaveInterests) + ", " + selectedCategories.size());
             FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) saveInterestsPill.getLayoutParams();
-            params.bottomMargin = navigationBarHeight + dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS);
+            params.bottomMargin = navigationBarHeight + getBottomTabsInset();
             saveInterestsPill.setLayoutParams(params);
         }
         for (int i = 0; i < feeds.length; i++) {
@@ -1157,6 +1185,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         if (searchRunnable != null) AndroidUtilities.cancelRunOnUIThread(searchRunnable);
         getNotificationCenter().removeObserver(this, NotificationCenter.channelNewsUpdated);
         getNotificationCenter().removeObserver(this, NotificationCenter.didReceiveNewMessages);
+        getNotificationCenter().removeObserver(this, NotificationCenter.callTabsVisibleToggled);
         Bulletin.removeDelegate(this);
         super.onFragmentDestroy();
         for (FeedState state : feeds) {
@@ -1201,7 +1230,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         int[] location = new int[2];
         fragmentView.getLocationInWindow(location);
         int insetTop = location[1] + getHeaderHeight();
-        int insetBottom = fragmentView.getRootView().getHeight() - location[1] - fragmentView.getHeight() + navigationBarHeight + dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS);
+        int insetBottom = fragmentView.getRootView().getHeight() - location[1] - fragmentView.getHeight() + navigationBarHeight + getBottomTabsInset();
         int available = fragmentView.getRootView().getHeight() - insetTop - insetBottom;
         int width = cell.getWidth(), height = cell.getHeight();
         float scale = Math.min((width - dp(32)) / (float) width, (available - menuHeight - dp(32)) / (float) height);
@@ -1519,8 +1548,9 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     private void telemetryTick() {
         MainTabsActivity tabs = null;
         if (getParentLayout() != null) for (BaseFragment f : getParentLayout().getFragmentStack()) if (f instanceof MainTabsActivity) tabs = (MainTabsActivity) f;
-        boolean selected = tabs != null && tabs.getCurrentVisibleFragment() == this;
-        boolean visible = FeedReports.isVisible(tabs) && !FeedReports.hasDialog(this), active = selected && visible; // News's own dialogs too
+        boolean standalone = isStandalone();
+        boolean selected = standalone || tabs != null && tabs.getCurrentVisibleFragment() == this;
+        boolean visible = FeedReports.isVisible(standalone ? this : tabs) && !FeedReports.hasDialog(this), active = selected && visible; // News's own dialogs too
         boolean viewer = PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible();
         timed.tick(visible, active, viewer, FeedReports.top(this));
         if (!selected && wasSelected) timed.end();
@@ -2007,6 +2037,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                 return !searching;
             }
         });
+        view.setForcedTabIcons(TabIconsMode.TITLES_ONLY);
         view.addTab(0, 0, getString(R.string.NewsForYou), null, false, false, false);
         view.addTab(1, 1, getString(R.string.Added), null, false, false, false);
         view.finishAddingTabs(false);

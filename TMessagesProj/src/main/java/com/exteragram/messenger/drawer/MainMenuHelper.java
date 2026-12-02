@@ -23,6 +23,7 @@ import android.text.TextUtils;
 import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.components.QRCodeSheet;
 import com.exteragram.messenger.feed.ui.FeedActivity;
+import com.exteragram.messenger.feed.ui.FeedChannelsActivity;
 import com.exteragram.messenger.plugins.PluginsConstants;
 import com.exteragram.messenger.plugins.PluginsController;
 import com.exteragram.messenger.plugins.hooks.MenuItemRecord;
@@ -192,12 +193,15 @@ public class MainMenuHelper {
                 args.putLong("user_id", UserConfig.getInstance(currentAccount).getClientUserId());
                 fragment.presentFragment(new ChatActivity(args));
             }, null);
-            case FEED -> new MenuItemInfo(
-                            R.drawable.ic_feed,
-                            getString(R.string.Feed),
-                            () -> FeedActivity.presentFeed(fragment),
-                            null
-                    );
+            case FEED -> {
+                boolean news = MessagesController.getInstance(currentAccount).newsFeedAllowed();
+                yield new MenuItemInfo(
+                        R.drawable.ic_feed,
+                        getString(news ? R.string.NewsTitle : R.string.Feed),
+                        news ? () -> FeedActivity.presentNews(fragment) : () -> FeedActivity.presentFeed(fragment),
+                        () -> fragment.presentFragment(new FeedChannelsActivity())
+                );
+            }
             case SETTINGS -> new MenuItemInfo(
                     R.drawable.msg_settings,
                     getString(R.string.Settings),

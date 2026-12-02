@@ -1303,6 +1303,10 @@
     <string name="FeedCategoryAddChannels">Add Channels</string>
     <string name="FeedAllChannelsExcludedInfo">Hidden channels still appear in their categories.</string>
     <string name="HideFeedTab">Hide Feed Tab</string>
+    <string name="FeedTelegramNews">Telegram News</string>
+    <string name="FeedTelegramNewsInfo">Open Telegram\'s News instead of the feed in the bottom tab and the side menu.</string>
+    <string name="FeedReadingStats">Reading Statistics</string>
+    <string name="FeedReadingStatsInfo">Tell Telegram which channel posts you view and for how long. News recommendations rely on it.</string>
     <string name="DisableMarkdown">Disable Markdown</string>
     <string name="EnableMarkdown">Enable Markdown</string>
 

@@ -22,8 +22,10 @@ import com.exteragram.messenger.feed.FeedChannelActions
 import com.exteragram.messenger.feed.FeedConfig
 import com.exteragram.messenger.feed.FeedController
 import com.exteragram.messenger.preferences.BasePreferencesActivity
+import com.exteragram.messenger.sendReadingStats
 import com.exteragram.messenger.showFeedTab
 import com.exteragram.messenger.showFeedUnreadCounter
+import com.exteragram.messenger.telegramNews
 import com.exteragram.messenger.widePostsInFeed
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.LocaleController.getString
@@ -47,7 +49,9 @@ class FeedChannelsActivity : BasePreferencesActivity(), NotificationCenter.Notif
         WIDE_POSTS,
         UNREAD_COUNTER,
         ARCHIVE,
-        CREATE_CATEGORY;
+        CREATE_CATEGORY,
+        TELEGRAM_NEWS,
+        READING_STATS;
 
         val id: Int = ordinal + 1000
     }
@@ -188,6 +192,12 @@ class FeedChannelsActivity : BasePreferencesActivity(), NotificationCenter.Notif
             items.add(uCheck(SettingItem.UNREAD_COUNTER.id, getString(R.string.FeedUnreadCounter), showFeedUnreadCounter, linkAlias = "feedUnreadCounter"))
             items.add(uCheck(SettingItem.ARCHIVE.id, getString(R.string.FeedIncludeArchived), config.isIncludeArchived(), linkAlias = "feedIncludeArchived"))
             items.add(UItem.asShadow(getString(R.string.FeedIncludeArchivedInfo)))
+            if (messagesController.newsFeedAvailable()) {
+                items.add(UItem.asHeader(getString(R.string.NewsTitle)))
+                items.add(uCheck(SettingItem.TELEGRAM_NEWS.id, getString(R.string.FeedTelegramNews), telegramNews, subtext = getString(R.string.FeedTelegramNewsInfo), linkAlias = "feedTelegramNews"))
+                items.add(uCheck(SettingItem.READING_STATS.id, getString(R.string.FeedReadingStats), sendReadingStats, linkAlias = "feedReadingStats"))
+                items.add(UItem.asShadow(getString(R.string.FeedReadingStatsInfo)))
+            }
             addCategoriesSection(items, adapter)
         }
 
@@ -261,6 +271,11 @@ class FeedChannelsActivity : BasePreferencesActivity(), NotificationCenter.Notif
                 listView.adapter?.update(true)
                 notificationCenter.postNotificationName(NotificationCenter.feedTabVisibleToggled)
             }
+            SettingItem.TELEGRAM_NEWS -> {
+                toggleBooleanSettingAndRefresh(item) { telegramNews = it }
+                notificationCenter.postNotificationName(NotificationCenter.callTabsVisibleToggled)
+            }
+            SettingItem.READING_STATS -> toggleBooleanSettingAndRefresh(item) { sendReadingStats = it }
             SettingItem.WIDE_POSTS -> {
                 toggleBooleanSettingAndRefresh(item) { widePostsInFeed = it }
                 parentLayout.rebuildFragments(if (AndroidUtilities.isTablet()) REBUILD_FLAG_REBUILD_LAST else 0)
