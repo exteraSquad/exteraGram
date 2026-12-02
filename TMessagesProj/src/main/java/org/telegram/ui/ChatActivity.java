@@ -5042,13 +5042,16 @@ public class ChatActivity extends BaseFragment implements
         var pluginsMenuItems = PluginsController.getInstance().getMenuItemsForLocation(PluginsConstants.MenuItemTypes.CHAT_ACTION_MENU, chatMenuContextData);
 
         if (headerItem != null) {
-            pluginsMenuWrapper = new PluginsMenuWrapper(headerItem.getPopupLayout().getSwipeBack(), pluginsMenuItems, PluginsConstants.MenuItemTypes.CHAT_ACTION_MENU, chatMenuContextData.build(), themeDelegate) {
-                @Override
-                public void closeMenu() {
-                    headerItem.toggleSubMenu();
-                }
-            };
-            pluginsMenuItem = headerItem.lazilyAddSwipeBackItem(R.drawable.msg_plugins, null, LocaleController.getString(R.string.Plugins), pluginsMenuWrapper.getSwipeBack());
+            pluginsMenuWrapper = null;
+            pluginsMenuItem = headerItem.lazilyAddSwipeBackItem(R.drawable.msg_plugins, null, LocaleController.getString(R.string.Plugins), () -> {
+                pluginsMenuWrapper = new PluginsMenuWrapper(headerItem.getPopupLayout().getSwipeBack(), PluginsConstants.MenuItemTypes.CHAT_ACTION_MENU, chatMenuContextData.build(), themeDelegate) {
+                    @Override
+                    public void closeMenu() {
+                        headerItem.toggleSubMenu();
+                    }
+                };
+                return pluginsMenuWrapper.getSwipeBack();
+            });
             pluginsMenuItem.setVisibility(pluginsMenuItems.isEmpty() ? View.GONE : View.VISIBLE);
             pluginsMenuItem.setOnClickListener(view -> pluginsMenuItem.openSwipeBack());
             pluginsMenuItem.setOnLongClickListener(view -> {
@@ -27624,11 +27627,13 @@ public class ChatActivity extends BaseFragment implements
             }
             checkSendButtonBlockedByTyping(true);
         } else if (id == NotificationCenter.pluginMenuItemsUpdated) {
-            if (chatMenuContextData != null && pluginsMenuWrapper != null && pluginsMenuItem != null) {
+            if (chatMenuContextData != null && pluginsMenuItem != null) {
                 var pluginMenuItems = PluginsController.getInstance().getMenuItemsForLocation(PluginsConstants.MenuItemTypes.CHAT_ACTION_MENU, chatMenuContextData.build());
                 if (!pluginMenuItems.isEmpty()) {
                     pluginsMenuItem.setVisibility(View.VISIBLE);
-                    pluginsMenuWrapper.rebuildMenu(pluginMenuItems);
+                    if (pluginsMenuWrapper != null) {
+                        pluginsMenuWrapper.rebuildMenu(pluginMenuItems);
+                    }
                 } else {
                     pluginsMenuItem.setVisibility(View.GONE);
                 }
