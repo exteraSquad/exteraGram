@@ -802,7 +802,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
         ttlRow = -1;
         ttlDivideRow = -1;
 
-        if (currentType == 0) {
+        if (currentType == 0 && getMessagesController().config.qrLoginCamera.get()) {
             qrCodeRow = rowCount++;
             qrCodeDividerRow = rowCount++;
         }

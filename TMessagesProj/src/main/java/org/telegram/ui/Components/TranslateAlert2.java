@@ -322,7 +322,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
             aiReplacementCancel = null;
         }
 
-        final String method = MessagesController.getInstance(currentAccount).translationsManualEnabled;
+        final String method = MessagesController.getInstance(currentAccount).config.translationsManualEnabled.get();
         if ("alternative".equalsIgnoreCase(method)) {
             translateAlt();
             return;
@@ -552,7 +552,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
                 adapter.updateMainView(textViewContainer);
             } else {
                 if (isDismissed()) return;
-//                if ("system".equals(MessagesController.getInstance(currentAccount).translationsManualEnabled)) {
+//                if ("system".equals(MessagesController.getInstance(currentAccount).config.translationsManualEnabled.get())) {
 //                    translateSystem();
 //                    return;
 //                }

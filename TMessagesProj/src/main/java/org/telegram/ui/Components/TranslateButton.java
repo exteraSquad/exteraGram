@@ -268,7 +268,7 @@ public class TranslateButton extends FrameLayout implements Theme.Colorable {
             swipeBackScroll.addView(new ActionBarPopupWindow.GapView(getContext(), resourcesProvider), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 8));
 
             List<String> systemAllLanguages = null;
-//        if ("system".equals(MessagesController.getInstance(currentAccount).translationsAutoEnabled)) {
+//        if ("system".equals(MessagesController.getInstance(currentAccount).config.translationsAutoEnabled.get())) {
 //            systemAllLanguages = TranslateLanguage.getAllLanguages();
 //        }
 

@@ -40,8 +40,8 @@ ARM build. `beta` is a universal ARM build with beta naming.
 
 ### Requirements
 
-- Android Studio with support for Android Gradle Plugin 9.1, or just JDK 17 and the command line
-- Android SDK 36 and NDK 29.0.14206865
+- JDK 17 and the Gradle wrapper, or Android Studio with support for Android Gradle Plugin 9.5
+- Android SDK 37.0 and 36, Build Tools 36.0.0, NDK 29.0.14206865 and CMake 3.22.1
 - Python 3.11 for the `full` flavor, on `PATH` as `python3.11` or set as `python.build` in
   `local.properties`
 
