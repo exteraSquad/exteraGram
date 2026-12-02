@@ -26,6 +26,7 @@ import android.view.View;
 import android.view.ViewConfiguration;
 import android.widget.FrameLayout;
 
+import com.exteragram.messenger.pillstack.core.PillRegistry;
 import com.exteragram.messenger.pillstack.core.PillStackConfig;
 import com.exteragram.messenger.pillstack.ui.pills.BasePill;
 
@@ -37,6 +38,7 @@ import java.util.List;
 public class PillStackView extends FrameLayout {
 
     private final List<BasePill> pills = new ArrayList<>();
+    private final List<PillRegistry.PillInfo> pillSources = new ArrayList<>();
     private int currentIndex = 0;
 
     private final float touchSlop;
@@ -74,6 +76,32 @@ public class PillStackView extends FrameLayout {
         super(context);
         touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
         setClipChildren(false);
+    }
+
+    public void addPill(PillRegistry.PillInfo source, BasePill pill) {
+        pillSources.add(source);
+        addPill(pill);
+    }
+
+    public boolean isBuiltFrom(List<PillRegistry.PillInfo> sources) {
+        if (sources.size() != pillSources.size() || sources.size() != pills.size()) {
+            return false;
+        }
+        for (int i = 0; i < sources.size(); i++) {
+            if (sources.get(i) != pillSources.get(i)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public void selectPill(int pillId) {
+        for (int i = 0; i < pillSources.size() && i < pills.size(); i++) {
+            if (pillSources.get(i).id() == pillId) {
+                setCurrentIndex(i);
+                return;
+            }
+        }
     }
 
     public void addPill(BasePill pill) {
@@ -134,6 +162,7 @@ public class PillStackView extends FrameLayout {
             pills.get(currentIndex).onPillUnselected();
         }
         pills.clear();
+        pillSources.clear();
         removeAllViews();
         currentIndex = 0;
     }

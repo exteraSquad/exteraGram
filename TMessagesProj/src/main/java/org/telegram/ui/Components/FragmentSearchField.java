@@ -88,7 +88,7 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.pillStackLayoutChanged);
-        updatePillStack(false);
+        updatePillStack(false, false);
     }
 
     @Override
@@ -100,7 +100,7 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.pillStackLayoutChanged) {
-            updatePillStack(true);
+            updatePillStack(true, true);
         }
     }
 
@@ -422,10 +422,10 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
 
     public void showPillStack() {
         this.showPillStack = true;
-        updatePillStack(true);
+        updatePillStack(true, true);
     }
 
-    private void updatePillStack(boolean animate) {
+    private void updatePillStack(boolean animate, boolean rebuild) {
         if (showPillStack && !PillStackConfig.getActivePills().isEmpty()) {
             boolean justCreated = false;
             if (pillStackView == null) {
@@ -455,15 +455,19 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
                 }
             }
 
-            view.clearPills();
-            int indexToSelect = 0;
-            for (int i = 0; i < PillStackConfig.getActivePills().size(); i++) {
-                Integer pillId = PillStackConfig.getActivePills().get(i);
-                BasePill pill = getPill(pillId);
-                if (pill != null) {
-                    view.addPill(pill);
-                    if (pillId == PillStackConfig.getLastActivePillId()) {
-                        indexToSelect = view.getPillsCount() - 1;
+            final ArrayList<PillRegistry.PillInfo> sources = new ArrayList<>();
+            for (Integer pillId : PillStackConfig.getActivePills()) {
+                PillRegistry.PillInfo info = PillRegistry.getPillInfo(pillId);
+                if (info != null && info.creator() != null) {
+                    sources.add(info);
+                }
+            }
+            if (rebuild || !view.isBuiltFrom(sources)) {
+                view.clearPills();
+                for (PillRegistry.PillInfo info : sources) {
+                    BasePill pill = info.creator().create(getContext(), resourcesProvider);
+                    if (pill != null) {
+                        view.addPill(info, pill);
                     }
                 }
             }
@@ -482,7 +486,7 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
                     removeView(view);
                 }
             } else {
-                view.setCurrentIndex(indexToSelect);
+                view.selectPill(PillStackConfig.getLastActivePillId());
             }
         } else if (pillStackView != null) {
             final PillStackView view = pillStackView;
@@ -497,15 +501,6 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
                 removeView(view);
             }
         }
-    }
-
-    @Nullable
-    private BasePill getPill(Integer pillId) {
-        PillRegistry.PillInfo info = PillRegistry.getPillInfo(pillId);
-        if (info != null && info.creator() != null) {
-            return info.creator().create(getContext(), resourcesProvider);
-        }
-        return null;
     }
 
     private long closeButtonHideDuration = -1;
