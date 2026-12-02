@@ -47640,7 +47640,7 @@ public class ChatActivity extends BaseFragment implements
                 updateCompactResources();
             }
             if (!setup && ThemeEditorView.getInstance() == null) {
-                Theme.refreshThemeColors(true, true);
+                Theme.refreshThemeColors(true, true, true);
             } else {
                 AndroidUtilities.runOnUIThread(() -> NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetNewTheme, false, true, true));
             }

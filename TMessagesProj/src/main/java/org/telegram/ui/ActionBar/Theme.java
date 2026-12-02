@@ -5974,6 +5974,11 @@ public class Theme {
     }
 
     public static void refreshThemeColors(boolean bg, boolean messages) {
+        refreshThemeColors(bg, messages, false);
+    }
+
+    public static void refreshThemeColors(boolean bg, boolean messages, boolean notifyOnlyIfChanged) {
+        final SparseIntArray previousColors = currentColors;
         // build the new table aside and publish it at once: getColor() never sees a half-filled table, and the live
         // SparseIntArray is never mutated while it is being read (a concurrent put corrupts its key order)
         final SparseIntArray colors = currentColorsNoAccent.clone();
@@ -5994,8 +5999,23 @@ public class Theme {
         applyDialogsTheme();
         applyProfileTheme();
         applyChatTheme(false, bg);
+        if (notifyOnlyIfChanged && sameColors(previousColors, colors)) {
+            return;
+        }
         boolean checkNavigationBarColor = !hasPreviousTheme;
         AndroidUtilities.runOnUIThread(() -> NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetNewTheme, false, checkNavigationBarColor, true));
+    }
+
+    private static boolean sameColors(SparseIntArray a, SparseIntArray b) {
+        if (a == null || b == null || a.size() != b.size()) {
+            return false;
+        }
+        for (int i = 0, size = a.size(); i < size; i++) {
+            if (a.keyAt(i) != b.keyAt(i) || a.valueAt(i) != b.valueAt(i)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public static boolean hasHue(int color) {
