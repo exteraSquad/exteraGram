@@ -99,6 +99,7 @@ public class SettingsRegistry {
             "Appearance-M3Styles-ChatHeader",
             "Appearance-M3Styles-NavigationBar",
             "hideNavigationBarLabels",
+            "eventType",
             "Appearance-M3Styles-FloatingButton",
             "Appearance-Sections",
             "glassOutlineStyle",

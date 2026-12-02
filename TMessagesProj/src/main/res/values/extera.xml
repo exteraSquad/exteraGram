@@ -336,6 +336,11 @@
     <string name="MainMenuHiddenItems">Hidden Menu Items</string>
     <string name="MainMenuAddDivider">Add Divider</string>
     <string name="MainMenuRemoveSettingsInfo">Settings cannot be hidden while the bottom navigation bar is disabled.</string>
+    <string name="DrawerIconSet">Icon Set</string>
+    <string name="DependsOnTheDate">Depends on the Date</string>
+    <string name="NewYear">New Year</string>
+    <string name="ValentinesDay">Valentine\'s Day</string>
+    <string name="Halloween">Halloween</string>
 
     <!-- Icon Packs -->
     <string name="IconPacks">Icon Packs</string>

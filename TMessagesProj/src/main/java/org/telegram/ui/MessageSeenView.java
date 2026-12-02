@@ -81,6 +81,7 @@ public class MessageSeenView extends FrameLayout implements Theme.Colorable {
 
         titleView = new SimpleTextView(context);
         titleView.setTextSize(16);
+        titleView.setTypeface(AndroidUtilities.regular());
         titleView.setEllipsizeByGradient(true);
         titleView.setRightPadding(AndroidUtilities.dp(62));
 
@@ -394,6 +395,7 @@ public class MessageSeenView extends FrameLayout implements Theme.Colorable {
 
             nameView = new SimpleTextView(context);
             nameView.setTextSize(16);
+            nameView.setTypeface(AndroidUtilities.regular());
             nameView.setEllipsizeByGradient(!LocaleController.isRTL);
             nameView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             ThemeBind.textColor(nameView, Theme.key_actionBarDefaultSubmenuItem);
@@ -404,6 +406,7 @@ public class MessageSeenView extends FrameLayout implements Theme.Colorable {
 
             readView = new TextView(context);
             readView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            readView.setTypeface(AndroidUtilities.regular());
             readView.setLines(1);
             readView.setEllipsize(TextUtils.TruncateAt.END);
             readView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);

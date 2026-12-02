@@ -1382,7 +1382,7 @@ public class VoiceFieldOverlay extends View {
         languageShown = languageName;
         if (languageShort != null) { // [ASR-VARIANTS] the variant goes when the pill and Send don't fit beside ⚙
             final float room = field.right - (field.left + dp(2) + GEAR_W + dp(8))
-                - (!paused && hasText ? dp(8) + dp(12) + dp(22) + dp(8) + labelPaint.measureText(org.telegram.messenger.LocaleController.getString(R.string.Send)) + dp(16) : 0);
+                - (!paused && hasText ? dp(8) + dp(12) + dp(18) + dp(6) + labelPaint.measureText(org.telegram.messenger.LocaleController.getString(R.string.Send)) + dp(16) : 0);
             if (dp(12) + dp(18) + dp(6) + labelPaint.measureText(languageName) + dp(8) + dp(8) + dp(13) > room) languageShown = languageShort;
         }
         final String label = languageShown != null ? languageShown : DETECTING;
@@ -1459,7 +1459,7 @@ public class VoiceFieldOverlay extends View {
             // anchored to the pill's place, not langRect: emptied mid-pause, it threw the still fading Send to the
             // screen's left edge, over ⚙ (both flickered); and Send leaves with the language pill, not after it
             final float sl = sendAfter + dp(8);
-            sendTextRect.set(sl, bottom - h, sl + dp(12) + dp(22) + dp(8) + labelPaint.measureText(send) + dp(16), bottom);
+            sendTextRect.set(sl, bottom - h, sl + dp(12) + dp(18) + dp(6) + labelPaint.measureText(send) + dp(16), bottom);
             if (sendTextGlass == null) sendTextGlass = delegate.createGlass(this);
             final float se = sendTextT * sendTextT * (3 - 2 * sendTextT), sa = a * sendTextT * lv;
             canvas.save();
@@ -1469,13 +1469,13 @@ public class VoiceFieldOverlay extends View {
             if (sendTextIcon == null) sendTextIcon = getContext().getResources().getDrawable(R.drawable.voice_field_send_text).mutate();
             sendTextIcon.setColorFilter(new PorterDuffColorFilter(fg, PorterDuff.Mode.SRC_IN));
             sendTextIcon.setAlpha((int) (255 * sa));
-            final int ix = (int) (sendTextRect.left + dp(12)), iy = (int) (sendTextRect.centerY() - dp(11));
-            sendTextIcon.setBounds(ix, iy, ix + dp(22), iy + dp(22));
+            final int ix = (int) (sendTextRect.left + dp(12)), iy = (int) (sendTextRect.centerY() - dp(9));
+            sendTextIcon.setBounds(ix, iy, ix + dp(18), iy + dp(18));
             sendTextIcon.draw(canvas);
             final int la = labelPaint.getAlpha();
             labelPaint.setAlpha((int) (255 * sa));
             final Paint.FontMetrics fm = labelPaint.getFontMetrics();
-            canvas.drawText(send, sendTextRect.left + dp(12) + dp(22) + dp(8), sendTextRect.centerY() - (fm.ascent + fm.descent) / 2f, labelPaint);
+            canvas.drawText(send, sendTextRect.left + dp(12) + dp(18) + dp(6), sendTextRect.centerY() - (fm.ascent + fm.descent) / 2f, labelPaint);
             labelPaint.setAlpha(la);
             canvas.restore();
         } else {

@@ -108,22 +108,25 @@ public class MessagePrivateSeenView extends FrameLayout {
         ThemeBind.textColor(loadingView, ThemeBind.multAlpha(Theme.key_dialogTextBlack, .7f), resourcesProvider);
         loadingView.setText(text);
         loadingView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-        addView(loadingView, LayoutHelper.createFrame(96, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL, 40, -1, 8, 0));
+        loadingView.setTypeface(AndroidUtilities.regular());
+        addView(loadingView, LayoutHelper.createFrame(96, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL, 42, -1, 8, 0));
 
         valueLayout = new LinearLayout(context);
         valueLayout.setOrientation(LinearLayout.HORIZONTAL);
         valueLayout.setAlpha(0f);
-        addView(valueLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL, 38, 0, 8, 0));
+        addView(valueLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL, 40, 0, 8, 0));
 
         valueTextView = new TextView(context);
         ThemeBind.textColor(valueTextView, Theme.key_dialogTextBlack, resourcesProvider);
         valueTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        valueTextView.setTypeface(AndroidUtilities.regular());
         valueLayout.addView(valueTextView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL, 0, -1, 0, 0));
 
         premiumTextView = new TextView(context);
         ThemeBind.fillBackground(premiumTextView, Theme.createRoundRectDrawable(dp(20), Theme.multAlpha(Theme.getColor(Theme.key_divider, resourcesProvider), .75f)), ThemeBind.multAlpha(Theme.key_divider, .75f), resourcesProvider);
         ThemeBind.textColor(premiumTextView, Theme.key_dialogTextBlack, resourcesProvider);
         premiumTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
+        premiumTextView.setTypeface(AndroidUtilities.regular());
         premiumTextView.setPadding(dp(5.33f), dp(2), dp(5.33f), dp(2.33f));
         valueLayout.addView(premiumTextView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL, 4, 0, 0, 0));
 
@@ -366,19 +369,19 @@ public class MessagePrivateSeenView extends FrameLayout {
             minWidth = 0;
             if (type == TYPE_SEEN) {
                 final long date = System.currentTimeMillis();
-                minWidth = Math.max(minWidth, dp(40 + 96 + 8));
-                minWidth = Math.max(minWidth, dp(40 + 8) + valueTextView.getPaint().measureText(LocaleController.getString(R.string.PmReadUnknown)));
-                minWidth = Math.max(minWidth, dp(40 + 16 + 8) + valueTextView.getPaint().measureText(LocaleController.getString(R.string.PmRead) + premiumTextView.getPaint().measureText(LocaleController.getString(R.string.PmReadShowWhen))));
-                minWidth = Math.max(minWidth, dp(40 + 8) + valueTextView.getPaint().measureText(LocaleController.formatString(R.string.PmReadTodayAt, LocaleController.getInstance().getFormatterDay().format(new Date(date)))));
+                minWidth = Math.max(minWidth, dp(42 + 96 + 8));
+                minWidth = Math.max(minWidth, dp(42 + 8) + valueTextView.getPaint().measureText(LocaleController.getString(R.string.PmReadUnknown)));
+                minWidth = Math.max(minWidth, dp(42 + 16 + 8) + valueTextView.getPaint().measureText(LocaleController.getString(R.string.PmRead) + premiumTextView.getPaint().measureText(LocaleController.getString(R.string.PmReadShowWhen))));
+                minWidth = Math.max(minWidth, dp(42 + 8) + valueTextView.getPaint().measureText(LocaleController.formatString(R.string.PmReadTodayAt, LocaleController.getInstance().getFormatterDay().format(new Date(date)))));
                 if (messageDiff > 60 * 60 * 24) {
-                    minWidth = Math.max(minWidth, dp(40 + 8) + valueTextView.getPaint().measureText(LocaleController.formatString(R.string.PmReadYesterdayAt, LocaleController.getInstance().getFormatterDay().format(new Date(date)))));
+                    minWidth = Math.max(minWidth, dp(42 + 8) + valueTextView.getPaint().measureText(LocaleController.formatString(R.string.PmReadYesterdayAt, LocaleController.getInstance().getFormatterDay().format(new Date(date)))));
                 }
                 if (messageDiff > 60 * 60 * 24 * 2) {
-                    minWidth = Math.max(minWidth, dp(40 + 8) + valueTextView.getPaint().measureText(LocaleController.formatString(R.string.PmReadDateTimeAt, LocaleController.getInstance().getFormatterDayMonth().format(new Date(date)), LocaleController.getInstance().getFormatterDay().format(new Date(date)))));
-                    minWidth = Math.max(minWidth, dp(40 + 8) + valueTextView.getPaint().measureText(LocaleController.formatString(R.string.PmReadDateTimeAt, LocaleController.getInstance().getFormatterYear().format(new Date(date)), LocaleController.getInstance().getFormatterDay().format(new Date(date)))));
+                    minWidth = Math.max(minWidth, dp(42 + 8) + valueTextView.getPaint().measureText(LocaleController.formatString(R.string.PmReadDateTimeAt, LocaleController.getInstance().getFormatterDayMonth().format(new Date(date)), LocaleController.getInstance().getFormatterDay().format(new Date(date)))));
+                    minWidth = Math.max(minWidth, dp(42 + 8) + valueTextView.getPaint().measureText(LocaleController.formatString(R.string.PmReadDateTimeAt, LocaleController.getInstance().getFormatterYear().format(new Date(date)), LocaleController.getInstance().getFormatterDay().format(new Date(date)))));
                 }
             } else {
-                minWidth = dp(40 + 8) + valueTextView.getPaint().measureText(valueTextView.getText().toString());
+                minWidth = dp(42 + 8) + valueTextView.getPaint().measureText(valueTextView.getText().toString());
             }
         }
 

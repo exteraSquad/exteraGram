@@ -20,6 +20,7 @@ import android.os.Build
 import android.view.View
 import androidx.core.content.ContextCompat
 import com.exteragram.messenger.*
+import com.exteragram.messenger.drawer.MainMenuHelper
 import com.exteragram.messenger.drawer.MainMenuItem
 import com.exteragram.messenger.drawer.ensureSettingsVisibility
 import com.exteragram.messenger.drawer.getDefaultMainMenuLayout
@@ -64,7 +65,8 @@ class AppNavigationPreferencesActivity : BasePreferencesActivity() {
         PREDICTIVE_BACK_ANIMATION,
         TRANSITION_ANIMATION,
         TABLET_MODE,
-        HIDE_NAVIGATION_BAR_LABELS;
+        HIDE_NAVIGATION_BAR_LABELS,
+        EVENT_ICONS;
 
         companion object {
             private const val BASE_ID = 150
@@ -85,6 +87,7 @@ class AppNavigationPreferencesActivity : BasePreferencesActivity() {
     private lateinit var tabletModeOptions: Array<CharSequence>
     private lateinit var bottomNavigationModes: Array<CharSequence>
     private lateinit var transitionAnimations: Array<CharSequence>
+    private lateinit var eventIconSets: Array<CharSequence>
 
     companion object {
         private const val DIVIDER_BASE_ID = -2000
@@ -108,6 +111,13 @@ class AppNavigationPreferencesActivity : BasePreferencesActivity() {
             getString(R.string.Default),
             getString(R.string.TransitionAnimationAosp),
             getString(R.string.TransitionAnimationSpring)
+        )
+        eventIconSets = arrayOf(
+            getString(R.string.DependsOnTheDate),
+            getString(R.string.Default),
+            getString(R.string.NewYear),
+            getString(R.string.ValentinesDay),
+            getString(R.string.Halloween)
         )
     }
 
@@ -210,6 +220,7 @@ class AppNavigationPreferencesActivity : BasePreferencesActivity() {
         items.add(UItem.asHeader(getString(R.string.AppNavigation)))
         items.add(uCheck(AppNavigationItem.DRAWER.id, getString(R.string.NavigationDrawer), navigationDrawer, linkAlias = "navigationDrawer"))
         items.addIf(navigationDrawer, uCheck(AppNavigationItem.IMMERSIVE_ANIMATION.id, getString(R.string.NavigationDrawerImmersiveAnimation), immersiveDrawerAnimation, linkAlias = "immersiveDrawerAnimation"))
+        items.add(uButton(AppNavigationItem.EVENT_ICONS.id, getString(R.string.DrawerIconSet), value = eventIconSets[eventType.coerceIn(0, eventIconSets.lastIndex)], linkAlias = "eventType"))
         items.add(UItem.asShadow(getString(R.string.NavigationDrawerInfo)))
 
         addMenuSection(items, adapter, getString(R.string.MainMenuItems), mainMenuLayout, true)
@@ -254,7 +265,7 @@ class AppNavigationPreferencesActivity : BasePreferencesActivity() {
 
     private fun createMenuItem(id: Int, info: ItemInfo?): UItem? = when {
         id <= DIVIDER_BASE_ID || id == MainMenuItem.DIVIDER.id -> uButton(id, getString(R.string.ArticleCommandDivider), icon = R.drawable.msg_block, searchable = false)
-        info != null -> uButton(id, info.name, icon = info.iconRes, searchable = false)
+        info != null -> uButton(id, info.name, icon = MainMenuItem.getById(id)?.let { MainMenuHelper.eventIcon(it, info.iconRes) } ?: info.iconRes, searchable = false)
         else -> null
     }?.apply { object2 = reorderIcon }
 
@@ -337,6 +348,16 @@ class AppNavigationPreferencesActivity : BasePreferencesActivity() {
                             SharedConfig.setAnimationsEnabled(true)
                         }
                     }
+                AppNavigationItem.EVENT_ICONS ->
+                    showListDialog(
+                        item, eventIconSets,
+                        intArrayOf(R.drawable.msg_calendar2, R.drawable.msg_block, R.drawable.msg_settings_ny, R.drawable.msg_saved_14, R.drawable.msg_contacts_hw),
+                        getString(R.string.DrawerIconSet), eventType,
+                        { i ->
+                            eventType = i
+                            notificationCenter.postNotificationName(NotificationCenter.mainUserInfoChanged)
+                        }
+                    )
                 AppNavigationItem.TABLET_MODE ->
                     showListDialog(item, tabletModeOptions, getString(R.string.TabletMode), tabletMode) { i ->
                         tabletMode = i

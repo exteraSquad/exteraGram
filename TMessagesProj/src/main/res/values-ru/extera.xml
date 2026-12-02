@@ -384,6 +384,11 @@
     <string name="MainMenuHiddenItems">Скрытые элементы</string>
     <string name="MainMenuAddDivider">Добавить разделитель</string>
     <string name="MainMenuRemoveSettingsInfo">Настройки нельзя скрыть, если отключена нижняя панель навигации.</string>
+    <string name="DrawerIconSet">Набор иконок</string>
+    <string name="DependsOnTheDate">Зависит от даты</string>
+    <string name="NewYear">Новый год</string>
+    <string name="ValentinesDay">День св. Валентина</string>
+    <string name="Halloween">Хэллоуин</string>
 
     <!-- Перевод -->
     <string name="TranslationProvider">Сервис перевода</string>
