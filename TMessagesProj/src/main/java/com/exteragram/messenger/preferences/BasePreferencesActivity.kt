@@ -37,6 +37,7 @@ import org.telegram.messenger.R
 import org.telegram.messenger.SavedMessagesController
 import org.telegram.tgnet.TLRPC
 import org.telegram.ui.ActionBar.ActionBar
+import org.telegram.ui.ActionBar.ActionBarMenuSubItem
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Cells.CheckBoxCell
@@ -54,8 +55,11 @@ import org.telegram.ui.Components.UniversalAdapter
 import org.telegram.ui.Components.UniversalRecyclerView
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory
 import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl
+import org.telegram.ui.Dictation.DictationController
+import org.telegram.ui.Gifts.GiftMarketMorphMenu
 import java.util.ArrayList
 import kotlin.math.roundToInt
+import androidx.core.graphics.withTranslation
 
 abstract class BasePreferencesActivity : BaseFragment() {
 
@@ -74,6 +78,9 @@ abstract class BasePreferencesActivity : BaseFragment() {
     private var pinnedHeaderVisible = true
     private var pinnedHeaderAnimator: ValueAnimator? = null
     private var topInset = AndroidUtilities.statusBarHeight
+    private var listMenu: GiftMarketMorphMenu? = null
+    private val listMenuLocation = IntArray(2)
+    private val listMenuParentLocation = IntArray(2)
 
     override fun createView(context: Context): View {
         initializeOptionStrings()
@@ -196,6 +203,15 @@ abstract class BasePreferencesActivity : BaseFragment() {
         Bulletin.removeDelegate(this)
     }
 
+    override fun onBackPressed(invoked: Boolean): Boolean {
+        val menu = listMenu
+        if (menu != null && menu.isAttachedToWindow && !menu.isClosing) {
+            if (invoked) menu.close(null)
+            return false
+        }
+        return super.onBackPressed(invoked)
+    }
+
     abstract fun getTitle(): String
 
     protected open fun initializeOptionStrings() {}
@@ -231,14 +247,97 @@ abstract class BasePreferencesActivity : BaseFragment() {
         skipIfValueNotUpdated: Boolean = true
     ) {
         parentActivity ?: return
-        PopupUtils.showDialog(options, icons, title, currentValue, context, { i ->
-            if (skipIfValueNotUpdated && currentValue == i) return@showDialog
+        val onItemClick = PopupUtils.OnItemClickListener { i ->
+            if (skipIfValueNotUpdated && currentValue == i) return@OnItemClickListener
             onSelected.onClick(i)
 
             val view = listView.findViewByItemId(item.id)
             if (view is TextCell) view.setValue(options[i], true)
             listView.adapter?.update(true)
-        }, resourceProvider, useRadioCell)
+        }
+        if (showListMenu(item.id, options, icons, currentValue, onItemClick)) return
+        PopupUtils.showDialog(options, icons, title, currentValue, context, onItemClick, resourceProvider, useRadioCell)
+    }
+
+    private fun showListMenu(
+        itemId: Int,
+        options: Array<out CharSequence>,
+        icons: IntArray?,
+        currentValue: Int,
+        onItemClick: PopupUtils.OnItemClickListener
+    ): Boolean {
+        val container = fragmentView as? FrameLayout ?: return false
+        val cell = listView.findViewByItemId(itemId) as? TextCell ?: return false
+        if (cell.valueTextView.visibility != View.VISIBLE) return false
+        if (listMenu?.let { it.isAttachedToWindow && !it.isClosing } == true) return true
+
+        val anchor = View(context)
+        container.addView(anchor, FrameLayout.LayoutParams(0, 0, Gravity.TOP or Gravity.LEFT))
+        placeListMenuAnchor(anchor, cell)
+
+        lateinit var menu: GiftMarketMorphMenu
+        menu = GiftMarketMorphMenu(context, anchor, resourceProvider) { canvas ->
+            canvas.drawColor(getThemedColor(Theme.key_windowBackgroundGray))
+            listView.getLocationInWindow(listMenuLocation)
+            menu.getLocationInWindow(listMenuParentLocation)
+            canvas.withTranslation(
+                (listMenuLocation[0] - listMenuParentLocation[0]).toFloat(),
+                (listMenuLocation[1] - listMenuParentLocation[1]).toFloat()
+            ) {
+                listView.draw(this)
+            }
+        }
+        val visibleHeight = listView.height - listView.paddingTop - listView.paddingBottom - dp(16f)
+        menu.setMinWidth(220)
+            .setMaxHeight((visibleHeight / AndroidUtilities.density).toInt())
+            .setAnchorFill(0)
+            .setKeepAnchorBackground(true)
+            .setAnchorSync { (listView.findViewByItemId(itemId) as? TextCell)?.let { placeListMenuAnchor(anchor, it) } }
+
+        val textColor = getThemedColor(Theme.key_windowBackgroundWhiteBlackText)
+        options.forEachIndexed { i, option ->
+            val icon = icons?.getOrNull(i) ?: 0
+            val action = Runnable { onItemClick.onClick(i) }
+            if (icon != 0) {
+                val row = ActionBarMenuSubItem(context, 2, false, false, resourceProvider)
+                row.setTextAndIcon(option, icon)
+                row.setChecked(i == currentValue)
+                menu.addRow(row, 48, action)
+            } else {
+                menu.addRow(DictationController.makeCheckRow(context, option, textColor, i == currentValue), 44, action)
+            }
+        }
+        menu.setOnClosed {
+            container.removeView(anchor)
+            if (listMenu === menu) listMenu = null
+        }
+        container.addView(menu, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply {
+            bottomMargin = listView.paddingBottom
+        })
+        listMenu = menu
+        menu.open()
+        return true
+    }
+
+    private fun placeListMenuAnchor(anchor: View, cell: TextCell) {
+        val container = anchor.parent as? View ?: return
+        val value = cell.valueTextView
+        container.getLocationInWindow(listMenuParentLocation)
+        cell.getLocationInWindow(listMenuLocation)
+        val textWidth = value.finalWidth()
+        val textLeft = if (LocaleController.isRTL) value.left else value.right - textWidth
+        val width = textWidth + dp(12f)
+        val height = dp(34f)
+        val left = listMenuLocation[0] - listMenuParentLocation[0] + textLeft - dp(6f)
+        val top = listMenuLocation[1] - listMenuParentLocation[1] + (cell.height - height) / 2
+        if (anchor.left == left && anchor.top == top && anchor.width == width && anchor.height == height) return
+        (anchor.layoutParams as FrameLayout.LayoutParams).also {
+            it.leftMargin = left
+            it.topMargin = top
+            it.width = width
+            it.height = height
+        }
+        anchor.layout(left, top, left + width, top + height)
     }
 
     protected fun showRestartBulletin() {

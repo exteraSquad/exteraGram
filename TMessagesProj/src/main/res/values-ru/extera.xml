@@ -341,6 +341,7 @@
     <string name="HeaderBlurDefault">Обычное</string>
     <string name="HeaderBlurProgressive">Прогрессивное</string>
     <string name="HeaderBlurFade">Градиент</string>
+    <string name="HeaderBlurStyleBlurOff">Размытие сейчас выключено, поэтому стили шапки выглядят одинаково.</string>
     <string name="ForceSnow">Принудительный снег</string>
     <string name="ForceSnowInfo">Падающий снег появится в верхней панели, боковом меню и на фоне чатов.</string>
 

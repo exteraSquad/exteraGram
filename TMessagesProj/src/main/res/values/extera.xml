@@ -448,6 +448,7 @@
     <string name="HeaderBlurDefault">Default</string>
     <string name="HeaderBlurProgressive">Progressive</string>
     <string name="HeaderBlurFade">Fade</string>
+    <string name="HeaderBlurStyleBlurOff">Blur is currently off, so the header blur styles look the same.</string>
     <string name="ForceSnow">Force Snowflakes</string>
     <string name="ForceSnowInfo">Falling snowflakes will appear in the action bar, side menu, and chat backgrounds.</string>
 

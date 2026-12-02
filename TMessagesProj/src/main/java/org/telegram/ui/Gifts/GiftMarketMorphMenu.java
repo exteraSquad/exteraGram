@@ -12,12 +12,15 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 
 import androidx.annotation.NonNull;
+
+import com.exteragram.messenger.utils.ui.UIUtil;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
@@ -115,7 +118,12 @@ public class GiftMarketMorphMenu extends FrameLayout {
         if (!lightContent) return;
         sub.setColors(0xFFFFFFFF, 0xFFFFFFFF);
         sub.setSelectorColor(0x26FFFFFF);
-        sub.setBackground(Theme.createSelectorDrawable(0x26FFFFFF, Theme.RIPPLE_MASK_ALL));
+        setRowBackground(sub, 0x26FFFFFF);
+    }
+
+    private static void setRowBackground(View row, int color) {
+        row.setBackground(Theme.createSelectorDrawable(color, Theme.RIPPLE_MASK_ALL));
+        UIUtil.removeScaleStateListAnimator(row);
     }
 
     /** Inset of the anchor's visible shape inside its view (e.g. the ⋮ circle keeps 2 dp rim room). */
@@ -205,6 +213,16 @@ public class GiftMarketMorphMenu extends FrameLayout {
         return closing;
     }
 
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (closing) return false;
+        if (ev.getActionMasked() == MotionEvent.ACTION_DOWN && !to.contains(ev.getX(), ev.getY())) {
+            close(null);
+            return true;
+        }
+        return super.dispatchTouchEvent(ev);
+    }
+
     /** Check-mark row (sort / filter choice); the action runs as the menu starts folding back. */
     public GiftMarketMorphMenu addCheck(CharSequence text, boolean checked, Runnable action) {
         final ActionBarMenuSubItem sub = new ActionBarMenuSubItem(getContext(), 1, false, false, rp);
@@ -213,7 +231,7 @@ public class GiftMarketMorphMenu extends FrameLayout {
         sub.setChecked(checked);
         sub.setColors(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, rp), Theme.getColor(Theme.key_actionBarDefaultSubmenuItemIcon, rp));
         sub.setSelectorColor(Theme.multAlpha(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, rp), .12f));
-        sub.setBackground(Theme.createSelectorDrawable(Theme.multAlpha(textColor, .08f), Theme.RIPPLE_MASK_ALL));
+        setRowBackground(sub, Theme.multAlpha(textColor, .08f));
         sub.setOnClickListener(v -> close(action));
         styleRow(sub);
         column.addView(sub, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
@@ -230,7 +248,7 @@ public class GiftMarketMorphMenu extends FrameLayout {
 
     /** [DICTATION] a custom row (e.g. custom-emoji icon + title); the action runs as the menu starts folding back. */
     public GiftMarketMorphMenu addRow(View row, int heightDp, Runnable action) {
-        row.setBackground(Theme.createSelectorDrawable(lightContent ? 0x26FFFFFF : Theme.multAlpha(textColor, .08f), Theme.RIPPLE_MASK_ALL));
+        setRowBackground(row, lightContent ? 0x26FFFFFF : Theme.multAlpha(textColor, .08f));
         if (action != null) row.setOnClickListener(v -> close(action));
         column.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, heightDp));
         return this;
@@ -253,7 +271,7 @@ public class GiftMarketMorphMenu extends FrameLayout {
             }
             if (v instanceof ActionBarMenuSubItem) {
                 v.setMinimumWidth(0);
-                v.setBackground(Theme.createSelectorDrawable(Theme.multAlpha(textColor, .08f), Theme.RIPPLE_MASK_ALL));
+                setRowBackground(v, Theme.multAlpha(textColor, .08f));
                 styleRow((ActionBarMenuSubItem) v);
             }
             column.addView(v, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
@@ -278,7 +296,7 @@ public class GiftMarketMorphMenu extends FrameLayout {
         back.setTextAndIcon(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.Back), org.telegram.messenger.R.drawable.msg_arrow_back);
         back.setPadding(dp(18), 0, dp(18), 0);
         back.setColors(textColor, Theme.getColor(Theme.key_actionBarDefaultSubmenuItemIcon, rp));
-        back.setBackground(Theme.createSelectorDrawable(lightContent ? 0x26FFFFFF : Theme.multAlpha(textColor, .08f), Theme.RIPPLE_MASK_ALL));
+        setRowBackground(back, lightContent ? 0x26FFFFFF : Theme.multAlpha(textColor, .08f));
         styleRow(back);
         back.setOnClickListener(v -> closePage());
         page.addView(back, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, heightDp));
@@ -288,7 +306,7 @@ public class GiftMarketMorphMenu extends FrameLayout {
         for (int i = 0; i < rows.size(); i++) {
             final View row = rows.get(i);
             final Runnable action = actions.get(i);
-            row.setBackground(Theme.createSelectorDrawable(lightContent ? 0x26FFFFFF : Theme.multAlpha(textColor, .08f), Theme.RIPPLE_MASK_ALL));
+            setRowBackground(row, lightContent ? 0x26FFFFFF : Theme.multAlpha(textColor, .08f));
             if (action != null) row.setOnClickListener(v -> close(action));
             page.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, heightDp));
         }
@@ -376,7 +394,9 @@ public class GiftMarketMorphMenu extends FrameLayout {
         if (growUp && overlapBottom > 0) maxH = Math.min(maxH, overlapBottom - overlapTop); // [MENU-OVERLAP] may cover what's below
         else if (growUp && from.top > 0) maxH = Math.min(maxH, (int) from.top - dp(16)); // never past the top of the screen
         if (!growUp && getHeight() > 0) maxH = Math.min(maxH, getHeight() - dp(16)); // [DICTATION] never taller than the screen
-        final int w = Math.max(minWidth, column.getMeasuredWidth() + extraWidth), h = Math.min(column.getMeasuredHeight(), Math.max(dp(48), maxH));
+        int w = Math.max(minWidth, column.getMeasuredWidth() + extraWidth);
+        if (getWidth() > 0) w = Math.min(w, getWidth() - dp(16));
+        final int h = Math.min(column.getMeasuredHeight(), Math.max(dp(48), maxH));
         // grows from the anchor's near corner: left-anchored on the left half, right-anchored on the right half
         float l = from.centerX() > getWidth() / 2f ? from.right - w : from.left;
         if (l + w > getWidth() - dp(8)) l = getWidth() - dp(8) - w;

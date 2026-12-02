@@ -17,6 +17,7 @@ package com.exteragram.messenger.preferences.appearance
 import android.content.Context
 import android.os.Build
 import android.view.View
+import androidx.annotation.StringRes
 import com.exteragram.messenger.*
 import com.exteragram.messenger.appicons.AppIcon
 import com.exteragram.messenger.appicons.AppIconController
@@ -333,6 +334,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
                     headerBlurStyle = headerBlurStyles[i]
                     updateHeaderFade()
                     parentLayout.rebuildFragments(0)
+                    showBlurOffBulletin(R.string.HeaderBlurStyleBlurOff)
                 }
             AppearanceItem.GLASS_MESSAGE_MENU -> {
                 toggleBooleanSettingAndRefresh(item) { glassMessageMenu = it }
@@ -436,10 +438,14 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
     )
 
     private fun handleGlassMessageMenuChange() {
-        if (!glassMessageMenu || SharedConfig.chatBlurEnabled()) return
+        if (glassMessageMenu) showBlurOffBulletin(R.string.GlassMessageMenuBlurOff)
+    }
+
+    private fun showBlurOffBulletin(@StringRes text: Int) {
+        if (SharedConfig.chatBlurEnabled()) return
         BulletinFactory.of(this).createSimpleBulletin(
             R.raw.info,
-            getString(R.string.GlassMessageMenuBlurOff),
+            getString(text),
             getString(R.string.Enable),
             SharedConfig::toggleChatBlur
         ).show()
