@@ -65,6 +65,7 @@ import org.telegram.ui.Components.Forum.ForumUtilities;
 import org.telegram.ui.Components.PhotoBubbleClip;
 import org.telegram.ui.Components.Premium.PremiumGradient;
 import org.telegram.ui.Components.RecyclerListView;
+import org.telegram.ui.Components.ScamDrawable;
 import org.telegram.ui.Components.Text;
 import org.telegram.ui.FilterCreateActivity;
 import org.telegram.ui.NotificationsSettingsActivity;
@@ -131,6 +132,7 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
 
     private boolean drawCheck;
     private boolean drawPremium;
+    private boolean drawSpam;
 
     private boolean showPremiumBlocked;
     private final AnimatedFloat premiumBlockedT = new AnimatedFloat(this, 0, 350, CubicBezierInterpolator.EASE_OUT_QUINT);
@@ -433,6 +435,7 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
         drawNameLock = false;
         drawCheck = false;
         drawPremium = false;
+        drawSpam = false;
 
         if (encryptedChat != null) {
             drawNameLock = true;
@@ -469,9 +472,13 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
                 nameLeft = dp(11);
             }
             nameLockTop = dp(21);
-            drawCheck = user.verified;
-            drawPremium = !savedMessages && MessagesController.getInstance(currentAccount).isPremiumUser(user);
-            updateStatus(drawCheck, BadgesController.INSTANCE.getBadge(user), user, null, false);
+            drawSpam = isSpamMarked(user);
+            drawCheck = !drawSpam && user.verified;
+            drawPremium = !drawSpam && !savedMessages && MessagesController.getInstance(currentAccount).isPremiumUser(user);
+            updateStatus(drawCheck, user, null, false);
+            if (drawSpam) {
+                Theme.dialogs_spamDrawable.checkText();
+            }
         } else if (contact != null) {
             dialog_id = 0;
             if (!LocaleController.isRTL) {
@@ -636,6 +643,13 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
                 nameWidth -= statusDrawable.getIntrinsicWidth();
             }
         }
+        if (drawSpam) {
+            final int w = dp(6) + Theme.dialogs_spamDrawable.getIntrinsicWidth();
+            nameWidth -= w;
+            if (LocaleController.isRTL) {
+                nameLeft += w;
+            }
+        }
 
         if (nameWidth < 0) {
             nameWidth = 0;
@@ -794,10 +808,21 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
         }
     }
 
+    // a private chat the server marked as spam: the SPAM badge replaces the verified mark, premium star and emoji status
+    private boolean isSpamMarked(TLRPC.User user) {
+        return user != null && encryptedChat == null && !savedMessages && MessagesController.getInstance(currentAccount).isDialogSpam(user.id);
+    }
+
+    public void updateStatus(boolean verified, TLRPC.User user, TLRPC.Chat chat, boolean animated) {
+        updateStatus(verified, BadgesController.INSTANCE.getBadge(user), user, chat, animated);
+    }
+
     public void updateStatus(boolean verified, BadgeDTO badge, TLRPC.User user, TLRPC.Chat chat, boolean animated) {
         statusDrawable.center = LocaleController.isRTL;
-
-        if (allowEmojiStatus && user != null && !savedMessages && DialogObject.getEmojiStatusDocumentId(user.emoji_status) != 0) {
+        if (isSpamMarked(user)) {
+            statusDrawable.set((Drawable) null, animated);
+            statusDrawable.setColor(Theme.getColor(Theme.key_chats_verifiedBackground, resourcesProvider));
+        } else if (allowEmojiStatus && user != null && !savedMessages && DialogObject.getEmojiStatusDocumentId(user.emoji_status) != 0) {
             statusDrawable.set(DialogObject.getEmojiStatusDocumentId(user.emoji_status), animated);
             statusDrawable.setColor(Theme.getColor(Theme.key_chats_verifiedBackground, resourcesProvider));
         } else if (allowEmojiStatus && chat != null && !savedMessages && DialogObject.getEmojiStatusDocumentId(chat.emoji_status) != 0) {
@@ -1017,6 +1042,22 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
             }
             setDrawableBounds(statusDrawable, x, nameTop + (nameLayout.getHeight() - statusDrawable.getIntrinsicHeight()) / 2f);
             statusDrawable.draw(canvas);
+
+            if (drawSpam) {
+                final ScamDrawable spamDrawable = Theme.dialogs_spamDrawable;
+                if (LocaleController.isRTL) {
+                    if (nameLayout.getLineLeft(0) == 0) {
+                        x = nameLeft - dp(6) - spamDrawable.getIntrinsicWidth();
+                    } else {
+                        float w = nameLayout.getLineWidth(0);
+                        x = (int) (nameLeft + nameWidth - Math.ceil(w) - dp(6) - spamDrawable.getIntrinsicWidth());
+                    }
+                } else {
+                    x = (int) (nameLeft + nameLayout.getLineRight(0) + dp(6));
+                }
+                setDrawableBounds(spamDrawable, x, nameTop + (nameLayout.getHeight() - spamDrawable.getIntrinsicHeight()) / 2f);
+                spamDrawable.draw(canvas);
+            }
         }
 
         if (ad != null && adText != null && adBackgroundPaint != null) {

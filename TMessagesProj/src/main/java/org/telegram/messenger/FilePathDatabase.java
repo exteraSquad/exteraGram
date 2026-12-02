@@ -374,14 +374,18 @@ public class FilePathDatabase {
         boolean[] res = new boolean[]{false};
         postRunnable(() -> {
             ensureDatabaseCreated();
+            SQLiteCursor cursor = null;
             try {
-                SQLiteCursor cursor = database.queryFinalized("SELECT document_id FROM paths WHERE path = '" + path + "'");
+                cursor = database.queryFinalized("SELECT document_id FROM paths WHERE path = ?", path);
                 if (cursor.next()) {
                     res[0] = true;
                 }
             } catch (Exception e) {
                 FileLog.e(e);
             } finally {
+                if (cursor != null) {
+                    cursor.dispose();
+                }
                 syncLatch.countDown();
             }
         });
@@ -431,7 +435,7 @@ public class FilePathDatabase {
         int messageType = 0;
         SQLiteCursor cursor = null;
         try {
-            cursor = database.queryFinalized("SELECT dialog_id, message_id, message_type FROM paths_by_dialog_id WHERE path = '" + shield(file.getPath()) + "'");
+            cursor = database.queryFinalized("SELECT dialog_id, message_id, message_type FROM paths_by_dialog_id WHERE path = ?", shield(file.getPath()));
             if (cursor.next()) {
                 dialogId = cursor.longValue(0);
                 messageId = cursor.intValue(1);
@@ -461,15 +465,22 @@ public class FilePathDatabase {
 
     public void removeFiles(List<CacheModel.FileInfo> filesToRemove) {
         postRunnable(() -> {
+            SQLitePreparedStatement state = null;
             try {
                 ensureDatabaseCreated();
                 database.beginTransaction();
+                state = database.executeFast("DELETE FROM paths_by_dialog_id WHERE path = ?");
                 for (int i = 0; i < filesToRemove.size(); i++) {
-                    database.executeFast("DELETE FROM paths_by_dialog_id WHERE path = '" + shield(filesToRemove.get(i).file.getPath()) + "'").stepThis().dispose();
+                    state.requery();
+                    state.bindString(1, shield(filesToRemove.get(i).file.getPath()));
+                    state.step();
                 }
             } catch (Throwable e) {
                 FileLog.e(e);
             } finally {
+                if (state != null) {
+                    state.dispose();
+                }
                 database.commitTransaction();
             }
         });
@@ -536,13 +547,16 @@ public class FilePathDatabase {
             ensureDatabaseCreated();
             SQLiteCursor cursor = null;
             try {
-                cursor = database.queryFinalized("SELECT flags FROM paths WHERE path = '" + path + "'");
+                cursor = database.queryFinalized("SELECT flags FROM paths WHERE path = ?", path);
                 if (cursor.next()) {
                     res[0] = (cursor.intValue(0) & FLAG_LOCALLY_CREATED) != 0;
                 }
             } catch (Exception e) {
                 FileLog.e(e);
             } finally {
+                if (cursor != null) {
+                    cursor.dispose();
+                }
                 syncLatch.countDown();
                 if (cursor != null) {
                     cursor.dispose();

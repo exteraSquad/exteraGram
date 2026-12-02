@@ -119,7 +119,6 @@ android {
 
         externalNativeBuild {
             cmake {
-                version = '4.0.0+'
                 arguments '-DANDROID_PLATFORM=android-23' //, '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
             }
         }
@@ -130,7 +129,10 @@ android {
         localeFilters += ["zz"]
     }
 
-    externalNativeBuild.cmake.path 'jni/CMakeLists.txt'
+    externalNativeBuild.cmake {
+        path 'jni/CMakeLists.txt'
+        version '3.22.1'
+    }
 
     sourceSets {
         main {
@@ -314,6 +316,7 @@ repositories {
 }
 
 dependencies {
+    testImplementation 'junit:junit:4.13.2'
     implementation "org.jetbrains.kotlin:kotlin-stdlib:2.3.20"
     implementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0"
     implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0"
@@ -405,12 +408,14 @@ dependencies {
         exclude group: 'ru.noties', module: 'jlatexmath-android'
     }
 
-    api project(":TMessagesProj_Modules:media3:media-lib-exoplayer")
-    api project(":TMessagesProj_Modules:media3:media-lib-exoplayer-dash")
-    api project(":TMessagesProj_Modules:media3:media-lib-exoplayer-hls")
-    api project(":TMessagesProj_Modules:media3:media-lib-decoder-ffmpeg")
-    api project(":TMessagesProj_Modules:media3:media-lib-session")
-    api project(':jlatexmath')
+    implementation 'androidx.media3:media3-exoplayer:1.11.1'
+    implementation 'androidx.media3:media3-exoplayer-dash:1.11.1'
+    implementation 'androidx.media3:media3-exoplayer-hls:1.11.1'
+    implementation 'androidx.media3:media3-decoder-ffmpeg:1.11.1'
+    implementation 'androidx.media3:media3-session:1.11.1'
+    implementation project(':TMessagesProj_Modules:jlatexmath')
+    implementation project(':TMessagesProj_Modules:webrtc')
+    implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
 
     fullImplementation 'com.linkedin.dexmaker:dexmaker:2.28.6'
     fullImplementation 'org.mvel:mvel2:2.5.4.Final'

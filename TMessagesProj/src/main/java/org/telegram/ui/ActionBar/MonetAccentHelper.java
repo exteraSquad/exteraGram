@@ -137,7 +137,6 @@ public final class MonetAccentHelper {
     }
 
     private static boolean fillAccentValues(Theme.ThemeInfo themeInfo, Theme.ThemeAccent accent, int index, boolean invalidatePatternCache) {
-        File oldWallpaperFile = accent.getPathToWallpaper();
         int accentColor = MonetUtils.getSystemAccentColor(index, themeInfo.isDark());
         Theme.ThemeAccent sourceAccent = getSourceAccent(themeInfo, accent.id);
 
@@ -161,10 +160,6 @@ public final class MonetAccentHelper {
             accent.patternSlug = "";
             accent.patternIntensity = 0;
             accent.patternMotion = false;
-        }
-        if (invalidatePatternCache) {
-            deleteCachedWallpaper(oldWallpaperFile);
-            deleteCachedWallpaper(accent.getPathToWallpaper());
         }
         return invalidatePatternCache && hasRemotePatternWallpaper(accent);
     }

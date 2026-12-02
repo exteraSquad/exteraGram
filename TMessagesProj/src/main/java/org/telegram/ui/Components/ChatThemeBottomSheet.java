@@ -41,6 +41,7 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.LinearSmoothScroller;
 import androidx.recyclerview.widget.RecyclerView;
 
+import org.telegram.utils.wallpaper.WallpaperFiles;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.ChatThemeController;
@@ -414,7 +415,7 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
                     applyTextView.setText(LocaleController.getString(R.string.ChatResetTheme));
                 } else {
                     applyTextView.setText(LocaleController.getString(R.string.ChatApplyTheme));
-                    if (chat != null && boostsStatus != null && boostsStatus.level < chatActivity.getMessagesController().channelWallpaperLevelMin) {
+                    if (chat != null && boostsStatus != null && boostsStatus.level < chatActivity.getMessagesController().config.channelWallpaperLevelMin.get()) {
                         showSubText = true;
                         SpannableStringBuilder text = new SpannableStringBuilder("l");
                         if (lockSpan == null) {
@@ -422,7 +423,7 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
                             lockSpan.setTopOffset(1);
                         }
                         text.setSpan(lockSpan, 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                        text.append(" ").append(LocaleController.formatPluralString("ReactionLevelRequiredBtn", chatActivity.getMessagesController().channelWallpaperLevelMin));
+                        text.append(" ").append(LocaleController.formatPluralString("ReactionLevelRequiredBtn", chatActivity.getMessagesController().config.channelWallpaperLevelMin.get()));
                         applySubTextView.setText(text);
                     }
                 }
@@ -1107,7 +1108,7 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
         if (checkingBoostsLevel) {
             return;
         }
-        if (boostsStatus != null && boostsStatus.level < chatActivity.getMessagesController().channelWallpaperLevelMin) {
+        if (boostsStatus != null && boostsStatus.level < chatActivity.getMessagesController().config.channelWallpaperLevelMin.get()) {
             chatActivity.getMessagesController().getBoostsController().userCanBoostChannel(chatActivity.getDialogId(), boostsStatus, canApplyBoost -> {
                 if (getContext() == null) {
                     return;
@@ -1269,7 +1270,7 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
                                 String wallpaperLink = line.substring(4);
                                 Uri uri = Uri.parse(wallpaperLink);
                                 themeInfo.slug = uri.getQueryParameter("slug");
-                                themeInfo.pathToWallpaper = new File(ApplicationLoader.getFilesDirFixed(), Utilities.MD5(wallpaperLink) + ".wp").getAbsolutePath();
+                                themeInfo.pathToWallpaper = WallpaperFiles.themePicture(wallpaperLink).getAbsolutePath();
 
                                 String mode = uri.getQueryParameter("mode");
                                 if (mode != null) {

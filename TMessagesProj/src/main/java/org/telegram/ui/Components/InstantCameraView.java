@@ -129,7 +129,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
 
     private int currentAccount = UserConfig.selectedAccount;
     private InstantViewCameraContainer cameraContainer;
-    private Delegate delegate;
+    private final InstantCameraViewBase.Delegate delegate;
     private Paint paint;
     private RectF rect;
     private final FlashViews.ImageViewInvertable switchCameraButton;
@@ -269,7 +269,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
 
 
     @SuppressLint("ClickableViewAccessibility")
-    public InstantCameraView(Context context, Delegate delegate, Theme.ResourcesProvider resourcesProvider, boolean isNewDesign) {
+    public InstantCameraView(Context context, InstantCameraViewBase.Delegate delegate, Theme.ResourcesProvider resourcesProvider, boolean isNewDesign) {
         super(context);
         buttonsSizePx = dp(isNewDesign ? 24 : 28);
 
@@ -1603,9 +1603,6 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
 
     @Deprecated // used for old Camera1 API only
     private boolean allowBigSizeCamera() {
-        if (SharedConfig.bigCameraForRound) {
-            return true;
-        }
         if (SharedConfig.deviceIsAboveAverage()) {
             return true;
         }
@@ -3131,7 +3128,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
     }
 
     private String createFragmentShaderV2(Size previewSize) {
-        if (SharedConfig.deviceIsLow() || !allowBigSizeCamera() || previewSize != null && Math.max(previewSize.getHeight(), previewSize.getWidth()) * 0.7f < MessagesController.getInstance(currentAccount).roundVideoSize) {
+        if (SharedConfig.deviceIsLow() || !allowBigSizeCamera() || previewSize != null && Math.max(previewSize.getHeight(), previewSize.getWidth()) * 0.7f < SystemUtils.getRoundVideoResolution()) {
             return "#extension GL_OES_EGL_image_external : require\n" +
                     "precision highp float;\n" +
                     "varying vec2 vTextureCoord;\n" +
@@ -3466,20 +3463,6 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
         return cameraReady && xReady && cameraThread != null;
     }
 
-    public interface Delegate {
-
-        View getFragmentView();
-        void sendMedia(MediaController.PhotoEntry entry, VideoEditedInfo videoEditedInfo, boolean notify, int scheduleDate, int scheduleRepeatPeriod, boolean b1, long stars);
-        Activity getParentActivity();
-        int getClassGuid();
-        long getDialogId();
-
-        default boolean isSecretChat() {
-            return false;
-        }
-
-        default boolean isInScheduleMode() {
-            return false;
-        }
+    public interface Delegate extends InstantCameraViewBase.Delegate {
     }
 }
