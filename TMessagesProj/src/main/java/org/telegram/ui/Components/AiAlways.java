@@ -23,6 +23,8 @@ import android.text.TextUtils;
 import android.util.Base64;
 import android.view.View;
 
+import com.exteragram.messenger.ai.TelegramAiReplacement;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.DialogObject;
@@ -203,8 +205,8 @@ public class AiAlways {
 
     // ---------------------------------------------------------------- the rewrite (the sheet's own request)
 
-    /** Rewrites {@code text} with the stored setting. {@code done(result, error)} on the UI thread; returns the request id. */
-    public static int request(int account, CharSequence text, Setting s, Utilities.Callback2<CharSequence, TLRPC.TL_error> done) {
+    /** Rewrites {@code text} with the stored setting. {@code done(result, error)} on the UI thread; returns the cancel action. */
+    public static Runnable request(int account, CharSequence text, Setting s, Utilities.Callback2<CharSequence, TLRPC.TL_error> done) {
         final TLRPC.TL_textWithEntities from = new TLRPC.TL_textWithEntities();
         final CharSequence[] message = new CharSequence[]{text};
         from.entities = MediaDataController.getInstance(account).getEntities(message, true);
@@ -215,13 +217,28 @@ public class AiAlways {
         req.emojify = s.emojify;
         req.translate_to_lang = s.lang;
         req.tone = s.tone instanceof TL_aicompose.inputAiComposeToneSingleUse ? s.tone : normalizeTone(s.tone);
-        return ConnectionsManager.getInstance(account).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> {
+        if (TelegramAiReplacement.replacesEditor(account)) {
+            return TelegramAiReplacement.compose(req, findTone(account, req.tone), null, res -> {
+                if (res == null || res.result_text == null || TextUtils.isEmpty(res.result_text.text)) {
+                    done.run(null, new TLRPC.TL_error());
+                    return;
+                }
+                done.run(MessageObject.formatTextWithEntities(res.result_text), null);
+            }, (errorCode, errorMessage) -> {
+                final TLRPC.TL_error error = new TLRPC.TL_error();
+                error.code = errorCode;
+                error.text = errorMessage;
+                done.run(null, error);
+            });
+        }
+        final int reqId = ConnectionsManager.getInstance(account).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> {
             if (err != null || res == null || res.result_text == null) {
                 done.run(null, err != null ? err : new TLRPC.TL_error());
                 return;
             }
             done.run(MessageObject.formatTextWithEntities(res.result_text), null);
         });
+        return () -> ConnectionsManager.getInstance(account).cancelRequest(reqId, true);
     }
 
     // ---------------------------------------------------------------- send button effects

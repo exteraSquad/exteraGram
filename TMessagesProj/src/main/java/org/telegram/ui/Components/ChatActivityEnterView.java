@@ -9574,7 +9574,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     // (DictationRebuild, height on the same clock), then sent normally. Failure: wave stops, text stays, toast, no send.
     private AiAlways.SendFx aiFx;
     private org.telegram.ui.Dictation.DictationRebuild aiRebuild;
-    private int aiReqId = -1;
+    private Runnable aiReqCancel;
     private boolean aiBusy, aiBypass;
     private Runnable aiSendRunnable;
     private long aiSentUptime;
@@ -9823,8 +9823,8 @@ public class ChatActivityEnterView extends FrameLayout implements
             aiFx.setBusy(true);
         }
         final CharSequence src = new SpannableStringBuilder(ed);
-        aiReqId = AiAlways.request(currentAccount, src, setting, (result, err) -> {
-            aiReqId = -1;
+        aiReqCancel = AiAlways.request(currentAccount, src, setting, (result, err) -> {
+            aiReqCancel = null;
             if (!aiBusy) return; // cancelled
             final Editable now = messageEditText != null ? messageEditText.getText() : null;
             if (now == null || !original.equals(now.toString())) {
@@ -9866,9 +9866,9 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     private void aiAlwaysCancel(boolean error) {
-        if (aiReqId >= 0) {
-            ConnectionsManager.getInstance(currentAccount).cancelRequest(aiReqId, true);
-            aiReqId = -1;
+        if (aiReqCancel != null) {
+            aiReqCancel.run();
+            aiReqCancel = null;
         }
         if (aiSendRunnable != null) {
             AndroidUtilities.cancelRunOnUIThread(aiSendRunnable);

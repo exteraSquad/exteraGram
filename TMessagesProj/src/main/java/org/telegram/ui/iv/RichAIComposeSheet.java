@@ -19,6 +19,8 @@ import android.widget.TextView;
 
 import androidx.recyclerview.widget.DefaultItemAnimator;
 
+import com.exteragram.messenger.ai.TelegramAiReplacement;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
@@ -60,6 +62,7 @@ public class RichAIComposeSheet extends BottomSheetWithRecyclerListView {
 
     private boolean loading;
     private int reqId;
+    private Runnable aiReplacementCancel;
     private TL_iv.RichMessage result;
 
     public RichAIComposeSheet(Context context, int currentAccount, Theme.ResourcesProvider resourcesProvider, Utilities.Callback<TL_iv.RichMessage> onAddToPage) {
@@ -186,6 +189,21 @@ public class RichAIComposeSheet extends BottomSheetWithRecyclerListView {
         final TL_aicompose.inputAiComposeToneSingleUse tone = new TL_aicompose.inputAiComposeToneSingleUse();
         tone.custom_prompt = prompt;
         req.tone = tone;
+        if (TelegramAiReplacement.replacesEditor(currentAccount)) {
+            aiReplacementCancel = TelegramAiReplacement.generateRich(prompt, res -> {
+                loading = false;
+                aiReplacementCancel = null;
+                button.setLoading(false);
+                showResult(res.result);
+            }, (errorCode, errorMessage) -> {
+                loading = false;
+                aiReplacementCancel = null;
+                button.setLoading(false);
+                AndroidUtilities.shakeViewSpring(button, 4);
+            });
+            AndroidUtilities.hideKeyboard(promptCell.editText);
+            return;
+        }
         reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             loading = false;
             reqId = 0;
@@ -224,6 +242,10 @@ public class RichAIComposeSheet extends BottomSheetWithRecyclerListView {
         if (reqId != 0) {
             ConnectionsManager.getInstance(currentAccount).cancelRequest(reqId, true);
             reqId = 0;
+        }
+        if (aiReplacementCancel != null) {
+            aiReplacementCancel.run();
+            aiReplacementCancel = null;
         }
         AndroidUtilities.hideKeyboard(promptCell.editText);
         super.dismiss();

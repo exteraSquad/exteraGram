@@ -1993,8 +1993,9 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
             fixedTextLoading = true;
         }
 
-        requestId = ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> {
+        final Utilities.Callback2<TLRPC.TL_composedRichMessageWithAI, TLRPC.TL_error> onResult = (res, err) -> {
             requestId = -1;
+            aiFallbackCancel = null;
 
             loading = false;
             if (err != null && ("SUMMARY_FLOOD_PREMIUM".equalsIgnoreCase(err.text) || "AICOMPOSE_FLOOD_PREMIUM".equalsIgnoreCase(err.text))) {
@@ -2038,7 +2039,19 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
             }
 
             adapter.update(true);
-        });
+        };
+        if (TelegramAiReplacement.replacesEditor(currentAccount) && TelegramAiReplacement.canComposeRich(textRich)) {
+            if (aiFallbackCancel != null) {
+                aiFallbackCancel.run();
+            }
+            aiFallbackCancel = TelegramAiReplacement.composeRich(req, textRich, tab == TAB_STYLE ? styleTabs.getSelectedTone() : translateToneObj, from_lang, res -> onResult.run(res, null), (errorCode, errorMessage) -> {
+                AiController.showErrorBulletin(bulletinContainer, resourcesProvider, errorCode, errorMessage, null);
+                aiFallbackFailed = true;
+                onResult.run(null, null);
+            });
+        } else {
+            requestId = ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, AndroidUtilities::runOnUIThread, onResult);
+        }
 
         adapter.update(true);
     }
