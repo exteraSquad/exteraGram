@@ -35,6 +35,7 @@ final class FeedUnreadTracker {
 
     private final LongSparseArray<Integer> readInboxMaxByDialog = new LongSparseArray<>();
     private final LongSparseArray<Integer> pendingMaxReadId = new LongSparseArray<>();
+    private final LongSparseArray<HashSet<Integer>> deferredSeenIds = new LongSparseArray<>();
     private boolean flushScheduled;
     private final Runnable flushRunnable = this::flush;
 
@@ -71,7 +72,13 @@ final class FeedUnreadTracker {
         if (msg == null || msg.isSponsored()) {
             return false;
         }
-        return msg.getRealId() > getEffectiveReadInboxMax(msg.getDialogId());
+        long dialogId = msg.getDialogId();
+        int realId = msg.getRealId();
+        if (realId <= getEffectiveReadInboxMax(dialogId)) {
+            return false;
+        }
+        HashSet<Integer> deferred = deferredSeenIds.get(dialogId);
+        return deferred == null || !deferred.contains(realId);
     }
 
     private int getEffectiveReadInboxMax(long dialogId) {
@@ -108,9 +115,28 @@ final class FeedUnreadTracker {
         return count;
     }
 
+    void deferPostSeen(long dialogId, int realId) {
+        if (dialogId == 0 || realId <= 0 || realId <= getEffectiveReadInboxMax(dialogId)) {
+            return;
+        }
+        HashSet<Integer> deferred = deferredSeenIds.get(dialogId);
+        if (deferred == null) {
+            deferred = new HashSet<>();
+            deferredSeenIds.put(dialogId, deferred);
+        }
+        deferred.add(realId);
+    }
+
     void onPostSeen(long dialogId, int realId) {
         if (dialogId == 0 || realId <= 0) {
             return;
+        }
+        HashSet<Integer> deferred = deferredSeenIds.get(dialogId);
+        if (deferred != null) {
+            deferredSeenIds.remove(dialogId);
+            for (int deferredId : deferred) {
+                realId = Math.max(realId, deferredId);
+            }
         }
         if (realId <= getEffectiveReadInboxMax(dialogId)) {
             return;
@@ -201,6 +227,7 @@ final class FeedUnreadTracker {
         }
         for (Long dialogId : covered) {
             pendingMaxReadId.remove(dialogId);
+            deferredSeenIds.remove(dialogId);
         }
         if (pendingMaxReadId.isEmpty() && flushScheduled) {
             AndroidUtilities.cancelRunOnUIThread(flushRunnable);

@@ -498,6 +498,7 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
         long dialogId = messageObject.getDialogId();
         int realId = messageObject.getRealId();
         if (!isUnreadStartLoaded(dialogId)) {
+            unreadTracker.deferPostSeen(dialogId, realId);
             return;
         }
         FeedTimelineLoader.Cursor start = activeTimeline.unreadStarts.get(dialogId);
