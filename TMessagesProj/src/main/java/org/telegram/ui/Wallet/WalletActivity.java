@@ -386,6 +386,7 @@ public class WalletActivity extends UniversalFragment implements NotificationCen
             openWalletQrScanner();
         });
         final SimpleActionBarMenuItem otherItem = menu.addItem(1, R.drawable.ic_ab_other);
+        otherItem.setOpensMenuOnClick(true);
         otherItem.setOnClickListener(v -> {
             final GramWallet wallet = GramWallet.getInstance(currentAccount);
             final ItemOptions o = ItemOptions.makeOptions(WalletActivity.this, v, true);

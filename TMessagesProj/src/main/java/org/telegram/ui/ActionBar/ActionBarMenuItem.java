@@ -412,7 +412,7 @@ public class ActionBarMenuItem extends FrameLayout {
                             popupWindow.dismiss(allowCloseAnimation);
                         }
                     }
-                } else if (!(tag instanceof Integer)) {
+                } else if (!(tag instanceof Integer) || overlayShown && overlay.getContent() != popupLayout) {
                     // a row with an action of its own, e.g. opening a nested page of the menu, which stays open
                     selected.performClick();
                 } else {
@@ -537,14 +537,14 @@ public class ActionBarMenuItem extends FrameLayout {
 
     /** Presses the item of the open sub menu under the finger of a gesture on this button. */
     private void selectMenuViewUnder(MotionEvent event) {
-        getLocationOnScreen(location);
-        final float screenX = event.getX() + location[0];
-        final float screenY = event.getY() + location[1];
         selectedMenuView = null;
         final ActionBarPopupWindow.ActionBarPopupWindowLayout layout = getGestureMenuLayout();
         if (layout == null) {
             return;
         }
+        getLocationOnScreen(location);
+        final float screenX = event.getX() + location[0];
+        final float screenY = event.getY() + location[1];
         for (int a = 0; a < layout.getItemsCount(); a++) {
             View child = layout.getItemAt(a);
             Object tag = child.getTag();

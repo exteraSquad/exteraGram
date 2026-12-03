@@ -2313,7 +2313,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         headerMoreItem = simpleActionBar.createMenu().addItem(HEADER_MORE, R.drawable.ic_ab_other);
         headerMoreItem.setContentDescription(getString(R.string.AccDescrMoreOptions));
         headerMoreItem.setShown(false, false);
-        headerMotionItem = simpleActionBar.getMenu().addItem(HEADER_MOTION, headerMotionIcon = new MotionPhotoDrawable());
+        headerMoreItem.setOpensMenuOnClick(true);
+        headerMotionItem =simpleActionBar.getMenu().addItem(HEADER_MOTION, headerMotionIcon = new MotionPhotoDrawable());
         headerMotionItem.setContentDescription(getString(R.string.AccDescrMoreOptions));
         headerMotionItem.setShown(false, false);
         headerSearchItem = simpleActionBar.getMenu().addItem(HEADER_SEARCH, R.drawable.outline_header_search);
@@ -2322,6 +2323,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         headerOptionsItem = simpleActionBar.getMenu().addItem(HEADER_OPTIONS, R.drawable.ic_ab_other);
         headerOptionsItem.setContentDescription(getString(R.string.AccDescrMoreOptions));
         headerOptionsItem.setShown(false, false);
+        headerOptionsItem.setOpensMenuOnClick(true);
         updateSimpleHeaderColors();
 
         // the ⋮ menu's items (the gallery toggles them); never shown itself, the header's ⋮ opens them as its glass menu
@@ -9056,6 +9058,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             return;
         }
         super.onBackPressed();
+    }
+
+    @Override
+    protected boolean isBackClosingSheet() {
+        return passcodeView.getVisibility() != View.VISIBLE && !photoLayout.cameraOpened && currentAttachLayout != photoPreviewLayout
+            && !(simpleHeader && simpleActionBar != null && simpleActionBar.hasBackAction()) && !actionBar.isSearchFieldVisible()
+            && !(getCommentView() != null && getCommentView().isPopupShowing());
     }
 
     public EditTextEmoji getCommentView() {

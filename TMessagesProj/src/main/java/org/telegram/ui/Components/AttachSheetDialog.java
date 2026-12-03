@@ -69,6 +69,9 @@ import org.telegram.ui.Components.inset.WindowAnimatedInsetsProvider;
 import org.telegram.ui.Components.inset.WindowInsetsStateHolder;
 import org.telegram.utils.glass.GlassEngine;
 
+import com.exteragram.messenger.utils.ui.SheetTouchUiHelper;
+import com.exteragram.messenger.utils.ui.predictiveback.PredictiveBackSheetHelper;
+
 import java.util.ArrayList;
 
 /**
@@ -145,6 +148,7 @@ public abstract class AttachSheetDialog extends Dialog {
 
     private OnDismissListener onHideListener;
     private WindowVisibilityManager windowVisibilityManager;
+    private final PredictiveBackSheetHelper predictiveBack;
 
     public AttachSheetDialog(Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context, R.style.TransparentDialog);
@@ -176,6 +180,10 @@ public abstract class AttachSheetDialog extends Dialog {
 
         container = new RootView(context);
         focusSink = new View(context);
+        predictiveBack = new PredictiveBackSheetHelper(this, () -> dimBehind ? dimBehindAlpha : 0, this::isBackClosingSheet, () -> {
+            container.cancelCurrentAnimation();
+            onSheetDragged();
+        }, container::animateSheetBack);
         container.setClipChildren(false);
         container.setClipToPadding(false);
         if (Build.VERSION.SDK_INT >= 30) {
@@ -352,6 +360,7 @@ public abstract class AttachSheetDialog extends Dialog {
         if (changed) {
             sheetInsets = next;
             keyboardVisible = next.ime > dp(20);
+            predictiveBack.update();
         }
         // after the snapshot: the holder's frame callback reads it; below API 30 the keyboard's motion is the compat
         // follow's (see startCompatImeFollow), the holder takes its inset at once
@@ -862,6 +871,7 @@ public abstract class AttachSheetDialog extends Dialog {
     public class RootView extends FrameLayout implements NestedScrollingParent, Theme.Colorable {
 
         private final NestedScrollingParentHelper nestedScrollingParentHelper;
+        private final SheetTouchUiHelper touchHelper;
         private final Paint backgroundPaint = new Paint();
         private AnimatorSet currentAnimation;
         private boolean maybeStartTracking;
@@ -870,6 +880,7 @@ public abstract class AttachSheetDialog extends Dialog {
         public RootView(Context context) {
             super(context);
             nestedScrollingParentHelper = new NestedScrollingParentHelper(this);
+            touchHelper = new SheetTouchUiHelper(context);
             setWillNotDraw(false);
         }
 
@@ -1072,12 +1083,18 @@ public abstract class AttachSheetDialog extends Dialog {
             if (dismissed) {
                 return false;
             }
+            if (touchHelper.isTrackingOutsideTap()) {
+                if (touchHelper.onOutsideTapEvent(ev)) {
+                    onDismissWithTouchOutside();
+                }
+                return true;
+            }
             if (onContainerTouchEvent(ev)) {
                 return true;
             }
             if (canDismissWithTouchOutside() && ev != null && (ev.getAction() == MotionEvent.ACTION_DOWN || ev.getAction() == MotionEvent.ACTION_MOVE) && !maybeStartTracking && ev.getPointerCount() == 1) {
                 if (isTouchOutside(ev.getX(), ev.getY())) {
-                    onDismissWithTouchOutside();
+                    touchHelper.startOutsideTap(ev);
                     return true;
                 }
                 startedTrackingPointerId = ev.getPointerId(0);
@@ -1096,6 +1113,11 @@ public abstract class AttachSheetDialog extends Dialog {
 
         private boolean isTouchOutside(float x, float y) {
             return isTouchOutsideSheet(x, y);
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent ev) {
+            return touchHelper.dispatchTouchEvent(this, ev, !dismissed, super::dispatchTouchEvent);
         }
 
         @Override
@@ -1265,6 +1287,7 @@ public abstract class AttachSheetDialog extends Dialog {
         @Override
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
+            predictiveBack.attach();
             Bulletin.addDelegate(this, new Bulletin.Delegate() {
                 @Override
                 public int getTopOffset(int tag) {
@@ -1279,6 +1302,8 @@ public abstract class AttachSheetDialog extends Dialog {
             Bulletin.removeDelegate(this);
             resetKeyboardState();
             recycleDragVelocity();
+            touchHelper.reset();
+            predictiveBack.detach();
         }
 
         @Override
@@ -1752,7 +1777,7 @@ public abstract class AttachSheetDialog extends Dialog {
 
     @Override
     public boolean dispatchTouchEvent(@NonNull MotionEvent ev) {
-        if (dismissed) {
+        if (dismissed || predictiveBack.isInProgress()) {
             return false;
         }
         trackDragVelocity(ev);
@@ -1855,6 +1880,10 @@ public abstract class AttachSheetDialog extends Dialog {
 
     protected void onDismissWithTouchOutside() {
         dismiss();
+    }
+
+    protected boolean isBackClosingSheet() {
+        return true;
     }
 
     /** Measures a child of the root other than the sheet; {@code height} is the window's. */
