@@ -824,7 +824,7 @@ def _make_super_bridge(java_name):
     return bridge
 
 
-def _install_super_bridge(pyclass):
+def _install_super_bridge(pyclass, *, last=False):
     previous_bridge = getattr(pyclass, "__jsuper_bridge_base__", None)
     bases = tuple(base for base in pyclass.__bases__ if base is not previous_bridge)
 
@@ -839,7 +839,7 @@ def _install_super_bridge(pyclass):
         return
 
     bridge_base = type(f"{pyclass.__name__}JavaSuper", (object,), bridge_attrs)
-    pyclass.__bases__ = (bridge_base,) + bases
+    pyclass.__bases__ = bases + (bridge_base,) if last else (bridge_base,) + bases
     pyclass.__jsuper_bridge_base__ = bridge_base
 
 
@@ -1372,6 +1372,21 @@ class Base:
     __jclass_build_hooks_cache__ = None
     __jowner__ = None
     __jowner_from_caller__ = False
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        cls.__jproxy_class__ = None
+        cls.__jproxy_interceptor__ = None
+        cls.__jresolved_methods__ = None
+        cls.__jresolved_constructors__ = None
+        cls.__jresolved_fields__ = None
+        cls.__jmethod_dispatch__ = None
+        cls.__jconstructor_dispatch__ = None
+        cls.__jclass_build_hooks_cache__ = None
+        if cls.__jbaseclass__ is not None:
+            cls.__jproxy_custom_name__ = cls.__name__
+            cls.__jowner__ = _plugin_id_of_module(cls.__module__, by_path=True)
+            _install_super_bridge(cls, last=True)
 
     def __init__(self, *args, **kwargs):
         pass
