@@ -76,6 +76,8 @@ class DevServer:
     ADB_UIDS = (0, 2000)
     SOCKET_TIMEOUT = 600
     BUFFER_SIZE = 4096
+    ACCEPT_TIMEOUT = 0.5
+    STOP_JOIN_TIMEOUT = 2.0
 
     PYCHARM_DEBUGGER_DIR = os.path.join(
         FileLoader.getDirectory(FileLoader.MEDIA_DIR_FILES).getAbsolutePath(),
@@ -99,10 +101,12 @@ class DevServer:
             log(f"Server already running on localabstract:{cls.SOCKET_NAME}")
             return cls._server_thread
 
-        cls._server_thread = threading.Thread(target=cls._server_thread_function)
+        server_socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        cls._server_socket = server_socket
+        cls._is_running = True
+        cls._server_thread = threading.Thread(target=cls._server_thread_function, args=(server_socket,))
         cls._server_thread.daemon = True
         cls._server_thread.start()
-        cls._is_running = True
         _set_dev_mode(True)
         log(f"Server started in background thread on localabstract:{cls.SOCKET_NAME}")
         return cls._server_thread
@@ -118,15 +122,22 @@ class DevServer:
         if cls._active_debugging and cls._active_platform:
             cls.stop_remote_debugging(cls._active_platform)
 
-        if cls._server_socket:
+        server_socket, cls._server_socket = cls._server_socket, None
+        server_thread = cls._server_thread
+        cls._is_running = False
+        if server_socket:
             try:
-                cls._server_socket.close()
-                cls._server_socket = None
+                server_socket.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            try:
+                server_socket.close()
                 log("Server socket closed")
             except Exception as e:
                 log(f"Error closing server socket: {e}\n{traceback.format_exc()}")
+        if server_thread and server_thread is not threading.current_thread():
+            server_thread.join(cls.STOP_JOIN_TIMEOUT)
 
-        cls._is_running = False
         _set_dev_mode(False)
 
         debug_session = sys.modules.get("extera_utils.debug_session")
@@ -145,21 +156,16 @@ class DevServer:
         return True
 
     @classmethod
-    def _server_thread_function(cls):
-        cls._server_socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-
+    def _server_thread_function(cls, server_socket: socket.socket):
         try:
-            cls._server_socket.bind(cls._address())
-            cls._server_socket.listen(8)
+            server_socket.bind(cls._address())
+            server_socket.listen(8)
+            server_socket.settimeout(cls.ACCEPT_TIMEOUT)
             log(f"Server listening on localabstract:{cls.SOCKET_NAME}")
 
-            while cls._is_running:
+            while cls._is_running and cls._server_socket is server_socket:
                 try:
-                    sock = cls._server_socket
-                    if sock is None:
-                        break
-                    sock.settimeout(0.5)
-                    client_socket, _ = sock.accept()
+                    client_socket, _ = server_socket.accept()
                     uid = cls._peer_uid(client_socket)
                     if not cls._is_trusted_peer(uid):
                         log(f"Rejected connection from uid {uid}")
@@ -170,17 +176,16 @@ class DevServer:
                 except socket.timeout:
                     continue
                 except Exception as e:
-                    if cls._is_running:
+                    if cls._is_running and cls._server_socket is server_socket:
                         log(f"Accept error: {e}\n{traceback.format_exc()}")
 
         except Exception as e:
             log(f"Server error: {e}\n{traceback.format_exc()}")
         finally:
-            if cls._server_socket:
-                cls._server_socket.close()
+            server_socket.close()
+            if cls._server_socket is server_socket:
                 cls._server_socket = None
-
-            cls._is_running = False
+                cls._is_running = False
             log("Server thread terminated")
 
     @classmethod
