@@ -3090,7 +3090,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                                 fragment.setSearchString(str);
                                 presentFragment(fragment);
                             }
-                        } else {
+                        } else if (url instanceof URLSpan) {
                             final String urlFinal = ((URLSpan) url).getURL();
                             if (longPress) {
                                 BottomSheet.Builder builder = new BottomSheet.Builder(getParentActivity());

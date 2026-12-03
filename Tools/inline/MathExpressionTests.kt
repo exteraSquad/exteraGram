@@ -1,3 +1,5 @@
+import com.exteragram.messenger.inline.highlight.Highlight
+import com.exteragram.messenger.inline.highlight.Highlights
 import com.exteragram.messenger.inline.math.MathExpression
 import com.exteragram.messenger.inline.math.MathFormat
 import com.exteragram.messenger.inline.math.MathOptions
@@ -6,6 +8,7 @@ import com.exteragram.messenger.inline.rates.CurrencyRates
 import com.exteragram.messenger.inline.time.TimeZoneOptions
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.util.Locale
 
 private var passed = 0
 private val failures = ArrayList<String>()
@@ -118,6 +121,22 @@ private fun money(
 ) {
     val suggestion = MathExpression.suggestionAt(text, text.length, MathOptions('.', source, local, arithmetic))
     check("money(\"${escape(text)}\", $local)", expected, suggestion?.value?.replace(MathFormat.NO_BREAK_SPACE, ' '))
+}
+
+private fun highlights(text: String, vararg expected: String, options: MathOptions = fullOptions()) {
+    val found = Highlights.find(text, options).map { text.substring(it.start, it.end) }
+    check("highlights(\"${escape(text)}\")", expected.joinToString(" | "), found.joinToString(" | "))
+}
+
+private fun converted(
+    text: String,
+    expected: String?,
+    options: MathOptions = fullOptions(),
+    locale: Locale = Locale.US,
+    twelveHour: Boolean = false
+) {
+    val value = Highlights.find(text, options).firstOrNull()?.let { Highlights.convert(it, options, locale, twelveHour) }
+    check("converted(\"${escape(text)}\")", expected, value?.replace(MathFormat.NO_BREAK_SPACE, ' '))
 }
 
 private fun moneyText(value: Double, fractionDigits: Int, separator: Char = '.'): String? =
@@ -936,6 +955,242 @@ fun main() {
     section("known permissive units")
     full("5 км * 3 м =", "300 см")
     full("2024 г. =", "2.02 кг")
+
+    section("highlighted prices")
+    highlights("Costs 100€ or $50, not 500 ₽", "100€", "$50")
+    highlights("USD 100 and 100 usd", "USD 100", "100 usd")
+    highlights("1 000 $ for $5k", "1 000 $", "$5k")
+    highlights("A4 100 2023 ALL 15 фунтов")
+    highlights("100€", options = fullOptions(currencies = false))
+    converted("100€", "$125", MathOptions('.', fullRates, "USD"))
+    converted("5 €", "$6.25", MathOptions('.', fullRates, "USD"))
+    converted("50$", "10 GRAM", MathOptions('.', fullRates, "GRAM"))
+
+    section("highlighted units")
+    highlights("10 miles, 6 ft and 72°F", "10 miles", "6 ft", "72°F")
+    highlights("-5°F and −40 °F, 10-15°F", "-5°F", "−40 °F", "10-15°F")
+    highlights("5 lbs, 3 fl oz, 500 sqft, 60 mph, 6,1 дюйма", "5 lbs", "3 fl oz", "500 sqft", "60 mph", "6,1 дюйма")
+    highlights("10 km, 5 kg, 20°C, 90 min, 5 GB, 100 фунтов, 500 grams, top 5 in the world")
+    highlights("10 km, 5 m, 5g, 20°C, 100 kg, 10 m/s, 5 mg, 5 ft", "10 km", "20°C", "100 kg", options = fullOptions(imperial = true))
+    highlights("30° angle, 0 miles, 5milesaway")
+    highlights("10 miles", options = fullOptions(units = false))
+    converted("10 miles", "16.09 km")
+    converted("72°F", "22.22 °C")
+    converted("-40°F", "-40 °C")
+    converted("6 ft", "1.83 m")
+    converted("10 миль", "16.09 км", locale = Locale.forLanguageTag("ru"))
+    converted("100 kg", "220.46 lb", fullOptions(imperial = true))
+    converted("0°C", "32 °F", fullOptions(imperial = true))
+
+    section("highlighted times")
+    highlights("Stream at 18:00 UTC, 6pm EST and 6 PM PST", "18:00 UTC", "6pm EST", "6 PM PST")
+    highlights("в 18:00 мск, в 18.00 по мск, 18:00 (MSK)")
+    highlights("10:00 London time, 18:00 (UTC+3), 9:30 a.m. CET", "10:00 London time", "9:30 a.m. CET")
+    highlights("18.05.2026 UTC, 12:30:45 UTC, 18 UTC, 25:00 UTC, 13pm UTC, 18:00 привет, at 10:00 west gate")
+    highlights("в 19:00 по Москве", "19:00 по Москве", options = fullOptions(local = ZoneId.of("Europe/Berlin")))
+    highlights("18:00 (UTC+3)", "18:00 (UTC+3)", options = fullOptions(local = ZoneId.of("Europe/Berlin")))
+    highlights("18:00 UTC", options = fullOptions(zones = false))
+    converted("Stream at 18:00 UTC", "21:00")
+    converted("6pm EST", "02:00 (+1)")
+    converted("6pm EST", "2:00 am (+1)", twelveHour = true)
+    converted("10:00 London time", "13:00")
+    converted("в 19:00 по Москве", "17:00", fullOptions(local = ZoneId.of("Europe/Berlin")))
+
+    section("highlights mixed")
+    highlights("Flight at 18:00 UTC, 500 miles, $300 total", "18:00 UTC", "500 miles", "$300")
+
+    val wideRates = MathOptions('.', rates, "RUB", units = true, timeZones = TimeZoneOptions(moscow, winter, placeNames::get))
+
+    section("highlighted price boundaries")
+    highlights("$1,234.56 and 1.234,56 €", "$1,234.56", "1.234,56 €")
+    highlights("€ 50, 50 EUR. (100$)", "€ 50", "50 EUR", "100$")
+    highlights("100$-200$ or $100-$200", "100$-200$", "$100-$200")
+    highlights("A$100, US$100, 100USD, 100 USD/month", "US$100", "100USD", "100 USD")
+    val dollars = MathOptions('.', FakeRates(mapOf("USD" to 1.0, "CAD" to 0.75, "RUB" to 0.0125), setOf("USD", "CAD", "RUB")), "RUB")
+    highlights("C$5, CA$5, HK$5, abc$5, $5", "C$5", "CA$5", "$5", options = dollars)
+    converted("C$100", "RUB6,000", dollars)
+    highlights("Um 12:00 ist das, 10:30 est, 9:00 cet, 6 pm est, 12:00 IST", "6 pm est", "12:00 IST")
+    highlights("$100 USD, 100 USD 200 EUR", "$100 USD", "100 USD", "200 EUR")
+    highlights("100 $ 200, ID 100 USD", "100 $", "100 USD")
+    highlights("500 GBP, £500, 500 gbp, 10 BTC", "500 GBP", "£500", "10 BTC", options = wideRates)
+    highlights("100 TRY, TRY 100, 10 ALL, ALL 10", "100 TRY", options = wideRates)
+    highlights("0$, 1 000 000 000 000 $, +7 999 123-45-67")
+
+    section("highlighted stars")
+    highlights("500 звёзд, ⭐️ 250, 100⭐️, ⭐ 50, 1000 stars, 15 звёзд, 1k ⭐", "500 звёзд", "⭐️ 250", "100⭐️", "⭐ 50", "1000 stars", "15 звёзд", "1k ⭐")
+    highlights("Оценка 4.8 ⭐, отель 5 звёзд, 3 звезды, 1 star, 7.5 stars, 5⭐️")
+    highlights("500 stars", options = fullOptions(currencies = false))
+    converted("500 звёзд", "$10", MathOptions('.', fullRates, "USD"))
+    converted("⭐️ 250", "$5", MathOptions('.', fullRates, "USD"))
+    highlights("Цена: 1 990 ₽ (≈ $25)", "$25")
+
+    section("long highlighted phrases")
+    highlights("привлекла 1,5 миллиарда долларов", "1,5 миллиарда долларов")
+    highlights("сделка на 2,5 млрд долларов и 300 тысяч евро", "2,5 млрд долларов", "300 тысяч евро")
+    highlights("raised $5 million and 5m$ and $5m", "$5 million", "5m$", "$5m")
+    highlights("5k$ and 5к долларов", "5k$", "5к долларов")
+    highlights("300 тысяч рублей")
+    highlights("99 999 999 999 долларов", "99 999 999 999 долларов")
+    highlights("1 000 000 000 долларов", "1 000 000 000 долларов")
+    highlights("1000 миллиардов долларов")
+    converted("1,5 миллиарда долларов", "€1,200,000,000", MathOptions('.', fullRates, "EUR"))
+    highlights("1,5 миллиарда долларов", options = MathOptions('.', fullRates, "USD"))
+    converted("6:30 p.m. Los Angeles time", "05:30 (+1)")
+    highlights("6:30 p.m. Los Angeles time", "6:30 p.m. Los Angeles time")
+    highlights("в 12:00 по Сан-Паулу", "12:00 по Сан-Паулу")
+
+    section("highlighted unit forms")
+    highlights("6.1 inch, 6.1-inch, 100 °F, 100° F, 100 ℉, 100°Ф", "6.1 inch", "100 °F", "100° F", "100 ℉", "100°Ф")
+    highlights("30°, 5 sq ft, 5 ft², 1 000 miles, 1,000 miles", "5 ft²", "1 000 miles", "1,000 miles")
+    highlights("10mph, 10 MPH, 5 Miles, 5 miles.", "10mph", "10 MPH", "5 Miles", "5 miles")
+    highlights("10 knots, 300 K, 300 kelvin, 5 min, 2 hours, 5 GB, 12 мм")
+    highlights("2 gallons, 16 fl oz, 16 floz, 50 yards, 3 ярда", "2 gallons", "16 fl oz", "16 floz", "50 yards", "3 ярда")
+    highlights("200 lb, 200 lbs., 5 oz, 5 унций, 1 acre, 100 sqft", "200 lb", "200 lbs", "5 oz", "5 унций", "1 acre", "100 sqft")
+    highlights("от -5 до -10°F, x-5°F, A5 miles", "-10°F", "5°F")
+    highlights(
+        "12 мм, 5 л, 2 литра, 500 мл, 100 км/ч, 20 м², 5 га, 3 тонны, 5 т, 100 г, 100 грамм, 5 kilos, 20 °С",
+        "12 мм", "2 литра", "500 мл", "100 км/ч", "20 м²", "5 га", "3 тонны", "100 грамм", "5 kilos", "20 °С",
+        options = fullOptions(imperial = true)
+    )
+
+    section("highlighted unit conversion")
+    converted("60 mph", "96.56 km/h")
+    converted("100 sqft", "9.29 m²")
+    converted("16 fl oz", "473.18 ml")
+    converted("1 gal", "3.79 л", locale = Locale.forLanguageTag("ru"))
+    converted("10 miles", "16,09 km", fullOptions().let { MathOptions(',', it.rates, it.localCurrency, units = true, timeZones = it.timeZones) })
+    converted("12 мм", "0.472 in", fullOptions(imperial = true), Locale.forLanguageTag("ru"))
+    converted("100 км/ч", "62.14 mph", fullOptions(imperial = true))
+    converted("20 м²", "215.28 ft²", fullOptions(imperial = true))
+    converted("5 га", "12.36 ac", fullOptions(imperial = true))
+    converted("20 °С", "68 °F", fullOptions(imperial = true))
+
+    section("highlighted time forms")
+    highlights("14:30 UTC+03:30, 14:30 GMT-5, 14:30 UTC -5, 14:30 UTC−5", "14:30 UTC+03:30", "14:30 GMT-5", "14:30 UTC -5", "14:30 UTC−5")
+    highlights("12am EST, 12:30 a.m. EST, 7 pm CET, 7PM CET, 7 p.m CET", "12am EST", "12:30 a.m. EST", "7 pm CET", "7PM CET")
+    highlights("19:00 по Киеву, 19:00 по Санкт-Петербургу, в 19 по мск, 9:5 UTC, 009:00 UTC, 1:00:00 UTC")
+    highlights("19:00-21:00 UTC, 19.00 UTC, 19,00 UTC", "19:00-21:00 UTC", "19.00 UTC")
+    highlights("19:00 New York time, 19:00 Moscow time, 19:00 time", "19:00 New York time")
+    highlights("19:00 UTC., 19:00UTC, 19:00 utc, 19:00 Utc", "19:00 UTC", "19:00UTC", "19:00 utc", "19:00 Utc")
+    highlights("19:00 london, 19:00 LONDON, 19:00 CEST, 19:00 cest", "19:00 LONDON", "19:00 CEST")
+    highlights("19:00 UTC+3, at 6pm, 18:00 (UTC")
+    highlights("19:00 по мск, в 19:00 (по мск)", "19:00 по мск", "19:00 (по мск)", options = fullOptions(local = ZoneId.of("Europe/Berlin")))
+
+    section("highlighted time conversion")
+    converted("14:30 UTC+03:30", "14:00")
+    converted("23:59 PST", "10:59 (+1)")
+    converted("01:00 JST", "19:00 (-1)")
+    converted("12am EST", "08:00")
+    converted("12pm EST", "20:00")
+    converted("7 pm CET", "21:00")
+    converted("19:00 по Токио", "13:00")
+    converted("19:00 New York time", "03:00 (+1)")
+    converted("6 pm EST", "01:00 (+1)", fullOptions(now = summer))
+    converted("6:30 pm EST", "2:30 am (+1)", twelveHour = true)
+    converted("19:00 по мск", "17:00", fullOptions(local = ZoneId.of("Europe/Berlin")))
+
+    section("highlight conversion needs the feature")
+    val zoneless = fullOptions(zones = false)
+    check("convert(time without zones)", null, Highlights.find("18:00 UTC", fullOptions()).firstOrNull()?.let { Highlights.convert(it, zoneless, Locale.US, false) })
+    val offlineOptions = MathOptions('.', offline, "RUB")
+    check("convert(price offline)", null, Highlights.find("100€", offlineOptions).firstOrNull()?.let { Highlights.convert(it, offlineOptions, Locale.US, false) })
+    converted("1000€", "$1250", MathOptions('.', fullRates, "USD", grouping = false))
+
+    section("highlighted ranges")
+    highlights("$5-10, $ 5–10, 5-10 USD, 5 – 10 долларов", "$5-10", "$ 5–10", "5-10 USD", "5 – 10 долларов")
+    highlights("5-10 млн долларов, $5-10k, $5-10 EUR, $10-5", "5-10 млн долларов", "$5", "$5", "10 EUR", "$10")
+    highlights("+1 (555) 123-4567 USD, 12.5-10 USD, - 5-10 USD", "4567 USD", "10 USD", "5-10 USD")
+    highlights("10-15 miles, 5 ft - 6 ft, 10 miles - 5 ft, 20-10 miles", "10-15 miles", "5 ft - 6 ft", "10 miles", "5 ft", "10 miles")
+    highlights("10:00-11:00 UTC, 6-8 pm EST, 6pm-8pm EST, 6:30 – 8 pm PST", "10:00-11:00 UTC", "6-8 pm EST", "6pm-8pm EST", "6:30 – 8 pm PST")
+    highlights("10-11:00 UTC, 6pm EST - 8pm PST, 25:00-11:00 UTC", "11:00 UTC", "6pm EST", "8pm PST", "11:00 UTC")
+    converted("$5-10", "RUB400–800", MathOptions('.', fullRates, "RUB"))
+    converted("5-10 млн долларов", "€4,000,000–8,000,000", MathOptions('.', fullRates, "EUR"))
+    converted("10-15 miles", "16.09–24.14 km")
+    converted("10:00-11:00 UTC", "13:00 – 14:00")
+    converted("6-8 pm EST", "02:00 (+1) – 04:00 (+1)")
+    converted("11-1 pm EST", "19:00 – 21:00")
+
+    section("highlighted range separators")
+    highlights("5–10€, 5—10 евро, 5−10 USD, 5 -10 USD, 5- 10 USD", "5–10€", "5—10 евро", "5−10 USD", "5 -10 USD", "5- 10 USD")
+    highlights("5  -  10 USD, 5-\n10 USD, 5..10 USD, 5/10 USD, от 5 до 10 USD", "10 USD", "10 USD", "10 USD", "10 USD")
+    highlights("1 000-2 000 USD, 10 000–20 000 $, $10 000–20 000", "1 000-2 000 USD", "10 000–20 000 $", "$10 000–20 000")
+    highlights("$1,000-2,000, $1.5-2.5, $1,5-2,5 и $5-10.50", "$1,000-2,000", "$1.5-2.5", "$1,5-2,5", "$5-10.50")
+    converted("$1.5-2.5", "RUB120–200", MathOptions('.', fullRates, "RUB"))
+    converted("$5-10.50", "RUB400–840", MathOptions('.', fullRates, "RUB"))
+
+    section("highlighted range boundaries")
+    highlights("($5-10), $5-10. $5-10, ok $5-10/мес $5–10+", "$5-10", "$5-10", "$5-10", "$5-10", "$5–10")
+    highlights("$5-10%, $5-10-15, $5-10k, $5-5", "$5", "$5", "$5", "$5")
+    highlights("5-10-15 USD, 1-2-3 miles, 0-10 USD, 5-5 USD", "15 USD", "3 miles", "10 USD", "5 USD")
+    highlights("v1-2 USD, A1-2 USD, x5-10 USD", "2 USD", "2 USD", "10 USD")
+    highlights("№5-10 USD, #5-10 USD, Цена: 5-10 USD", "5-10 USD", "5-10 USD", "5-10 USD")
+    highlights("8-800-555-35-35 USD, +7 999 123-45-67 $", "35 USD", "67 $")
+    highlights("$5 - $10 - $15", "$5 - $10", "$15")
+
+    section("highlighted range currencies")
+    highlights("5€-10€, 5 €-10 €, €5-10, £5–£10, 5-10 €/час", "5€-10€", "5 €-10 €", "€5-10", "£5–£10", "5-10 €")
+    highlights("$5-€10, 5 USD - 10 EUR, 5€-10$", "$5", "€10", "5 USD", "10 EUR", "5€", "10$")
+    highlights("US$5-10, US$5-US$10, US$ 5 – US$ 10", "US$5-10", "US$5-US$10", "US$ 5 – US$ 10")
+    highlights("C$5-10, C$5-C$10, US$5-C$10", "C$5-10", "C$5-C$10", "US$5", "C$10", options = dollars)
+    highlights("5–10 тыс. долларов, 5-10к долларов, $5k-$10k", "5–10 тыс. долларов", "5-10к долларов", "$5k-$10k")
+    highlights("5k-10k USD, 5 млн - 10 млн долларов", "10k USD", "10 млн долларов")
+    highlights("100-200 ⭐, ⭐100-200, 100⭐️-200⭐️, 4-5 ⭐, 1-5 stars", "100-200 ⭐", "⭐100-200", "100⭐️-200⭐️")
+    highlights("100-200 руб, 5-10 USD", "5-10 USD")
+    converted("5–10 тыс. долларов", "€4,000–8,000", MathOptions('.', fullRates, "EUR"))
+    converted("100-200 ⭐", "$2–4", MathOptions('.', fullRates, "USD"))
+    converted("5-10 €", "RUB500–1,000", MathOptions('.', fullRates, "RUB"))
+
+    section("highlighted range units")
+    highlights("5-6 ft, 5 ft-6 ft, 5ft-6ft, 10 miles-20 miles, 1-2 fl oz", "5-6 ft", "5 ft-6 ft", "5ft-6ft", "10 miles-20 miles", "1-2 fl oz")
+    highlights("5-10 mph, 5-10 MPH, 10-15 °F, 10–15°F, 10 - 15 ℉", "5-10 mph", "5-10 MPH", "10-15 °F", "10–15°F", "10 - 15 ℉")
+    highlights("-10–-5°F, -10-5°F, 5-10 sq ft, 5-10 MM, 5-10 km", "-5°F", "5°F")
+    highlights("70-80 kg, 10-15°C, 5-10 km, 5-6 ft", "70-80 kg", "10-15°C", "5-10 km", options = fullOptions(imperial = true))
+    converted("5-6 ft", "1.52–1.83 m")
+    converted("10-15°F", "-12.22–-9.44 °C")
+    converted("5-10 mph", "8.05–16.09 km/h")
+    converted("70-80 kg", "154.32–176.37 lb", fullOptions(imperial = true))
+    converted("1-5000 ft", "0.305–1 524 m")
+
+    section("highlighted range times")
+    highlights("10:00 - 11:00 UTC, 10.00-11.00 UTC, 09:00-17:00 CET", "10:00 - 11:00 UTC", "10.00-11.00 UTC", "09:00-17:00 CET")
+    highlights("10:00–11:00 (UTC+3), 10:00-11:00 по Токио, 10:00-11:00 London time", "10:00-11:00 по Токио", "10:00-11:00 London time")
+    highlights("10:00 UTC-11:00 UTC, 10:00 UTC - 11:00 UTC", "10:00 UTC-11:00 UTC", "10:00 UTC - 11:00 UTC")
+    highlights("10:00 UTC-5, 10:00 UTC-11:00, 10:00 UTC+3 CET", "10:00 UTC-5", "10:00 UTC-11:00", "10:00 UTC")
+    highlights("6-8pm EST, 6 pm - 8 pm EST, 6am-8pm EST, 11pm-1am EST", "6-8pm EST", "6 pm - 8 pm EST", "6am-8pm EST", "11pm-1am EST")
+    highlights("6:30-7 pm EST, 6-7:30 pm EST, 12-1 pm EST, 8-6 pm EST", "6:30-7 pm EST", "6-7:30 pm EST", "12-1 pm EST", "8-6 pm EST")
+    highlights("13-14 pm EST, 6-13 pm EST, 9-17 UTC, 10:00-11:00, 1:00-2:00:00 UTC, 10:00-11:00-12:00 UTC", "12:00 UTC")
+    highlights("2020-12-04 10:00 UTC, 04.12 10:00-11:00 UTC, 10:00-5 UTC", "10:00 UTC", "10:00-11:00 UTC")
+    highlights("10:00 - 11:00 мск, 10:00-11:00 MSK")
+    highlights("10:00 - 11:00 мск", "10:00 - 11:00 мск", options = fullOptions(local = ZoneId.of("Europe/Berlin")))
+    converted("09:00-17:00 CET", "11:00 – 19:00")
+    converted("23:00-01:00 UTC", "02:00 (+1) – 04:00 (+1)")
+    converted("11pm-1am EST", "07:00 (+1) – 09:00 (+1)")
+    converted("6am-8pm EST", "14:00 – 04:00 (+1)")
+    converted("8-6 pm EST", "16:00 – 02:00 (+1)")
+    converted("12-1 pm EST", "20:00 – 21:00")
+    converted("6:30-7 pm EST", "2:30 am (+1) – 3:00 am (+1)", twelveHour = true)
+    converted("10:00 UTC-11:00 UTC", "13:00 – 14:00")
+    converted("10:00-11:00 по Токио", "04:00 – 05:00")
+    converted("23:00 UTC", "02:00 (+1)")
+    converted("01:00 JST", "19:00 (-1)")
+
+    section("highlight range offsets")
+    val rangeOffsets = Highlights.find("a $5-10 b 10:00-11:00 UTC c 5-6 ft", fullOptions()).joinToString(" ") { "${it.start}-${it.end}" }
+    check("find(range offsets)", "2-7 10-25 28-34", rangeOffsets)
+    val nested = Highlights.find("$5-10", fullOptions()).first() as Highlight.Range
+    check("range parts", "0-2 3-5", "${nested.from.start}-${nested.from.end} ${nested.to.start}-${nested.to.end}")
+    check("range base", "true", (nested.base === nested.from).toString())
+    check("find(70 ranges).size", "60", Highlights.find("$1-2 ".repeat(70), fullOptions()).size.toString())
+
+    section("highlighted unit case")
+    highlights("10 MM, 5 KM, 3 KG, 10 mm, 5 km, 10 Km, 5 КМ", "10 mm", "5 km", "10 Km", "5 КМ", options = fullOptions(imperial = true))
+    highlights("10 MPH, 5 FT", "10 MPH", "5 FT")
+
+    section("highlight limits and offsets")
+    check("find(70 prices).size", "60", Highlights.find("$1 ".repeat(70), fullOptions()).size.toString())
+    val offsets = Highlights.find("Итого: 18:00 UTC\n500 miles и $300", fullOptions()).joinToString(" ") { "${it.start}-${it.end}" }
+    check("find(offsets)", "7-16 17-26 29-33", offsets)
+    highlights("18:00 UTC $50 10 miles", "18:00 UTC", "$50", "10 miles")
 
     section("documentation examples")
     val berlin = fullOptions(local = ZoneId.of("Europe/Berlin"))

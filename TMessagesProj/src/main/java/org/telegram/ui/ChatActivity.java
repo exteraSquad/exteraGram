@@ -139,6 +139,8 @@ import com.exteragram.messenger.utils.PhoneCountryInfo;
 import com.exteragram.messenger.export.ui.ExportActivity;
 import com.exteragram.messenger.player.PlayerLauncher;
 import com.exteragram.messenger.player.mini.MiniPlayerUiHelper;
+import com.exteragram.messenger.inline.ui.HighlightSpan;
+import com.exteragram.messenger.inline.ui.HighlightUiHelper;
 import com.exteragram.messenger.config.BottomNavigationBar;
 import com.exteragram.messenger.utils.ui.tabs.MainTabsUiHelper;
 import com.exteragram.messenger.feed.FeedChannelActions;
@@ -19791,6 +19793,7 @@ public class ChatActivity extends BaseFragment implements
             if (scheduledHint != null && scheduledHint.isShowing()) {
                 scheduledHint.updatePosition();
             }
+            HighlightUiHelper.updateHint(ChatActivity.this);
             int restoreToCount = -1;
             if (switchingFromTopics) {
                 restoreToCount = canvas.saveLayerAlpha(0, actionBar.getBottom(), getMeasuredWidth(), getMeasuredHeight(), (int) (255 * switchingFromTopicsProgress), Canvas.ALL_SAVE_FLAG);
@@ -34542,7 +34545,7 @@ public class ChatActivity extends BaseFragment implements
             final boolean isReactionsAvailableFinal = !suggestEdit && isReactionsAvailable;
 
             int flags = 0;
-            if (isReactionsViewAvailable || showMessageSeen || showSponsorInfo || options.contains(OPTION_DETAILS) || options.contains(OPTION_PLUGINS_ITEMS)) {
+            if (isReactionsViewAvailable || showMessageSeen || showSponsorInfo || options.contains(OPTION_DETAILS) || options.contains(OPTION_PLUGINS_ITEMS) || HighlightUiHelper.hasMenuItems(selectedObject)) {
                 flags |= ActionBarPopupWindow.ActionBarPopupWindowLayout.FLAG_USE_SWIPEBACK;
             }
 
@@ -35315,6 +35318,8 @@ public class ChatActivity extends BaseFragment implements
                         popupLayout.addView(new ActionBarPopupWindow.GapView(contentView.getContext(), themeDelegate), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 8));
                     }
                 }
+
+                HighlightUiHelper.addMenuItems(this, popupLayout, selectedObject, themeDelegate, this::closeMenu);
 
                 // extera
                 if (ExteraConfig.getGroupMessageMenu() && items.size() > 5) {
@@ -40874,6 +40879,8 @@ public class ChatActivity extends BaseFragment implements
             if (cell != null) {
                 cell.resetPressedLink(-1);
             }
+        } else if (url instanceof HighlightSpan.Click) {
+            HighlightUiHelper.showHint(this, cell, ((HighlightSpan.Click) url).getSpan());
         } else if (url instanceof URLSpanNoUnderline) {
             String str = ((URLSpanNoUnderline) url).getURL();
             if (str != null && str.startsWith("tel:")) {
@@ -45135,6 +45142,11 @@ public class ChatActivity extends BaseFragment implements
         @Override
         public boolean canPerformActions() {
             return actionBar != null && !actionBar.isActionModeShowed() && !isReport() && !inPreviewMode;
+        }
+
+        @Override
+        public boolean canShowInlineHighlights() {
+            return true;
         }
 
         @Override

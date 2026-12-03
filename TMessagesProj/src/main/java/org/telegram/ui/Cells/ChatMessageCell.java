@@ -108,6 +108,8 @@ import com.exteragram.messenger.badges.BadgesController;
 import com.exteragram.messenger.components.BlendedReplyFileText;
 import com.exteragram.messenger.feed.FeedMessageUtils;
 import com.exteragram.messenger.icons.SvgDocumentPreview;
+import com.exteragram.messenger.inline.ui.HighlightSpan;
+import com.exteragram.messenger.inline.ui.HighlightUiHelper;
 import com.exteragram.messenger.utils.chats.StickerTime;
 import com.exteragram.messenger.utils.chats.ChatUtils;
 import com.exteragram.messenger.ExteraFileHandler;
@@ -939,6 +941,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         }
 
         default boolean isLandscape() {
+            return false;
+        }
+
+        default boolean canShowInlineHighlights() {
             return false;
         }
 
@@ -2887,6 +2893,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                                     } catch (Exception e) {
                                         FileLog.e(e);
                                     }
+                                    if (link[0] instanceof HighlightSpan.Click) {
+                                        HighlightUiHelper.applyPressedLink(pressedLink, block.textLayout, ((HighlightSpan.Click) link[0]).getSpan());
+                                    }
                                     links.addLink(pressedLink, 1);
                                 }
                                 invalidate();
@@ -3124,6 +3133,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                                         }
                                     } catch (Exception e) {
                                         FileLog.e(e);
+                                    }
+                                    if (link[0] instanceof HighlightSpan.Click) {
+                                        HighlightUiHelper.applyPressedLink(pressedLink, block.textLayout, ((HighlightSpan.Click) link[0]).getSpan());
                                     }
                                     links.addLink(pressedLink, 1);
                                 }
@@ -15354,6 +15366,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     }
 
                     if (needDrawTextDefault) {
+                        if (canShowInlineHighlights()) {
+                            HighlightUiHelper.drawChips(canvas, block.textLayout);
+                        }
                         SpoilerEffect.renderWithRipple(this, invalidateSpoilersParent, blockSpoilersColor, 0, block.spoilersPatchedTextLayout, 0, block.textLayout, block.spoilers, canvas, currentPosition != null);
                     }
                     Emoji.emojiDrawingYOffset = 0;
@@ -16688,6 +16703,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
     public void setDelegate(ChatMessageCellDelegate chatMessageCellDelegate) {
         delegate = chatMessageCellDelegate;
+    }
+
+    public boolean canShowInlineHighlights() {
+        return delegate != null && delegate.canShowInlineHighlights();
     }
 
     public ChatMessageCellDelegate getDelegate() {

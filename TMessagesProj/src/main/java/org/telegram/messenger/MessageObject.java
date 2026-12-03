@@ -9136,7 +9136,7 @@ public class MessageObject {
         CharSequence text = messageText;
         try {
             textLayoutOriginalWidth = maxWidth;
-            text = LocaleUtils.insertHexColorsPreview(text);
+            text = LocaleUtils.insertPreviews(text);
             textLayout = makeStaticLayout(text, paint, maxWidth, 1f, totalAnimatedEmojiCount >= 4 ? -1 : 0, emojiOnlyCount > 0);
         } catch (Exception e) {
             FileLog.e(e);
@@ -9183,7 +9183,7 @@ public class MessageObject {
 
                 try {
                     textLayoutOriginalWidth = maxWidth;
-                    text = LocaleUtils.insertHexColorsPreview(text);
+                    text = LocaleUtils.insertPreviews(text);
                     textLayout = makeStaticLayout(text, paint, maxWidth, 1f, totalAnimatedEmojiCount >= 4 ? -1 : 0, emojiOnlyCount > 0);
                 } catch (Exception e) {
                     FileLog.e(e);
@@ -9589,7 +9589,7 @@ public class MessageObject {
         }
 
         public TextLayoutBlocks(MessageObject messageObject, @NonNull CharSequence text, TextPaint textPaint, int width) {
-            text = LocaleUtils.insertHexColorsPreview(text);
+            text = LocaleUtils.insertPreviews(text);
             this.text = text;
             textWidth = 0;
             boolean noforwards = messageObject != null && messageObject.messageOwner != null && messageObject.messageOwner.noforwards;
@@ -9670,7 +9670,7 @@ public class MessageObject {
                             tp.setColor(Theme.chat_msgTextPaint.linkColor);
                         }
                     }, text.length() - readMore.length(), text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                    text = LocaleUtils.insertHexColorsPreview(text);
+                    text = LocaleUtils.insertPreviews(text);
 
                     try {
                         textLayoutOriginalWidth = width;

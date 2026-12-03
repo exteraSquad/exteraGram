@@ -36,6 +36,7 @@ import androidx.annotation.DrawableRes;
 import androidx.core.content.ContextCompat;
 
 import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.inline.InlineHighlights;
 import com.exteragram.messenger.utils.network.RemoteUtils;
 import com.exteragram.messenger.utils.ui.ColorRectSpan;
 
@@ -521,6 +522,10 @@ public class LocaleUtils {
         copyIcon.setBounds(0, 0, dp(22), dp(22));
         copyText.setSpan(new ImageSpan(copyIcon, ImageSpan.ALIGN_BOTTOM), 0, 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
         return copyText;
+    }
+
+    public static CharSequence insertPreviews(CharSequence cs) {
+        return InlineHighlights.insert(insertHexColorsPreview(cs));
     }
 
     public static CharSequence insertHexColorsPreview(CharSequence cs) {

@@ -79,6 +79,9 @@ public class SettingsRegistry {
             "eventType",
             "Appearance-M3Styles-AttachToolbar",
 
+            // Chats
+            "inlineHighlights",
+
             // Feed
             "feedTelegramNews",
             "feedInterests",

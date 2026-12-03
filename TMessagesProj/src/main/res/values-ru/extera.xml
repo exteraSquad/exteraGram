@@ -515,6 +515,10 @@
     <string name="InlineMeasureMetric">Метрическая</string>
     <string name="InlineMeasureImperial">Имперская</string>
     <string name="InlineDigitGrouping">Разделять разряды</string>
+    <string name="InlineHighlights">Подсветка в сообщениях</string>
+    <string name="InlineHighlightsInfo">Подсвечивать цены в других валютах, единицы другой системы мер и время в других поясах для функций, включённых выше. Нажмите, чтобы пересчитать.</string>
+    <string name="InlineHighlightCopied">Результат скопирован в буфер обмена.</string>
+    <string name="InlineHighlightsMenu">Пересчёт</string>
     <string name="InlineAutoCurrencyInfo">«Авто» выбирает валюту по номеру телефона.</string>
     <string name="InlineRatesUpdated">Курсы валют обновлены %1$s.</string>
     <string name="InlineCapabilities">Возможности</string>

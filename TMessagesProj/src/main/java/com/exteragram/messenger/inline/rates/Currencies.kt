@@ -106,6 +106,8 @@ object Currencies {
 
     fun isConversion(word: String): Boolean = word.lowercase(Locale.ROOT) in conversions
 
+    fun isWord(word: String): Boolean = word.lowercase(Locale.ROOT) in words
+
     fun symbol(c: Char, rates: CurrencyRates): MathUnit? {
         val code = symbols[c] ?: return null
         return if (rates.supports(code)) MathUnit(code, if (code == STARS) label(code) else c.toString()) else null

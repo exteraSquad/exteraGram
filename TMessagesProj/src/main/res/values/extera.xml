@@ -643,6 +643,10 @@
     <string name="InlineMeasureMetric">Metric</string>
     <string name="InlineMeasureImperial">Imperial</string>
     <string name="InlineDigitGrouping">Group Digits</string>
+    <string name="InlineHighlights">Highlight in Messages</string>
+    <string name="InlineHighlightsInfo">Highlight prices in other currencies, units from the other measurement system and times in other zones for the features turned on above. Tap one to convert it.</string>
+    <string name="InlineHighlightCopied">Converted value copied to clipboard.</string>
+    <string name="InlineHighlightsMenu">Conversions</string>
     <string name="InlineAutoCurrencyInfo">Auto picks the default currency by your phone number.</string>
     <string name="InlineRatesUpdated">Exchange rates updated %1$s.</string>
     <string name="InlineCapabilities">Capabilities</string>

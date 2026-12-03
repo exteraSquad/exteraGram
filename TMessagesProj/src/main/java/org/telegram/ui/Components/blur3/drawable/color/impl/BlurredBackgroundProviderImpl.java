@@ -360,7 +360,7 @@ public class BlurredBackgroundProviderImpl {
             .build();
     }
 
-    /** A hint (HintView2): dark in both themes for its white text, an even 1px stroke along the edge and the arrow. */
+    /** A hint (HintView2): dark in both themes for its white text, in the dark theme an even 1px stroke along the edge and the arrow. */
     public static BlurredBackgroundProvider hint(Theme.ResourcesProvider resourcesProvider) {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
             .setBackgroundColor((r, isDark) -> {
@@ -369,8 +369,8 @@ public class BlurredBackgroundProviderImpl {
                 final int colorTarget = 0xFF282828;
                 return isDark ? Theme.multAlpha(0xFF111111, 0.9f) : solveSrcColor(colorBg, colorTarget, alpha);
             })
-            .setStrokeColorTop(0x33FFFFFF, 0x33FFFFFF)
-            .setStrokeColorBottom(0x1AFFFFFF, 0x1AFFFFFF)
+            .setStrokeColorTop(0, 0x33FFFFFF)
+            .setStrokeColorBottom(0, 0x1AFFFFFF)
             .setShadowColor(0x30333333, 0x30000000)
             .setShadowLayer(dpf2(6f), 0, 0)
             .setStrokeWidth(1, 1)

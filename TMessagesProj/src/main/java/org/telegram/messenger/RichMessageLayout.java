@@ -71,6 +71,9 @@ import androidx.core.content.ContextCompat;
 
 import com.exteragram.messenger.utils.ui.FontUtils;
 import com.exteragram.messenger.ExteraFileHandler;
+import com.exteragram.messenger.inline.InlineHighlights;
+import com.exteragram.messenger.inline.ui.HighlightSpan;
+import com.exteragram.messenger.inline.ui.HighlightUiHelper;
 
 import org.telegram.PhoneFormat.PhoneFormat;
 import org.telegram.messenger.utils.DrawableUtils;
@@ -2642,6 +2645,7 @@ public class RichMessageLayout {
                     }
                 }
             }
+            text = InlineHighlights.insert(text);
             layout = MessageObject.makeStaticLayout(text, root.textPaint, width, lineSpacingMultiplier, 0, false, alignment);
 
             left = width; right = 0;
@@ -2907,6 +2911,9 @@ public class RichMessageLayout {
             if (linkCollector != null && linkCollector.draw(canvas) && v != null) {
                 v.invalidate();
             }
+            if (v instanceof ChatMessageCell && ((ChatMessageCell) v).canShowInlineHighlights()) {
+                HighlightUiHelper.drawChips(canvas, layout);
+            }
             SpoilerEffect.renderWithRipple(v, false, color, 0, spoilersPatchedTextLayout, 0, layout, spoilers, canvas, false);
             SquigglyLinesSpan.drawOnText(canvas, layout);
             if (!root.isOverlayActive()) {
@@ -3057,6 +3064,9 @@ public class RichMessageLayout {
                             final LinkPath path = drawable.obtainNewPath();
                             path.setCurrentLayout(layout, pressedLinkStart, 0);
                             layout.getSelectionPath(pressedLinkStart, pressedLinkEnd, path);
+                            if (pressedLink instanceof HighlightSpan.Click) {
+                                HighlightUiHelper.applyPressedLink(drawable, layout, ((HighlightSpan.Click) pressedLink).getSpan());
+                            }
                             pressedLinkDrawable = drawable;
                             if (linkCollector == null)
                                 linkCollector = new LinkSpanDrawable.LinkCollector(view);

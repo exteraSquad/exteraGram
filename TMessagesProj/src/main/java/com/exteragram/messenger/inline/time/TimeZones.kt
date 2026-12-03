@@ -176,7 +176,7 @@ object TimeZones {
             if (target == null || source != null) {
                 return null
             }
-            return format(now.withZoneSameInstant(target).toLocalTime(), null)
+            return format(now.withZoneSameInstant(target).toLocalTime(), false)
         }
 
         val match = timePattern.matchEntire(time) ?: return null
@@ -200,18 +200,29 @@ object TimeZones {
         }
 
         if (source == null && target == null) {
-            return format(LocalTime.of(hour, minute), null)
+            return format(LocalTime.of(hour, minute), false)
         }
 
-        val sourceZone = source ?: local
-        val targetZone = target ?: local
-        val start = ZonedDateTime.of(now.withZoneSameInstant(sourceZone).toLocalDate(), LocalTime.of(hour, minute), sourceZone)
-        val converted = start.withZoneSameInstant(targetZone)
+        return convert(hour, minute, source ?: local, target ?: local, now, meridiem != null)
+    }
+
+    fun convert(
+        hour: Int,
+        minute: Int,
+        source: ZoneId,
+        target: ZoneId,
+        now: ZonedDateTime,
+        twelveHour: Boolean,
+        dayOffset: Long = 0
+    ): String? {
+        val date = now.withZoneSameInstant(source).toLocalDate()
+        val start = ZonedDateTime.of(date.plusDays(dayOffset), LocalTime.of(hour, minute), source)
+        val converted = start.withZoneSameInstant(target)
         if (converted.toLocalDateTime() == start.toLocalDateTime()) {
             return null
         }
-        val shift = converted.toLocalDate().toEpochDay() - start.toLocalDate().toEpochDay()
-        val value = format(converted.toLocalTime(), meridiem)
+        val shift = converted.toLocalDate().toEpochDay() - date.toEpochDay()
+        val value = format(converted.toLocalTime(), twelveHour)
         return when {
             shift > 0 -> "$value (+$shift)"
             shift < 0 -> "$value ($shift)"
@@ -219,9 +230,12 @@ object TimeZones {
         }
     }
 
-    private fun format(time: LocalTime, meridiem: String?): String {
+    fun zoneOf(name: String, places: ((String) -> String?)?): ZoneId? =
+        zone(listOf(name.lowercase(Locale.ROOT).replace('ё', 'е').replace('−', '-')), 0, 1, places)
+
+    private fun format(time: LocalTime, twelveHour: Boolean): String {
         val minute = time.minute.toString().padStart(2, '0')
-        if (meridiem == null) {
+        if (!twelveHour) {
             return "${time.hour.toString().padStart(2, '0')}:$minute"
         }
         val hour = (time.hour + 11) % 12 + 1

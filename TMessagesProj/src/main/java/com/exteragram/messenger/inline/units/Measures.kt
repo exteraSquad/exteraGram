@@ -40,6 +40,8 @@ object Measures {
     private class Ladder(val imperial: Boolean?, val codes: List<String>)
 
     private val breakdown = listOf("d", "h", "min", "s")
+    private val imperialCodes = setOf("mph", "F")
+    private val metricCodes = setOf("kmh", "ms", "C")
 
     init {
         fun unit(
@@ -287,6 +289,12 @@ object Measures {
     fun symbol(c: Char): MathUnit? = when (c) {
         '℃' -> units["C"]
         '℉' -> units["F"]
+        else -> null
+    }
+
+    fun isImperial(unit: MathUnit): Boolean? = ladders[unit.code]?.imperial ?: when (unit.code) {
+        in imperialCodes -> true
+        in metricCodes -> false
         else -> null
     }
 

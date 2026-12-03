@@ -27,6 +27,7 @@ import com.exteragram.messenger.inline.rates.Currencies
 import com.exteragram.messenger.inlineAngleUnit
 import com.exteragram.messenger.inlineCurrencyRates
 import com.exteragram.messenger.inlineDigitGrouping
+import com.exteragram.messenger.inlineHighlights
 import com.exteragram.messenger.inlineMathResult
 import com.exteragram.messenger.inlineMeasureSystem
 import com.exteragram.messenger.inlineResults
@@ -66,6 +67,7 @@ class InlineResultsPreferencesActivity : BasePreferencesActivity() {
         CURRENCIES,
         UNITS,
         TIME_ZONES,
+        HIGHLIGHTS,
         DEFAULT_CURRENCY,
         MEASURE_SYSTEM,
         ANGLE_UNIT,
@@ -179,6 +181,9 @@ class InlineResultsPreferencesActivity : BasePreferencesActivity() {
             items.add(uCheck(InlineItem.TIME_ZONES, getString(R.string.InlineTimeZones), inlineTimeZones, icon = R.drawable.msg_language, linkAlias = "inlineTimeZones"))
             items.add(UItem.asShadow())
 
+            items.add(uCheck(InlineItem.HIGHLIGHTS, getString(R.string.InlineHighlights), inlineHighlights, linkAlias = "inlineHighlights"))
+            items.add(UItem.asShadow(getString(R.string.InlineHighlightsInfo)))
+
             items.add(UItem.asHeader(getString(R.string.Settings)))
             items.add(uCheck(InlineItem.DIGIT_GROUPING, getString(R.string.InlineDigitGrouping), inlineDigitGrouping, linkAlias = "inlineDigitGrouping"))
             items.addIf(inlineMathResult, uButton(InlineItem.ANGLE_UNIT, getString(R.string.InlineAngleUnit), value = angleOptions[inlineAngleUnit.ordinal], linkAlias = "inlineAngleUnit"))
@@ -210,6 +215,7 @@ class InlineResultsPreferencesActivity : BasePreferencesActivity() {
             InlineItem.CURRENCIES -> toggleBooleanSettingAndRefresh(item) { inlineCurrencyRates = it }
             InlineItem.UNITS -> toggleBooleanSettingAndRefresh(item) { inlineUnitConversion = it }
             InlineItem.TIME_ZONES -> toggleBooleanSettingAndRefresh(item) { inlineTimeZones = it }
+            InlineItem.HIGHLIGHTS -> toggleBooleanSettingAndRefresh(item) { inlineHighlights = it }
             InlineItem.DEFAULT_CURRENCY -> {
                 val current = currencyCodes.indexOf(InlineRates.normalize(inlineTargetCurrency)).coerceAtLeast(0)
                 PopupUtils.showDialog(currencyOptions, null, getString(R.string.InlineDefaultCurrency), current, context, { i ->
