@@ -8814,7 +8814,8 @@ public class ChatActivityEnterView extends FrameLayout implements
                         var mime = clip.getDescription().getMimeType(i);
                         if (payload.getSource() == ContentInfoCompat.SOURCE_INPUT_METHOD
                                 && clip.getItemCount() == 1
-                                && ((mime != null && mime.equalsIgnoreCase("image/gif")) || SendMessagesHelper.shouldSendWebPAsSticker(null, uri))) {
+                                && mime != null
+                                && (mime.equalsIgnoreCase("image/gif") || (mime.equalsIgnoreCase("image/webp") || mime.equalsIgnoreCase("image/png")) && SendMessagesHelper.shouldSendWebPAsSticker(null, uri))) {
                             var inputContent = getReceivedInputContent(payload, uri, clip.getDescription());
                             if (isInScheduleMode()) {
                                 AlertsCreator.createScheduleDatePickerDialog(parentActivity, parentFragment.getDialogId(), (notify, scheduleDate, scheduleRepeatPeriod) -> sendReceivedMedia(mime, uri, inputContent, notify, scheduleDate, scheduleRepeatPeriod), resourcesProvider);
