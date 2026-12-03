@@ -27,6 +27,8 @@ class SelectorSetting(
     onLongClickCallback: PyObject?,
     linkAlias: String?,
 ) : SettingItem(PluginsConstants.Settings.TYPE_SELECTOR, icon, onLongClickCallback, linkAlias) {
+    var dialog = false
+
     override fun cleanup() {
         super.cleanup()
         closeCallback(onChangeCallback)

@@ -1538,7 +1538,9 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
                             itemOnChange,
                             itemOnLongClick,
                             itemLinkAlias
-                        )
+                        ).apply {
+                            dialog = PyObjectUtils.getBoolean(defMap, PluginsConstants.Settings.DIALOG, false)
+                        }
                     } else {
                         null
                     }

@@ -848,6 +848,8 @@ fragment.startActivityForResult(android.content.Intent.createChooser(shareIntent
                     if key and text and items_list and default_value is not None:
                         item = SelectorSetting(key, text, jint(default_value), items_list, icon, on_change,
                                                on_long_click, link_alias)
+                        if getattr(setting, "dialog", False):
+                            item.setDialog(True)
                 elif item_type == "input":
                     if key and text:
                         item = InputSetting(key, text, default_value or "", subtext, icon, on_change, on_long_click,

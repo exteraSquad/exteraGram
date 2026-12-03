@@ -60,6 +60,7 @@ import org.telegram.ui.Gifts.GiftMarketMorphMenu
 import java.util.ArrayList
 import kotlin.math.roundToInt
 import androidx.core.graphics.withTranslation
+import androidx.core.view.isVisible
 
 abstract class BasePreferencesActivity : BaseFragment() {
 
@@ -259,7 +260,7 @@ abstract class BasePreferencesActivity : BaseFragment() {
         PopupUtils.showDialog(options, icons, title, currentValue, context, onItemClick, resourceProvider, useRadioCell)
     }
 
-    private fun showListMenu(
+    protected fun showListMenu(
         itemId: Int,
         options: Array<out CharSequence>,
         icons: IntArray?,
@@ -268,7 +269,7 @@ abstract class BasePreferencesActivity : BaseFragment() {
     ): Boolean {
         val container = fragmentView as? FrameLayout ?: return false
         val cell = listView.findViewByItemId(itemId) as? TextCell ?: return false
-        if (cell.valueTextView.visibility != View.VISIBLE) return false
+        if (cell.valueTextView.visibility != View.VISIBLE && cell.subtitleView.visibility != View.VISIBLE) return false
         if (listMenu?.let { it.isAttachedToWindow && !it.isClosing } == true) return true
 
         val anchor = View(context)
@@ -322,14 +323,30 @@ abstract class BasePreferencesActivity : BaseFragment() {
     private fun placeListMenuAnchor(anchor: View, cell: TextCell) {
         val container = anchor.parent as? View ?: return
         val value = cell.valueTextView
+        val subtitle = cell.subtitleView
         container.getLocationInWindow(listMenuParentLocation)
         cell.getLocationInWindow(listMenuLocation)
-        val textWidth = value.finalWidth()
-        val textLeft = if (LocaleController.isRTL) value.left else value.right - textWidth
+        val textWidth: Int
+        val textLeft: Int
+        val lineTop: Int
+        val lineHeight: Int
+        val height: Int
+        if (value.isVisible) {
+            textWidth = value.finalWidth()
+            textLeft = if (LocaleController.isRTL) value.left else value.right - textWidth
+            lineTop = 0
+            lineHeight = cell.height
+            height = dp(34f)
+        } else {
+            textWidth = subtitle.textWidth
+            textLeft = if (LocaleController.isRTL) subtitle.right - textWidth else subtitle.left
+            lineTop = subtitle.top
+            lineHeight = subtitle.textHeight
+            height = dp(26f)
+        }
         val width = textWidth + dp(12f)
-        val height = dp(34f)
         val left = listMenuLocation[0] - listMenuParentLocation[0] + textLeft - dp(6f)
-        val top = listMenuLocation[1] - listMenuParentLocation[1] + (cell.height - height) / 2
+        val top = listMenuLocation[1] - listMenuParentLocation[1] + lineTop + (lineHeight - height) / 2
         if (anchor.left == left && anchor.top == top && anchor.width == width && anchor.height == height) return
         (anchor.layoutParams as FrameLayout.LayoutParams).also {
             it.leftMargin = left
