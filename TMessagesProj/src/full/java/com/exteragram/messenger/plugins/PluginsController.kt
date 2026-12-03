@@ -193,6 +193,7 @@ class PluginsController private constructor() : PluginsHooks {
         watchdog.start()
         ensurePreferences()
 
+        var pluginDisabledAfterCrash: String? = null
         try {
             val hadCrash = preferences.getBoolean("had_crash", false)
             val crashedPluginId = preferences.getString("crashed_plugin_id", null)
@@ -206,6 +207,7 @@ class PluginsController private constructor() : PluginsHooks {
                     preferences.edit {
                         putBoolean(PREF_PLUGIN_ENABLED_KEY_PREFIX + crashedPluginId, false)
                     }
+                    pluginDisabledAfterCrash = crashedPluginId
                 } else {
                     editor.putBoolean(
                         "pluginsSafeMode",
@@ -243,6 +245,7 @@ class PluginsController private constructor() : PluginsHooks {
                     } else {
                         notifyPluginsChanged()
                     }
+                    pluginDisabledAfterCrash?.let { showPluginDisabledAfterCrash(it) }
                 }
                 onDone?.run()
             }
@@ -262,6 +265,21 @@ class PluginsController private constructor() : PluginsHooks {
                 }
             }
         }
+    }
+
+    private fun showPluginDisabledAfterCrash(pluginId: String) {
+        val name = plugins[pluginId]?.getName() ?: pluginId
+        AndroidUtilities.runOnUIThread({
+            val fragment = LaunchActivity.getLastFragment() ?: return@runOnUIThread
+            BulletinFactory.of(fragment)
+                .createSimpleBulletin(
+                    R.raw.error,
+                    LocaleController.formatString(R.string.PluginDisabledAfterCrash, name),
+                    LocaleController.getString(R.string.Plugins),
+                    Bulletin.DURATION_LONG,
+                ) { fragment.presentFragment(PluginsActivity()) }
+                .show()
+        }, 800)
     }
 
     fun checkDevServers() {
