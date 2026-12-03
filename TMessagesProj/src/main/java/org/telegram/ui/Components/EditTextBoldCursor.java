@@ -929,6 +929,8 @@ public class EditTextBoldCursor extends EditTextEffects {
     /** [DICTATION] optional shader for the (animated) hint text, e.g. the dictation palette on "Listening…". */
     public android.graphics.Shader hintShaderOverride;
 
+    public Paint hintLayerPaint;
+
     /** [DICTATION] a hint drawn on its own, over the field's: one line scaled down to the field's width (never
      *  ellipsized), its changes animated — "Downloading model… 20 / 30 MB". null = none. */
     private org.telegram.ui.Dictation.FitHintText fitHint;
@@ -1055,7 +1057,12 @@ public class EditTextBoldCursor extends EditTextEffects {
 
     @Override
     protected void onDraw(Canvas canvas) {
+        final int hintLayer = hintLayerPaint != null && (length() == 0 || transformHintToHeader) ?
+            canvas.saveLayer(getScrollX(), getScrollY(), getScrollX() + getWidth(), getScrollY() + getHeight(), hintLayerPaint) : -1;
         drawHint(canvas);
+        if (hintLayer >= 0) {
+            canvas.restoreToCount(hintLayer);
+        }
 
         if (ellipsizeByGradient) {
             canvas.saveLayerAlpha(getScrollX() + getPaddingLeft() - ellipsizeWidth, 0, getScrollX() + getWidth() - getPaddingRight() + ellipsizeWidth, getHeight(), 0xFF, Canvas.ALL_SAVE_FLAG);

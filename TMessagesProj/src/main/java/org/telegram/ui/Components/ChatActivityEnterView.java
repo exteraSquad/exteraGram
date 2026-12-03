@@ -4208,7 +4208,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         messageEditTextContainer.addView(emojiButton, LayoutHelper.createFrame(DEFAULT_HEIGHT, DEFAULT_HEIGHT, Gravity.BOTTOM | Gravity.LEFT, SIDE_MARGIN, 0, 0, 0));
         setEmojiButtonImage(false, false);
 
-        deleteRichDraftButton = new ImageView(context);
+        deleteRichDraftButton = new IosIconView(context);
         deleteRichDraftButton.setScaleType(ImageView.ScaleType.CENTER);
         deleteRichDraftButton.setImageResource(R.drawable.menu_delete_old);
         ThemeBind.colorFilter(deleteRichDraftButton, Theme.key_glass_defaultIcon, resourcesProvider, PorterDuff.Mode.SRC_IN);
@@ -4260,7 +4260,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             messageEditTextContainer.addView(attachLayout, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, DEFAULT_HEIGHT, Gravity.BOTTOM | Gravity.RIGHT, 0, 0, DEFAULT_HEIGHT, 0));
 
             if (chatMode != ChatActivity.MODE_WELCOME_MESSAGES) {
-                notifyButton = new ImageView(context);
+                notifyButton = new IosIconView(context);
                 notifySilentDrawable = new CrossOutDrawable(context, R.drawable.input_notify_on, Theme.key_glass_defaultIcon);
                 notifyButton.setImageDrawable(notifySilentDrawable);
                 if (!IconManager.INSTANCE.isBasePackOnly(IconPackType.DEFAULT))
@@ -4294,7 +4294,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 });
             }
 
-            attachButton = new ImageView(context) {
+            attachButton = new IosIconView(context) {
                 @Override
                 public boolean dispatchTouchEvent(MotionEvent event) {
                     if (getAlpha() < 0.5f || dictationButtonsHidden > 0f) return false;
@@ -4340,7 +4340,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             updateFieldRight(1);
         }
 
-        aiButton = new ImageView(context) {
+        aiButton = new IosIconView(context) {
             @Override
             public boolean dispatchTouchEvent(MotionEvent event) {
                 if (event.getActionMasked() == MotionEvent.ACTION_DOWN && getTranslationY() != 0) {
@@ -4363,7 +4363,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         aiButton.setScaleX(0.6f);
         aiButton.setScaleY(0.6f);
 
-        richButton = new ImageView(context);
+        richButton = new IosIconView(context);
         richButton.setImageResource(R.drawable.iv_fullscreen);
         richButton.setScaleType(ImageView.ScaleType.CENTER);
         ThemeBind.colorFilter(richButton, Theme.key_glass_defaultIcon, resourcesProvider, PorterDuff.Mode.MULTIPLY);
@@ -4991,7 +4991,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         audioVideoButtonContainer.addView(audioVideoSendButton, LayoutHelper.createFrame(DEFAULT_HEIGHT, DEFAULT_HEIGHT));
         audioVideoSendButton.setTranslationX(dpf2(SIDE_MARGIN * 2));
 
-        cancelBotButton = new ImageView(context);
+        cancelBotButton = new IosIconView(context);
         cancelBotButton.setVisibility(INVISIBLE);
         cancelBotButton.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         cancelBotButton.setImageDrawable(progressDrawable = new CloseProgressDrawable2() {
@@ -5221,7 +5221,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         final Drawable drawable2 = getContext().getResources().getDrawable(R.drawable.input_calendar2).mutate();
         ThemeBind.drawableColorFilter(this, drawable1, Theme.key_glass_defaultIcon, resourcesProvider, PorterDuff.Mode.MULTIPLY);
         ThemeBind.drawableColorFilter(this, drawable2, Theme.key_chat_recordedVoiceDot, resourcesProvider, PorterDuff.Mode.MULTIPLY);
-        CombinedDrawable combinedDrawable = new CombinedDrawable(drawable1, drawable2);
+        CombinedDrawable combinedDrawable = new CombinedDrawable(iosIconDrawable(drawable1), drawable2);
 
         scheduledButton = new ImageView(getContext()) {
             private float innerTranslationX;
@@ -5267,7 +5267,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             return;
         }
 
-        giftButton = new ImageView(getContext()) {
+        giftButton = new IosIconView(getContext()) {
             @Override
             protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
                 super.onLayout(changed, left, top, right, bottom);
@@ -5329,7 +5329,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             return;
         }
 
-        suggestButton = new ImageView(getContext());
+        suggestButton = new IosIconView(getContext());
         suggestButton.setScaleType(ImageView.ScaleType.CENTER);
         ThemeBind.colorFilter(suggestButton, Theme.key_glass_defaultIcon, resourcesProvider, PorterDuff.Mode.MULTIPLY);
         suggestButton.setImageResource(R.drawable.input_suggest_paid_24);
@@ -5413,7 +5413,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (botButton != null) {
             return;
         }
-        botButton = new ImageView(getContext()) {
+        botButton = new IosIconView(getContext()) {
             @Override
             public void setAlpha(float alpha) {
                 super.setAlpha(alpha);
@@ -5488,7 +5488,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (expandStickersButton != null) {
             return;
         }
-        expandStickersButton = new ImageView(getContext()) {
+        expandStickersButton = new IosIconView(getContext()) {
             @Override
             public void setAlpha(float alpha) {
                 super.setAlpha(alpha);
@@ -9097,7 +9097,6 @@ public class ChatActivityEnterView extends FrameLayout implements
 
             @Override
             public void afterTextChanged(Editable editable) {
-                checkIosIconVibrant(); // [INPUT-ICON-VIBRANT] the placeholder's layer only while empty
                 if (ignorePrevTextChange) {
                     return;
                 }
@@ -15517,13 +15516,15 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     // [INPUT-ICON-VIBRANT] (from Anim) Night: the attach / emoji glyphs and the "Message" placeholder are drawn white through
     // a hardware layer that adds them (PLUS) over the input island's blurred backdrop — see-through, tinted by what's
-    // behind. Typed text stays solid: the field's layer exists only while it is empty.
+    // behind. Typed text and the cursor stay solid: the field adds only its placeholder.
     private Paint iosIconLayerPaint, iosHintLayerPaint;
     private boolean iosIconVibrantOn;
     private static final float ICON_GLYPH_A = .70f, ICON_HINT_A = .54f, ICON_TINT_K = .20f;
 
     private void checkIosIconVibrant() {
-        final boolean on = Build.VERSION.SDK_INT >= 29 && (resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark());
+        final boolean on = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && SharedConfig.chatBlurEnabled()
+            && (resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark())
+            && !Theme.isCurrentThemeMonet(resourcesProvider);
         if (on) {
             if (iosIconLayerPaint == null) iosIconLayerPaint = new Paint();
             if (iosHintLayerPaint == null) iosHintLayerPaint = new Paint();
@@ -15536,14 +15537,19 @@ public class ChatActivityEnterView extends FrameLayout implements
             iosIconLayerPaint.setColorFilter(new PorterDuffColorFilter(ColorUtils.blendARGB(0xFFFFFFFF, getThemedColor(Theme.key_chat_messagePanelSend) | 0xFF000000, ICON_TINT_K), PorterDuff.Mode.SRC_IN));
             iosHintLayerPaint.setAlpha(Math.round(255 * ICON_HINT_A));
             iosIconVibrantOn = true;
-            setIosIconLayer(emojiButton, true, iosIconLayerPaint);
-            setIosIconLayer(attachButton, true, iosIconLayerPaint);
-            setIosIconLayer(messageEditText, messageEditText != null && messageEditText.length() == 0, iosHintLayerPaint);
+            setIosIconLayers(true, iosIconLayerPaint);
+            setIosHintLayer(iosHintLayerPaint);
         } else if (iosIconVibrantOn) {
             iosIconVibrantOn = false;
-            setIosIconLayer(emojiButton, false, null);
-            setIosIconLayer(attachButton, false, null);
-            setIosIconLayer(messageEditText, false, null);
+            setIosIconLayers(false, null);
+            setIosHintLayer(null);
+        }
+    }
+
+    private void setIosHintLayer(Paint layerPaint) {
+        if (messageEditText != null) {
+            messageEditText.hintLayerPaint = layerPaint;
+            messageEditText.invalidate();
         }
     }
 
@@ -15565,6 +15571,44 @@ public class ChatActivityEnterView extends FrameLayout implements
         } else if (v.getLayerType() != View.LAYER_TYPE_NONE) {
             v.setLayerType(View.LAYER_TYPE_NONE, null);
         }
+    }
+
+    private void setIosIconLayers(boolean on, Paint layerPaint) {
+        setIosIconLayer(emojiButton, on, layerPaint);
+        for (int i = 0; i < iosIconViews.size(); i++) {
+            setIosIconLayer(iosIconViews.get(i), on, layerPaint);
+        }
+        if (scheduledButton != null) {
+            scheduledButton.invalidate();
+        }
+    }
+
+    private final ArrayList<View> iosIconViews = new ArrayList<>();
+
+    private class IosIconView extends ImageView {
+        IosIconView(Context context) {
+            super(context);
+            iosIconViews.add(this);
+            if (iosIconVibrantOn) {
+                setIosIconLayer(this, true, iosIconLayerPaint);
+            }
+        }
+    }
+
+    private Drawable iosIconDrawable(Drawable drawable) {
+        return new android.graphics.drawable.DrawableWrapper(drawable) {
+            @Override
+            public void draw(@NonNull Canvas canvas) {
+                if (!iosIconVibrantOn) {
+                    super.draw(canvas);
+                    return;
+                }
+                final Rect b = getBounds();
+                final int sc = canvas.saveLayer(b.left, b.top, b.right, b.bottom, iosIconLayerPaint);
+                super.draw(canvas);
+                canvas.restoreToCount(sc);
+            }
+        };
     }
 
     @Override
