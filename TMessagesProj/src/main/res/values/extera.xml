@@ -1199,6 +1199,7 @@
     <string name="AdBlockFiltersLoading">Loading Filters…</string>
 
     <!-- Other -->
+    <string name="LocalFile">Local file</string>
     <string name="SetAsBadge">Set as Badge</string>
     <string name="AutoLockInstant">Instant</string>
     <string name="TestBackend">Test Backend</string>

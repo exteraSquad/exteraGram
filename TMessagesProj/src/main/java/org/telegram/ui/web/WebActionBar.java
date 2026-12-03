@@ -1089,7 +1089,7 @@ public class WebActionBar extends FrameLayout {
                 pressTime = System.currentTimeMillis();
                 AndroidUtilities.runOnUIThread(longPressRunnable, (long) (ViewConfiguration.getLongPressTimeout() * .8f));
             }
-        } else if (ev.getAction() == MotionEvent.ACTION_MOVE && System.currentTimeMillis() - pressTime > ViewConfiguration.getLongPressTimeout() * .8f) {
+        } else if (ev.getAction() == MotionEvent.ACTION_MOVE && pressTime != 0 && System.currentTimeMillis() - pressTime > ViewConfiguration.getLongPressTimeout() * .8f) {
             AndroidUtilities.cancelRunOnUIThread(longPressRunnable);
             longClicked = true;
             onScrolledProgress((float) (ev.getX() - pressX) / (.8f * getWidth()));

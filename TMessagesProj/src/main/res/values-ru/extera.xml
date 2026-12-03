@@ -987,6 +987,7 @@
     <string name="AdBlockFiltersLoading">Загрузка фильтров…</string>
 
     <!-- Прочее -->
+    <string name="LocalFile">Локальный файл</string>
     <string name="SetAsBadge">Установить как бейдж</string>
     <string name="AutoLockInstant">Сразу</string>
     <string name="TestBackend">Тестовый сервер</string>

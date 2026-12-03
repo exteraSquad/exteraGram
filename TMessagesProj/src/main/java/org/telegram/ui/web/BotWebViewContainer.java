@@ -4140,7 +4140,7 @@ public abstract class BotWebViewContainer extends FrameLayout implements Notific
                 @Override
                 public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                     d("shouldInterceptRequest " + (request == null ? null : request.getUrl()));
-                    if (!bot && request != null && ExportBrowser.isExportUri(request.getUrl())) {
+                    if (!bot && request != null && ExportBrowser.isLocalUri(request.getUrl())) {
                         firstRequest = false;
                         return ExportBrowser.intercept(request.getUrl(), request.getRequestHeaders());
                     }
@@ -4275,7 +4275,7 @@ public abstract class BotWebViewContainer extends FrameLayout implements Notific
                 @Override
                 public WebResourceResponse shouldInterceptRequest(WebView view, String url) {
                     d("shouldInterceptRequest " + url);
-                    if (!bot && ExportBrowser.isExportUrl(url)) {
+                    if (!bot && ExportBrowser.isLocalUrl(url)) {
                         return ExportBrowser.intercept(Uri.parse(url), null);
                     }
                     if (isTonsite(url)) {

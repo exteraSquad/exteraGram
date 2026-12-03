@@ -119,6 +119,7 @@ import androidx.viewpager.widget.ViewPager;
 import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.adblock.WebAdBlocker;
 import com.exteragram.messenger.components.PreformattedScrollView;
+import com.exteragram.messenger.export.ui.ExportBrowser;
 import com.exteragram.messenger.utils.AppUtils;
 import com.exteragram.messenger.utils.MarkdownUtils;
 import org.json.JSONObject;
@@ -4462,6 +4463,9 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
 
             @Override
             protected WebInstantView.Loader getInstantViewLoader() {
+                if (pages[0].getWebView() != null && ExportBrowser.isLocalUrl(pages[0].getWebView().getUrl())) {
+                    return null;
+                }
                 return pages[0].loadInstant();
             }
 
@@ -4919,6 +4923,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                     }
                 }
                 if (parentActivity == null || parentActivity.isFinishing()) return;
+                if (pages[0].isWeb() && ExportBrowser.openInExternalApp(parentActivity, webPageUrl, getResourcesProvider())) return;
                 if (file != null) {
                     AndroidUtilities.openForView(file, null, MarkdownParser.isExtensionDiff(FileLoader.getFileExtension(file)) ? "text/x-diff" : "text/markdown", parentActivity, getResourcesProvider(), true);
                     return;
@@ -15628,7 +15633,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             if (isWeb()) {
                 BotWebViewContainer.MyWebView webView = webViewContainer.getWebView();
                 if (webView != null) {
-                    return webView.getTitle();
+                    return ExportBrowser.getTitle(webView.getUrl(), webView.getTitle());
                 }
             }
             return "";
@@ -15656,6 +15661,9 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             if (isWeb()) {
                 BotWebViewContainer.MyWebView webView = webViewContainer.getWebView();
                 if (webView != null) {
+                    if (ExportBrowser.isLocalUrl(webView.getUrl())) {
+                        return getString(R.string.LocalFile);
+                    }
                     if (TextUtils.equals(lastUrl, webView.getUrl())) {
                         return lastFormattedUrl;
                     }
@@ -16062,7 +16070,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
         @Override
         public String getTitle() {
             if (webView != null && !TextUtils.isEmpty(webView.getTitle())) {
-                return webView.getTitle();
+                return ExportBrowser.getTitle(webView.getUrl(), webView.getTitle());
             }
             return super.getTitle();
         }
