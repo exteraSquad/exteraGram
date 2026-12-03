@@ -1523,8 +1523,10 @@ public class PushListenerController {
                         countDownLatch.countDown();
                     }
 
-                    ConnectionsManager.onInternalPushReceived(currentAccount);
-                    ConnectionsManager.getInstance(currentAccount).resumeNetworkMaybe();
+                    if (requiresBackgroundSync(loc_key) || ApplicationLoader.isPushServiceEnabled() || ConnectionsManager.getInstance(currentAccount).isPushConnectionEnabled()) {
+                        ConnectionsManager.onInternalPushReceived(currentAccount);
+                        ConnectionsManager.getInstance(currentAccount).resumeNetworkMaybe();
+                    }
                 } catch (Throwable e) {
                     if (currentAccount != -1) {
                         ConnectionsManager.onInternalPushReceived(currentAccount);
@@ -1768,6 +1770,26 @@ public class PushListenerController {
             }
         }
         return null;
+    }
+
+    private static boolean requiresBackgroundSync(String locKey) {
+        if (TextUtils.isEmpty(locKey)) {
+            return true;
+        }
+        switch (locKey) {
+            case "PHONE_CALL_REQUEST":
+            case "CONF_CALL_REQUEST":
+            case "CONF_VIDEOCALL_REQUEST":
+            case "PHONE_CALL_MISSED":
+            case "ENCRYPTION_REQUEST":
+            case "ENCRYPTION_ACCEPT":
+            case "LOCKED_MESSAGE":
+            case "AUTH_UNKNOWN":
+            case "AUTH_REGION":
+                return true;
+            default:
+                return false;
+        }
     }
 
     private static void onDecryptError() {

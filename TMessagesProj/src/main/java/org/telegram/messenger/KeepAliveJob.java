@@ -16,25 +16,34 @@ import java.util.concurrent.CountDownLatch;
 
 public class KeepAliveJob extends JobIntentService {
 
+    private static final long TIMEOUT_MS = 15 * 1000;
     private static volatile CountDownLatch countDownLatch;
     private static volatile boolean startingJob;
     private static final Object sync = new Object();
 
     public static void startJob() {
+        if (!ApplicationLoader.mainInterfacePaused || !ApplicationLoader.isNetworkOnline()) {
+            return;
+        }
         Utilities.globalQueue.postRunnable(() -> {
-            if (startingJob || countDownLatch != null) {
+            if (!ApplicationLoader.mainInterfacePaused || !ApplicationLoader.isNetworkOnline()) {
                 return;
+            }
+            synchronized (sync) {
+                if (startingJob || countDownLatch != null) {
+                    return;
+                }
+                startingJob = true;
             }
             try {
                 if (BuildVars.LOGS_ENABLED) {
                     FileLog.d("starting keep-alive job");
                 }
-                synchronized (sync) {
-                    startingJob = true;
-                }
                 enqueueWork(ApplicationLoader.applicationContext, KeepAliveJob.class, 1000, new Intent());
             } catch (Exception ignore) {
-
+                synchronized (sync) {
+                    startingJob = false;
+                }
             }
         });
     }
@@ -64,24 +73,27 @@ public class KeepAliveJob extends JobIntentService {
 
     @Override
     protected void onHandleWork(Intent intent) {
+        CountDownLatch latch;
         synchronized (sync) {
             if (!startingJob) {
                 return;
             }
-            countDownLatch = new CountDownLatch(1);
+            latch = countDownLatch = new CountDownLatch(1);
         }
         if (BuildVars.LOGS_ENABLED) {
             FileLog.d("started keep-alive job");
         }
-        Utilities.globalQueue.postRunnable(finishJobByTimeoutRunnable, 60 * 1000);
+        Utilities.globalQueue.postRunnable(finishJobByTimeoutRunnable, TIMEOUT_MS);
         try {
-            countDownLatch.await();
+            latch.await();
         } catch (Throwable ignore) {
 
-        }
-        Utilities.globalQueue.cancelRunnable(finishJobByTimeoutRunnable);
-        synchronized (sync) {
-            countDownLatch = null;
+        } finally {
+            Utilities.globalQueue.cancelRunnable(finishJobByTimeoutRunnable);
+            synchronized (sync) {
+                countDownLatch = null;
+                startingJob = false;
+            }
         }
         if (BuildVars.LOGS_ENABLED) {
             FileLog.d("ended keep-alive job");
