@@ -221,6 +221,7 @@ public final class RoundVideoSession {
         private int videoBitrate;
         private long maximumDurationMs = DEFAULT_MAXIMUM_DURATION_MS;
         private boolean compositionEnabled = true;
+        private boolean appendOnlyOutput;
         private Listener listener;
         private OutputListener outputListener;
         private ScreenFlashController screenFlashController;
@@ -274,6 +275,17 @@ public final class RoundVideoSession {
         /** Enables the circular blur, dimming and Telegram overlays. */
         public @NonNull Builder setCompositionEnabled(boolean enabled) {
             compositionEnabled = enabled;
+            return this;
+        }
+
+        /**
+         * Makes every byte reported to the output listener final: the MP4 data is split into
+         * closed mdat boxes instead of one box whose header is patched when the file finishes.
+         * Needed only for an encrypted upload, which cannot re-send the first part; many small
+         * mdat boxes make streaming players read the whole file before they reach the moov box.
+         */
+        public @NonNull Builder setAppendOnlyOutput(boolean enabled) {
+            appendOnlyOutput = enabled;
             return this;
         }
 
@@ -550,6 +562,7 @@ public final class RoundVideoSession {
     private final CameraResolution requestedCameraResolution;
     private final FrameRate requestedFrameRate;
     private final boolean compositionEnabled;
+    private final boolean appendOnlyOutput;
     private final long maximumDurationMs;
 
     private State state = State.IDLE;
@@ -625,6 +638,7 @@ public final class RoundVideoSession {
         requestedFrameRate = builder.frameRate;
         maximumDurationMs = builder.maximumDurationMs;
         compositionEnabled = builder.compositionEnabled;
+        appendOnlyOutput = builder.appendOnlyOutput;
         listener = builder.listener;
         outputListener = builder.outputListener;
         screenFlashController = builder.screenFlashController;
@@ -638,6 +652,7 @@ public final class RoundVideoSession {
                 + ", cameraMode=" + requestedCameraResolution
                 + ", fps=" + requestedFrameRate.getValue()
                 + ", composition=" + compositionEnabled
+                + ", appendOnlyOutput=" + appendOnlyOutput
                 + ", facing=" + requestedFacing
                 + ", maxDurationMs=" + maximumDurationMs);
         cameraController = builder.cameraXEnabled
@@ -1431,6 +1446,7 @@ public final class RoundVideoSession {
                     file,
                     outputSize,
                     includeAudio,
+                    appendOnlyOutput,
                     diagnostics,
                     availableSize -> {
                         synchronized (outputLock) {
