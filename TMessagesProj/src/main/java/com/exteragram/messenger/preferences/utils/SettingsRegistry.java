@@ -75,43 +75,14 @@ public class SettingsRegistry {
     );
 
     public static List<String> newFeatures = List.of(
-            // General
-            "customSavePath",
-            "defaultProfileTab",
-            "disableNotificationDelay",
-
-            // Chats
-            "Camera-ExtendedSettings-StartWithWideAngle",
-            "zoomSlider",
-            "widePosts",
-            "swipeActions",
-            "swipeActionsLoop",
-            "swipeActionsReversed",
-            "aiFeatures",
-            "inlineMathResult",
-            "inlineCurrencyRates",
-            "inlineUnitConversion",
-            "inlineTimeZones",
-            "stickerTime",
-
             // Appearance
-            "hideDialogsSearchBar",
-            "Appearance-M3Styles-ChatHeader",
-            "Appearance-M3Styles-NavigationBar",
-            "hideNavigationBarLabels",
             "eventType",
-            "Appearance-M3Styles-FloatingButton",
-            "Appearance-Sections",
-            "glassOutlineStyle",
-            "glassMessageMenu",
-            "pillStackCustom",
+            "Appearance-M3Styles-AttachToolbar",
 
             // Feed
-            "feedBottomTab",
-
-            // AI
-            "aiTemperature",
-            "AI-Service-Reasoning"
+            "feedTelegramNews",
+            "feedInterests",
+            "feedReadingStats"
     );
 
     private boolean entriesFetched;

@@ -31,9 +31,7 @@ import com.exteragram.messenger.ai.data.Suggestions
 import com.exteragram.messenger.ai.network.Client
 import com.exteragram.messenger.ai.network.GenerationCallback
 import com.exteragram.messenger.preferences.BasePreferencesActivity
-import com.exteragram.messenger.preferences.utils.SettingsRegistry
 import com.exteragram.messenger.utils.addIf
-import com.exteragram.messenger.utils.text.LocaleUtils
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.BotWebViewVibrationEffect
 import org.telegram.messenger.LocaleController
@@ -140,8 +138,6 @@ class EditServiceActivity @JvmOverloads constructor(
         getString(if (currentService != null) R.string.EditService else R.string.NewService)
 
     override fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
-        val reasoningText = if (SettingsRegistry.markAsNewFeature("AI-Service-Reasoning")) LocaleUtils.applyNewSpan(getString(R.string.AIReasoning)) else getString(R.string.AIReasoning)
-
         items.add(UItem.asHeader(getString(R.string.ServiceProvider)))
         SERVICE_PRESETS.indices.forEach { i ->
             val itemId = when (i) {
@@ -159,7 +155,7 @@ class EditServiceActivity @JvmOverloads constructor(
         items.add(UItem.asCustom(urlCell))
         items.add(UItem.asCustom(modelCell))
         items.add(UItem.asCustom(keyCell))
-        items.add(uCheck(ServiceItem.REASONING, reasoningText, reasoningEnabled, getString(R.string.AIReasoningInfo), searchable = false).apply {
+        items.add(uCheck(ServiceItem.REASONING, getString(R.string.AIReasoning), reasoningEnabled, getString(R.string.AIReasoningInfo), searchable = false).apply {
             setEnabled(!isTesting)
         })
         items.add(UItem.asShadow())

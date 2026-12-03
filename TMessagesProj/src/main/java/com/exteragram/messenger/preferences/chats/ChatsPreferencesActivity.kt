@@ -210,7 +210,6 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
             add(ChatsItem.CAMERA_STABILIZATION, R.string.CameraStabilization, ::cameraStabilization)
             addIf({ cameraType == CameraType.CAMERA_X }, ChatsItem.CAMERA_MIRROR_MODE, R.string.CameraMirrorMode, ::cameraMirrorMode)
             addIf({ cameraType == CameraType.CAMERA_X }, ChatsItem.START_WITH_WIDE_ANGLE_CAMERA, R.string.StartWithWideAngleCamera, ::startWithWideAngleCamera)
-            markNew("Camera-ExtendedSettings-StartWithWideAngle")
         }
 
     private val pauseOnMinimize =

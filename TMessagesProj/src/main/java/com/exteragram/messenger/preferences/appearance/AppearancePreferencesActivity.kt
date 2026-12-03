@@ -31,11 +31,9 @@ import com.exteragram.messenger.preferences.appearance.components.AvatarCornersP
 import com.exteragram.messenger.preferences.appearance.components.ChatListPreviewCell
 import com.exteragram.messenger.preferences.appearance.components.FabShapeCell
 import com.exteragram.messenger.preferences.appearance.components.FilterTabsPreviewCell
-import com.exteragram.messenger.preferences.utils.SettingsRegistry
 import com.exteragram.messenger.utils.addIf
 import com.exteragram.messenger.utils.folders.FolderCounters
 import com.exteragram.messenger.utils.network.RemoteUtils
-import com.exteragram.messenger.utils.text.LocaleUtils
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.LocaleController
 import org.telegram.messenger.LocaleController.getString
@@ -124,15 +122,10 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
             add(AppearanceItem.NEW_SLIDER_STYLE, R.string.NewSliderStyle, ::newSliderStyle)
             add(AppearanceItem.NEW_SWITCH_STYLE, R.string.NewSwitchStyle, ::newSwitchStyle)
             add(AppearanceItem.NEW_CHAT_HEADER_STYLE, R.string.ChatHeader, ::newChatHeaderStyle)
-            markNew("Appearance-M3Styles-ChatHeader")
             add(AppearanceItem.NEW_NAVIGATION_BAR_STYLE, R.string.BottomNavigationBarMode, ::newNavigationBarStyle)
-            markNew("Appearance-M3Styles-NavigationBar")
             add(AppearanceItem.NEW_FAB_STYLE, R.string.NewFabStyle, ::newFabStyle)
-            markNew("Appearance-M3Styles-FloatingButton")
             add(AppearanceItem.NEW_PROFILE_ACTIONS_STYLE, R.string.NewProfileActionsStyle, ::newProfileActionsStyle)
-            markNew("Appearance-M3Styles-ProfileButtons")
             add(AppearanceItem.NEW_PLAYER_STYLE, R.string.NewPlayerStyle, ::newPlayerStyle)
-            markNew("Appearance-M3Styles-Player")
             add(AppearanceItem.NEW_ATTACH_TOOLBAR_STYLE, R.string.NewAttachToolbarStyle, ::newAttachToolbarStyle)
             markNew("Appearance-M3Styles-AttachToolbar")
         }
@@ -226,7 +219,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
         items.add(uCheck(AppearanceItem.CUSTOM_THEMES, getString(R.string.CustomChatThemes), customThemes, linkAlias = "customThemes"))
         items.add(UItem.asShadow(getString(R.string.CustomChatThemesInfo)))
 
-        items.add(UItem.asHeader(if (SettingsRegistry.markAsNewFeature("Appearance-Sections")) LocaleUtils.applyNewSpan(getString(R.string.Sections)) else getString(R.string.Sections)))
+        items.add(UItem.asHeader(getString(R.string.Sections)))
         items.add(createSectionRadiusSliderItem().setSearchable(this).setLinkAlias("sectionRadius", this))
         val segmentedDividers = dividerStyle == DividerStyle.SEGMENTS
         val separatedHeadersCheck = uCheck(AppearanceItem.SEPARATED_HEADERS, getString(R.string.SeparateHeaders), sectionsSeparatedHeaders, linkAlias = "sectionsSeparatedHeaders")

@@ -36,7 +36,6 @@ import com.exteragram.messenger.pluginsSafeMode
 import com.exteragram.messenger.pluginsStaticAnalysis
 import com.exteragram.messenger.pluginsUnknownSources
 import com.exteragram.messenger.preferences.BasePreferencesActivity
-import com.exteragram.messenger.preferences.utils.SettingsRegistry
 import com.exteragram.messenger.security.SensitiveRequestSwitch
 import com.exteragram.messenger.utils.text.LocaleUtils
 import org.telegram.messenger.LocaleController
@@ -245,9 +244,7 @@ class PluginsInfoActivity : BasePreferencesActivity(),
         items.add(
             UItem.asHeader(
                 PreferenceItem.SDK_HEADER.getId(),
-                if (SettingsRegistry.markAsNewFeature("Plugins-Python-SDK")) LocaleUtils.applyNewSpan(
-                    getString(R.string.PluginSdkComponents)
-                ) else getString(R.string.PluginSdkComponents),
+                getString(R.string.PluginSdkComponents),
             ),
         )
         val sdkStatus = PythonPluginsEngine.Updater.status
