@@ -23,7 +23,7 @@ import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.EmojiThemes;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.ChatThemeBottomSheet;
-import org.telegram.ui.Components.MotionBackgroundDrawable;
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 
 import java.io.File;
 import java.util.ArrayList;

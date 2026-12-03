@@ -5016,8 +5016,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                                 "Reload app config",
                                 !SharedConfig.forceForumTabs ? "Force Forum Tabs" : "Do Not Force Forum Tabs",
                                 "Make Memory Dump",
-                                "Clear exteraDatabase",
-                                BuildVars.DEBUG_PRIVATE_VERSION ? (SharedConfig.fastWallpaperDisabled ? "enable wallpaper shader" : "disable wallpaper shader") : null
+                                "Clear exteraDatabase"
                         };
 
                         builder.setItems(items, (dialog, which) -> {
@@ -5316,8 +5315,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                                         BulletinFactory.of(ProfileActivity.this).createSimpleBulletin(R.raw.contact_check, "Succesfully cleared all tables.").show();
                                     });
                                 });
-                            } else if (which == 39) {
-                                SharedConfig.toggleFastWallpaperDisabled();
                             }
                         });
                         builder.setNegativeButton(getString("Cancel", R.string.Cancel), null);

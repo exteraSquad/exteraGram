@@ -2083,6 +2083,7 @@ public class MessagesStorage extends BaseController {
                         data.reuse();
                         if (message != null && !(message instanceof TLRPC.TL_messageEmpty) && message.peer_id != null) {
                             cache.messages.add(message);
+                            addLoadPeerInfo(message.peer_id, usersToLoad, chatsToLoad);
                             addUsersAndChatsFromMessage(message, usersToLoad, chatsToLoad, null);
                         }
                     }
