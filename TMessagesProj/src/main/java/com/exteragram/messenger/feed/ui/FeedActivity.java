@@ -88,6 +88,9 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
     private final static int feed_mark_read = 76;
     private final static int feed_search = 77;
     private final static int feed_interests = 78;
+    private final static int feed_other = 79;
+    private final static int feed_refresh = 80;
+    private final static int feed_other_settings = 81;
     private final static long SEARCH_DELAY_MS = 400;
     private final static long CATEGORY_FADE_OUT_MS = 120;
     private final static long CATEGORY_FADE_IN_MS = 280;
@@ -104,7 +107,7 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
     private ActionBarMenuItem markReadItem;
     private ActionBarMenuItem settingsItem;
     private ActionBarMenuItem searchItem;
-    private ActionBarMenuItem interestsItem;
+    private ActionBarMenuItem otherItem;
     private boolean recommendationsShown;
     private boolean searchOpen;
     private Runnable searchRunnable;
@@ -199,6 +202,7 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
         viewportFullyVisible = !hasMainTabs;
         NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.didReceiveNewMessages);
         NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.feedNeedReload);
+        FeedController.getInstance(currentAccount).restoreRecommendationsMode();
         FeedController.getInstance(currentAccount).activateSelectedTimeline();
         lastConfigGeneration = FeedConfig.getInstance(currentAccount).getGeneration();
         lastSelectedCategoryId = FeedConfig.getInstance(currentAccount).getSelectedCategoryId();
@@ -270,7 +274,7 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
         markReadItem = null;
         settingsItem = null;
         searchItem = null;
-        interestsItem = null;
+        otherItem = null;
         searchOpen = false;
         headerAvatarShift = 0;
     }
@@ -284,6 +288,12 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
             return false;
         }
         ActionBar chatActionBar = chatContainer != null && chatContainer.chatActivity != null ? chatContainer.chatActivity.getActionBar() : null;
+        if (chatActionBar != null && chatActionBar.getOpenMenuOverlay() != null) {
+            if (invoked) {
+                chatActionBar.closeMenuOverlay(true);
+            }
+            return false;
+        }
         if (chatActionBar != null && chatActionBar.isSearchFieldVisible()) {
             if (invoked) {
                 chatActionBar.closeSearchField();
@@ -645,14 +655,18 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
                 }
             });
         }
-        if (menu.getItem(feed_interests) == null) {
-            ActionBarMenuItem item = menu.addItem(feed_interests, R.drawable.msg_customize, chatContainer.chatActivity.themeDelegate);
-            item.setContentDescription(LocaleController.getString(R.string.FeedInterests));
+        if (menu.getItem(feed_other) == null) {
+            ActionBarMenuItem item = menu.addItem(feed_other, R.drawable.ic_ab_other, chatContainer.chatActivity.themeDelegate);
+            item.setSubMenuOverlayProvider(chatContainer.chatActivity::getSimpleMenuOverlay);
+            item.setContentDescription(LocaleController.getString(R.string.AccDescrMoreOptions));
+            item.addSubItem(feed_refresh, R.drawable.msg_retry, LocaleController.getString(R.string.Refresh));
+            item.addSubItem(feed_interests, R.drawable.msg_customize, LocaleController.getString(R.string.FeedInterests));
+            item.addSubItem(feed_other_settings, R.drawable.msg_settings, LocaleController.getString(R.string.FeedSettings));
         }
         markReadItem = menu.getItem(feed_mark_read);
         settingsItem = menu.getItem(feed_settings);
         searchItem = menu.getItem(feed_search);
-        interestsItem = menu.getItem(feed_interests);
+        otherItem = menu.getItem(feed_other);
         updateHeaderButtons(false);
         if (hasMainTabs) {
             applyMainTabsHeaderLayout();
@@ -668,12 +682,19 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
                     showMarkAllReadDialog();
                     return;
                 }
-                if (id == feed_settings) {
+                if (id == feed_settings || id == feed_other_settings) {
                     presentFragment(new FeedChannelsActivity());
                     return;
                 }
                 if (id == feed_interests) {
                     showInterestsSheet();
+                    return;
+                }
+                if (id == feed_refresh) {
+                    ChatActivity chatActivity = getChatActivity();
+                    if (chatActivity != null && FeedController.getInstance(currentAccount).isShowingRecommendations()) {
+                        chatActivity.reloadFeed();
+                    }
                     return;
                 }
                 if (chatClickListener != null) {
@@ -996,6 +1017,7 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
         if (FeedController.getInstance(currentAccount).isRecommendationsMode() == recommendations) {
             return;
         }
+        FeedController.getInstance(currentAccount).saveRecommendationsMode(recommendations);
         closeSearchField();
         View listView = getFeedListView();
         if (listView == null || !viewportFullyVisible) {
@@ -1064,7 +1086,7 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
         collectHeaderButton(markReadItem, !recommendations, hide, show);
         collectHeaderButton(settingsItem, !recommendations, hide, show);
         collectHeaderButton(searchItem, recommendations && !searching, hide, show);
-        collectHeaderButton(interestsItem, recommendations && !searching, hide, show);
+        collectHeaderButton(otherItem, recommendations && !searching, hide, show);
         if (headerButtonsAnimator != null) {
             ValueAnimator animator = headerButtonsAnimator;
             headerButtonsAnimator = null;

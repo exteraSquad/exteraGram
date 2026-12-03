@@ -13035,6 +13035,11 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         return widePostsEmbeddedProfileAvatar;
     }
 
+    @Nullable
+    public RectF getEmbeddedProfileAvatarBounds() {
+        return widePostsEmbeddedProfileAvatar && !nameAvatarBounds.isEmpty() ? nameAvatarBounds : null;
+    }
+
     private boolean shouldRemoveMessageTail() {
         return widePosts || ExteraConfig.getRemoveMessageTail();
     }
@@ -16836,7 +16841,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         }
 
         int additionalDrawableWidth = 0;
-        if (edited && ExteraConfig.getReplaceEditedWithIcon() && !currentMessageObject.notime) {
+        if (edited && ExteraConfig.getReplaceEditedWithIcon() && !currentMessageObject.notime && timeString instanceof Spanned && ((Spanned) timeString).getSpans(0, timeString.length(), ColoredImageSpan.class).length > 0) {
             additionalDrawableWidth = Theme.chat_pencilIconDrawable.getIntrinsicWidth();
         }
 

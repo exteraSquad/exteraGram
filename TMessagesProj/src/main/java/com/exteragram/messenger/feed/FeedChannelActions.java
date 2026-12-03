@@ -14,6 +14,7 @@
 
 package com.exteragram.messenger.feed;
 
+import android.graphics.RectF;
 import android.view.Gravity;
 
 import org.telegram.messenger.ChatObject;
@@ -46,7 +47,7 @@ public final class FeedChannelActions {
             return;
         }
         boolean recommendations = FeedController.getInstance(fragment.getCurrentAccount()).isShowingRecommendations();
-        ItemOptions.makeOptions(fragment, cell)
+        ItemOptions options = ItemOptions.makeOptions(fragment, cell)
                 .add(chat.broadcast ? R.drawable.msg_channel : R.drawable.msg_discussion,
                         LocaleController.getString(chat.broadcast ? R.string.OpenChannel2 : R.string.OpenGroup2),
                         openChannel)
@@ -56,8 +57,12 @@ public final class FeedChannelActions {
                         () -> fragment.hideFeedChannelWithUndo(-chat.id, chat.title))
                 .addIf(canLeave(chat), R.drawable.msg_leave,
                         LocaleController.getString(chat.broadcast ? R.string.LeaveChannelMenu : R.string.LeaveMegaMenu),
-                        true, () -> leaveChannel(fragment, chat, onFeedChanged, onDeletedRows))
-                .setDrawScrim(false)
+                        true, () -> leaveChannel(fragment, chat, onFeedChanged, onDeletedRows));
+        RectF avatar = cell.getEmbeddedProfileAvatarBounds();
+        if (avatar != null) {
+            options.setScrimViewPoint(avatar.left, avatar.top);
+        }
+        options.setDrawScrim(false)
                 .setGravity(Gravity.LEFT)
                 .forceBottom(true)
                 .show();

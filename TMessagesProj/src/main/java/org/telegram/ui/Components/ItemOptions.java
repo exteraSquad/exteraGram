@@ -1536,6 +1536,13 @@ public class ItemOptions {
         return layout;
     }
 
+    public boolean isOverScrim(float rawX, float rawY) {
+        if (dimView == null || !dimView.isAttachedToWindow() || dimView.scrimRect.isEmpty()) return false;
+        final int[] location = new int[2];
+        dimView.getLocationOnScreen(location);
+        return dimView.scrimRect.contains(rawX - location[0], rawY - location[1]);
+    }
+
     public ItemOptions setBlurBackgroundForSwipeback(BlurredBackgroundDrawableViewFactory factory, BlurredBackgroundProvider colorProvider, boolean multiwindow) {
         if (linearLayout != null) {
             linearLayout.setBackground(factory.create(linearLayout, multiwindow)
@@ -2633,6 +2640,7 @@ public class ItemOptions {
 
         private final Path clipPath = new Path();
         private final RectF bounds = new RectF();
+        private final RectF scrimRect = new RectF();
 
         private float moveToX, moveToY;
 
@@ -2828,6 +2836,18 @@ public class ItemOptions {
                     scrimScale = 1f;
                     canvas.translate(point[0], point[1]);
                 }
+                if (scrimView instanceof ScrimView) {
+                    ((ScrimView) scrimView).getBounds(scrimRect);
+                } else {
+                    scrimRect.set(0, 0, scrimView.getWidth(), scrimView.getHeight());
+                }
+                final float pivotX = allowMoveScrim ? scrimView.getWidth() / 2f : 0;
+                scrimRect.set(
+                    scrimX + pivotX + (scrimRect.left - pivotX) * scrimScale,
+                    scrimY + scrimRect.top * scrimScale,
+                    scrimX + pivotX + (scrimRect.right - pivotX) * scrimScale,
+                    scrimY + scrimRect.bottom * scrimScale
+                );
 
                 final float w, h;
                 if (animateToWidth != 0 && animateToHeight != 0) {

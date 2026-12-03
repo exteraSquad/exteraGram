@@ -4,6 +4,7 @@ import com.exteragram.messenger.TabIconsMode;
 import com.exteragram.messenger.feed.FeedRecommendations;
 import com.exteragram.messenger.feed.ui.FeedChannelsActivity;
 import com.exteragram.messenger.feed.ui.FeedInterestsSheet;
+import com.exteragram.messenger.utils.network.RemoteUtils;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
@@ -404,11 +405,8 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                 super.onStartTracking();
                 closeEmptySearch();
             }
-            // Only Added swipes back to For you here; a swipe toward the next page always goes on to the main tabs
-            // (For you -> Chats, Added -> Chats), see canParentTabsSlide(). A swipe from a row's edge zone toward the
-            // previous page is the row's.
             @Override protected boolean canScrollForward(MotionEvent e) {
-                return false;
+                return !isRowSwipeCandidate(true) && super.canScrollForward(e);
             }
             @Override protected boolean canScrollBackward(MotionEvent e) {
                 return !isRowSwipeCandidate(false) && super.canScrollBackward(e);
@@ -540,7 +538,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             NewsAds.Queue adQueue = adQueue(page);
             int adDesign = adQueue == null ? NewsAds.DESIGN_OFF : NewsAds.getDesign();
             HashMap<String, NewsAds.Ad> adsAfter = new HashMap<>();
-            if (adQueue != null) for (NewsAds.Ad ad : adQueue.placed) if (!ad.hidden && ad.afterKey != null) adsAfter.put(ad.afterKey, ad);
+            if (adQueue != null && !RemoteUtils.getBooleanConfigValue(RemoteUtils.HIDE_ADS, false)) for (NewsAds.Ad ad : adQueue.placed) if (!ad.hidden && ad.afterKey != null) adsAfter.put(ad.afterKey, ad);
             FeedAdCell.Style adStyle = new FeedAdCell.Style();
             adStyle.design = adDesign;
             adStyle.label = NewsAds.LABELS[Math.min(NewsAds.getLabel(), NewsAds.LABELS.length - 1)];
@@ -608,15 +606,16 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             else if (item.id == RETRY) loadFeed(page, state.retryRefresh);
             else if (item.id == RETRY_CATEGORIES) loadCategories();
         }, (item, view, position, x, y) -> {
+            Utilities.Callback<MotionEvent> menuTouch;
             if (view instanceof FeedAdCell) {
-                showAdMenu((FeedAdCell) view);
+                menuTouch = showAdMenu((FeedAdCell) view);
             } else if (item.object instanceof MessageObject && view instanceof FeedItemCell) {
-                showPostMenu(page, (FeedItemCell) view, (MessageObject) item.object, (ArrayList<MessageObject>) item.object2);
+                menuTouch = showPostMenu(page, (FeedItemCell) view, (MessageObject) item.object, (ArrayList<MessageObject>) item.object2);
             } else {
                 return false;
             }
             // The rest of the gesture belongs to what the long press opened: the feed under it neither scrolls nor flings.
-            if (view.getParent() instanceof FeedList) ((FeedList) view.getParent()).holdGesture();
+            if (view.getParent() instanceof FeedList) ((FeedList) view.getParent()).holdGesture(menuTouch);
             return true;
         });
         list.setClipToPadding(false);
@@ -1404,10 +1403,8 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         if (pager == null || pager.isManualScrolling()) return false;
         int[] location = new int[2];
         simpleActionBar.getLocationOnScreen(location);
-        // Header gestures navigate the main tabs. On the feed, a swipe toward the next page goes to Chats from either
-        // page; a swipe back from Added returns to For you (the feed pager's), from For you it is the main tabs'.
         if (event.getRawY() < location[1] + simpleActionBar.getHeight()) return true;
-        return forward || pager.getCurrentPosition() <= 0;
+        return forward ? pager.getCurrentPosition() >= 1 : pager.getCurrentPosition() <= 0;
     }
 
     @Override public void onParentScrollToTop() {
@@ -1578,16 +1575,15 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
      * The post lifts over the blurred feed as a rounded card, scaled to leave 16dp at each side (less when it is
      * too tall to stand over the menu), with the menu always under it.
      */
-    private void showPostMenu(int page, FeedItemCell cell, MessageObject message, ArrayList<MessageObject> album) {
-        if (isRowMorphing(page, message) || fragmentView == null) return;
+    private Utilities.Callback<MotionEvent> showPostMenu(int page, FeedItemCell cell, MessageObject message, ArrayList<MessageObject> album) {
+        if (isRowMorphing(page, message) || fragmentView == null) return null;
         // Added is the user's own channels; only recommendations take feedback.
         boolean recommended = page != 1;
         ArrayList<MessageObject> messages = album != null && !album.isEmpty() ? album : new ArrayList<>(Collections.singletonList(message));
         // [NEWS-PREVIEW] A compact row previews its channel as the chat list previews a chat (the post on the chat's
         // wallpaper, the menu under it); an expanded post lifts as a card. Both offer the same actions.
         if (!isRowExpanded(page, message)) {
-            showPostChatPreview(page, message, messages, recommended);
-            return;
+            return showPostChatPreview(page, message, messages, recommended);
         }
         ItemOptions options = ItemOptions.makeOptions(this, cell);
         if (recommended) {
@@ -1621,6 +1617,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             .forceBottom(true)
             .hideScrimUnder()
             .show();
+        return heldMenuTouch(options.getLayout(), e -> options.isOverScrim(e.getRawX(), e.getRawY()), false, options::dispatchCapturedTouchEvent, options::dismiss);
     }
 
     /** The fade under the header; a post lifted into its menu passes under it too. */
@@ -1965,6 +1962,18 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         UniversalRecyclerView list = feeds[page].list;
         if (queue == null || list == null) return;
         int top = list.getPaddingTop(), bottom = list.getHeight() - list.getPaddingBottom();
+        if (RemoteUtils.getBooleanConfigValue(RemoteUtils.HIDE_ADS, false)) {
+            for (NewsAds.Ad ad : queue.placed) {
+                if (ad.viewed || ad.afterKey == null) continue;
+                for (int i = 0; i < list.getChildCount(); i++) {
+                    View child = list.getChildAt(i);
+                    if (!(child instanceof FeedItemCell) || ((FeedItemCell) child).getMessage() == null) continue;
+                    int middle = child.getBottom() + dp(48);
+                    if (middle >= top && middle <= bottom && ad.afterKey.equals(readKey(((FeedItemCell) child).getMessage().messageOwner))) queue.markViewed(ad);
+                }
+            }
+            return;
+        }
         for (int i = 0; i < list.getChildCount(); i++) {
             View child = list.getChildAt(i);
             if (!(child instanceof FeedAdCell) || child.getHeight() <= 0 || ((FeedAdCell) child).isScrimHidden()) continue;
@@ -2005,9 +2014,9 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
      * These Ads, Report Ad, Hide. The ad lifts out of the list over the blur as a post does.
      */
     /** The menu over the ad where it stands, as it is (compact or expanded), whether long-pressed or opened by its label. */
-    private void showAdMenu(FeedAdCell cell) {
+    private Utilities.Callback<MotionEvent> showAdMenu(FeedAdCell cell) {
         NewsAds.Ad ad = cell.getAd();
-        if (ad == null || fragmentView == null) return;
+        if (ad == null || fragmentView == null) return null;
         ItemOptions options = ItemOptions.makeOptions(this, cell, true);
 
         ItemOptions info = submenu(options, null);
@@ -2071,6 +2080,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             .allowMoveScrimGravity(Gravity.LEFT)
             .translate(width * (1f - scale) / 2f, 0)
             .show();
+        return heldMenuTouch(options.getLayout(), e -> options.isOverScrim(e.getRawX(), e.getRawY()), false, options::dispatchCapturedTouchEvent, options::dismiss);
     }
 
     // MARK: [NEWS-PREVIEW] chat-list-style previews from the compact feed
@@ -2191,12 +2201,12 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     }
 
     /** The post's channel opened as a preview at the post (highlighted), with its actions under it. */
-    private void showPostChatPreview(int page, MessageObject message, ArrayList<MessageObject> messages, boolean recommended) {
-        if (getParentActivity() == null || AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y) return;
+    private Utilities.Callback<MotionEvent> showPostChatPreview(int page, MessageObject message, ArrayList<MessageObject> messages, boolean recommended) {
+        if (getParentActivity() == null || AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y) return null;
         Bundle args = new Bundle();
         args.putLong("chat_id", -message.getDialogId());
         args.putInt("message_id", message.getId());
-        if (!getMessagesController().checkCanOpenChat(args, this)) return;
+        if (!getMessagesController().checkCanOpenChat(args, this)) return null;
         ActionBarPopupWindow.ActionBarPopupWindowLayout menu = new ActionBarPopupWindow.ActionBarPopupWindowLayout(getParentActivity(), R.drawable.popup_fixed_alert4, resourceProvider, ActionBarPopupWindow.ActionBarPopupWindowLayout.FLAG_SHOWN_FROM_BOTTOM);
         if (recommended) {
             menu.addView(feedbackRow(12, () -> { finishPreviewFragment(); sendFeedback(page, message, true); }, () -> { finishPreviewFragment(); sendFeedback(page, message, false); }),
@@ -2207,8 +2217,42 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         haptic();
         preparePreviewBlur();
         ChatActivity chat = new ChatActivity(args);
-        if (presentFragmentAsPreviewWithMenu(chat, menu)) chat.allowExpandPreviewByClick = true;
-        else hidePreviewBlur();
+        if (presentFragmentAsPreviewWithMenu(chat, menu)) {
+            chat.allowExpandPreviewByClick = true;
+            View preview = chat.getFragmentView();
+            return heldMenuTouch(menu, e -> isUnder(preview, e), true, e -> ItemOptions.dispatchCapturedTouchEvent(menu, e), this::finishPreviewFragment);
+        }
+        hidePreviewBlur();
+        return null;
+    }
+
+    private static Utilities.Callback<MotionEvent> heldMenuTouch(View menu, Utilities.CallbackReturn<MotionEvent, Boolean> keep, boolean armedOnly, Utilities.Callback<MotionEvent> dispatch, Runnable close) {
+        final int slop = ViewConfiguration.get(menu.getContext()).getScaledTouchSlop();
+        final float[] start = {Float.NaN, Float.NaN};
+        final boolean[] armed = new boolean[1];
+        return e -> {
+            if (!armed[0]) {
+                if (Float.isNaN(start[0])) {
+                    start[0] = e.getRawX();
+                    start[1] = e.getRawY();
+                }
+                armed[0] = Math.hypot(e.getRawX() - start[0], e.getRawY() - start[1]) > slop;
+            }
+            if (armed[0] || !armedOnly) {
+                dispatch.run(e);
+            }
+            if (armed[0] && e.getActionMasked() == MotionEvent.ACTION_UP && !isUnder(menu, e) && !keep.run(e)) {
+                close.run();
+            }
+        };
+    }
+
+    private static boolean isUnder(View view, MotionEvent e) {
+        if (view == null || !view.isAttachedToWindow()) return false;
+        int[] location = new int[2];
+        view.getLocationOnScreen(location);
+        float x = e.getRawX() - location[0], y = e.getRawY() - location[1];
+        return x >= 0 && y >= 0 && x < view.getWidth() && y < view.getHeight();
     }
 
     private void copy(String text) {
@@ -2746,10 +2790,12 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         // and both pagers above it would otherwise scroll, fling or page under it). The list gets one CANCEL to drop its
         // pressed row and any drag; the hold ends with the gesture.
         private boolean holdingGesture, holdCancelled;
+        private Utilities.Callback<MotionEvent> heldMenuTouch;
 
-        void holdGesture() {
+        void holdGesture(Utilities.Callback<MotionEvent> menuTouch) {
             holdingGesture = true;
             holdCancelled = false;
+            heldMenuTouch = menuTouch;
             stopScroll();
             if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
         }
@@ -2764,8 +2810,18 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                 cancel.setAction(MotionEvent.ACTION_CANCEL);
                 super.dispatchTouchEvent(cancel);
                 cancel.recycle();
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
             }
-            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) holdingGesture = false;
+            if (heldMenuTouch != null) {
+                MotionEvent menuEvent = MotionEvent.obtain(e);
+                menuEvent.setLocation(e.getRawX(), e.getRawY());
+                heldMenuTouch.run(menuEvent);
+                menuEvent.recycle();
+            }
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                holdingGesture = false;
+                heldMenuTouch = null;
+            }
             return true;
         }
 

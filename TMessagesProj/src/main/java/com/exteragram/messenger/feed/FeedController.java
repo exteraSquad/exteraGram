@@ -52,6 +52,7 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
     private static final long CLOSED_REFRESH_DEBOUNCE_MS = 1_000L;
     private static final int MAX_TIMELINES = 3;
     private static final int RECOMMENDATIONS_PAGE_SIZE = 30;
+    private static final String KEY_RECOMMENDATIONS_MODE = "feedRecommendationsMode";
 
     public static final int RECOMMENDATIONS_TIMELINE = -10;
     public static final int RECOMMENDATIONS_SEARCH_TIMELINE = -11;
@@ -218,6 +219,17 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
 
     public boolean isRecommendationsMode() {
         return recommendationsMode;
+    }
+
+    public void restoreRecommendationsMode() {
+        if (uiActiveClients == 0 && !recommendationsMode && FeedRecommendations.getInstance(currentAccount).isAvailable()
+                && MessagesController.getMainSettings(currentAccount).getBoolean(KEY_RECOMMENDATIONS_MODE, false)) {
+            recommendationsMode = true;
+        }
+    }
+
+    public void saveRecommendationsMode(boolean enabled) {
+        MessagesController.getMainSettings(currentAccount).edit().putBoolean(KEY_RECOMMENDATIONS_MODE, enabled).apply();
     }
 
     public boolean setRecommendationsMode(boolean enabled) {

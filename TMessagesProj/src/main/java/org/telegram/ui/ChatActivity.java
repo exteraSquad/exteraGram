@@ -2919,7 +2919,7 @@ public class ChatActivity extends BaseFragment implements
      * of the simple headers, on frosted glass crossfaded from the glass of the buttons.
      */
     private void setupHeaderMenuOverlay(ViewGroup parentView) {
-        if (headerItem == null || inPreviewMode || isInsideContainer || parentChatActivity != null || !(fragmentView instanceof FrameLayout)) {
+        if (headerItem == null && !isFeedSearch() || inPreviewMode || isInsideContainer && !isFeedSearch() || parentChatActivity != null || !(fragmentView instanceof FrameLayout)) {
             return;
         }
         if (glassBackgroundSourceFrostedRenderNode != null) {
@@ -2934,7 +2934,9 @@ public class ChatActivity extends BaseFragment implements
             actionBar.setMenuGlass(menuFactory, menuSource);
         }
         actionBar.setMenuRise(dp(8));
-        headerItem.setSubMenuOverlayProvider(this::getSimpleMenuOverlay);
+        if (headerItem != null) {
+            headerItem.setSubMenuOverlayProvider(this::getSimpleMenuOverlay);
+        }
     }
 
     public boolean isInsideContainer;
