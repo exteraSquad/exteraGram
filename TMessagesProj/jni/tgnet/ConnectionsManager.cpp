@@ -1824,7 +1824,7 @@ void ConnectionsManager::processServerResponse(TLObject *message, int64_t messag
 }
 
 void ConnectionsManager::sendPing(Datacenter *datacenter, bool usePushConnection) {
-    if (usePushConnection && (currentUserId == 0 || !usePushConnection)) {
+    if (usePushConnection && (currentUserId == 0 || !pushConnectionEnabled)) {
         return;
     }
     Connection *connection = nullptr;
@@ -2481,7 +2481,7 @@ void ConnectionsManager::clearRequestsForDatacenter(Datacenter *datacenter, Hand
 }
 
 void ConnectionsManager::registerForInternalPushUpdates() {
-    if (registeringForPush || !currentUserId) {
+    if (!pushConnectionEnabled || registeringForPush || !currentUserId) {
         return;
     }
     registeredForInternalPush = false;
@@ -3652,19 +3652,21 @@ void ConnectionsManager::setDelegate(ConnectiosManagerDelegate *connectiosManage
 }
 
 void ConnectionsManager::setPushConnectionEnabled(bool value) {
-    pushConnectionEnabled = value;
-    Datacenter *datacenter = getDatacenterWithId(currentDatacenterId);
-    if (datacenter != nullptr) {
-        if (!pushConnectionEnabled) {
-            Connection *connection = datacenter->getPushConnection(false);
-            if (connection != nullptr) {
-                connection->suspendConnection();
+    scheduleTask([&, value] {
+        pushConnectionEnabled = value;
+        Datacenter *datacenter = getDatacenterWithId(currentDatacenterId);
+        if (datacenter != nullptr) {
+            if (!pushConnectionEnabled) {
+                Connection *connection = datacenter->getPushConnection(false);
+                if (connection != nullptr) {
+                    connection->suspendConnection();
+                }
+            } else {
+                datacenter->createPushConnection()->setSessionId(pushSessionId);
+                sendPing(datacenter, true);
             }
-        } else {
-            datacenter->createPushConnection()->setSessionId(pushSessionId);
-            sendPing(datacenter, true);
         }
-    }
+    });
 }
 
 inline bool checkPhoneByPrefixesRules(std::string phone, std::string rules) {
