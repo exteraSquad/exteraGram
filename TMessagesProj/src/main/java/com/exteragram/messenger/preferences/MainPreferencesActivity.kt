@@ -24,6 +24,8 @@ import com.exteragram.messenger.preferences.chats.ChatsPreferencesActivity
 import com.exteragram.messenger.preferences.components.CommunityCardCell
 import com.exteragram.messenger.preferences.components.HeaderSettingsCell
 import com.exteragram.messenger.useSystemIconShape
+import com.exteragram.messenger.utils.ui.material.M3ESettingsViews
+import com.exteragram.messenger.utils.ui.material.Material3ExpressiveUi
 import com.exteragram.messenger.utils.addIf
 import com.exteragram.messenger.utils.system.VibratorUtils
 import org.telegram.messenger.AndroidUtilities
@@ -61,6 +63,8 @@ class MainPreferencesActivity : BasePreferencesActivity(), NotificationCenter.No
     }
 
     private lateinit var headerSettingsCell: HeaderSettingsCell
+    private var heroCard: M3ESettingsViews.HeroCardView? = null
+    private var tileGrid: M3ESettingsViews.TileGridView? = null
     private var communityRequested = false
 
     override fun getTitle(): String = getString(R.string.Preferences)
@@ -85,8 +89,17 @@ class MainPreferencesActivity : BasePreferencesActivity(), NotificationCenter.No
     }
 
     override fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
-        items.add(UItem.asCustomShadow(headerSettingsCell, 198).setId(PreferenceItem.HEADER_CELL.id))
+        if (Material3ExpressiveUi.isEnabled()) {
+            fillExpressiveItems(items)
+        } else {
+            fillClassicItems(items)
+        }
 
+        fillLinkItems(items)
+    }
+
+    private fun fillClassicItems(items: ArrayList<UItem>) {
+        items.add(UItem.asCustomShadow(headerSettingsCell, 198).setId(PreferenceItem.HEADER_CELL.id))
         items.add(UItem.asHeader(getString(R.string.Categories)))
         items.add(uButton(PreferenceItem.GENERAL_CATEGORY, getString(R.string.General), R.drawable.msg_media, linkAlias = "general"))
         items.add(uButton(PreferenceItem.APPEARANCE_CATEGORY, getString(R.string.Appearance), R.drawable.msg_theme, linkAlias = "appearance"))
@@ -94,7 +107,50 @@ class MainPreferencesActivity : BasePreferencesActivity(), NotificationCenter.No
         items.addIf(PluginsController.isPluginEngineSupported(), uButton(PreferenceItem.PLUGINS_CATEGORY, getString(R.string.Plugins), R.drawable.msg_plugins, linkAlias = "plugins"))
         items.add(uButton(PreferenceItem.OTHER_CATEGORY, getString(R.string.LocalOther), R.drawable.msg_fave, linkAlias = "other"))
         items.add(UItem.asShadow())
+    }
 
+    /** Material 3 Expressive: a hero card with the logo and quick links, then the categories as tiles. */
+    private fun fillExpressiveItems(items: ArrayList<UItem>) {
+        val context = context ?: return
+        val hero = heroCard ?: M3ESettingsViews.HeroCardView(context, resourceProvider).also { card ->
+            heroCard = card
+            // the title is hidden here, so the card sits right under the action bar
+            card.setPadding(AndroidUtilities.dp(12f), AndroidUtilities.dp(24f), AndroidUtilities.dp(12f), AndroidUtilities.dp(6f))
+            card.setSubtitle(BuildVars.BUILD_VERSION_STRING)
+            card.setShowArrow(false)
+            card.setOnCardClick { if (!BuildVars.PM_BUILD) (parentActivity as? LaunchActivity)?.checkAppUpdate(true) }
+            card.addChip(getString(R.string.ProfileChannel), false) { messagesController.openByUserName(CHANNEL_USERNAME, this, 1) }
+            card.addChip(getString(R.string.SearchAllChatsShort), false) { messagesController.openByUserName(FORUM_USERNAME, this, 1) }
+        }
+        items.add(UItem.asCustomShadow(hero).setId(PreferenceItem.HEADER_CELL.id))
+
+        val grid = tileGrid ?: M3ESettingsViews.TileGridView(context, resourceProvider).also { grid ->
+            tileGrid = grid
+            grid.setOnTileClick { tile ->
+                when (PreferenceItem.entries.getOrNull(tile.id - 1)) {
+                    PreferenceItem.GENERAL_CATEGORY -> presentFragment(GeneralPreferencesActivity())
+                    PreferenceItem.APPEARANCE_CATEGORY -> presentFragment(AppearancePreferencesActivity())
+                    PreferenceItem.CHATS_CATEGORY -> presentFragment(ChatsPreferencesActivity())
+                    PreferenceItem.PLUGINS_CATEGORY -> presentFragment(PluginsActivity())
+                    PreferenceItem.OTHER_CATEGORY -> presentFragment(OtherPreferencesActivity())
+                    else -> {}
+                }
+            }
+        }
+        val tiles = ArrayList<M3ESettingsViews.Tile>()
+        tiles.add(M3ESettingsViews.Tile(PreferenceItem.APPEARANCE_CATEGORY.id, R.drawable.msg_theme, getString(R.string.Appearance), getString(R.string.M3ETileAppearance), M3ESettingsViews.TONE_PRIMARY, true))
+        tiles.add(M3ESettingsViews.Tile(PreferenceItem.GENERAL_CATEGORY.id, R.drawable.msg_media, getString(R.string.General), getString(R.string.M3ETileGeneral), M3ESettingsViews.TONE_BLUE, false))
+        tiles.add(M3ESettingsViews.Tile(PreferenceItem.CHATS_CATEGORY.id, R.drawable.msg_discussion, getString(R.string.SearchAllChatsShort), getString(R.string.M3ETileExteraChats), M3ESettingsViews.TONE_TEAL, false))
+        if (PluginsController.isPluginEngineSupported()) {
+            tiles.add(M3ESettingsViews.Tile(PreferenceItem.PLUGINS_CATEGORY.id, R.drawable.msg_plugins, getString(R.string.Plugins), getString(R.string.M3ETilePlugins), M3ESettingsViews.TONE_PURPLE, false))
+        }
+        tiles.add(M3ESettingsViews.Tile(PreferenceItem.OTHER_CATEGORY.id, R.drawable.msg_fave, getString(R.string.LocalOther), getString(R.string.M3ETileOther), M3ESettingsViews.TONE_ORANGE, false))
+        grid.setTiles(tiles)
+        items.add(UItem.asCustomShadow(grid))
+        items.add(UItem.asShadow())
+    }
+
+    private fun fillLinkItems(items: ArrayList<UItem>) {
         items.add(UItem.asHeader(getString(R.string.Links)))
         val community = findCommunity()
         val linkedPeers = community?.let { messagesController.getChatFull(it.id)?.linked_peers }

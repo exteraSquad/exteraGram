@@ -8,6 +8,8 @@
 
 package org.telegram.ui;
 
+import com.exteragram.messenger.utils.ui.material.M3ESettingsViews;
+import com.exteragram.messenger.utils.ui.material.Material3ExpressiveUi;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
 import static org.telegram.messenger.AndroidUtilities.ilerp;
@@ -714,6 +716,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private int settingsSectionRow;
     private int settingsSectionRow2;
     private int exteraRow;
+    private int exteraHeroRow;
+    private int settingsGridRow;
     private int notificationRow;
     private int languageRow;
     private int privacyRow;
@@ -11364,6 +11368,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         settingsSectionRow = -1;
         settingsSectionRow2 = -1;
         exteraRow = -1;
+        exteraHeroRow = -1;
+        settingsGridRow = -1;
         notificationRow = -1;
         languageRow = -1;
         premiumRow = -1;
@@ -11539,19 +11545,24 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     passwordSuggestionSectionRow = rowCount++;
                 }
 
-                settingsSectionRow2 = rowCount++;
-                exteraRow = rowCount++;
-                chatRow = rowCount++;
-                privacyRow = rowCount++;
-                notificationRow = rowCount++;
-                dataRow = rowCount++;
-                liteModeRow = rowCount++;
-//                stickersRow = rowCount++;
-                if (getMessagesController().filtersEnabled || !getMessagesController().dialogFilters.isEmpty()) {
-                    filtersRow = rowCount++;
+                if (Material3ExpressiveUi.isEnabled()) {
+                    exteraHeroRow = rowCount++;
+                    settingsGridRow = rowCount++;
+                } else {
+                    settingsSectionRow2 = rowCount++;
+                    exteraRow = rowCount++;
+                    chatRow = rowCount++;
+                    privacyRow = rowCount++;
+                    notificationRow = rowCount++;
+                    dataRow = rowCount++;
+                    liteModeRow = rowCount++;
+//                    stickersRow = rowCount++;
+                    if (getMessagesController().filtersEnabled || !getMessagesController().dialogFilters.isEmpty()) {
+                        filtersRow = rowCount++;
+                    }
+                    devicesRow = rowCount++;
+                    languageRow = rowCount++;
                 }
-                devicesRow = rowCount++;
-                languageRow = rowCount++;
                 devicesSectionRow = rowCount++;
                 if (!getMessagesController().premiumFeaturesBlocked()) {
                     premiumRow = rowCount++;
@@ -14023,6 +14034,82 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         });
     }
 
+    private static final int SETTINGS_TILE_CHATS = 1;
+    private static final int SETTINGS_TILE_PRIVACY = 2;
+    private static final int SETTINGS_TILE_NOTIFICATIONS = 3;
+    private static final int SETTINGS_TILE_DATA = 4;
+    private static final int SETTINGS_TILE_POWER = 5;
+    private static final int SETTINGS_TILE_FOLDERS = 6;
+    private static final int SETTINGS_TILE_DEVICES = 7;
+    private static final int SETTINGS_TILE_LANGUAGE = 8;
+
+    /** Material 3 Expressive settings: the exteraGram card with quick links to its sections. */
+    private View createSettingsHeroCard(Context context) {
+        final M3ESettingsViews.HeroCardView card = new M3ESettingsViews.HeroCardView(context, resourcesProvider);
+        card.setSubtitle(LocaleController.formatString(R.string.M3EClientSettings, BuildVars.BUILD_VERSION_STRING));
+        card.setOnCardClick(() -> presentFragment(new MainPreferencesActivity()));
+        card.addChip(LocaleController.getString(R.string.Appearance), false, () -> presentFragment(new com.exteragram.messenger.preferences.appearance.AppearancePreferencesActivity()));
+        card.addChip(LocaleController.getString(R.string.SearchAllChatsShort), false, () -> presentFragment(new com.exteragram.messenger.preferences.chats.ChatsPreferencesActivity()));
+        if (com.exteragram.messenger.plugins.PluginsController.isPluginEngineSupported()) {
+            card.addChip(LocaleController.getString(R.string.Plugins), false, () -> presentFragment(new com.exteragram.messenger.plugins.ui.PluginsActivity()));
+        }
+        return card;
+    }
+
+    /** Material 3 Expressive settings: Telegram's sections as a grid of tonal tiles. */
+    private View createSettingsTileGrid(Context context) {
+        final M3ESettingsViews.TileGridView grid = new M3ESettingsViews.TileGridView(context, resourcesProvider);
+        grid.setOnTileClick(tile -> {
+            if (getParentActivity() == null) {
+                return;
+            }
+            switch (tile.id) {
+                case SETTINGS_TILE_CHATS:
+                    presentFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC));
+                    break;
+                case SETTINGS_TILE_PRIVACY:
+                    presentFragment(new PrivacySettingsActivity().setCurrentPassword(currentPassword));
+                    break;
+                case SETTINGS_TILE_NOTIFICATIONS:
+                    presentFragment(new NotificationsSettingsActivity());
+                    break;
+                case SETTINGS_TILE_DATA:
+                    presentFragment(new DataSettingsActivity());
+                    break;
+                case SETTINGS_TILE_POWER:
+                    presentFragment(new LiteModeSettingsActivity());
+                    break;
+                case SETTINGS_TILE_FOLDERS:
+                    presentFragment(new FiltersSetupActivity());
+                    break;
+                case SETTINGS_TILE_DEVICES:
+                    presentFragment(new SessionsActivity(0));
+                    break;
+                case SETTINGS_TILE_LANGUAGE:
+                    presentFragment(new LanguageSelectActivity());
+                    break;
+            }
+        });
+        return grid;
+    }
+
+    private ArrayList<M3ESettingsViews.Tile> buildSettingsTiles() {
+        final ArrayList<M3ESettingsViews.Tile> tiles = new ArrayList<>();
+        tiles.add(new M3ESettingsViews.Tile(SETTINGS_TILE_CHATS, R.drawable.msg2_discussion, LocaleController.getString(R.string.ChatSettings), LocaleController.getString(R.string.M3ETileChats), M3ESettingsViews.TONE_TEAL, false));
+        tiles.add(new M3ESettingsViews.Tile(SETTINGS_TILE_PRIVACY, R.drawable.msg2_secret, LocaleController.getString(R.string.PrivacySettings), LocaleController.getString(R.string.M3ETilePrivacy), M3ESettingsViews.TONE_GREEN, false));
+        tiles.add(new M3ESettingsViews.Tile(SETTINGS_TILE_NOTIFICATIONS, R.drawable.msg2_notifications, LocaleController.getString(R.string.NotificationsAndSounds), LocaleController.getString(R.string.M3ETileNotifications), M3ESettingsViews.TONE_ORANGE, false));
+        tiles.add(new M3ESettingsViews.Tile(SETTINGS_TILE_DATA, R.drawable.msg2_data, LocaleController.getString(R.string.DataSettings), LocaleController.getString(R.string.M3ETileData), M3ESettingsViews.TONE_BLUE, false));
+        if (getMessagesController().filtersEnabled || !getMessagesController().dialogFilters.isEmpty()) {
+            tiles.add(new M3ESettingsViews.Tile(SETTINGS_TILE_FOLDERS, R.drawable.msg2_folder, LocaleController.getString(R.string.Filters), LocaleController.getString(R.string.M3ETileFolders), M3ESettingsViews.TONE_PURPLE, false));
+        }
+        tiles.add(new M3ESettingsViews.Tile(SETTINGS_TILE_DEVICES, R.drawable.msg2_devices, LocaleController.getString(R.string.Devices), LocaleController.getString(R.string.M3ETileDevices), M3ESettingsViews.TONE_PINK, false));
+        tiles.add(new M3ESettingsViews.Tile(SETTINGS_TILE_LANGUAGE, R.drawable.msg2_language, LocaleController.getString(R.string.Language), LocaleController.getCurrentLanguageName(), M3ESettingsViews.TONE_YELLOW, false));
+        // an odd tile out takes the whole last row
+        final boolean powerWide = tiles.size() % 2 == 0;
+        tiles.add(new M3ESettingsViews.Tile(SETTINGS_TILE_POWER, R.drawable.msg2_battery, LocaleController.getString(R.string.PowerUsage), LocaleController.getString(R.string.M3ETilePower), M3ESettingsViews.TONE_LIME, powerWide));
+        return tiles;
+    }
+
     private class ListAdapter extends RecyclerListView.SelectionAdapter {
         private final static int VIEW_TYPE_HEADER = 1,
                 VIEW_TYPE_TEXT_DETAIL = 2,
@@ -14054,7 +14141,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 VIEW_TYPE_TEXT_DETAIL_MULTILINE_2 = 30,
                 VIEW_TYPE_EMPTY2 = 31,
                 VIEW_TYPE_TEXT2 = 32,
-                VIEW_TYPE_LINKED_COMMUNITY = 33
+                VIEW_TYPE_LINKED_COMMUNITY = 33,
+                VIEW_TYPE_M3E_HERO = 34,
+                VIEW_TYPE_M3E_GRID = 35
                         ;
 
         private Context mContext;
@@ -14085,6 +14174,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     break;
                 case VIEW_TYPE_LINKED_COMMUNITY:
                     view = new CommunityLinkView(mContext, resourcesProvider);
+                    break;
+                case VIEW_TYPE_M3E_HERO:
+                    view = createSettingsHeroCard(mContext);
+                    break;
+                case VIEW_TYPE_M3E_GRID:
+                    view = createSettingsTileGrid(mContext);
                     break;
                 case VIEW_TYPE_TEXT2:
                     final TextView textView = new TextView2(mContext);
@@ -14670,6 +14765,14 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         }
                         aboutLinkCell.setMoreButtonDisabled(true);
                     }
+                    break;
+                case VIEW_TYPE_M3E_HERO:
+                    ((M3ESettingsViews.HeroCardView) holder.itemView).updateColors();
+                    break;
+                case VIEW_TYPE_M3E_GRID:
+                    final M3ESettingsViews.TileGridView tileGrid = (M3ESettingsViews.TileGridView) holder.itemView;
+                    tileGrid.setTiles(buildSettingsTiles());
+                    tileGrid.updateColors();
                     break;
                 case VIEW_TYPE_LINKED_COMMUNITY:
                     CommunityLinkView linkView = (CommunityLinkView) holder.itemView;
@@ -15288,7 +15391,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
-            if (notificationRow != -1) {
+            if (holder.getItemViewType() == VIEW_TYPE_M3E_HERO || holder.getItemViewType() == VIEW_TYPE_M3E_GRID) {
+                return false; // their tiles and chips handle the clicks
+            }
+            if (notificationRow != -1 || settingsGridRow != -1) {
                 int position = holder.getAdapterPosition();
                 return position == notificationRow || position == numberRow || position == privacyRow ||
                         position == languageRow || position == setUsernameRow || position == idDcRow || position == bioRow ||
@@ -15397,6 +15503,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 return VIEW_TYPE_TEXT2;
             } else if (position == linkedCommunityRow) {
                 return VIEW_TYPE_LINKED_COMMUNITY;
+            } else if (position == exteraHeroRow) {
+                return VIEW_TYPE_M3E_HERO;
+            } else if (position == settingsGridRow) {
+                return VIEW_TYPE_M3E_GRID;
             } else if (position == affiliateRow) {
                 return VIEW_TYPE_COLORFUL_TEXT;
             } else if (position == infoHeaderRowEmpty || position == infoEndRowEmpty) {
@@ -16712,6 +16822,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             put(++pointer, settingsSectionRow, sparseIntArray);
             put(++pointer, settingsSectionRow2, sparseIntArray);
             put(++pointer, exteraRow, sparseIntArray);
+            put(++pointer, exteraHeroRow, sparseIntArray);
+            put(++pointer, settingsGridRow, sparseIntArray);
             put(++pointer, notificationRow, sparseIntArray);
             put(++pointer, languageRow, sparseIntArray);
             put(++pointer, premiumRow, sparseIntArray);

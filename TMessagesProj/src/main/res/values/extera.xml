@@ -1470,4 +1470,18 @@
     <string name="CustomApiReset">Reset</string>
     <string name="CustomApiInvalidId">api_id must be a positive number</string>
     <string name="CustomApiInvalidHash">api_hash is 32 characters: digits and letters a–f</string>
+    <string name="M3EClientSettings">Client settings · %1$s</string>
+    <string name="M3EAllSettings">All settings</string>
+    <string name="M3ETileChats">Themes, wallpapers, stickers</string>
+    <string name="M3ETilePrivacy">Passcode, blocked users</string>
+    <string name="M3ETileNotifications">Sounds, calls, badges</string>
+    <string name="M3ETileData">Storage, network, autoload</string>
+    <string name="M3ETileFolders">Sort your chats</string>
+    <string name="M3ETileDevices">Active sessions</string>
+    <string name="M3ETilePower">Animations and effects</string>
+    <string name="M3ETileGeneral">Drawer, profile, behavior</string>
+    <string name="M3ETileAppearance">Shapes, colors, icons and fonts</string>
+    <string name="M3ETileExteraChats">Messages, media, stickers</string>
+    <string name="M3ETilePlugins">Extend the app</string>
+    <string name="M3ETileOther">Experiments and backups</string>
 </resources>

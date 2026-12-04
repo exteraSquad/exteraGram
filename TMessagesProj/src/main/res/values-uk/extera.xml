@@ -1094,4 +1094,18 @@
     <string name="CustomApiReset">Скинути</string>
     <string name="CustomApiInvalidId">api_id має бути додатним числом</string>
     <string name="CustomApiInvalidHash">api_hash складається з 32 символів: цифр і літер a–f</string>
+    <string name="M3EClientSettings">Налаштування клієнта · %1$s</string>
+    <string name="M3EAllSettings">Усі налаштування</string>
+    <string name="M3ETileChats">Теми, шпалери, стікери</string>
+    <string name="M3ETilePrivacy">Код-пароль, чорний список</string>
+    <string name="M3ETileNotifications">Звуки, дзвінки, лічильники</string>
+    <string name="M3ETileData">Пам\'ять, мережа, автозавантаження</string>
+    <string name="M3ETileFolders">Сортування чатів</string>
+    <string name="M3ETileDevices">Активні сеанси</string>
+    <string name="M3ETilePower">Анімації та ефекти</string>
+    <string name="M3ETileGeneral">Меню, профіль, поведінка</string>
+    <string name="M3ETileAppearance">Форми, кольори, іконки та шрифти</string>
+    <string name="M3ETileExteraChats">Повідомлення, медіа, стікери</string>
+    <string name="M3ETilePlugins">Розширюйте застосунок</string>
+    <string name="M3ETileOther">Експерименти та резервні копії</string>
 </resources>
