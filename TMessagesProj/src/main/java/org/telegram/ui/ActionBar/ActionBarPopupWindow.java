@@ -420,6 +420,11 @@ public class ActionBarPopupWindow extends PopupWindow {
         }
 
         private void startChildAnimation(View child) {
+            if (child instanceof GapView) {
+                child.setAlpha(1f);
+                child.setTranslationY(0);
+                return;
+            }
             if (animationEnabled) {
                 AnimatorSet animatorSet = new AnimatorSet();
                 animatorSet.playTogether(
