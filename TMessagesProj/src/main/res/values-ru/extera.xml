@@ -1415,4 +1415,10 @@
     <string name="MaximumReactionsGroupValue_many">%d реакций на сообщение</string>
     <string name="MaximumReactionsGroupValue_other">%d реакций на сообщение</string>
     <string name="MaximumReactionsGroupInfo">Ограничьте количество разных реакций, которые можно поставить на сообщение, включая уже отправленные.</string>
+    <string name="CustomApi">Свои API-ключи</string>
+    <string name="CustomApiInfo">Любое приложение Telegram входит с помощью api_id и api_hash. Получите свои на my.telegram.org → API development tools и введите их здесь. Чтобы применить их, приложение перезапустится.</string>
+    <string name="CustomApiSave">Сохранить и перезапустить</string>
+    <string name="CustomApiReset">Сбросить</string>
+    <string name="CustomApiInvalidId">api_id должен быть положительным числом</string>
+    <string name="CustomApiInvalidHash">api_hash состоит из 32 символов: цифр и букв a–f</string>
 </resources>

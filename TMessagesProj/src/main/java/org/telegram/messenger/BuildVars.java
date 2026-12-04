@@ -8,6 +8,7 @@
 
 package org.telegram.messenger;
 
+import com.exteragram.messenger.utils.CustomApiCredentials;
 import android.os.Build;
 
 import com.exteragram.messenger.ExteraConfig;
@@ -28,12 +29,20 @@ public class BuildVars {
     private static final int EXTERA_APP_ID;
     private static final String EXTERA_APP_HASH;
 
+    // extera: the user's own pair from the login screen replaces the built-in one
     public static int getExteraAppId() {
-        return EXTERA_APP_ID;
+        final int customId = CustomApiCredentials.getAppId();
+        return customId != 0 ? customId : EXTERA_APP_ID;
     }
 
     public static String getExteraAppHash() {
-        return EXTERA_APP_HASH;
+        final String customHash = CustomApiCredentials.getAppHash();
+        return customHash != null ? customHash : EXTERA_APP_HASH;
+    }
+
+    /** Whether the build carries its own api_id / api_hash (builds from public sources do not). */
+    public static boolean hasBuiltInAppCredentials() {
+        return EXTERA_APP_ID > 0 && CustomApiCredentials.isValidAppHash(EXTERA_APP_HASH);
     }
 
     // SafetyNet key for Google Identity SDK, set it to empty to disable

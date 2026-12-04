@@ -1462,4 +1462,12 @@
     <string name="MessageExportStickerToSavedMessages">Sticker sent to **Saved Messages**.</string>
     <string name="MessageExportStickerToUser">Sticker sent to **%1$s**.</string>
     <string name="MessageExportStickerToChats">Sticker sent to **%1$s**.</string>
+    <string name="CustomApi">Own API keys</string>
+    <string name="CustomApiInfo">Every Telegram app signs in with an api_id and api_hash. Get yours at my.telegram.org → API development tools and enter them here. The app restarts to apply them.</string>
+    <string name="CustomApiId" translatable="false">api_id</string>
+    <string name="CustomApiHash" translatable="false">api_hash</string>
+    <string name="CustomApiSave">Save and restart</string>
+    <string name="CustomApiReset">Reset</string>
+    <string name="CustomApiInvalidId">api_id must be a positive number</string>
+    <string name="CustomApiInvalidHash">api_hash is 32 characters: digits and letters a–f</string>
 </resources>

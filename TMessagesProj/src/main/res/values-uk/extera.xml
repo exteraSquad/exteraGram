@@ -1088,4 +1088,10 @@
     <string name="SensitiveRequestUpgradeIncluded">Оплатити покращення подарунка</string>
     <string name="SensitiveRequestGiftMessage">ID повідомлення з подарунком</string>
     <string name="SensitiveRequestSavedGift">ID збереженого подарунка</string>
+    <string name="CustomApi">Власні API-ключі</string>
+    <string name="CustomApiInfo">Будь-який застосунок Telegram входить за допомогою api_id та api_hash. Отримайте свої на my.telegram.org → API development tools і введіть їх тут. Щоб застосувати їх, застосунок перезапуститься.</string>
+    <string name="CustomApiSave">Зберегти й перезапустити</string>
+    <string name="CustomApiReset">Скинути</string>
+    <string name="CustomApiInvalidId">api_id має бути додатним числом</string>
+    <string name="CustomApiInvalidHash">api_hash складається з 32 символів: цифр і літер a–f</string>
 </resources>

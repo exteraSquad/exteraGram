@@ -177,6 +177,8 @@ import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.CustomPhoneKeyboardView;
 import org.telegram.ui.Components.Easings;
 import org.telegram.ui.Components.EditTextBoldCursor;
+import com.exteragram.messenger.components.CustomApiDialog;
+import com.exteragram.messenger.utils.CustomApiCredentials;
 import org.telegram.ui.Components.FragmentFloatingButton;
 import org.telegram.ui.Components.ImageUpdater;
 import org.telegram.ui.Components.LayoutHelper;
@@ -373,6 +375,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
     private RadialProgressView radialProgressView;
 
     private ImageView proxyButtonView;
+    private static boolean customApiPrompted;
     private ProxyDrawable proxyDrawable;
 
     // Open animation stuff
@@ -882,6 +885,12 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             final Runnable open = pendingOpen;
             pendingOpen = null;
             open.run();
+        }
+
+        // extera: a build without its own keys cannot sign in: ask for the user's pair right away
+        if (!BuildVars.hasBuiltInAppCredentials() && !CustomApiCredentials.isSet() && !customApiPrompted) {
+            customApiPrompted = true;
+            AndroidUtilities.runOnUIThread(() -> CustomApiDialog.show(this), 500);
         }
 
         return fragmentView;
@@ -9330,6 +9339,17 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             proxyButtonView.setVisibility(View.GONE);
             options.dismiss();
             setPage(VIEW_QR_CODE_LOGIN, true, null, false);
+        });
+
+        ActionBarMenuSubItem apiItem = options.add();
+        apiItem.setTextAndIcon(getString(R.string.CustomApi), R.drawable.msg_pin_code);
+        apiItem.setTextColor(getThemedColor(Theme.key_actionBarDefaultSubmenuItem));
+        apiItem.setIconColor(getThemedColor(Theme.key_actionBarDefaultSubmenuItemIcon), PorterDuff.Mode.SRC_IN);
+        apiItem.setSubtext(CustomApiCredentials.isSet() ? "api_id " + CustomApiCredentials.getAppId() : null);
+        apiItem.setItemHeight(CustomApiCredentials.isSet() ? 56 : 48);
+        apiItem.setOnClickListener(v -> {
+            options.dismiss();
+            CustomApiDialog.show(this);
         });
 
         loginOptionsMenu = options;
