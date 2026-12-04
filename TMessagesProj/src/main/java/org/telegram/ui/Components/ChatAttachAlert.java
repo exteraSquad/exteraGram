@@ -1735,6 +1735,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             iBlur3SourceGlassFrosted.setGlassCaptureSourceCanvas(glassCaptureSourceCanvas, GlassCaptureSourceCanvas.SourceIndex.FROSTED_GLASS);
 
             glassBlurredSource = glassCaptureSourceCanvas.getSource(GlassCaptureSourceCanvas.SourceIndex.BLURRED);
+            glassSharpSource = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                    ? glassCaptureSourceCanvas.getSource(GlassCaptureSourceCanvas.SourceIndex.SHARP)
+                    : glassBlurredSource;
 
             iBlur3FactoryLiquidGlass = new BlurredBackgroundDrawableViewFactory(iBlur3SourceGlass, iBlur3SourceGlassFrosted, iBlur3SourceColor);
             iBlur3FactoryLiquidGlass.setLiquidGlassEffectAllowed(true);
@@ -1746,6 +1749,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         } else {
             glassCaptureSourceCanvas = null;
             glassBlurredSource = GlassSourceEmpty.INSTANCE;
+            glassSharpSource = GlassSourceEmpty.INSTANCE;
             iBlur3SourceGlassFrosted = null;
             iBlur3SourceGlass = null;
             iBlur3FactoryLiquidGlass = new BlurredBackgroundDrawableViewFactory(iBlur3SourceColor);
@@ -2712,7 +2716,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         iBlur3FactoryFade.setGlassEngine(glassEngine);
 
 
-        topFadeDrawable = (GlassFadeBlurredDrawable) BaseFragmentSimpleGlass.createActionBarFadeDrawable(glassEngine, glassBlurredSource, iBlur3SourceColor, fadeHost);
+        topFadeDrawable = BaseFragmentSimpleGlass.createActionBarFadeDrawable(glassEngine, glassBlurredSource, glassSharpSource, iBlur3SourceColor, fadeHost);
         // the content fades out behind the tabs and the caption, blurred more and more towards the bottom
         bottomFadeDrawable = BaseFragmentSimpleGlass.createBottomFadeDrawable(glassEngine, glassBlurredSource, iBlur3SourceColor,
             fadeHost, dp(72), dp(96), dp(80));
@@ -9479,6 +9483,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private final @Nullable GlassCaptureSourceCanvas glassCaptureSourceCanvas;
     /** The progressive blur of the fades (the header, the bottom): the capture's blurred source, or none. */
     private final @NonNull GlassSource glassBlurredSource;
+    private final @NonNull GlassSource glassSharpSource;
     /** The navigation bar's protection when no bottom panel covers it (the sheet expanded). */
     private final @Nullable GlassSourceRenderNode iBlur3SourceGlassFrosted;
     private final @Nullable GlassSourceRenderNode iBlur3SourceGlass;
@@ -9559,7 +9564,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             super(context);
             this.parentAlert = parentAlert;
             this.glassBottom = glassBottom;
-            drawable = (GlassFadeBlurredDrawable) BaseFragmentSimpleGlass.createActionBarFadeDrawable(parentAlert.glassEngine, parentAlert.glassBlurredSource, parentAlert.iBlur3SourceColor, this);
+            drawable = BaseFragmentSimpleGlass.createActionBarFadeDrawable(parentAlert.glassEngine, parentAlert.glassBlurredSource, parentAlert.glassSharpSource, parentAlert.iBlur3SourceColor, this);
             drawable.setCallback(this);
             drawable.setAlpha(0);
             parentAlert.layoutTopFades.add(drawable);

@@ -165,11 +165,19 @@ public class BaseFragmentSimpleGlass {
 
     @NonNull
     public Drawable createActionBarFadeDrawable(View view) {
+        return createActionBarFadeDrawable(glassEngine, glassSourceForFadeDrawable, glassSourceForHeaderFade, glassBackgroundSourceColor, view);
+    }
+
+    /**
+     * The content fading out under a header in the style of {@link ExteraConfig#getHeaderBlurStyle}, of a glass engine
+     * and its blurred and sharp sources (e.g. the attach menu's); the overlay of its background color.
+     */
+    @NonNull
+    public static GlassFadeBlurredDrawable createActionBarFadeDrawable(GlassEngine glassEngine, GlassSource blurredSource, GlassSource sharpSource, GlassSourceColor overlayColorSource, View view) {
         final HeaderBlurStyle style = ExteraConfig.getHeaderBlurStyle();
-        final boolean progressive = style == HeaderBlurStyle.PROGRESSIVE && glassSourceForHeaderFade != glassSourceForFadeDrawable;
-        final GlassFadeBlurredDrawable glassBlurredFadeDrawable = (GlassFadeBlurredDrawable) createActionBarFadeDrawable(glassEngine,
-            style == HeaderBlurStyle.FADE ? GlassSourceEmpty.INSTANCE : progressive ? glassSourceForHeaderFade : glassSourceForFadeDrawable,
-            glassBackgroundSourceColor, view);
+        final boolean progressive = style == HeaderBlurStyle.PROGRESSIVE && sharpSource != blurredSource;
+        final GlassFadeBlurredDrawable glassBlurredFadeDrawable = new GlassFadeBlurredDrawable(
+            style == HeaderBlurStyle.FADE ? GlassSourceEmpty.INSTANCE : progressive ? sharpSource : blurredSource);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && progressive) {
             final float[] sigmas = new float[GlassProgressiveBlur.HEADER_SIGMAS_DP.length];
             for (int i = 0; i < sigmas.length; i++) {
@@ -177,16 +185,6 @@ public class BaseFragmentSimpleGlass {
             }
             glassBlurredFadeDrawable.setProgressiveBlur(sigmas);
         }
-        return glassBlurredFadeDrawable;
-    }
-
-    /**
-     * The content fading out under a header, blurred more and more towards it, of a glass engine and its blurred source
-     * (e.g. the attach menu's); the overlay of its background color.
-     */
-    @NonNull
-    public static Drawable createActionBarFadeDrawable(GlassEngine glassEngine, GlassSource blurredSource, GlassSourceColor overlayColorSource, View view) {
-        final GlassFadeBlurredDrawable glassBlurredFadeDrawable = new GlassFadeBlurredDrawable(blurredSource);
 
         final GlassFadeRangeParams gradientRangeMask = new GlassFadeRangeParams(
                 dp(32), GlassFadeRangeParams.Gravity.START, 0, 0);
