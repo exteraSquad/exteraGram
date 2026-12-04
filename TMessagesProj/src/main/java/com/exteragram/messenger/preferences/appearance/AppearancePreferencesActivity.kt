@@ -34,6 +34,7 @@ import com.exteragram.messenger.preferences.utils.SettingsRegistry
 import com.exteragram.messenger.utils.addIf
 import com.exteragram.messenger.utils.folders.FolderCounters
 import com.exteragram.messenger.utils.network.RemoteUtils
+import com.exteragram.messenger.utils.ui.material.Material3ExpressiveTheme
 import com.exteragram.messenger.utils.text.LocaleUtils
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.LocaleController
@@ -407,6 +408,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
         }
         listView.adapter?.update(true)
         parentLayout.rebuildFragments(0)
+        Material3ExpressiveTheme.apply(material3Expressive)
     }
 
     private fun updateMD3Styles() {

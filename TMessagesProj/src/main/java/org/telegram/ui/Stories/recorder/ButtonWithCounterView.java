@@ -24,6 +24,8 @@ import android.widget.FrameLayout;
 import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
 
+import com.exteragram.messenger.utils.ui.material.Material3ExpressiveUi;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
@@ -43,6 +45,7 @@ public class ButtonWithCounterView extends FrameLayout implements Loadable, Them
     private Theme.ResourcesProvider resourcesProvider;
 
     protected int radiusDp = 8;
+    private final Material3ExpressiveUi.PressShapeMorph pressShapeMorph = new Material3ExpressiveUi.PressShapeMorph(this);
 
     private final Paint paint;
     public final AnimatedTextView.AnimatedTextDrawable text;
@@ -83,6 +86,7 @@ public class ButtonWithCounterView extends FrameLayout implements Loadable, Them
 
     public void setRoundRadius(int radiusDp) {
         this.radiusDp = radiusDp;
+        pressShapeMorph.setRadius(dp(radiusDp));
         if (filled) {
             setFilledBackground();
         } else {
@@ -115,6 +119,7 @@ public class ButtonWithCounterView extends FrameLayout implements Loadable, Them
         this.resourcesProvider = resourcesProvider;
 
         ScaleStateListAnimator.apply(this, .02f, 1.2f);
+        pressShapeMorph.setRadius(dp(radiusDp));
 
         rippleView = new View(context);
         addView(rippleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
@@ -177,6 +182,14 @@ public class ButtonWithCounterView extends FrameLayout implements Loadable, Them
             setBackground(drawable);
         } else {
             ThemeBind.fillBackground(this, drawable, ThemeBind.of(neutral ? Theme.key_buttonNeutral : Theme.key_featuredStickers_addButton), resourcesProvider);
+        }
+    }
+
+    @Override
+    protected void drawableStateChanged() {
+        super.drawableStateChanged();
+        if (pressShapeMorph != null) { // also called from the View constructor
+            pressShapeMorph.onStateChanged();
         }
     }
 

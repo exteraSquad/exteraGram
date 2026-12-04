@@ -419,7 +419,7 @@
     <string name="NewSwitchStyle">Switch Style</string>
     <string name="NewFabStyle">Floating Button</string>
     <string name="Material3Expressive" translatable="false">Material 3 Expressive</string>
-    <string name="Material3ExpressiveInfo">Turns on every Material 3 component together with the expressive shapes: segmented sections with extra-large corners, a rounded-square floating button and larger dialog corners. Turning it off restores your previous settings.</string>
+    <string name="Material3ExpressiveInfo">Turns on every Material 3 component together with the expressive shapes: segmented sections with extra-large corners, a rounded-square floating button, larger dialogs and buttons that morph when pressed. On Android 12 and newer the app also takes its colors from your wallpaper and follows the system dark mode. Turning it off restores your previous settings and theme.</string>
     <string name="NewProfileActionsStyle">Profile Buttons</string>
     <string name="NewPlayerStyle">Player</string>
     <string name="TabletMode">Tablet Mode</string>

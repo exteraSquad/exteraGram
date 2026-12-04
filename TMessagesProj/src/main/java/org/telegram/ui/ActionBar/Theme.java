@@ -6734,6 +6734,15 @@ public class Theme {
         }
     };
 
+    // extera: makes a theme the day theme without applying it now (Material 3 Expressive preset)
+    public static void setCurrentDayTheme(ThemeInfo theme) {
+        if (theme == null || previousTheme != null) {
+            return;
+        }
+        currentDayTheme = theme;
+        MessagesController.getGlobalMainSettings().edit().putString("theme", theme.getKey()).apply();
+    }
+
     public static void setCurrentNightTheme(ThemeInfo theme) {
         boolean apply = currentTheme == currentNightTheme;
         currentNightTheme = theme;
