@@ -19474,6 +19474,7 @@ public class ChatActivity extends BaseFragment implements
         private float x, y;
         private long pressTime;
         private boolean pressActionBar;
+        private final Rect pressActionBarRect = new Rect();
 
         @Override
         public boolean dispatchTouchEvent(MotionEvent ev) {
@@ -19564,8 +19565,8 @@ public class ChatActivity extends BaseFragment implements
 
                     if (avatarContainer != null) {
                         avatarContainer.getLocationInWindow(pos);
-                        AndroidUtilities.rectTmp2.set(pos[0] - off[0], pos[1] - off[1], pos[0] - off[0] + avatarContainer.getMeasuredWidth(), pos[1] - off[1] + avatarContainer.getMeasuredHeight());
-                        if (AndroidUtilities.rectTmp2.contains((int) ev.getX(), (int) ev.getY())) {
+                        pressActionBarRect.set(pos[0] - off[0], pos[1] - off[1], pos[0] - off[0] + avatarContainer.getMeasuredWidth(), pos[1] - off[1] + avatarContainer.getMeasuredHeight());
+                        if (pressActionBarRect.contains((int) ev.getX(), (int) ev.getY())) {
                             pressedOnAction = true;
                         }
                     }
@@ -19580,6 +19581,16 @@ public class ChatActivity extends BaseFragment implements
                         r = true;
                     } else {
                         pressTime = -1;
+                        pressActionBar = false;
+                    }
+                } else if (ev.getAction() == MotionEvent.ACTION_MOVE) {
+                    if (pressActionBar && !pressActionBarRect.contains((int) ev.getX(), (int) ev.getY())) {
+                        pressActionBar = false;
+                        pressTime = -1;
+                        if (avatarContainer != null) {
+                            avatarContainer.bounce.setPressed(false);
+                        }
+                        ev.setAction(MotionEvent.ACTION_CANCEL);
                     }
                 } else if (ev.getAction() == MotionEvent.ACTION_UP) {
                     if (avatarContainer != null) {
@@ -19596,8 +19607,13 @@ public class ChatActivity extends BaseFragment implements
                         ev.setAction(MotionEvent.ACTION_CANCEL);
                     }
                     pressTime = -1;
+                    pressActionBar = false;
                 } else if (ev.getAction() == MotionEvent.ACTION_CANCEL) {
                     pressTime = -1;
+                    pressActionBar = false;
+                    if (avatarContainer != null) {
+                        avatarContainer.bounce.setPressed(false);
+                    }
                 }
             }
 
