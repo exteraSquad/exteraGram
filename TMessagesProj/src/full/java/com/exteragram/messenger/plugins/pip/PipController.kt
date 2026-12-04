@@ -236,10 +236,12 @@ object PipController {
         val versionToUse = synchronized(lock) {
             if (delegate?.isCancelled() == true) throw IOException("Installation cancelled")
 
-            val activeVersionEntry = registry[pkg]?.entries?.firstOrNull { it.value.isNotEmpty() }
+            val activeVersionEntry = registry[pkg]?.entries?.firstOrNull { entry ->
+                entry.value.any { it != pluginId }
+            }
             if (activeVersionEntry != null) {
                 val activeVersion = activeVersionEntry.key
-                val users = activeVersionEntry.value.joinToString(", ")
+                val users = activeVersionEntry.value.filter { it != pluginId }.joinToString(", ")
 
                 if (checkVersionSatisfies(activeVersion, specs)) {
                     FileLog.d("PipController: Reusing active version $activeVersion of $pkg (used by $users) for $pluginId")
@@ -288,8 +290,12 @@ object PipController {
             for (depReq in dependencies) {
                 if (delegate?.isCancelled() == true) throw IOException("Installation cancelled")
                 val (depPkg, depSpecs) = parseRequirement(depReq)
+                val normalizedDepPkg = normalizePackageName(depPkg)
+                if (PREINSTALLED_PACKAGES.contains(normalizedDepPkg)) {
+                    continue
+                }
                 resolveAndInstall(
-                    normalizePackageName(depPkg),
+                    normalizedDepPkg,
                     depSpecs,
                     installedAccumulator,
                     pluginId,

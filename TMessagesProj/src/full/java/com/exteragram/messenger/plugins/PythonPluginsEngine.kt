@@ -765,9 +765,11 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
     ) {
         val requirements = pluginMetadata.getRequirements()
         if (requirements.isNullOrEmpty()) {
+            removePluginDependencies(pluginId)
             return
         }
         val paths = PipController.installDependencies(requirements, pluginId, delegate)
+        pruneDependencyPaths()
 
         val providedModules = paths.associateWith { topLevelModuleNames(File(it)) }
         val sdkModules = topLevelModuleNames(SDK_DIR)
@@ -1241,7 +1243,6 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
                     val currentBackupFile = backupFile
                     deleteFileIfExists(currentBackupFile)
                     SimpliFiles.file(currentPluginFile).moveTo(currentBackupFile, OverwritePolicy.ERROR)
-                    removePluginDependencies(pluginId)
                 }
 
                 if (!File(filePath).exists()) {
