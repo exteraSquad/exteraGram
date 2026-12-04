@@ -195,9 +195,11 @@ abstract class BasePreferencesActivity : BaseFragment() {
         Bulletin.addDelegate(this, object : Bulletin.Delegate {
             override fun getTopOffset(tag: Int): Int =
                 AndroidUtilities.statusBarHeight + ActionBar.getCurrentActionBarHeight() + getPinnedHeaderOffset()
-            override fun getBottomOffset(tag: Int): Int = bottomInset
+            override fun getBottomOffset(tag: Int): Int = getBulletinBottomOffset()
         })
     }
+
+    protected open fun getBulletinBottomOffset(): Int = bottomInset
 
     override fun onPause() {
         super.onPause()

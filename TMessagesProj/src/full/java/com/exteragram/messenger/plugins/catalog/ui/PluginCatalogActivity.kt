@@ -14,12 +14,14 @@
 
 package com.exteragram.messenger.plugins.catalog.ui
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.content.DialogInterface
 import android.graphics.Rect
 import android.view.Gravity
 import android.view.View
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
@@ -38,11 +40,13 @@ import com.exteragram.messenger.plugins.utils.PluginsWatchdog
 import com.exteragram.messenger.preferences.BasePreferencesActivity
 import com.exteragram.messenger.utils.AppUtils
 import com.exteragram.messenger.utils.text.LocaleUtils
+import com.exteragram.messenger.utils.ui.UIUtil
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.ChatObject
 import org.telegram.messenger.LocaleController
 import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.MediaDataController
+import org.telegram.messenger.MessagesController
 import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.R
 import org.telegram.messenger.browser.Browser
@@ -54,6 +58,7 @@ import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.ChatActivity
 import org.telegram.ui.Components.AvatarDrawable
 import org.telegram.ui.Components.BulletinFactory
+import org.telegram.ui.Components.CubicBezierInterpolator
 import org.telegram.ui.Components.FilterTabsView
 import com.exteragram.messenger.utils.ui.ChatHeaderUiHelper
 import org.telegram.ui.Components.LayoutHelper
@@ -63,7 +68,9 @@ import org.telegram.ui.Components.UItem
 import org.telegram.ui.Components.UniversalAdapter
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory
 import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl
+import org.telegram.ui.Stories.recorder.ButtonWithCounterView
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 class PluginCatalogActivity(private val repositoryId: Long) : BasePreferencesActivity(),
     NotificationCenter.NotificationCenterDelegate {
@@ -84,6 +91,13 @@ class PluginCatalogActivity(private val repositoryId: Long) : BasePreferencesAct
     private var selectedCategory: PluginCategory? = null
     private var sortOrder = PluginCatalogController.sortOrder
     private var refreshing = false
+    private var joinButton: ButtonWithCounterView? = null
+    private var joinContainer: FrameLayout? = null
+    private var joinAnimator: ValueAnimator? = null
+    private var joinVisible = false
+    private var joinProgress = 0f
+    private var joining = false
+    private var joined = false
 
     override val pinnedHeaderHeight = TABS_HEIGHT + TABS_PADDING * 2
     override val pinnedHeaderMargin = 4f
@@ -109,6 +123,7 @@ class PluginCatalogActivity(private val repositoryId: Long) : BasePreferencesAct
                 override fun onSearchExpand() {
                     searching = true
                     setPinnedHeaderVisible(false, true)
+                    updateJoinButton(true)
                     otherItem?.visibility = View.GONE
                     avatarContainer?.visibility = View.GONE
                     listView.adapter.update(true)
@@ -119,6 +134,7 @@ class PluginCatalogActivity(private val repositoryId: Long) : BasePreferencesAct
                     searching = false
                     query = null
                     updateTabs(true)
+                    updateJoinButton(true)
                     otherItem?.visibility = View.VISIBLE
                     avatarContainer?.visibility = View.VISIBLE
                     listView.adapter.update(true)
@@ -192,9 +208,105 @@ class PluginCatalogActivity(private val repositoryId: Long) : BasePreferencesAct
             override fun onChildViewDetachedFromWindow(view: View) {}
         })
 
+        val button = ButtonWithCounterView(context, true, resourceProvider).apply {
+            setRound()
+            setText(getString(R.string.ProfileJoinChannel), false)
+            setOnClickListener { joinRepository() }
+        }
+        joinButton = button
+        joinContainer = FrameLayout(context).apply {
+            background = UIUtil.createBottomFade(getThemedColor(Theme.key_windowBackgroundGray))
+            addView(button, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, JOIN_BUTTON_HEIGHT, Gravity.BOTTOM, 16f, JOIN_BUTTON_PADDING, 16f, JOIN_BUTTON_PADDING))
+        }
+        (contentView as FrameLayout).addView(joinContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM))
+        joinAnimator?.cancel()
+        joinAnimator = null
+        joinVisible = false
+        setJoinProgress(0f)
+
         fragmentView = contentView
         updateTabs(false)
+        updateJoinButton(false)
         return contentView
+    }
+
+    override fun onInsets(left: Int, top: Int, right: Int, bottom: Int) {
+        super.onInsets(left, top, right, bottom)
+        joinContainer?.setPadding(0, 0, 0, bottom)
+        setJoinProgress(joinProgress)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!joining) {
+            joined = false
+        }
+        updateJoinButton(true)
+    }
+
+    override fun getBulletinBottomOffset(): Int =
+        bottomInset + if (joinVisible) AndroidUtilities.dp(JOIN_BUTTON_HEIGHT + JOIN_BUTTON_PADDING) else 0
+
+    private fun canJoinRepository(): Boolean {
+        val chat = messagesController.getChat(repositoryId) ?: return false
+        return !joined && ChatObject.isChannel(chat) && chat.left && !chat.kicked
+    }
+
+    private fun updateJoinButton(animated: Boolean) {
+        val visible = !searching && canJoinRepository()
+        if (joinVisible == visible) {
+            return
+        }
+        joinVisible = visible
+        if (visible) {
+            joinButton?.setLoading(joining)
+        }
+        joinAnimator?.cancel()
+        joinAnimator = null
+        val target = if (visible) 1f else 0f
+        if (!animated || fragmentView == null) {
+            setJoinProgress(target)
+            return
+        }
+        joinAnimator = ValueAnimator.ofFloat(joinProgress, target).apply {
+            duration = 220
+            interpolator = CubicBezierInterpolator.EASE_OUT_QUINT
+            addUpdateListener { setJoinProgress(it.animatedValue as Float) }
+            start()
+        }
+    }
+
+    private fun setJoinProgress(progress: Float) {
+        joinProgress = progress
+        joinContainer?.apply {
+            alpha = progress
+            translationY = AndroidUtilities.dp(24f) * (1f - progress)
+            visibility = if (progress > 0f) View.VISIBLE else View.GONE
+        }
+        listView.setPadding(0, listView.paddingTop, 0, bottomInset + (AndroidUtilities.dp(JOIN_BUTTON_AREA) * progress).roundToInt())
+    }
+
+    private fun joinRepository() {
+        val chat = messagesController.getChat(repositoryId)
+        if (joining || !joinVisible || chat == null) {
+            return
+        }
+        joining = true
+        joinButton?.setLoading(true)
+        messagesController.addUserToChat(chat.id, userConfig.currentUser, 0, null, this, false, {
+            joining = false
+            joined = true
+            if (fragmentView == null) {
+                return@addUserToChat
+            }
+            updateJoinButton(true)
+            BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check, LocaleController.formatString(R.string.YouJoinedChannel, "**${chat.title}**")).show()
+        }, {
+            joining = false
+            joinButton?.setLoading(false)
+            updateJoinButton(true)
+            true
+        })
     }
 
     private fun showMenu() {
@@ -335,6 +447,7 @@ class PluginCatalogActivity(private val repositoryId: Long) : BasePreferencesAct
 
     override fun onFragmentCreate(): Boolean {
         notificationCenter.addObserver(this, NotificationCenter.pluginCatalogUpdated)
+        notificationCenter.addObserver(this, NotificationCenter.updateInterfaces)
         NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.pluginsUpdated)
         reloadCatalog()
         controller.loadRepositories { repositories ->
@@ -347,7 +460,12 @@ class PluginCatalogActivity(private val repositoryId: Long) : BasePreferencesAct
 
     override fun onFragmentDestroy() {
         notificationCenter.removeObserver(this, NotificationCenter.pluginCatalogUpdated)
+        notificationCenter.removeObserver(this, NotificationCenter.updateInterfaces)
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.pluginsUpdated)
+        joinAnimator?.cancel()
+        joinAnimator = null
+        joinButton = null
+        joinContainer = null
         super.onFragmentDestroy()
     }
 
@@ -360,6 +478,12 @@ class PluginCatalogActivity(private val repositoryId: Long) : BasePreferencesAct
             }
 
             NotificationCenter.pluginsUpdated -> updateList()
+
+            NotificationCenter.updateInterfaces -> {
+                if ((args.getOrNull(0) as? Int ?: 0) and MessagesController.UPDATE_MASK_CHAT != 0 && fragmentView != null) {
+                    updateJoinButton(true)
+                }
+            }
         }
     }
 
@@ -423,6 +547,7 @@ class PluginCatalogActivity(private val repositoryId: Long) : BasePreferencesAct
     private fun updateList(animated: Boolean = true) {
         if (fragmentView != null) {
             updateTabs(animated)
+            updateJoinButton(animated)
             updateHeader()
             val atTop = !listView.canScrollVertically(-1)
             listView.adapter.update(animated)
@@ -632,6 +757,9 @@ class PluginCatalogActivity(private val repositoryId: Long) : BasePreferencesAct
         private const val HEADER_INSET = 6f
         private const val TABS_HEIGHT = 36f
         private const val TABS_PADDING = 7f
+        private const val JOIN_BUTTON_HEIGHT = 48f
+        private const val JOIN_BUTTON_PADDING = 12f
+        private const val JOIN_BUTTON_AREA = JOIN_BUTTON_HEIGHT + JOIN_BUTTON_PADDING * 2
         private const val SORT_UPDATED = 0
         private const val SORT_POPULAR = 1
         private const val SORT_NEWEST = 2
