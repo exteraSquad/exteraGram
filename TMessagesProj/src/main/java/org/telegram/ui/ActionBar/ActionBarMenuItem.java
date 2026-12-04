@@ -487,7 +487,7 @@ public class ActionBarMenuItem extends FrameLayout {
     public void showOptions(ItemOptions options) {
         final MenuOverlayHost host = getSubMenuOverlayHost();
         final SimpleActionBarMenuOverlay overlay = host != null ? getSubMenuOverlay() : null;
-        if (overlay == null || !isLaidOut() || !canOpenSubMenuOverlay() || !(options.getLayout() instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout layout)) {
+        if (overlay == null || !isAttachedToWindow() || getWidth() <= 0 || !canOpenSubMenuOverlay() || !(options.getLayout() instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout layout)) {
             options.show();
             return;
         }
