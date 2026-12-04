@@ -4116,15 +4116,15 @@ public class ChatActivity extends BaseFragment implements
                 return blurredBackgroundColorProvider.getBackgroundColor();
             }
 
-            // [BUTTON-RIM-OFF] user 11-24: no light rim on the bottom buttons (send etc.), Day and Night
             @Override
-            public int getStrokeColorTop() {
-                return 0;
+            public int getStrokeColorFull() {
+                return Theme.getDividerColor(themeDelegate);
             }
 
             @Override
-            public int getStrokeColorBottom() {
-                return 0;
+            public int getStrokeColorTop() {
+                final int c = super.getStrokeColorTop();
+                return c != 0 && themeDelegate != null && themeDelegate.isDark() ? 0x16FFFFFF : c;
             }
         }.setCompactOutlineKey(Theme.key_chat_compact_buttonGlassOutline);
         blurredBackgroundColorProviderWhite = new BlurredBackgroundColorProviderThemed(themeDelegate, Theme.key_windowBackgroundWhite) {
