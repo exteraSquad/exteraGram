@@ -35,6 +35,7 @@ import com.exteragram.messenger.badges.DonationLauncher
 import com.exteragram.messenger.components.BoostyBottomSheet
 import com.exteragram.messenger.components.SupporterBottomSheet
 import com.exteragram.messenger.components.supporter.SupportBannerCell
+import com.exteragram.messenger.preferences.components.CommunityCardCell
 import com.exteragram.messenger.export.ui.ExportActivity
 import com.exteragram.messenger.utils.network.RemoteUtils
 import com.exteragram.messenger.utils.system.VibratorUtils
@@ -44,6 +45,7 @@ import org.telegram.messenger.ApplicationLoader
 import org.telegram.messenger.FileLog
 import org.telegram.messenger.LinkifyPort
 import org.telegram.messenger.LocaleController
+import org.telegram.messenger.LocaleController.formatPluralString
 import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.MessagesController
 import org.telegram.messenger.NotificationCenter
@@ -61,6 +63,7 @@ import org.telegram.ui.Components.ItemOptions
 import org.telegram.ui.Components.UItem
 import org.telegram.ui.Components.UniversalAdapter
 import org.telegram.ui.Wallet.WalletSendEnterAmount
+import org.telegram.ui.community.CommunitySheet
 import java.util.ArrayList
 import java.util.Locale
 
@@ -69,6 +72,9 @@ class OtherPreferencesActivity : BasePreferencesActivity(), NotificationCenter.N
     companion object {
         private val DONATE_ORDER = listOf("boosty", "keeper", "wallet", "card")
         private const val DONATE_APP_DETAILS = "app"
+        private const val CHANNEL_USERNAME = "exteraGram"
+        private const val FORUM_USERNAME = "exteraForum"
+        private const val COMMUNITY_SOURCE_USERNAME = "exteraDevLog"
 
         fun getDonates(): List<Donate> {
             val donates = parseDonates(RemoteUtils.DONATES).sortedBy { donate ->
@@ -99,6 +105,9 @@ class OtherPreferencesActivity : BasePreferencesActivity(), NotificationCenter.N
         RESET_SETTINGS,
         DELETE_ACCOUNT,
         SUPPORT_BANNER,
+        COMMUNITY,
+        CROWDIN,
+        SOURCE_CODE,
         DONATE;
 
         val id: Int = ordinal + 1
@@ -112,18 +121,30 @@ class OtherPreferencesActivity : BasePreferencesActivity(), NotificationCenter.N
     private val defaultDonateIcon = IconInfo(R.drawable.msg_payment_card, Color.TRANSPARENT)
 
     private lateinit var supportBanner: SupportBannerCell
+    private var communityRequested = false
 
     override fun onFragmentCreate(): Boolean {
         notificationCenter.addObserver(this, NotificationCenter.updateInterfaces)
+        notificationCenter.addWeakObserver(this, NotificationCenter.chatInfoDidLoad)
         return super.onFragmentCreate()
     }
 
     override fun onFragmentDestroy() {
         notificationCenter.removeObserver(this, NotificationCenter.updateInterfaces)
+        notificationCenter.removeObserver(this, NotificationCenter.chatInfoDidLoad)
         super.onFragmentDestroy()
     }
 
     override fun didReceivedNotification(id: Int, account: Int, vararg args: Any?) {
+        if (id == NotificationCenter.chatInfoDidLoad) {
+            val chatFull = args.getOrNull(0) as? TLRPC.ChatFull ?: return
+            val source = findChat(COMMUNITY_SOURCE_USERNAME) ?: return
+            if (chatFull.id == source.id || chatFull.id == source.linked_community_id) {
+                findCommunity()?.let { if (chatFull.id == source.id) loadCommunityInfo(it) }
+                if (fragmentView != null) listView.adapter?.update(true)
+            }
+            return
+        }
         if (id == NotificationCenter.updateInterfaces && ::supportBanner.isInitialized && (args[0] as Int) and MessagesController.UPDATE_MASK_EMOJI_STATUS != 0) {
             supportBanner.update(ApiController.isWatchingDonation())
         }
@@ -142,25 +163,16 @@ class OtherPreferencesActivity : BasePreferencesActivity(), NotificationCenter.N
                 if (it.isNotEmpty() && fragmentView != null) listView.adapter.update(true)
             }
         }
-        return super.createView(context)
+        val view = super.createView(context)
+        requestCommunity()
+        return view
     }
 
     override fun getTitle(): String = getString(R.string.LocalOther)
 
     override fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
-        donates = getDonates()
-        val isDarkTheme = Theme.isCurrentThemeDark()
-        val donateIcons = mapOf(
-            "keeper" to IconInfo(R.drawable.keeper_icon, -0xe28c0b),
-            "wallet" to IconInfo(R.drawable.settings_gram_24, -0xeb751e),
-            "card" to IconInfo(R.drawable.filled_bank_card, IconBackgroundColors.GRAY.top),
-            "boosty" to IconInfo(R.drawable.boosty_icon, if (isDarkTheme) -0x111112 else -0xdbd4d4)
-        )
-
-        if (donates.isNotEmpty() || BadgesController.isSupporter(userConfig.clientUserId)) {
-            items.add(UItem.asCustomShadow(supportBanner).setId(OtherItem.SUPPORT_BANNER.id))
-        }
-        addDonateSection(items, donates, donateIcons)
+        // donations (cards, Boosty, wallets) and the supporter banner are left out of this fork
+        donates = emptyList()
 
         items.add(UItem.asHeader("Google"))
         items.add(uCheck(OtherItem.CRASHLYTICS, "Crashlytics", useGoogleCrashlytics, icon = R.drawable.msg_report, linkAlias = "crashlytics"))
@@ -172,6 +184,83 @@ class OtherPreferencesActivity : BasePreferencesActivity(), NotificationCenter.N
         items.add(uButton(OtherItem.RESET_SETTINGS, getString(R.string.ResetSettings), R.drawable.msg_reset, linkAlias = "resetSettings"))
         items.add(uButton(OtherItem.DELETE_ACCOUNT, getString(R.string.DeleteAccount), R.drawable.msg_clearcache, red = true, linkAlias = "deleteAccount"))
         items.add(UItem.asShadow())
+
+        fillLinkItems(items)
+    }
+
+    private fun fillLinkItems(items: ArrayList<UItem>) {
+        items.add(UItem.asHeader(getString(R.string.Links)))
+        val community = findCommunity()
+        val linkedPeers = community?.let { messagesController.getChatFull(it.id)?.linked_peers }
+        val chat = community ?: findChannel()
+        val title = chat?.title ?: getString(R.string.exteraAppName)
+        val subtitle = if (linkedPeers.isNullOrEmpty()) "@$CHANNEL_USERNAME · @$FORUM_USERNAME" else formatPluralString("CommunityWithChats", linkedPeers.size)
+        items.add(
+            CommunityCardCell.Factory.of(OtherItem.COMMUNITY.id, chat, title, subtitle)
+                .setLinkAlias("community", this)
+                .setLinkAlias("channel", this)
+                .setLinkAlias("chat", this)
+        )
+        items.add(uButton(OtherItem.CROWDIN, getString(R.string.Crowdin), R.drawable.msg_translate, "Crowdin", linkAlias = "crowdin"))
+        items.add(uButton(OtherItem.SOURCE_CODE, getString(R.string.SourceCode), R.drawable.msg_delete, "GitHub", showDivider = false, linkAlias = "sourceCode"))
+        items.add(UItem.asShadow())
+    }
+
+    private fun showCommunityOptions(view: View) {
+        ItemOptions.makeOptions(this, view).apply {
+            add(R.drawable.msg_channel, getString(R.string.ProfileChannel)) {
+                messagesController.openByUserName(CHANNEL_USERNAME, this@OtherPreferencesActivity, 1)
+            }
+            add(R.drawable.msg_groups, getString(R.string.SearchAllChatsShort)) {
+                messagesController.openByUserName(FORUM_USERNAME, this@OtherPreferencesActivity, 1)
+            }
+            setScrimViewBackground(listView.getClipBackground(view))
+            setDismissOnMoveOutside(true)
+            show()
+        }
+    }
+
+    private fun findChat(username: String): TLRPC.Chat? = messagesController.getUserOrChat(username) as? TLRPC.Chat
+
+    private fun findChannel(): TLRPC.Chat? = findChat(CHANNEL_USERNAME)
+
+    private fun findCommunity(): TLRPC.Chat? =
+        findChat(COMMUNITY_SOURCE_USERNAME)?.linked_community_id?.takeIf { it != 0L }?.let(messagesController::getChat)
+
+    private fun requestCommunity() {
+        if (communityRequested) return
+        communityRequested = true
+        if (findChannel() == null) {
+            messagesController.userNameResolver.resolve(CHANNEL_USERNAME) { _ ->
+                if (findChannel() != null) listView.adapter?.update(true)
+            }
+        }
+        val source = findChat(COMMUNITY_SOURCE_USERNAME)
+        if (source != null) {
+            requestCommunity(source)
+            return
+        }
+        messagesController.userNameResolver.resolve(COMMUNITY_SOURCE_USERNAME) { _ ->
+            val resolved = findChat(COMMUNITY_SOURCE_USERNAME) ?: return@resolve
+            requestCommunity(resolved)
+            listView.adapter?.update(true)
+        }
+    }
+
+    private fun requestCommunity(source: TLRPC.Chat) {
+        if (source.linked_community_id == 0L) return
+        val community = messagesController.getChat(source.linked_community_id)
+        if (community == null) {
+            messagesController.loadFullChat(source.id, classGuid, false)
+        } else {
+            loadCommunityInfo(community)
+        }
+    }
+
+    private fun loadCommunityInfo(community: TLRPC.Chat) {
+        if (messagesController.getChatFull(community.id) == null) {
+            messagesController.loadFullChat(community.id, classGuid, false)
+        }
     }
 
     override fun onLongClick(item: UItem, view: View, position: Int, x: Float, y: Float): Boolean {
@@ -203,6 +292,16 @@ class OtherPreferencesActivity : BasePreferencesActivity(), NotificationCenter.N
             OtherItem.DELETE_ACCOUNT -> handleDeleteAccountClick()
             OtherItem.EXPORT_SETTINGS -> PreferencesUtils.getInstance().exportSettings(this)
             OtherItem.EXPORT_DATA -> ExportActivity.open(this)
+            OtherItem.COMMUNITY -> {
+                val community = findCommunity()
+                if (community != null) {
+                    showDialog(CommunitySheet(this, community.id))
+                } else {
+                    showCommunityOptions(view)
+                }
+            }
+            OtherItem.CROWDIN -> Browser.openUrl(parentActivity, "https://crowdin.com/project/exteralocales")
+            OtherItem.SOURCE_CODE -> Browser.openUrl(parentActivity, "https://github.com/exteraSquad/exteraGram")
             else -> {}
         }
     }

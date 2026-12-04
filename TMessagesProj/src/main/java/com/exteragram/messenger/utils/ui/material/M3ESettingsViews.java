@@ -439,6 +439,8 @@ public final class M3ESettingsViews {
             texts.addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
             subtitleView = text(context, tile.wide ? 14 : 13, false);
+            subtitleView.setSingleLine(false);
+            subtitleView.setMaxLines(2);
             texts.addView(subtitleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 0));
             setSubtitle(tile.subtitle);
 
@@ -559,45 +561,54 @@ public final class M3ESettingsViews {
             final int inner = width - getPaddingLeft() - getPaddingRight();
             final int gap = dp(GAP_DP);
             final int half = (inner - gap) / 2;
+            // every tile takes the height its text needs, at least the design height;
+            // the two tiles of a row get the taller of the two heights
             int height = getPaddingTop() + getPaddingBottom();
-            int column = 0;
+            final int unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+            int i = 0;
             boolean firstRow = true;
-            for (TileView tile : tiles) {
-                final boolean wide = tile.tile.wide;
-                final int tileHeight = dp(wide ? WIDE_TILE_HEIGHT_DP : TILE_HEIGHT_DP);
-                tile.measure(MeasureSpec.makeMeasureSpec(wide ? inner : half, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(tileHeight, MeasureSpec.EXACTLY));
-                if (wide || column == 0) {
-                    height += (firstRow ? 0 : gap) + tileHeight;
-                    firstRow = false;
+            while (i < tiles.size()) {
+                final TileView first = tiles.get(i);
+                final TileView second = !isWide(i) && i + 1 < tiles.size() && !isWide(i + 1) ? tiles.get(i + 1) : null;
+                final boolean full = second == null;
+                final int tileWidth = full && (isWide(i) || i == tiles.size() - 1) ? inner : half;
+                final int minHeight = dp(first.tile.wide ? WIDE_TILE_HEIGHT_DP : TILE_HEIGHT_DP);
+                first.measure(MeasureSpec.makeMeasureSpec(tileWidth, MeasureSpec.EXACTLY), unspecified);
+                int rowHeight = Math.max(minHeight, first.getMeasuredHeight());
+                if (second != null) {
+                    second.measure(MeasureSpec.makeMeasureSpec(half, MeasureSpec.EXACTLY), unspecified);
+                    rowHeight = Math.max(rowHeight, second.getMeasuredHeight());
+                    second.measure(MeasureSpec.makeMeasureSpec(half, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(rowHeight, MeasureSpec.EXACTLY));
                 }
-                column = wide ? 0 : (column + 1) % 2;
+                first.measure(MeasureSpec.makeMeasureSpec(tileWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(rowHeight, MeasureSpec.EXACTLY));
+                height += (firstRow ? 0 : gap) + rowHeight;
+                firstRow = false;
+                i += second != null ? 2 : 1;
             }
             setMeasuredDimension(width, height);
         }
 
+        /** A tile that asks for a whole row; a lone tile left at the end also gets the whole row. */
+        private boolean isWide(int index) {
+            return tiles.get(index).tile.wide;
+        }
+
         @Override
         protected void onLayout(boolean changed, int l, int t, int r, int b) {
-            final int inner = getMeasuredWidth() - getPaddingLeft() - getPaddingRight();
             final int gap = dp(GAP_DP);
-            final int half = (inner - gap) / 2;
             int y = getPaddingTop();
-            int column = 0;
-            int rowHeight = 0;
-            for (TileView tile : tiles) {
-                final boolean wide = tile.tile.wide;
-                if (wide && column != 0) {
-                    y += rowHeight + gap;
-                    column = 0;
+            int i = 0;
+            while (i < tiles.size()) {
+                final TileView first = tiles.get(i);
+                final TileView second = !isWide(i) && i + 1 < tiles.size() && !isWide(i + 1) ? tiles.get(i + 1) : null;
+                final int x = getPaddingLeft();
+                first.layout(x, y, x + first.getMeasuredWidth(), y + first.getMeasuredHeight());
+                if (second != null) {
+                    final int x2 = x + first.getMeasuredWidth() + gap;
+                    second.layout(x2, y, x2 + second.getMeasuredWidth(), y + second.getMeasuredHeight());
                 }
-                final int x = getPaddingLeft() + (column == 0 ? 0 : half + gap);
-                tile.layout(x, y, x + tile.getMeasuredWidth(), y + tile.getMeasuredHeight());
-                rowHeight = tile.getMeasuredHeight();
-                if (wide || column == 1) {
-                    y += rowHeight + gap;
-                    column = 0;
-                } else {
-                    column = 1;
-                }
+                y += first.getMeasuredHeight() + gap;
+                i += second != null ? 2 : 1;
             }
         }
     }
