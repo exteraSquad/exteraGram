@@ -20343,6 +20343,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     public void onStop() {
+        if (!ExteraConfig.getPauseOnMinimizeVideo()) {
+            return;
+        }
         // the app went to the background without picture-in-picture: the video must not keep playing there
         if (AndroidUtilities.isInPictureInPictureMode(parentActivity)) {
             return;
