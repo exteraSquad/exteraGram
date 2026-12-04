@@ -10704,6 +10704,16 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (parent == null || parent.getWidth() == 0 || audioVideoButtonContainer == null || audioVideoButtonContainer.getWidth() == 0) {
             return dp(28);
         }
+        if (sendButtonContainer != null && sendButtonContainer.getWidth() > 0
+            && parent.getParent() == sendButtonContainer.getParent()
+            && audioVideoButtonContainer.getParent() == sendButtonContainer) {
+            final float circleLeft = sendButtonContainer.getLeft() + audioVideoButtonContainer.getLeft()
+                + audioVideoButtonContainer.getWidth() / 2f - dpf2(41) - dp(8);
+            return Math.max(dp(2), Math.round(parent.getLeft() + parent.getWidth() - circleLeft));
+        }
+        if (!parent.isAttachedToWindow() || !audioVideoButtonContainer.isAttachedToWindow()) {
+            return dp(28);
+        }
         final int[] p = new int[2], b = new int[2];
         parent.getLocationInWindow(p);
         audioVideoButtonContainer.getLocationInWindow(b);
@@ -13868,7 +13878,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 layoutParams.rightMargin = baseMargin;
             }
         }
-        if (dictTypingIntoField() || dictHold() && recordingAudioVideo) {
+        if (dictHold() && recordingAudioVideo) {
             layoutParams.rightMargin = dictCircleMargin(); // [DICT-VOICE] the text stops before the send circle (paused too)
         }
         layoutParams.rightMargin = Math.max(layoutParams.rightMargin, Math.max(0, sendButton.width() - dp(DEFAULT_HEIGHT)));
