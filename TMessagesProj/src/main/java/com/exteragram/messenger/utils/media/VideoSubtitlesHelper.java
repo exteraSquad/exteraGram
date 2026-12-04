@@ -29,12 +29,17 @@ import android.widget.TextView;
 
 import androidx.annotation.Nullable;
 
+import androidx.media3.common.C;
 import androidx.media3.common.MimeTypes;
+
+import com.exteragram.messenger.translator.TranslatorUtils;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.tl.TL_iv;
 import org.telegram.ui.ActionBar.Theme;
@@ -49,6 +54,7 @@ public final class VideoSubtitlesHelper {
     private static final String KEY_PATH_PREFIX = "path_";
     private static final String KEY_MIME_PREFIX = "mime_";
     private static final String KEY_LABEL_PREFIX = "label_";
+    private static final String KEY_TRACK_PREFIX = "track_";
 
     private VideoSubtitlesHelper() {
     }
@@ -98,6 +104,16 @@ public final class VideoSubtitlesHelper {
         return TextUtils.equals(first.path, second.path)
                 && TextUtils.equals(first.mimeType, second.mimeType)
                 && TextUtils.equals(first.label, second.label);
+    }
+
+    public static String getTrackTitle(VideoPlayer.TextTrack track) {
+        if (!TextUtils.isEmpty(track.label())) {
+            return track.label();
+        }
+        if (!TextUtils.isEmpty(track.language()) && !C.LANGUAGE_UNDETERMINED.equals(track.language())) {
+            return TranslatorUtils.getLanguageTitleSystem(track.language());
+        }
+        return LocaleController.formatString(R.string.SubtitlesTrack, track.index() + 1);
     }
 
     public static TextView createSubtitlesView(Context context) {
@@ -216,6 +232,24 @@ public final class VideoSubtitlesHelper {
                 .remove(KEY_MIME_PREFIX + videoKey)
                 .remove(KEY_LABEL_PREFIX + videoKey)
                 .apply();
+    }
+
+    public static int restoreTextTrack(@Nullable String videoKey) {
+        if (TextUtils.isEmpty(videoKey)) {
+            return VideoPlayer.TEXT_TRACK_DEFAULT;
+        }
+        return getPreferences().getInt(KEY_TRACK_PREFIX + videoKey, VideoPlayer.TEXT_TRACK_DEFAULT);
+    }
+
+    public static void saveTextTrack(@Nullable String videoKey, int selection) {
+        if (TextUtils.isEmpty(videoKey)) {
+            return;
+        }
+        if (selection == VideoPlayer.TEXT_TRACK_DEFAULT) {
+            getPreferences().edit().remove(KEY_TRACK_PREFIX + videoKey).apply();
+        } else {
+            getPreferences().edit().putInt(KEY_TRACK_PREFIX + videoKey, selection).apply();
+        }
     }
 
     @Nullable

@@ -1221,10 +1221,9 @@
     <string name="CopyFrame">Копировать кадр</string>
     <string name="Repeat">Повторить</string>
     <string name="Subtitles">Субтитры</string>
-    <string name="ChooseSubtitles">Выбрать субтитры</string>
-    <string name="DisableSubtitles">Выключить субтитры</string>
+    <string name="SubtitlesChooseFile">Выбрать файл</string>
+    <string name="SubtitlesTrack">Дорожка %1$d</string>
     <string name="SubtitlesAdded">Субтитры включены.</string>
-    <string name="SubtitlesRemoved">Субтитры выключены.</string>
     <string name="SubtitlesLoadError">Не удалось загрузить субтитры.</string>
     <string name="SubtitlesUnsupportedFormat">Неподдерживаемый формат субтитров.</string>
 

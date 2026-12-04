@@ -1266,10 +1266,9 @@
     <string name="CopyFrame">Copy Frame</string>
     <string name="Repeat">Repeat</string>
     <string name="Subtitles">Subtitles</string>
-    <string name="ChooseSubtitles">Choose Subtitles</string>
-    <string name="DisableSubtitles">Disable Subtitles</string>
+    <string name="SubtitlesChooseFile">Choose File</string>
+    <string name="SubtitlesTrack">Track %1$d</string>
     <string name="SubtitlesAdded">Subtitles enabled.</string>
-    <string name="SubtitlesRemoved">Subtitles disabled.</string>
     <string name="SubtitlesLoadError">Couldn\'t load subtitles.</string>
     <string name="SubtitlesUnsupportedFormat">Unsupported subtitle format.</string>
 

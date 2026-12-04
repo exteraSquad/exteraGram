@@ -1297,6 +1297,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private VideoPlayer videoPlayer;
     private TextView videoSubtitlesView;
     private VideoSubtitlesHelper.SubtitleState currentSubtitleState;
+    private int currentTextTrackSelection = VideoPlayer.TEXT_TRACK_DEFAULT;
     private CueGroup lastSubtitleCueGroup;
     private boolean manuallyPaused;
     private Runnable videoPlayRunnable;
@@ -6264,22 +6265,22 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         }
         chooseSubtitlesLayout = new ChooseSubtitlesLayout(activityContext, videoItem.getPopupLayout().getSwipeBack(), new ChooseSubtitlesLayout.Callback() {
             @Override
-            public void onChooseSubtitles() {
+            public void onChooseFile() {
                 videoItem.closeSubMenu();
                 openSubtitlePicker();
             }
 
             @Override
-            public void onDisableSubtitles() {
+            public void onTrackSelected(VideoPlayer.TextTrack track) {
                 videoItem.closeSubMenu();
-                disableExternalSubtitles();
+                selectTextTrack(track);
             }
         });
         subtitlesItem = videoItem.addSwipeBackItem(R.drawable.menu_quote_specific, null, getString(R.string.Subtitles), chooseSubtitlesLayout.layout);
         subtitlesItem.setColors(0xfffafafa, 0xfffafafa);
         subtitlesItem.setSelectorColor(0x0fffffff);
         subtitlesItem.setOnClickListener(v -> {
-            if (currentSubtitleState == null) {
+            if (videoPlayer == null || videoPlayer.getTextTracks().isEmpty()) {
                 videoItem.closeSubMenu();
                 openSubtitlePicker();
             } else {
@@ -11104,15 +11105,22 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         }
         final boolean visible = canUseExternalSubtitlesForCurrentItem();
         if (visible) {
+            final ArrayList<VideoPlayer.TextTrack> tracks = videoPlayer != null ? videoPlayer.getTextTracks() : new ArrayList<>();
+            VideoPlayer.TextTrack selectedTrack = null;
+            for (VideoPlayer.TextTrack track : tracks) {
+                if (track.selected()) {
+                    selectedTrack = track;
+                }
+            }
             subtitlesItem.setVisibility(View.VISIBLE);
-            subtitlesItem.setSubtext(getString(currentSubtitleState != null ? R.string.PasswordOn : R.string.PasswordOff));
+            subtitlesItem.setSubtext(selectedTrack != null ? VideoSubtitlesHelper.getTrackTitle(selectedTrack) : getString(R.string.PasswordOff));
             subtitlesItem.getSubtextView().setTextColor(0x80ffffff);
             if (subtitlesItem.getRightIcon() != null) {
                 subtitlesItem.getRightIcon().setColorFilter(0xfffafafa);
-                subtitlesItem.getRightIcon().setVisibility(currentSubtitleState != null ? View.VISIBLE : View.GONE);
+                subtitlesItem.getRightIcon().setVisibility(!tracks.isEmpty() ? View.VISIBLE : View.GONE);
             }
             if (chooseSubtitlesLayout != null) {
-                chooseSubtitlesLayout.update(currentSubtitleState != null);
+                chooseSubtitlesLayout.update(tracks);
             }
         } else {
             subtitlesItem.setVisibility(View.GONE);
@@ -11179,8 +11187,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
     private void clearCurrentExternalSubtitle(boolean updateMenu) {
         currentSubtitleState = null;
+        currentTextTrackSelection = VideoPlayer.TEXT_TRACK_DEFAULT;
         if (videoPlayer != null) {
             videoPlayer.setExternalSubtitle(null);
+            videoPlayer.setTextTrackSelection(currentTextTrackSelection);
         }
         clearVideoSubtitlesView();
         if (updateMenu) {
@@ -11199,9 +11209,11 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             return;
         }
         currentSubtitleState = VideoSubtitlesHelper.restore(subtitleKey);
+        currentTextTrackSelection = VideoSubtitlesHelper.restoreTextTrack(subtitleKey);
         clearVideoSubtitlesView();
         if (videoPlayer != null) {
             videoPlayer.setExternalSubtitle(currentSubtitleState != null ? currentSubtitleState.toExternalSubtitle() : null);
+            videoPlayer.setTextTrackSelection(currentTextTrackSelection);
         }
         updateExternalSubtitlesMenuItem();
     }
@@ -11237,28 +11249,30 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         final long position = videoPlayer != null ? Math.max(0, videoPlayer.getCurrentPosition()) : 0;
         final boolean playWhenReady = videoPlayer != null && videoPlayer.getPlayWhenReady();
         currentSubtitleState = subtitle;
+        currentTextTrackSelection = VideoPlayer.TEXT_TRACK_DEFAULT;
         if (!TextUtils.isEmpty(subtitleKey)) {
             VideoSubtitlesHelper.save(subtitleKey, subtitle);
+            VideoSubtitlesHelper.saveTextTrack(subtitleKey, currentTextTrackSelection);
+        }
+        if (videoPlayer != null) {
+            videoPlayer.setTextTrackSelection(currentTextTrackSelection);
         }
         restartCurrentVideoWithExternalSubtitle(position, playWhenReady);
         updateExternalSubtitlesMenuItem();
         BulletinFactory.of(containerView, resourcesProvider).createSimpleBulletin(R.raw.contact_check, getString(R.string.SubtitlesAdded)).show();
     }
 
-    private void disableExternalSubtitles() {
-        if (currentSubtitleState == null) {
+    private void selectTextTrack(VideoPlayer.TextTrack track) {
+        final int selection = track == null ? VideoPlayer.TEXT_TRACK_OFF : track.external() ? VideoPlayer.TEXT_TRACK_DEFAULT : track.index();
+        if (selection == currentTextTrackSelection) {
             return;
         }
-        final String subtitleKey = VideoSubtitlesHelper.buildVideoKey(currentMessageObject, currentPathObject, currentPlayingVideoFile, currentPageBlock);
-        final long position = videoPlayer != null ? Math.max(0, videoPlayer.getCurrentPosition()) : 0;
-        final boolean playWhenReady = videoPlayer != null && videoPlayer.getPlayWhenReady();
-        if (!TextUtils.isEmpty(subtitleKey)) {
-            VideoSubtitlesHelper.clear(subtitleKey);
+        currentTextTrackSelection = selection;
+        VideoSubtitlesHelper.saveTextTrack(VideoSubtitlesHelper.buildVideoKey(currentMessageObject, currentPathObject, currentPlayingVideoFile, currentPageBlock), selection);
+        clearVideoSubtitlesView();
+        if (videoPlayer != null) {
+            videoPlayer.setTextTrackSelection(selection);
         }
-        clearCurrentExternalSubtitle(false);
-        restartCurrentVideoWithExternalSubtitle(position, playWhenReady);
-        updateExternalSubtitlesMenuItem();
-        BulletinFactory.of(containerView, resourcesProvider).createSimpleBulletin(R.raw.contact_check, getString(R.string.SubtitlesRemoved)).show();
     }
 
     private void openSubtitlePicker() {
@@ -11451,6 +11465,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 newPlayerCreated = true;
             }
             videoPlayer.setExternalSubtitle(currentSubtitleState != null ? currentSubtitleState.toExternalSubtitle() : null);
+            videoPlayer.setTextTrackSelection(currentTextTrackSelection);
             if (videoTextureView != null) {
                 videoPlayer.setTextureView(videoTextureView);
             } else if (videoSurfaceView != null) {
@@ -11594,6 +11609,11 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 @Override
                 public void onCues(CueGroup cueGroup) {
                     updateVideoSubtitles(cueGroup);
+                }
+
+                @Override
+                public void onTextTracksChanged() {
+                    updateExternalSubtitlesMenuItem();
                 }
             });
         }

@@ -47,6 +47,7 @@ import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.common.Format;
 import androidx.media3.common.MediaItem;
+import androidx.media3.common.MimeTypes;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.PlaybackParameters;
 import androidx.media3.common.Player;
@@ -79,7 +80,10 @@ import androidx.media3.exoplayer.video.SurfaceNotValidException;
 import androidx.media3.common.text.CueGroup;
 import androidx.media3.exoplayer.audio.AudioCapabilities;
 import androidx.media3.exoplayer.source.MergingMediaSource;
-import androidx.media3.exoplayer.source.SingleSampleMediaSource;
+import androidx.media3.extractor.Extractor;
+import androidx.media3.extractor.text.DefaultSubtitleParserFactory;
+import androidx.media3.extractor.text.SubtitleExtractor;
+import androidx.media3.extractor.text.SubtitleParser;
 
 import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.player.rhythm.RhythmTap;
@@ -167,6 +171,9 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
         default void onAudioTrackChanged(int audioTrackState) {
 
         }
+        default void onTextTracksChanged() {
+
+        }
     }
 
     public interface AudioVisualizerDelegate {
@@ -174,14 +181,22 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
         boolean needUpdate();
     }
 
+    public static final String EXTERNAL_SUBTITLE_ID = "extera_external_subtitle";
+    public static final int TEXT_TRACK_DEFAULT = -1;
+    public static final int TEXT_TRACK_OFF = -2;
+
     public record ExternalSubtitle(Uri uri, String mimeType, String label) {
-        public MediaItem.SubtitleConfiguration toSubtitleConfiguration() {
-            return new MediaItem.SubtitleConfiguration.Builder(uri)
-                    .setMimeType(mimeType)
+        public Format toFormat() {
+            return new Format.Builder()
+                    .setId(EXTERNAL_SUBTITLE_ID)
+                    .setSampleMimeType(mimeType)
                     .setLabel(label)
                     .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
                     .build();
         }
+    }
+
+    public record TextTrack(int index, @Nullable String label, @Nullable String language, boolean external, boolean selected) {
     }
 
     public ExoPlayer player;
@@ -231,6 +246,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
     HlsMediaSource.Factory hlsMediaSourceFactory;
     ProgressiveMediaSource.Factory progressiveMediaSourceFactory;
     private ExternalSubtitle currentExternalSubtitle;
+    private int textTrackSelection = TEXT_TRACK_DEFAULT;
 
     Handler audioUpdateHandler = new Handler(Looper.getMainLooper());
 
@@ -435,8 +451,10 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
         if (currentExternalSubtitle == null) {
             return mediaSource;
         }
-        SingleSampleMediaSource subtitleSource = new SingleSampleMediaSource.Factory(mediaDataSourceFactory)
-                .createMediaSource(currentExternalSubtitle.toSubtitleConfiguration(), C.TIME_UNSET);
+        final Format format = currentExternalSubtitle.toFormat();
+        final SubtitleParser parser = new DefaultSubtitleParserFactory().create(format);
+        final MediaSource subtitleSource = new ProgressiveMediaSource.Factory(mediaDataSourceFactory, () -> new Extractor[] {new SubtitleExtractor(parser, format)})
+                .createMediaSource(MediaItem.fromUri(currentExternalSubtitle.uri()));
         return new MergingMediaSource(mediaSource, subtitleSource);
     }
 
@@ -900,6 +918,87 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
 
     public void setExternalSubtitle(@Nullable ExternalSubtitle externalSubtitle) {
         currentExternalSubtitle = externalSubtitle;
+    }
+
+    public void setTextTrackSelection(int selection) {
+        textTrackSelection = selection;
+        applyTextTrackSelection();
+    }
+
+    public ArrayList<TextTrack> getTextTracks() {
+        final ArrayList<TextTrack> result = new ArrayList<>();
+        if (player == null) {
+            return result;
+        }
+        int index = 0;
+        for (Tracks.Group group : player.getCurrentTracks().getGroups()) {
+            if (group.getType() != C.TRACK_TYPE_TEXT) {
+                continue;
+            }
+            for (int i = 0; i < group.length; i++) {
+                if (!isSelectableTextTrack(group, i)) {
+                    continue;
+                }
+                final Format format = group.getTrackFormat(i);
+                final boolean external = isExternalSubtitle(format);
+                result.add(new TextTrack(external ? -1 : index++, format.label, format.language, external, group.isTrackSelected(i)));
+            }
+        }
+        return result;
+    }
+
+    private void applyTextTrackSelection() {
+        final TrackSelectionParameters current = trackSelector.getParameters();
+        final TrackSelectionParameters.Builder builder = current.buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, textTrackSelection == TEXT_TRACK_OFF)
+                .clearOverridesOfType(C.TRACK_TYPE_TEXT);
+        final TrackSelectionOverride override = findTextTrackOverride();
+        if (override != null) {
+            builder.setOverrideForType(override);
+        }
+        final TrackSelectionParameters parameters = builder.build();
+        if (!parameters.equals(current)) {
+            trackSelector.setParameters(parameters);
+        }
+    }
+
+    @Nullable
+    private TrackSelectionOverride findTextTrackOverride() {
+        if (player == null || textTrackSelection == TEXT_TRACK_OFF) {
+            return null;
+        }
+        int index = 0;
+        for (Tracks.Group group : player.getCurrentTracks().getGroups()) {
+            if (group.getType() != C.TRACK_TYPE_TEXT) {
+                continue;
+            }
+            for (int i = 0; i < group.length; i++) {
+                if (!isSelectableTextTrack(group, i)) {
+                    continue;
+                }
+                final boolean external = isExternalSubtitle(group.getTrackFormat(i));
+                if (textTrackSelection == TEXT_TRACK_DEFAULT ? external : !external && index == textTrackSelection) {
+                    return new TrackSelectionOverride(group.getMediaTrackGroup(), i);
+                }
+                if (!external) {
+                    index++;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean isSelectableTextTrack(Tracks.Group group, int trackIndex) {
+        if (!group.isTrackSupported(trackIndex)) {
+            return false;
+        }
+        final Format format = group.getTrackFormat(trackIndex);
+        final String mimeType = MimeTypes.APPLICATION_MEDIA3_CUES.equals(format.sampleMimeType) ? format.codecs : format.sampleMimeType;
+        return !MimeTypes.APPLICATION_PGS.equals(mimeType) && !MimeTypes.APPLICATION_VOBSUB.equals(mimeType) && !MimeTypes.APPLICATION_DVBSUBS.equals(mimeType);
+    }
+
+    private static boolean isExternalSubtitle(Format format) {
+        return format.id != null && format.id.endsWith(EXTERNAL_SUBTITLE_ID);
     }
 
     public boolean reloadCurrentSource() {
@@ -2209,6 +2308,14 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
         }
         if (onQualityChangeListener != null) {
             AndroidUtilities.runOnUIThread(onQualityChangeListener);
+        }
+        applyTextTrackSelection();
+        if (delegate != null) {
+            AndroidUtilities.runOnUIThread(() -> {
+                if (delegate != null) {
+                    delegate.onTextTracksChanged();
+                }
+            });
         }
     }
 
