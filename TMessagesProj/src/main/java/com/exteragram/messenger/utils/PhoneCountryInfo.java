@@ -15,22 +15,16 @@
 package com.exteragram.messenger.utils;
 
 import android.text.TextUtils;
-import android.util.TypedValue;
-import android.view.Gravity;
-import android.widget.TextView;
+
+import com.exteragram.messenger.utils.ui.PopupUtils;
 
 import org.telegram.PhoneFormat.PhoneFormat;
-import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
-import org.telegram.messenger.Emoji;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
-import org.telegram.messenger.NotificationCenter;
-import org.telegram.messenger.R;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.ItemOptions;
-import org.telegram.ui.Components.LayoutHelper;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -57,18 +51,7 @@ public final class PhoneCountryInfo {
         if (country == null) {
             return;
         }
-        final TextView textView = new TextView(options.getContext());
-        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-        textView.setTypeface(AndroidUtilities.regular());
-        textView.setTextColor(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, resourcesProvider));
-        textView.setIncludeFontPadding(false);
-        textView.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
-        textView.setPadding(AndroidUtilities.dp(18), AndroidUtilities.dp(10), AndroidUtilities.dp(18), AndroidUtilities.dp(10));
-        textView.setTag(R.id.fit_width_tag, 1);
-        textView.setText(Emoji.replaceEmoji(country, textView.getPaint().getFontMetricsInt(), false));
-        NotificationCenter.listenEmojiLoading(textView);
-        options.addGapIf(options.getLast() != null);
-        options.addView(textView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        PopupUtils.addPopupNote(options, country, Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, resourcesProvider));
     }
 
     private static String get(String phone, String exactIso) {

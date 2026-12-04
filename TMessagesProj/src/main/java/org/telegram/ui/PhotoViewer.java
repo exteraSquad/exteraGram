@@ -6448,14 +6448,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         menuItem.addSubItem(gallery_menu_cancel_loading, R.drawable.msg_cancel, getString(R.string.StopDownload)).setColors(0xfffafafa, 0xfffafafa);
 
         menuItem.addColoredGap(gallery_menu_sent_from_gap).setColor(0xff181818);
-        sentFromTextView = new TextView(activityContext);
-        sentFromTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-        sentFromTextView.setTypeface(AndroidUtilities.regular());
-        sentFromTextView.setTextColor(0xfffafafa);
-        sentFromTextView.setPadding(dp(13), dp(8), dp(13), dp(8));
-        sentFromTextView.setMaxWidth(dp(200));
+        sentFromTextView = PopupUtils.createPopupNote(activityContext, 0xfffafafa);
         sentFromTextView.setTag(gallery_menu_sent_from);
-        sentFromTextView.setTag(R.id.fit_width_tag, 1);
         menuItem.getPopupLayout().addView(sentFromTextView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         menuItem.hideSubItem(gallery_menu_sent_from_gap);
         menuItem.hideSubItem(gallery_menu_sent_from);
@@ -9197,11 +9191,31 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 if (sentFromMessageObject != messageObject || TextUtils.isEmpty(platform)) {
                     return;
                 }
-                sentFromTextView.setText(LocaleController.formatString(R.string.SentFrom, platform));
+                sentFromTextView.setText(formatSentFrom(platform));
                 menuItem.showSubItem(gallery_menu_sent_from_gap);
                 menuItem.showSubItem(gallery_menu_sent_from);
             });
         });
+    }
+
+    private CharSequence formatSentFrom(String platform) {
+        final SpannableStringBuilder text = new SpannableStringBuilder(LocaleController.formatString(R.string.SentFrom, platform));
+        final int index = text.toString().lastIndexOf(platform);
+        if (index < 0) {
+            return text;
+        }
+        text.setSpan(new TypefaceSpan(AndroidUtilities.bold()), index, index + platform.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        final int iconRes = MediaUtils.getPlatformIcon(platform);
+        if (iconRes != 0) {
+            final ColoredImageSpan icon = new ColoredImageSpan(activityContext, iconRes, ColoredImageSpan.ALIGN_DEFAULT);
+            final int size = dp(iconRes == R.drawable.settings_language ? 16 : 14);
+            icon.setSize(size);
+            icon.setWidth(size + dp(6));
+            icon.setTranslateX(dp(3));
+            text.insert(index, "\u00A0");
+            text.setSpan(icon, index, index + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        return text;
     }
 
     private void setMenuItemIcon(boolean animated, boolean isFinal) {

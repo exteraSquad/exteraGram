@@ -24,25 +24,22 @@ import android.transition.TransitionManager;
 import android.transition.TransitionSet;
 import android.text.format.DateUtils;
 import android.util.SparseArray;
-import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 
 import com.exteragram.messenger.pillstack.core.PillStackConfig;
+import com.exteragram.messenger.utils.ui.PopupUtils;
 
-import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.ItemOptions;
-import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.LoadingDrawable;
 
 public abstract class BasePill extends FrameLayout {
@@ -186,21 +183,14 @@ public abstract class BasePill extends FrameLayout {
             return options;
         }
         String formatted = LocaleController.getInstance().getFormatterDay().format(time);
-        TextView textView = new TextView(options.getContext());
-        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-        textView.setTypeface(AndroidUtilities.regular());
-        textView.setTextColor(Theme.getColor(Theme.key_groupcreate_sectionText, resourcesProvider));
-        textView.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
-        textView.setPadding(AndroidUtilities.dp(18), AndroidUtilities.dp(9), AndroidUtilities.dp(18), AndroidUtilities.dp(9));
-        textView.setTag(R.id.fit_width_tag, 1);
+        final String text;
         if (DateUtils.isToday(time)) {
-            textView.setText(LocaleController.formatString(R.string.CustomPillUpdatedAt, formatted));
+            text = LocaleController.formatString(R.string.CustomPillUpdatedAt, formatted);
         } else {
             String date = LocaleController.formatString(R.string.formatDateAtTime, LocaleController.getInstance().getFormatterDayMonth().format(time), formatted);
-            textView.setText(LocaleController.formatString(R.string.CustomPillUpdatedDate, date));
+            text = LocaleController.formatString(R.string.CustomPillUpdatedDate, date);
         }
-        options.addGap();
-        options.addView(textView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        PopupUtils.addPopupNote(options, text, Theme.getColor(Theme.key_groupcreate_sectionText, resourcesProvider));
         return options;
     }
 

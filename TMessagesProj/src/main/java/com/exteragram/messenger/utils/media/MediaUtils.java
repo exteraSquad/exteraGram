@@ -14,11 +14,13 @@
 
 package com.exteragram.messenger.utils.media;
 
+import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.exifinterface.media.ExifInterface;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.R;
 
 import java.io.File;
 import java.io.IOException;
@@ -100,6 +102,19 @@ public class MediaUtils {
 
     private static List<String> getApi24GeoTags() {
         return Arrays.asList(GEO_TAGS_API_24);
+    }
+
+    @DrawableRes
+    public static int getPlatformIcon(@Nullable String platform) {
+        if (platform == null) {
+            return 0;
+        }
+        return switch (platform) {
+            case "Android", "iOS", "Telegram X" -> R.drawable.msg_platform_mobile;
+            case "macOS", "Desktop" -> R.drawable.msg_platform_desktop;
+            case "Web K", "Web A" -> R.drawable.settings_language;
+            default -> 0;
+        };
     }
 
     @Nullable

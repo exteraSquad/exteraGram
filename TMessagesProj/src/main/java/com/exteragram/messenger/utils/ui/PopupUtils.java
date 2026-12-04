@@ -15,15 +15,21 @@
 package com.exteragram.messenger.utils.ui;
 
 import android.content.Context;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.Emoji;
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.CheckBoxCell;
 import org.telegram.ui.Cells.RadioColorCell;
+import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
 
 import java.util.ArrayList;
@@ -116,6 +122,27 @@ public class PopupUtils {
         });
         builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
         builder.show();
+    }
+
+    public static TextView createPopupNote(Context context, int textColor) {
+        final TextView textView = new TextView(context);
+        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+        textView.setTypeface(AndroidUtilities.regular());
+        textView.setTextColor(textColor);
+        textView.setIncludeFontPadding(false);
+        textView.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
+        textView.setPadding(AndroidUtilities.dp(18), AndroidUtilities.dp(10), AndroidUtilities.dp(18), AndroidUtilities.dp(10));
+        textView.setTag(R.id.fit_width_tag, 1);
+        return textView;
+    }
+
+    public static TextView addPopupNote(ItemOptions options, CharSequence text, int textColor) {
+        final TextView textView = createPopupNote(options.getContext(), textColor);
+        textView.setText(Emoji.replaceEmoji(text, textView.getPaint().getFontMetricsInt(), false));
+        NotificationCenter.listenEmojiLoading(textView);
+        options.addGapIf(options.getLastView() != null);
+        options.addView(textView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        return textView;
     }
 
     public interface OnItemClickListener {
