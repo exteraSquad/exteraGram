@@ -414,6 +414,9 @@ public abstract class BaseFragment {
     }
 
     public void clearViews() {
+        glassEngine.unregisterViewsUnder(fragmentView);
+        glassEngine.unregisterViewsUnder(actionBar);
+        glassEngine.unregisterViewsUnder(simpleActionBar);
         if (fragmentView != null) {
             ViewGroup parent = (ViewGroup) fragmentView.getParent();
             if (parent != null) {

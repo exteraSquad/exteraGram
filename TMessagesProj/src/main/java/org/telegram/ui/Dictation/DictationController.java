@@ -1661,6 +1661,10 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
 
     public void onDestroy() {
         DictationAsr.removeListener(downloadsChanged);
+        if (glowConfigListening) {
+            glowConfigListening = false;
+            DictationGlowConfig.removeListener(glowConfigListener);
+        }
         finishAll();
         if (textAnimator != null) textAnimator.clear();
         if (container != null) container.dictationDrawer = null;
