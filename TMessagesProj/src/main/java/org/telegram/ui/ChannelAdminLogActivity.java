@@ -1351,6 +1351,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         });
         chatListView.setTag(1);
         chatListView.setVerticalScrollBarEnabled(true);
+        chatListView.setItemAppearAnimationEnabled(false);
         chatListView.setAdapter(chatAdapter = new ChatActivityAdapter(context));
         chatListView.setClipToPadding(false);
         chatListView.setPadding(0,

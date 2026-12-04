@@ -6782,6 +6782,7 @@ public class ChatActivity extends BaseFragment implements
         if (currentEncryptedChat != null) {
             chatListView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         }
+        chatListView.setItemAppearAnimationEnabled(false); // messages draw parts of themselves outside drawChild
         chatListView.setHideIfEmpty(false);
         chatListView.setAccessibilityEnabled(false);
         chatListView.setNestedScrollingEnabled(false);

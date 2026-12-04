@@ -101,6 +101,7 @@ import java.util.Objects;
 import com.exteragram.messenger.DividerStyle;
 import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.utils.system.VibratorUtils;
+import com.exteragram.messenger.utils.ui.material.ScrollItemAppearAnimator;
 
 @SuppressWarnings("JavaReflectionMemberAccess")
 public class RecyclerListView extends RecyclerView implements IBlur3Capture {
@@ -1621,6 +1622,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                 if (onScrollListener != null) {
                     onScrollListener.onScrolled(recyclerView, dx, dy);
                 }
+                itemAppearAnimator.onScrolled(dx, dy);
                 if (selectorPosition != NO_POSITION) {
                     selectorRect.offset(-dx, -dy);
                     if (selectorDrawable != null) {
@@ -2605,6 +2607,22 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
             child.setAccessibilityDelegate(null);
         }
         super.onChildAttachedToWindow(child);
+        if (!hasSections()) { // section backgrounds are drawn by decorations and would not follow the item
+            itemAppearAnimator.onChildAttached(child);
+        }
+    }
+
+    @Override
+    public void onChildDetachedFromWindow(@NonNull View child) {
+        itemAppearAnimator.onChildDetached(child);
+        super.onChildDetachedFromWindow(child);
+    }
+
+    // extera: Material 3 Expressive appear-on-scroll animation of items
+    private final ScrollItemAppearAnimator itemAppearAnimator = new ScrollItemAppearAnimator(this);
+
+    public void setItemAppearAnimationEnabled(boolean enabled) {
+        itemAppearAnimator.setEnabled(enabled);
     }
 
     @Override
@@ -2812,6 +2830,16 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
     @Override
     public boolean drawChild(Canvas canvas, View child, long drawingTime) {
+        final int appearSaveCount = itemAppearAnimator.beforeDrawChild(canvas, child);
+        if (appearSaveCount != -1) {
+            final boolean r = drawChildInternal(canvas, child, drawingTime);
+            canvas.restoreToCount(appearSaveCount);
+            return r;
+        }
+        return drawChildInternal(canvas, child, drawingTime);
+    }
+
+    private boolean drawChildInternal(Canvas canvas, View child, long drawingTime) {
         if (sectionsItemDecoration != null && child != draggingChild) {
             canvas.save();
             clipChild(canvas, child);
