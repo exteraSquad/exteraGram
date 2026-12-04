@@ -2637,7 +2637,7 @@ public class LimitReachedBottomSheet extends BottomSheetWithRecyclerListView imp
     private void revokeSelectedLinks() {
         final ArrayList<TLRPC.Chat> channels = new ArrayList<>();
         for (Object obj : selectedChats) {
-            chats.add((TLRPC.Chat) obj);
+            channels.add((TLRPC.Chat) obj);
         }
         revokeLinks(channels);
     }
