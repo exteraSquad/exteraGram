@@ -209,7 +209,8 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
         bottomButtonOptions = arrayOf(
             getString(R.string.Hide),
             getString(R.string.ChannelMuteNoCaps),
-            getString(R.string.ChannelDiscussNoCaps)
+            getString(R.string.ChannelDiscussNoCaps),
+            getString(R.string.NewsMenu)
         )
         videoMessagesCameraOptions = arrayOf(
             getString(R.string.VideoMessagesCameraFront),

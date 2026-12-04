@@ -9223,12 +9223,12 @@ public class ChatActivity extends BaseFragment implements
                         endAddToChatsOffer();
                         addToChatsTapped = true;
                         changeChannelNews(false, false);
-                    } else if (isNewsChannel()) {
+                    } else if (isNewsChannel() && (ExteraConfig.getBottomButton() == 3 || currentChat.in_news)) {
                         showChannelMembershipMenu();
                     } else {
                         if (ExteraConfig.getBottomButton() == 1 || !haveDiscussion()) {
                             toggleMute(true);
-                        } else if (ExteraConfig.getBottomButton() == 2) {
+                        } else if (ExteraConfig.getBottomButton() >= 2) {
                             openDiscussion();
                         }
                     }
@@ -25727,7 +25727,7 @@ public class ChatActivity extends BaseFragment implements
                 long prevLinkedChatId = chatInfo != null ? chatInfo.linked_chat_id : 0;
                 chatInfo = chatFull;
                 gotChatInfo();
-                if (haveDiscussion() && ExteraConfig.getBottomButton() == 2) {
+                if ((haveDiscussion() || prevLinkedChatId != 0) && ExteraConfig.getBottomButton() >= 2) {
                     updateBottomOverlay();
                 }
                 if (ChatObject.isBoostSupported(currentChat) && !ChatObject.isMonoForum(currentChat) /*chatMode != MODE_SUGGESTIONS*/) {
@@ -31263,14 +31263,15 @@ public class ChatActivity extends BaseFragment implements
                     bottomOverlayChatText.setTextInfo(LocaleController.getString(R.string.ForumReplyToMessagesInTopic));
                     bottomOverlayChatText.setEnabled(false);
                 } else if (!isThreadChat()) {
-                    if (isNewsChannel()) {
+                    if (isNewsChannel() && (ExteraConfig.getBottomButton() == 3 || currentChat.in_news)) {
                         // [NEWS-ADD-CHATS] the offer, else the joined state
                         final boolean offer = addToChatsOffer && currentChat.in_news;
                         setChannelMembershipText(offer ? addToChatsLabel() : channelMembershipLabel(true),
                             offer ? "add_chats" : (currentChat.in_news ? "in_news" : "in_chats") + (getMessagesController().isDialogMuted(dialog_id, 0) ? "_muted" : ""));
                         // the offer uses the settled state's white glass pill
                         bottomOverlayChatText.setEnabled(!channelMembershipRequest);
-                    } else if (ExteraConfig.getBottomButton() != 2 || !haveDiscussion()) {
+                    } else if (ExteraConfig.getBottomButton() < 2 || !haveDiscussion()) {
+                        channelMembershipLabelKey = null;
                         if (!getMessagesController().isDialogMuted(dialog_id, getTopicId())) {
                             bottomOverlayChatText.setText(LocaleController.getString(R.string.ChannelMuteNoCaps), false);
                         } else {
@@ -31278,7 +31279,9 @@ public class ChatActivity extends BaseFragment implements
                         }
                         bottomOverlayChatText.setEnabled(true);
                     } else {
+                        channelMembershipLabelKey = null;
                         bottomOverlayChatText.setText(LocaleController.getString(R.string.ChannelDiscussNoCaps));
+                        bottomOverlayChatText.setEnabled(true);
                     }
                     showBottomOverlayProgress(false, bottomOverlayProgress.getTag() != null);
                     if (channelMembershipRequest) showBottomOverlayProgress(true, false);

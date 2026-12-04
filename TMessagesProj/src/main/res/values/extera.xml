@@ -1490,6 +1490,7 @@
     <string name="FeedChannelHidden">**%1$s** hidden from feed</string>
     <string name="FeedBottomTab">Show in Bottom Tabs</string>
     <string name="FeedBottomTabInfo">Show the feed as a bottom navigation tab in place of the Contacts tab.</string>
+    <string name="NewsMenu">News Menu</string>
     <string name="WidePostsInFeed">Wide Posts in Feed</string>
     <string name="FeedUnreadCounter">Unread Post Counter</string>
     <string name="FeedCategories">Categories</string>

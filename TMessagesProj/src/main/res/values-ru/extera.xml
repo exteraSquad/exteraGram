@@ -1441,6 +1441,7 @@
     <string name="FeedChannelHidden">**%1$s** скрыт из ленты</string>
     <string name="FeedBottomTab">Показывать в нижних вкладках</string>
     <string name="FeedBottomTabInfo">Лента появится на нижней панели вместо вкладки «Контакты».</string>
+    <string name="NewsMenu">Меню новостей</string>
     <string name="WidePostsInFeed">Широкие посты в ленте</string>
     <string name="FeedUnreadCounter">Счётчик непрочитанных постов</string>
     <string name="FeedCategories">Категории</string>

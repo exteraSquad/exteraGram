@@ -400,7 +400,7 @@ var doubleTapActionOutOwner by SanitizedIntegerPref(1, 0..DoubleTapUtils.MAX_SET
 var swipeActions by StringPref(DoubleTapUtils.ACTION_REPLY.toString()) { it.isEmpty() || SWIPE_ACTIONS_REGEX.matches(it) }
 var swipeActionsLoop by BooleanPref(false)
 var swipeActionsReversed by BooleanPref(false)
-var bottomButton by IntegerPref(2, 0..2)
+var bottomButton by IntegerPref(2, 0..3)
 var widePostsInFeed by BooleanPref(true)
 var widePostsInChannels by BooleanPref(false)
 var telegramAiEditor by BooleanPref(true)
