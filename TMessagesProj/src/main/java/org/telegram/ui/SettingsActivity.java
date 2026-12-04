@@ -200,7 +200,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private TextView versionView;
     public boolean hasMainTabs;
     private MainTabsActivityController mainTabsActivityController;
-    private boolean mainTabsHiddenByScroll;
     private final HideOnScrollTracker hideOnScrollTracker = new HideOnScrollTracker();
 
     private View navigationBar;
@@ -274,7 +273,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     @Override
     public void onResume() {
         super.onResume();
-        mainTabsHiddenByScroll = false;
         hideOnScrollTracker.reset();
         updateMainTabsVisibility();
         if (listView != null && listView.adapter != null) {
@@ -390,7 +388,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 updateActionBarVisible();
                 final Boolean hide = hideOnScrollTracker.onScrolled(dy, !recyclerView.canScrollVertically(1));
                 if (hide != null) {
-                    mainTabsHiddenByScroll = BottomNavigationBar.floating() && hide;
+                    hideOnScrollTracker.setTabsHidden(hide);
                     updateMainTabsVisibility();
                 }
                 updateAvatarHide();
@@ -1136,7 +1134,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     @Override
     public void updateMainTabsVisibility() {
         if (mainTabsActivityController != null) {
-            mainTabsActivityController.setTabsVisible(BottomNavigationBar.visible() && !mainTabsHiddenByScroll);
+            mainTabsActivityController.setTabsVisible(BottomNavigationBar.visible() && !hideOnScrollTracker.isTabsHidden());
         }
     }
 

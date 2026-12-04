@@ -972,7 +972,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     protected BaseFragment createBaseFragmentAt(int position) {
         if (position == getPositionContacts() && isFeedTabEnabled()) {
             if (newsShown) {
-                return prepareTabFragment(new NewsActivity());
+                NewsActivity activity = prepareTabFragment(new NewsActivity());
+                activity.setMainTabsActivityController(new MainTabsActivityControllerImpl(position));
+                return activity;
             }
             Bundle args = new Bundle();
             args.putBoolean("hasMainTabs", isBottomTabsEnabled());

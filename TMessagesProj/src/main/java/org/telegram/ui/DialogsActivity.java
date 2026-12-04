@@ -7409,7 +7409,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     @Override
     public void onResume() {
         super.onResume();
-        mainTabsHiddenByScroll = false;
         hideOnScrollTracker.reset();
         checkUi_mainTabsVisible();
         listViewTick();
@@ -11904,7 +11903,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     boolean floatingButtonHidden;
-    boolean mainTabsHiddenByScroll;
 
     private void hideFloatingButton(boolean hide) {
         hideFloatingButton(hide, true);
@@ -11920,7 +11918,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         floatingButtonHidden = hide;
         if (updateMainTabsHiddenByScroll) {
-            mainTabsHiddenByScroll = BottomNavigationBar.floating() && hide;
+            hideOnScrollTracker.setTabsHidden(hide);
         }
         updateFloatingButtonVisibility(true);
         checkUi_mainTabsVisible();
@@ -14553,7 +14551,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void checkUi_mainTabsVisible() {
-        final boolean mainTabsVisible = BottomNavigationBar.visible() && !searching && !mainTabsHiddenByScroll && !isParentPreviewActive() && (blurredView == null || blurredView.getBackground() == null || blurredView.getVisibility() == View.GONE);
+        final boolean mainTabsVisible = BottomNavigationBar.visible() && !searching && !hideOnScrollTracker.isTabsHidden() && !isParentPreviewActive() && (blurredView == null || blurredView.getBackground() == null || blurredView.getVisibility() == View.GONE);
         final boolean mainTabsVisibilityChanged = animatorBottomTabsOffset.getValue() != mainTabsVisible;
         animatorBottomTabsOffset.setValue(mainTabsVisible, true);
         if (mainTabsVisibilityChanged && BottomNavigationBar.floating()) {
@@ -14898,7 +14896,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     public boolean canOpenDrawerBySwipe(MotionEvent ev) {
-        if (ev != null && hasMainTabs && BottomNavigationBar.visible() && !mainTabsHiddenByScroll && fragmentView != null) {
+        if (ev != null && hasMainTabs && BottomNavigationBar.visible() && !hideOnScrollTracker.isTabsHidden() && fragmentView != null) {
             final Rect fragmentBounds = AndroidUtilities.rectTmp2;
             if (fragmentView.getGlobalVisibleRect(fragmentBounds)) {
                 final int localY = (int) ev.getRawY() - fragmentBounds.top;

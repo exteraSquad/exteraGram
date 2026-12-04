@@ -148,6 +148,7 @@ public class ReactionsLayoutInBubble {
     }
 
     public boolean tags;
+    public int compactBackgroundKey = -1;
     public ReactionsLayoutInBubble(View parentView) {
         this.parentView = parentView;
         currentAccount = UserConfig.selectedAccount;
@@ -768,6 +769,11 @@ public class ReactionsLayoutInBubble {
         }
 
         @Override
+        protected int getCompactBackgroundKey() {
+            return compactBackgroundKey;
+        }
+
+        @Override
         protected boolean supportsImageReceiverCache() {
             return true;
         }
@@ -1070,7 +1076,18 @@ public class ReactionsLayoutInBubble {
                 }
             }
 
-            if (!paid && parentView instanceof ChatMessageCell && ((ChatMessageCell) parentView).isCompactMode()) {
+            final int compactBackgroundKey = getCompactBackgroundKey();
+            if (!paid && compactBackgroundKey >= 0) {
+                if (choosen) {
+                    backgroundColor = Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider);
+                    textColor = Theme.getColor(Theme.key_featuredStickers_buttonText, resourcesProvider);
+                } else {
+                    textColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
+                    backgroundColor = ColorUtils.compositeColors(Theme.multAlpha(textColor, .06f), Theme.getColor(compactBackgroundKey, resourcesProvider));
+                }
+                serviceTextColor = textColor;
+                serviceBackgroundColor = backgroundColor;
+            } else if (!paid && parentView instanceof ChatMessageCell && ((ChatMessageCell) parentView).isCompactMode()) {
                 // compact mode: neutral chips, solid over the plain background or the compact outgoing bubble
                 if (choosen) {
                     backgroundColor = Theme.getColor(Theme.key_chat_compact_reactionBackgroundSelected, resourcesProvider);
@@ -1262,6 +1279,10 @@ public class ReactionsLayoutInBubble {
 
         protected float getDrawServiceShaderBackground() {
             return 0;
+        }
+
+        protected int getCompactBackgroundKey() {
+            return -1;
         }
 
         protected boolean drawTagDot() {

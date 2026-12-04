@@ -508,7 +508,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private boolean doNotSetForeground;
     public boolean hasMainTabs;
     private MainTabsActivityController mainTabsActivityController;
-    private boolean mainTabsHiddenByScroll;
     private final HideOnScrollTracker hideOnScrollTracker = new HideOnScrollTracker();
     private final TabsVisibilityAnimator animatorBottomTabsOffset = new TabsVisibilityAnimator(0,
             (id, factor, fraction, callee) -> applyBottomTabsOffset(), true, false);
@@ -6150,7 +6149,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     view.updateBlurContent();
                     final Boolean hide = hideOnScrollTracker.onScrolled(dy, !recyclerView.canScrollVertically(1));
                     if (hide != null) {
-                        mainTabsHiddenByScroll = BottomNavigationBar.floating() && hide;
+                        hideOnScrollTracker.setTabsHidden(hide);
                         updateMainTabsVisibility();
                     }
                 }
@@ -10333,7 +10332,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     @Override
     public void onResume() {
         super.onResume();
-        mainTabsHiddenByScroll = false;
         hideOnScrollTracker.reset();
         updateMainTabsVisibility();
         if (sharedMediaLayout != null) {
@@ -18126,9 +18124,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public void updateMainTabsVisibility() {
-        animatorBottomTabsOffset.setValue(BottomNavigationBar.visible() && !mainTabsHiddenByScroll, true);
+        animatorBottomTabsOffset.setValue(BottomNavigationBar.visible() && !hideOnScrollTracker.isTabsHidden(), true);
         if (mainTabsActivityController != null) {
-            mainTabsActivityController.setTabsVisible(BottomNavigationBar.visible() && !mainTabsHiddenByScroll);
+            mainTabsActivityController.setTabsVisible(BottomNavigationBar.visible() && !hideOnScrollTracker.isTabsHidden());
         }
     }
 

@@ -276,7 +276,6 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
     RecyclerItemsEnterAnimator itemsEnterAnimator;
     DialogsActivity dialogsActivity;
     public DialogsActivity parentDialogsActivity;
-    private boolean mainTabsHiddenByScroll;
     private final HideOnScrollTracker hideOnScrollTracker = new HideOnScrollTracker();
 
     private boolean updateAnimated;
@@ -1285,7 +1284,7 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
             public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
                 final Boolean hide = hideOnScrollTracker.onScrolled(dy, !recyclerView.canScrollVertically(1));
                 if (hide != null) {
-                    mainTabsHiddenByScroll = BottomNavigationBar.floating() && hide;
+                    hideOnScrollTracker.setTabsHidden(hide);
                     checkUi_mainTabsVisible();
                     hideFloatingButton(hide || !canShowCreateTopic, true);
                 }
@@ -1631,7 +1630,7 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
 
     private void checkUi_mainTabsVisible() {
         if (parentDialogsActivity != null) {
-            parentDialogsActivity.setChildMainTabsVisible(BottomNavigationBar.visible() && !mainTabsHiddenByScroll);
+            parentDialogsActivity.setChildMainTabsVisible(BottomNavigationBar.visible() && !hideOnScrollTracker.isTabsHidden());
         }
     }
 
@@ -4026,7 +4025,6 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
     @Override
     public void onResume() {
         super.onResume();
-        mainTabsHiddenByScroll = false;
         hideOnScrollTracker.reset();
         checkUi_mainTabsVisible();
         getMessagesController().getTopicsController().onTopicFragmentResume(chatId);

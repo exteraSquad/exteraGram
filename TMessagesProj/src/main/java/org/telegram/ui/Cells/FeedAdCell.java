@@ -116,6 +116,9 @@ public class FeedAdCell extends View implements ItemOptions.ScrimView {
         super(context);
         this.resourcesProvider = resourcesProvider;
         namePaint.setTypeface(AndroidUtilities.bold());
+        previewPaint.setTypeface(AndroidUtilities.regular());
+        bodyPaint.setTypeface(AndroidUtilities.regular());
+        domainPaint.setTypeface(AndroidUtilities.regular());
         namePaint.setTextSize(dp(15));
         labelPaint.setTextSize(dp(12));
         previewPaint.setTextSize(dp(15));
@@ -163,7 +166,7 @@ public class FeedAdCell extends View implements ItemOptions.ScrimView {
             hasImage = setPicture(message.media, message);
             blurred = null;
         }
-        labelPaint.setTypeface(style.labelBold ? AndroidUtilities.bold() : Typeface.DEFAULT);
+        labelPaint.setTypeface(style.labelBold ? AndroidUtilities.bold() : AndroidUtilities.regular());
         int count = ad.inline != null ? ad.inline.length : 0;
         inlineTexts = new CharSequence[count];
         for (int i = 0; i < count; i++) inlineTexts[i] = Emoji.replaceEmoji(ad.inline[i], inlinePaint.getFontMetricsInt(), false);

@@ -1,9 +1,13 @@
 package org.telegram.ui;
 
 import com.exteragram.messenger.TabIconsMode;
+import com.exteragram.messenger.config.BottomNavigationBar;
+import com.exteragram.messenger.feed.FeedPostComments;
 import com.exteragram.messenger.feed.FeedRecommendations;
 import com.exteragram.messenger.feed.ui.FeedChannelsActivity;
 import com.exteragram.messenger.feed.ui.FeedInterestsSheet;
+import com.exteragram.messenger.utils.ui.tabs.HideOnScrollTracker;
+import com.exteragram.messenger.utils.ui.tabs.MainTabsUiHelper;
 import com.exteragram.messenger.utils.network.RemoteUtils;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
@@ -102,6 +106,7 @@ import org.telegram.ui.Components.FlickerLoadingView;
 import org.telegram.ui.Components.FragmentSearchField;
 import org.telegram.ui.Components.FeedRefreshLayout;
 import org.telegram.ui.Components.ItemOptions;
+import org.telegram.ui.Components.Reactions.ReactionsLayoutInBubble;
 import org.telegram.ui.Components.LinkSpanDrawable;
 import org.telegram.ui.Cells.FeedAdCell;
 import org.telegram.ui.Components.Premium.PremiumFeatureBottomSheet;
@@ -210,7 +215,28 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     }
 
     private int getBottomTabsInset() {
-        return isStandalone() ? 0 : dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS);
+        return isStandalone() ? 0 : dp(MainTabsUiHelper.getTabsViewHeightDp());
+    }
+
+    private MainTabsActivityController mainTabsActivityController;
+    private final HideOnScrollTracker hideOnScrollTracker = new HideOnScrollTracker();
+    private boolean mainTabsHiddenByPreview;
+
+    public void setMainTabsActivityController(MainTabsActivityController controller) {
+        mainTabsActivityController = controller;
+    }
+
+    @Override public void updateMainTabsVisibility() {
+        if (mainTabsActivityController != null) {
+            mainTabsActivityController.setTabsVisible(BottomNavigationBar.visible() && !hideOnScrollTracker.isTabsHidden() && !mainTabsHiddenByPreview);
+        }
+        if (saveInterestsPill != null) updateInterestsButton(true);
+    }
+
+    private void showMainTabsAfterScroll() {
+        boolean hidden = hideOnScrollTracker.isTabsHidden();
+        hideOnScrollTracker.reset();
+        if (hidden) updateMainTabsVisibility();
     }
 
     private static class FeedState {
@@ -251,6 +277,8 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         if (!super.onFragmentCreate()) return false;
         getNotificationCenter().addWeakObserver(this, NotificationCenter.channelNewsUpdated);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.didReceiveNewMessages);
+        getNotificationCenter().addWeakObserver(this, NotificationCenter.didUpdateReactions);
+        getNotificationCenter().addWeakObserver(this, NotificationCenter.didUpdateMessagesViews);
         if (isStandalone()) getNotificationCenter().addWeakObserver(this, NotificationCenter.callTabsVisibleToggled);
         for (int i = 0; i < reads.length; i++) reads[i] = new FeedReports.Reads(currentAccount, surface(i));
         AndroidUtilities.runOnUIThread(telemetryTick, 100);
@@ -261,6 +289,16 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     @Override public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.channelNewsUpdated) {
             loadFeed(1, true);
+        } else if (id == NotificationCenter.didUpdateReactions) {
+            long dialogId = (Long) args[0];
+            int messageId = (Integer) args[1];
+            TLRPC.TL_messageReactions reactions = (TLRPC.TL_messageReactions) args[2];
+            if (forEachPost(dialogId, messageId, message -> MessageObject.updateReactions(message.messageOwner, reactions))) {
+                refreshPostActions(dialogId, messageId);
+                scheduleFeedCacheSave();
+            }
+        } else if (id == NotificationCenter.didUpdateMessagesViews) {
+            updatePostReplies((androidx.collection.LongSparseArray<android.util.SparseArray<TLRPC.MessageReplies>>) args[2], (Boolean) args[3]);
         } else if (id == NotificationCenter.callTabsVisibleToggled) {
             if (!getMessagesController().newsFeedAllowed()) removeSelfFromStack();
         } else if (id == NotificationCenter.didReceiveNewMessages) {
@@ -395,6 +433,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                 prefetch(current);
                 if (current != lastSelectedPage) {
                     lastSelectedPage = current;
+                    showMainTabsAfterScroll();
                     maybeRefreshOnOpen(current);
                     trackNewPostsSeen(current);
                     updateNewPostsPill(current, true);
@@ -525,7 +564,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         loadCategories();
         Bulletin.addDelegate(this, new Bulletin.Delegate() {
             @Override public int getBottomOffset(int tag) {
-                return navigationBarHeight + getBottomTabsInset() + dp(isInterestsButtonVisible() ? 60 : 0);
+                return navigationBarHeight + (hideOnScrollTracker.isTabsHidden() ? 0 : getBottomTabsInset()) + dp(isInterestsButtonVisible() ? 60 : 0);
             }
         });
         return root;
@@ -629,6 +668,14 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                 else if (getParentActivity() != null) AndroidUtilities.hideKeyboard(getParentActivity().getCurrentFocus());
             }
             @Override public void onScrolled(RecyclerView recyclerView, int dx, int dy) {
+                if (!isMorphRunning() && recyclerView.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) {
+                    Boolean hide = hideOnScrollTracker.onScrolled(dy, !recyclerView.canScrollVertically(1));
+                    if (hide != null) {
+                        boolean hidden = hideOnScrollTracker.isTabsHidden();
+                        hideOnScrollTracker.setTabsHidden(hide);
+                        if (hidden != hideOnScrollTracker.isTabsHidden()) updateMainTabsVisibility();
+                    }
+                }
                 if (page != SEARCH) {
                     updateSearchField();
                     trackNewPostsSeen(page);
@@ -1103,6 +1150,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
 
     @Override public void onResume() {
         super.onResume();
+        showMainTabsAfterScroll();
         if (parentLayout == null || !parentLayout.isInPreviewMode()) hidePreviewBlur();
         checkFontSize();
         if (wasSelected && pager != null) {
@@ -1302,8 +1350,11 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             saveInterestsButton.setCount(selectedCategories.size(), animated);
             saveInterestsPill.setContentDescription(getString(R.string.NewsSaveInterests) + ", " + selectedCategories.size());
             FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) saveInterestsPill.getLayoutParams();
-            params.bottomMargin = navigationBarHeight + getBottomTabsInset();
-            saveInterestsPill.setLayoutParams(params);
+            int margin = navigationBarHeight + (hideOnScrollTracker.isTabsHidden() ? 0 : getBottomTabsInset());
+            if (params.bottomMargin != margin) {
+                params.bottomMargin = margin;
+                saveInterestsPill.setLayoutParams(params);
+            }
         }
         for (int i = 0; i < feeds.length; i++) {
             FeedState state = feeds[i];
@@ -1371,6 +1422,141 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         getConnectionsManager().bindRequestToGuid(id, classGuid);
     }
 
+    private boolean forEachPost(long dialogId, int messageId, Utilities.Callback<MessageObject> action) {
+        boolean found = false;
+        for (FeedState state : feeds) {
+            for (Object item : state.items) {
+                if (!(item instanceof MessageObject)) continue;
+                MessageObject message = (MessageObject) item;
+                if (message.getDialogId() != dialogId) continue;
+                ArrayList<MessageObject> album = state.albums.get(message);
+                if (album == null) {
+                    if (message.getId() == messageId) {
+                        action.run(message);
+                        found = true;
+                    }
+                    continue;
+                }
+                for (MessageObject part : album) {
+                    if (part.getId() == messageId) {
+                        action.run(part);
+                        found = true;
+                    }
+                }
+            }
+        }
+        return found;
+    }
+
+    private void refreshPostActions(long dialogId, int messageId) {
+        for (FeedState state : feeds) {
+            if (state.list == null) continue;
+            for (int i = 0; i < state.list.getChildCount(); i++) {
+                View child = state.list.getChildAt(i);
+                if (child instanceof FeedItemCell && ((FeedItemCell) child).hasMessage(dialogId, messageId)) ((FeedItemCell) child).updateActions();
+            }
+        }
+    }
+
+    private void updatePostReplies(androidx.collection.LongSparseArray<android.util.SparseArray<TLRPC.MessageReplies>> channelReplies, boolean adding) {
+        if (channelReplies == null) return;
+        for (int i = 0; i < channelReplies.size(); i++) {
+            long dialogId = channelReplies.keyAt(i);
+            android.util.SparseArray<TLRPC.MessageReplies> values = channelReplies.valueAt(i);
+            for (int j = 0; j < values.size(); j++) {
+                int messageId = values.keyAt(j);
+                TLRPC.MessageReplies replies = values.valueAt(j);
+                if (replies == null) continue;
+                boolean[] changed = new boolean[1];
+                forEachPost(dialogId, messageId, message -> {
+                    TLRPC.MessageReplies current = message.messageOwner.replies;
+                    if (adding) {
+                        if (current == null) return;
+                        current.replies += replies.replies;
+                        for (int k = 0; k < replies.recent_repliers.size(); k++) current.recent_repliers.remove(replies.recent_repliers.get(k));
+                        current.recent_repliers.addAll(0, replies.recent_repliers);
+                        while (current.recent_repliers.size() > 3) current.recent_repliers.remove(0);
+                    } else if (current != null && replies.replies_pts <= current.replies_pts && replies.read_max_id <= current.read_max_id && replies.max_id <= current.max_id) {
+                        return;
+                    } else {
+                        message.messageOwner.replies = replies;
+                    }
+                    changed[0] = true;
+                });
+                if (changed[0]) {
+                    refreshPostActions(dialogId, messageId);
+                    scheduleFeedCacheSave();
+                }
+            }
+        }
+    }
+
+    private void onPostReaction(int page, FeedItemCell cell, MessageObject message, TLRPC.ReactionCount reaction) {
+        if (reaction == null || reaction.reaction == null) return;
+        if (reaction.reaction instanceof TLRPC.TL_reactionPaid) {
+            openMessage(page, message);
+            return;
+        }
+        if (getMessagesController().isFrozen()) {
+            AccountFrozenAlert.show(currentAccount);
+            return;
+        }
+        ReactionsLayoutInBubble.VisibleReaction visible = ReactionsLayoutInBubble.VisibleReaction.fromTL(reaction.reaction);
+        boolean added = message.selectReaction(visible, false, false);
+        haptic();
+        getSendMessagesHelper().sendReaction(message, new ArrayList<>(message.getChoosenReactions()), added ? visible : null, false, false, this, null);
+        refreshPostActions(message.getDialogId(), message.getId());
+        if (added) cell.animateReaction(visible);
+        scheduleFeedCacheSave();
+    }
+
+    private FeedPostComments.Request commentsRequest;
+
+    private void openPostComments(FeedItemCell cell, MessageObject message) {
+        if (commentsRequest != null) return;
+        cell.setCommentsLoading(true);
+        boolean[] done = new boolean[1];
+        FeedPostComments.Request request = FeedPostComments.open(this, message, () -> {
+            done[0] = true;
+            commentsRequest = null;
+            stopCommentsLoading();
+        });
+        if (!done[0]) commentsRequest = request;
+    }
+
+    private void cancelPostComments() {
+        if (commentsRequest == null) return;
+        commentsRequest.cancel();
+        commentsRequest = null;
+        stopCommentsLoading();
+    }
+
+    private final Runnable[] cacheSaves = new Runnable[2];
+
+    private void scheduleFeedCacheSave() {
+        for (int page = 0; page < cacheSaves.length; page++) {
+            if (!feeds[page].loaded) continue;
+            if (cacheSaves[page] == null) {
+                int finalPage = page;
+                cacheSaves[page] = () -> {
+                    if (!destroyed) saveFeedCache(finalPage);
+                };
+            }
+            AndroidUtilities.cancelRunOnUIThread(cacheSaves[page]);
+            AndroidUtilities.runOnUIThread(cacheSaves[page], 2000);
+        }
+    }
+
+    private void stopCommentsLoading() {
+        for (FeedState state : feeds) {
+            if (state.list == null) continue;
+            for (int i = 0; i < state.list.getChildCount(); i++) {
+                View child = state.list.getChildAt(i);
+                if (child instanceof FeedItemCell) ((FeedItemCell) child).setCommentsLoading(false);
+            }
+        }
+    }
+
     private void openMessage(int page, MessageObject message) {
         Bundle args = new Bundle();
         long dialogId = message.getDialogId();
@@ -1414,6 +1600,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             onNewPostsPillClick(1);
             return;
         }
+        showMainTabsAfterScroll();
         scrollToTopOfPage(page);
     }
 
@@ -1529,6 +1716,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         prefetches.clear();
         hidePreviewBlur(); // News dropped under its preview (news_feed turned off): the tab bar comes back
         destroyed = true;
+        cancelPostComments();
         AndroidUtilities.cancelRunOnUIThread(telemetryTick);
         timed.close();
         for (FeedReports.Reads r : reads) r.finish();
@@ -1541,6 +1729,8 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         if (searchRunnable != null) AndroidUtilities.cancelRunOnUIThread(searchRunnable);
         getNotificationCenter().removeObserver(this, NotificationCenter.channelNewsUpdated);
         getNotificationCenter().removeObserver(this, NotificationCenter.didReceiveNewMessages);
+        getNotificationCenter().removeObserver(this, NotificationCenter.didUpdateReactions);
+        getNotificationCenter().removeObserver(this, NotificationCenter.didUpdateMessagesViews);
         getNotificationCenter().removeObserver(this, NotificationCenter.callTabsVisibleToggled);
         Bulletin.removeDelegate(this);
         super.onFragmentDestroy();
@@ -2119,6 +2309,11 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
 
     /** The main tab bar steps aside while a preview stands over the blur, as the chat list's does. */
     private void setMainTabsVisible(boolean visible) {
+        mainTabsHiddenByPreview = !visible;
+        if (mainTabsActivityController != null) {
+            updateMainTabsVisibility();
+            return;
+        }
         if (isStandalone() || getParentLayout() == null) return;
         for (BaseFragment f : getParentLayout().getFragmentStack()) {
             if (f instanceof MainTabsActivity) ((MainTabsActivity) f).setTabsVisibleByTab(visible);
@@ -2145,6 +2340,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
 
     @Override public void onBecomeFullyHidden() {
         super.onBecomeFullyHidden();
+        cancelPostComments();
         if (parentLayout == null || !parentLayout.isInPreviewMode()) hidePreviewBlur();
     }
 
@@ -2433,6 +2629,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         boolean viewer = PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible();
         timed.tick(visible, active, viewer, FeedReports.top(this));
         if (!selected && wasSelected) timed.end();
+        if (!selected && wasSelected) cancelPostComments();
         // [NEWS-ADS] News opened again: a new session of the feed, where a tab that had no ads asks again.
         if (selected && !wasSelected) for (NewsAds.Queue queue : adQueues) if (queue != null) queue.newSession();
         wasSelected = selected;
@@ -2655,6 +2852,16 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
 
         @Override public void copyMono(MessageObject message, org.telegram.ui.Components.URLSpanMono span) {
             links.copyMono(message, span);
+        }
+
+        @Override public void onReaction(FeedItemCell cell, MessageObject message, TLRPC.ReactionCount reaction) {
+            if (isRowMorphing(page, cell.getMessage())) return;
+            onPostReaction(page, cell, message, reaction);
+        }
+
+        @Override public void onComments(FeedItemCell cell, MessageObject message) {
+            if (isRowMorphing(page, cell.getMessage())) return;
+            openPostComments(cell, message);
         }
 
         @Override public void onLinkLongPress(LinkSpanDrawable.LinksTextView body, MessageObject message, ArrayList<MessageObject> album, ClickableSpan span) {

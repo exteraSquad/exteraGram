@@ -33,6 +33,8 @@ import android.widget.TextView;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
 
+import com.exteragram.messenger.feed.ui.FeedPostActionsView;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.DownloadController;
@@ -96,6 +98,8 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         void onLinkLongPress(LinkSpanDrawable.LinksTextView body, MessageObject message, ArrayList<MessageObject> album, ClickableSpan span);
         /** [NEWS-RICH] A tap on monospace text copies it, unless the channel forbids copying. */
         void copyMono(MessageObject message, URLSpanMono span);
+        default void onReaction(FeedItemCell cell, MessageObject message, TLRPC.ReactionCount reaction) {}
+        default void onComments(FeedItemCell cell, MessageObject message) {}
     }
 
     private final int currentAccount;
@@ -111,6 +115,8 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
     private final FrameLayout strip;
     private final ArrayList<BackupImageView> galleryImages = new ArrayList<>();
     private final ArrayList<TextView> galleryDurations = new ArrayList<>();
+    private final FeedPostActionsView actions;
+    private int actionsHeight;
     /** Album messages with a picture, in order; the gallery shows all of them, the compact row the first three. */
     private final ArrayList<MessageObject> media = new ArrayList<>();
     private Host host;
@@ -198,6 +204,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             host.onLinkLongPress(links, message, album, span);
         });
         body.setTextSize(TypedValue.COMPLEX_UNIT_DIP, bodyTextSize());
+        body.setTypeface(AndroidUtilities.regular());
         ThemeBind.textColor(body, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
         body.setLinkTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteLinkText, resourcesProvider));
         body.setIncludeFontPadding(false);
@@ -209,6 +216,16 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         more.setText(LocaleController.getString(R.string.ShowMore));
         more.setSingleLine(true);
         addView(more);
+        actions = new FeedPostActionsView(context, currentAccount, resourcesProvider);
+        actions.setDelegate(new FeedPostActionsView.Delegate() {
+            @Override public void onReactionPressed(FeedPostActionsView view, MessageObject message, TLRPC.ReactionCount reaction) {
+                if (host != null) host.onReaction(FeedItemCell.this, message, reaction);
+            }
+            @Override public void onCommentsPressed(FeedPostActionsView view, MessageObject message) {
+                if (host != null) host.onComments(FeedItemCell.this, message);
+            }
+        });
+        addView(actions);
         strip = new FrameLayout(context) {
             @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                 int width = galleryStart() + galleryEnd();
@@ -558,6 +575,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
     private TextView setupText(TextView view, int size, int color) {
         view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, size);
         ThemeBind.textColor(view, color, resourcesProvider);
+        view.setTypeface(AndroidUtilities.regular());
         view.setIncludeFontPadding(false);
         view.setElegantTextHeight(false);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) view.setFallbackLineSpacing(false);
@@ -724,6 +742,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             album.add(message);
         }
         this.album = album;
+        bindActions(false);
         media.clear();
         for (MessageObject item : album) if (hasPicture(item)) media.add(item);
         // The expanded post keeps the text's paragraphs, entities and links; its pictures are the gallery's.
@@ -784,6 +803,32 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         // [NEWS-PREFETCH] An expanded row asks for its pictures as it is bound (ahead of the scroll), not at its first layout.
         if (progress > 0f) loadGallery();
         requestLayout();
+    }
+
+    private void bindActions(boolean animated) {
+        actions.bind(FeedPostActionsView.pickReactionsMessage(album), FeedPostActionsView.pickCommentsMessage(currentAccount, album), animated);
+    }
+
+    public void updateActions() {
+        if (message == null || album == null) return;
+        bindActions(true);
+        requestLayout();
+    }
+
+    public boolean hasMessage(long dialogId, int id) {
+        if (album == null) return false;
+        for (int i = 0; i < album.size(); i++) {
+            if (album.get(i).getId() == id && album.get(i).getDialogId() == dialogId) return true;
+        }
+        return false;
+    }
+
+    public void animateReaction(org.telegram.ui.Components.Reactions.ReactionsLayoutInBubble.VisibleReaction reaction) {
+        actions.animateReaction(reaction);
+    }
+
+    public void setCommentsLoading(boolean loading) {
+        actions.setCommentsLoading(loading);
     }
 
     /** A post's age: minutes, then hours through its first day; after that the usual short date. */
@@ -1124,7 +1169,9 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         gallery.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(galleryHeight, MeasureSpec.EXACTLY));
         int contentBottom = expandedBodyTop + (hasBody ? bodyVisible + moreHeight : 0);
         if (galleryHeight > 0) contentBottom = galleryTop(bodyVisible + moreHeight) + galleryHeight;
-        expandedHeight = Math.max(dp(12 + expandedAvatarDp() + 12), contentBottom + dp(12));
+        actions.measure(MeasureSpec.makeMeasureSpec(column + actions.getInsetX() * 2, MeasureSpec.EXACTLY), unspecified);
+        actionsHeight = actions.getContentHeight();
+        expandedHeight = Math.max(dp(12 + expandedAvatarDp() + 12), contentBottom + (actionsHeight > 0 ? dp(10) + actionsHeight : 0) + dp(12));
 
         // [NEWS-MORPH] The avatar keeps its expanded box and only scales (compact size at p=0): a size measured in whole
         // pixels stepped visibly as the spring slowed into the end.
@@ -1220,6 +1267,11 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         float moreAlpha = cut ? bodyAlpha * (1f - moreProgress) : 0f;
         more.setAlpha(moreAlpha);
         more.setVisibility(moreAlpha > 0 ? VISIBLE : INVISIBLE);
+
+        float actionsAlpha = actionsHeight > 0 ? range(p, .5f, 1f) : 0f;
+        place(actions, expColumn - actions.getInsetX(), getMeasuredHeight() - dp(12) - actionsHeight - actions.getInsetY(), 1f);
+        actions.setAlpha(actionsAlpha);
+        actions.setVisibility(actionsAlpha > 0 ? VISIBLE : INVISIBLE);
 
         int moreHeight = cut ? Math.round((Math.max(dp(20), more.getMeasuredHeight()) + dp(4)) * (1f - moreProgress)) : 0;
         int galleryTop = galleryTop(bodyClip.getMeasuredHeight() + moreHeight);

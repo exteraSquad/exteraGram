@@ -133,7 +133,6 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 	private boolean needFinishFragment = true;
 	private boolean hasMainTabs;
 	private MainTabsActivityController mainTabsActivityController;
-	private boolean mainTabsHiddenByScroll;
 	private final HideOnScrollTracker hideOnScrollTracker = new HideOnScrollTracker();
 
 
@@ -837,7 +836,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 				final Boolean hide = scrollUpdated ? hideOnScrollTracker.onScrolled(dy, !recyclerView.canScrollVertically(1)) : null;
 				if (hide != null) {
 					floatingButton.setButtonVisible(!hide, true);
-					mainTabsHiddenByScroll = BottomNavigationBar.floating() && hide;
+					hideOnScrollTracker.setTabsHidden(hide);
 					updateMainTabsVisibility();
 				}
 				scrollUpdated = true;
@@ -1371,7 +1370,6 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 	@Override
 	public void onResume() {
 		super.onResume();
-		mainTabsHiddenByScroll = false;
 		hideOnScrollTracker.reset();
 		updateMainTabsVisibility();
 		if (listView != null) {
@@ -1448,7 +1446,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 	@Override
 	public void updateMainTabsVisibility() {
 		if (mainTabsActivityController != null) {
-			mainTabsActivityController.setTabsVisible(BottomNavigationBar.visible() && !mainTabsHiddenByScroll);
+			mainTabsActivityController.setTabsVisible(BottomNavigationBar.visible() && !hideOnScrollTracker.isTabsHidden());
 		}
 	}
 
