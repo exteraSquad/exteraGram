@@ -616,6 +616,9 @@ public class ReplyMessageLine {
         if (emoji != null) {
             emoji.resetAnimation();
         }
+        if (sticker != null) {
+            sticker.resetAnimation();
+        }
     }
 
     private boolean reversedOut;

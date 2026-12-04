@@ -729,7 +729,7 @@ public final class MessageExportListView extends RecyclerListView {
                 if (cell.replyNameLayout != null && (isLoading(cell.replyImageReceiver) || !hasFirstFrame(cell.replyImageReceiver) || !isLineReady(cell.replyLine))) {
                     return false;
                 }
-                if (!isLineReady(cell.linkLine) || !isLineReady(cell.quoteLine) || !isLineReady(cell.contactLine) || !isLineReady(cell.summaryLine)) {
+                if (!isLineReady(cell.prepareLinkLine()) || !isLineReady(cell.quoteLine) || !isLineReady(prepareContactLine(cell)) || !isLineReady(cell.summaryLine)) {
                     return false;
                 }
                 PreviewTapHandler.ensureSpoilerBlur(cell);
@@ -776,10 +776,23 @@ public final class MessageExportListView extends RecyclerListView {
         if (emoji != null && !isEmojiReady(emoji) || sticker != null && !isEmojiReady(sticker)) {
             return false;
         }
+        line.resetAnimation();
         if (emoji != null) {
             line.emojiLoadedT.set(1f, true);
         }
         return true;
+    }
+
+    private static ReplyMessageLine prepareContactLine(ChatMessageCell cell) {
+        MessageObject message = cell.getMessageObject();
+        if (message == null || message.type != MessageObject.TYPE_CONTACT) {
+            return null;
+        }
+        if (cell.contactLine == null) {
+            cell.contactLine = new ReplyMessageLine(cell);
+        }
+        cell.contactLine.check(message, cell.getCurrentUser(), cell.getCurrentChat(), cell.getResourcesProvider(), ReplyMessageLine.TYPE_CONTACT);
+        return cell.contactLine;
     }
 
     private static boolean isEmojiReady(AnimatedEmojiDrawable emoji) {

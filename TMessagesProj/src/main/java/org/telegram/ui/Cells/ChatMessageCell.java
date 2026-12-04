@@ -25735,6 +25735,17 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         return ensureAudio().ensureTranscribeButton().isIconReady();
     }
 
+    public ReplyMessageLine prepareLinkLine() {
+        if (currentMessageObject == null || !currentMessageObject.isSponsored() && !currentMessageObject.isUnsupported() && !hasLinkPreview && !hasGamePreview && !hasInvoicePreview) {
+            return null;
+        }
+        if (linkLine == null) {
+            linkLine = new ReplyMessageLine(this);
+        }
+        linkLine.check(currentMessageObject, currentUser, currentChat, resourcesProvider, ReplyMessageLine.TYPE_LINK);
+        return linkLine;
+    }
+
     ChatMessageAudio ensureAudio() {
         if (audio == null) {
             audio = new ChatMessageAudio(this);
