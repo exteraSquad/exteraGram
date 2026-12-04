@@ -114,7 +114,7 @@ data class NowPlayingCardData(
             }
         }
 
-        private fun extractColors(bitmap: Bitmap?): Pair<Int?, Int?> {
+        internal fun extractColors(bitmap: Bitmap?): Pair<Int?, Int?> {
             if (bitmap == null) return null to null
 
             val palette = Palette.from(bitmap).generate()

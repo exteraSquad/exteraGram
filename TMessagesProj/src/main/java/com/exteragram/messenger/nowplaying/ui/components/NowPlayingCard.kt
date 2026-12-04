@@ -16,6 +16,7 @@ package com.exteragram.messenger.nowplaying.ui.components
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
@@ -49,6 +50,7 @@ import org.telegram.messenger.Emoji
 import org.telegram.messenger.LocaleController
 import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.R
+import org.telegram.messenger.Utilities
 import org.telegram.messenger.browser.Browser
 import org.telegram.messenger.utils.ViewOutlineProviderImpl
 import org.telegram.ui.ActionBar.SimpleTextView
@@ -165,6 +167,11 @@ open class NowPlayingCard(
         imageView = BackupImageView(context).apply {
             clipToOutline = true
             outlineProvider = ViewOutlineProviderImpl.boundsWithRoundRect(getCoverCornerRadius())
+            getImageReceiver().setDelegate { receiver, set, thumb, _ ->
+                if (set && !thumb) {
+                    onCoverLoaded(receiver.bitmap)
+                }
+            }
         }
         contentLayout.addView(
             imageView, LayoutHelper.createLinear(64, 64, Gravity.LEFT or Gravity.CENTER_VERTICAL, 0, 0, 12, 0)
@@ -239,6 +246,28 @@ open class NowPlayingCard(
     }
 
     private var currentPreviewUrl: String? = null
+    private var pendingPaletteData: NowPlayingCardData? = null
+
+    private fun onCoverLoaded(bitmap: Bitmap?) {
+        if (bitmap == null || bitmap.isRecycled || !::nowPlayingCardData.isInitialized) return
+        val data = nowPlayingCardData
+        if (data.backgroundColor != null || data.imageLocation == null || pendingPaletteData === data) return
+        pendingPaletteData = data
+        Utilities.themeQueue.postRunnable {
+            val (backgroundColor, accentColor) = NowPlayingCardData.extractColors(bitmap)
+            AndroidUtilities.runOnUIThread {
+                if (pendingPaletteData === data) {
+                    pendingPaletteData = null
+                }
+                if (backgroundColor == null || nowPlayingCardData !== data) return@runOnUIThread
+                val coloredData = data.copy(
+                    backgroundColor = backgroundColor, accentColor = accentColor, coverBitmap = bitmap
+                )
+                set(coloredData)
+                onCoverColorsExtracted(coloredData)
+            }
+        }
+    }
 
     private fun getCoverCornerRadius(): Float {
         return dpf2((getSectionRadiusDp() - CARD_CONTENT_PADDING_DP).coerceAtLeast(8).toFloat())
@@ -468,6 +497,9 @@ open class NowPlayingCard(
     }
 
     protected open fun onSavedMusicClick() {
+    }
+
+    protected open fun onCoverColorsExtracted(data: NowPlayingCardData) {
     }
 
     private companion object {

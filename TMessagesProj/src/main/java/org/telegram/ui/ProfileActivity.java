@@ -14199,6 +14199,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         protected void onSavedMusicClick() {
                             ProfileActivity.this.onSavedMusicClick();
                         }
+
+                        @Override
+                        protected void onCoverColorsExtracted(NowPlayingCardData data) {
+                            if (nowPlayingCardData != null && nowPlayingCardData.getNowPlayingDTO() == data.getNowPlayingDTO()) {
+                                nowPlayingCardData = data;
+                            }
+                        }
                     };
                     view.setTag(RecyclerListView.TAG_NOT_SECTION);
                     break;
