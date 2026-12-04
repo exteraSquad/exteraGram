@@ -95,6 +95,7 @@ public class SettingsRegistry {
             "stickerTime",
 
             // Appearance
+            "Appearance-Material3Expressive",
             "hideDialogsSearchBar",
             "Appearance-M3Styles-ChatHeader",
             "Appearance-M3Styles-NavigationBar",

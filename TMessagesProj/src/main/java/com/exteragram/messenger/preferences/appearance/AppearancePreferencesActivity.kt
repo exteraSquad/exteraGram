@@ -94,7 +94,8 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
         NEW_NAVIGATION_BAR_STYLE,
         NEW_FAB_STYLE,
         NEW_PROFILE_ACTIONS_STYLE,
-        NEW_PLAYER_STYLE;
+        NEW_PLAYER_STYLE,
+        MATERIAL3_EXPRESSIVE;
 
         val id: Int = ordinal + 1
     }
@@ -178,6 +179,9 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
         items.add(UItem.asCustom(AppearanceItem.AVATAR_CORNERS_PREVIEW.id, avatarCornersPreviewCell).setLinkAlias("avatarCorners", this))
         items.add(uCheck(AppearanceItem.SINGLE_CORNER_RADIUS, getString(R.string.SingleCornerRadius), singleCornerRadius, linkAlias = "singleCornerRadius"))
         items.add(UItem.asShadow(getString(R.string.SingleCornerRadiusInfo)))
+
+        items.add(uCheck(AppearanceItem.MATERIAL3_EXPRESSIVE, getMaterial3ExpressiveTitle(), material3Expressive, linkAlias = "material3Expressive"))
+        items.add(UItem.asShadow(getString(R.string.Material3ExpressiveInfo)))
 
         items.add(UItem.asHeader(getString(R.string.ListOfChats)))
         items.add(UItem.asCustom(AppearanceItem.CHAT_LIST_PREVIEW.id, chatListPreviewCell))
@@ -313,6 +317,10 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
             AppearanceItem.MD3_STYLES, AppearanceItem.NEW_LOADING_STYLE, AppearanceItem.NEW_SLIDER_STYLE, AppearanceItem.NEW_SWITCH_STYLE,
             AppearanceItem.NEW_CHAT_HEADER_STYLE, AppearanceItem.NEW_NAVIGATION_BAR_STYLE, AppearanceItem.NEW_FAB_STYLE,
             AppearanceItem.NEW_PROFILE_ACTIONS_STYLE, AppearanceItem.NEW_PLAYER_STYLE -> md3Styles.onClick(item)
+            AppearanceItem.MATERIAL3_EXPRESSIVE -> {
+                toggleBooleanSettingAndRefresh(item) { applyMaterial3Expressive(it) }
+                handleMaterial3ExpressiveChange()
+            }
             AppearanceItem.GOOEY_AVATAR_ANIMATION -> toggleBooleanSettingAndRefresh(item) { gooeyAvatarAnimation = it }
             AppearanceItem.CUSTOM_THEMES -> toggleBooleanSettingAndRefresh(item) { customThemes = it }
             AppearanceItem.FORCE_SNOW -> {
@@ -377,6 +385,27 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
             invalidate()
             invalidateItemDecorations()
         }
+        parentLayout.rebuildFragments(0)
+    }
+
+    private fun getMaterial3ExpressiveTitle(): CharSequence {
+        val title = getString(R.string.Material3Expressive)
+        return if (SettingsRegistry.markAsNewFeature("Appearance-Material3Expressive")) LocaleUtils.applyNewSpan(title) else title
+    }
+
+    private fun handleMaterial3ExpressiveChange() {
+        Theme.applyCommonTheme()
+        avatarCornersPreviewCell?.updateSliderStyle()
+        avatarCornersPreviewCell?.invalidate()
+        chatListPreviewCell?.invalidate()
+        filterTabsPreviewCell?.invalidate()
+        fabShapeCell?.updateSelection()
+        listView.apply {
+            setSections()
+            invalidate()
+            invalidateItemDecorations()
+        }
+        listView.adapter?.update(true)
         parentLayout.rebuildFragments(0)
     }
 

@@ -418,6 +418,8 @@
     <string name="NewSliderStyle">Slider Style</string>
     <string name="NewSwitchStyle">Switch Style</string>
     <string name="NewFabStyle">Floating Button</string>
+    <string name="Material3Expressive" translatable="false">Material 3 Expressive</string>
+    <string name="Material3ExpressiveInfo">Turns on every Material 3 component together with the expressive shapes: segmented sections with extra-large corners, a rounded-square floating button and larger dialog corners. Turning it off restores your previous settings.</string>
     <string name="NewProfileActionsStyle">Profile Buttons</string>
     <string name="NewPlayerStyle">Player</string>
     <string name="TabletMode">Tablet Mode</string>

@@ -343,6 +343,7 @@
     <string name="NewSliderStyle">Стиль слайдера</string>
     <string name="NewSwitchStyle">Стиль перемикачів</string>
     <string name="NewFabStyle">Плаваюча кнопка</string>
+    <string name="Material3ExpressiveInfo">Вмикає всі компоненти Material 3 разом із виразними формами: сегментовані секції з великими заокругленнями, плаваюча кнопка у формі заокругленого квадрата та округліші діалоги. Після вимкнення повернуться ваші попередні налаштування.</string>
     <string name="NewProfileActionsStyle">Кнопки профілю</string>
     <string name="NewPlayerStyle">Плеєр</string>
     <string name="TabletMode">Планшетний режим</string>

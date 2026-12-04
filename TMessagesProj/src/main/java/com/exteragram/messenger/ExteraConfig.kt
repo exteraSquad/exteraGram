@@ -285,6 +285,89 @@ var playerParticles by BooleanPref(false)
 var playerSpeedPitch by BooleanPref(false)
 var playerMode by IntegerPref(0)
 
+// Material 3 Expressive
+private const val M3E_SNAPSHOT_KEY = "material3ExpressiveSnapshot"
+const val M3E_SECTION_RADIUS_DP = 28
+const val M3E_DIALOG_RADIUS_DP = 28
+
+var material3Expressive by BooleanPref(false)
+
+/**
+ * Turns the Material 3 Expressive preset on or off.
+ *
+ * Enabling remembers the current values of every setting the preset touches and then switches
+ * all Material 3 components on, along with the expressive shapes: segmented sections with the
+ * extra-large corner radius and the rounded-square floating button. Disabling puts the remembered
+ * values back, so the user returns to exactly the look they had before.
+ */
+fun applyMaterial3Expressive(enabled: Boolean) {
+    if (enabled == material3Expressive) return
+    if (enabled) {
+        val flags = listOf(
+            newLoadingStyle, newSliderStyle, newSwitchStyle, newChatHeaderStyle,
+            newNavigationBarStyle, newFabStyle, newProfileActionsStyle, newPlayerStyle,
+            squareFab, sectionsSeparatedHeadersPreference
+        ).joinToString("") { if (it) "1" else "0" }
+        editor.putString(M3E_SNAPSHOT_KEY, "$flags;$sectionRadius;${dividerStyle.prefId}").apply()
+
+        setMaterial3Styles(true)
+        squareFab = true
+        sectionRadius = M3E_SECTION_RADIUS_DP.toFloat()
+        dividerStyle = DividerStyle.SEGMENTS
+        sectionsSeparatedHeadersPreference = true
+    } else {
+        restoreMaterial3ExpressiveSnapshot(preferences.getString(M3E_SNAPSHOT_KEY, null))
+        editor.remove(M3E_SNAPSHOT_KEY).apply()
+    }
+    material3Expressive = enabled
+}
+
+private fun setMaterial3Styles(enabled: Boolean) {
+    newLoadingStyle = enabled
+    newSliderStyle = enabled
+    newSwitchStyle = enabled
+    newChatHeaderStyle = enabled
+    newNavigationBarStyle = enabled
+    newFabStyle = enabled
+    newProfileActionsStyle = enabled
+    newPlayerStyle = enabled
+}
+
+private fun restoreMaterial3ExpressiveSnapshot(snapshot: String?) {
+    val parts = snapshot?.split(';')
+    val flags = parts?.getOrNull(0)
+    if (parts == null || parts.size != 3 || flags == null || flags.length != 10 || flags.any { it != '0' && it != '1' }) {
+        // Nothing usable was remembered: fall back to the regular defaults.
+        newLoadingStyle = true
+        newSliderStyle = true
+        newSwitchStyle = true
+        newChatHeaderStyle = false
+        newNavigationBarStyle = false
+        newFabStyle = false
+        newProfileActionsStyle = false
+        newPlayerStyle = false
+        squareFab = true
+        sectionsSeparatedHeadersPreference = true
+        sectionRadius = DEFAULT_SECTION_RADIUS_DP.toFloat()
+        dividerStyle = DividerStyle.LINE
+        return
+    }
+    fun flag(index: Int) = flags[index] == '1'
+    newLoadingStyle = flag(0)
+    newSliderStyle = flag(1)
+    newSwitchStyle = flag(2)
+    newChatHeaderStyle = flag(3)
+    newNavigationBarStyle = flag(4)
+    newFabStyle = flag(5)
+    newProfileActionsStyle = flag(6)
+    newPlayerStyle = flag(7)
+    squareFab = flag(8)
+    sectionsSeparatedHeadersPreference = flag(9)
+    sectionRadius = sanitizeSectionRadius(parts[1].toFloatOrNull() ?: DEFAULT_SECTION_RADIUS_DP.toFloat())
+    val dividerId = parts[2].toIntOrNull()
+    dividerStyle = DividerStyle.entries.firstOrNull { it.prefId == dividerId } ?: DividerStyle.LINE
+}
+
 var tabletMode by IntegerPref(0)
 var tabletLeftFraction by FloatPref(0.35f)
 var useSystemFonts by BooleanPref(true)

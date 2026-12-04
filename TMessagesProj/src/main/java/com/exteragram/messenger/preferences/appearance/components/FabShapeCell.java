@@ -81,6 +81,13 @@ public class FabShapeCell extends LinearLayout implements CustomPreferenceCell {
     protected void rebuildFragments() {
     }
 
+    public void updateSelection() {
+        for (int a = 0; a < 2; a++) {
+            final boolean square = fabShape[a].squareFab;
+            fabShape[a].setSelected(square == ExteraConfig.getSquareFab(), true);
+        }
+    }
+
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);

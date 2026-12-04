@@ -353,6 +353,7 @@
     <string name="NewSliderStyle">Стиль слайдера</string>
     <string name="NewSwitchStyle">Стиль переключателей</string>
     <string name="NewFabStyle">Плавающая кнопка</string>
+    <string name="Material3ExpressiveInfo">Включает все компоненты Material 3 вместе с выразительными формами: сегментированные секции с крупными скруглениями, плавающая кнопка в форме скруглённого квадрата и более круглые диалоги. При выключении вернутся ваши прежние настройки.</string>
     <string name="NewProfileActionsStyle">Кнопки профиля</string>
     <string name="NewPlayerStyle">Плеер</string>
     <string name="TabletMode">Планшетный режим</string>
