@@ -102,6 +102,7 @@ import com.exteragram.messenger.DividerStyle;
 import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.utils.system.VibratorUtils;
 import com.exteragram.messenger.utils.ui.material.ScrollItemAppearAnimator;
+import com.exteragram.messenger.utils.ui.material.ScrollMotionBlur;
 
 @SuppressWarnings("JavaReflectionMemberAccess")
 public class RecyclerListView extends RecyclerView implements IBlur3Capture {
@@ -1623,6 +1624,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                     onScrollListener.onScrolled(recyclerView, dx, dy);
                 }
                 itemAppearAnimator.onScrolled(dx, dy);
+                scrollMotionBlur.onScrolled(dx, dy);
                 if (selectorPosition != NO_POSITION) {
                     selectorRect.offset(-dx, -dy);
                     if (selectorDrawable != null) {
@@ -2625,6 +2627,13 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         itemAppearAnimator.setEnabled(enabled);
     }
 
+    // extera: Material 3 Expressive motion blur while the list scrolls fast
+    private final ScrollMotionBlur scrollMotionBlur = new ScrollMotionBlur(this);
+
+    public void setScrollMotionBlurEnabled(boolean enabled) {
+        scrollMotionBlur.setEnabled(enabled);
+    }
+
     @Override
     protected void drawableStateChanged() {
         super.drawableStateChanged();
@@ -2932,6 +2941,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        scrollMotionBlur.reset();
         selectorPosition = NO_POSITION;
         selectorView = null;
         selectorIsSection = false;
