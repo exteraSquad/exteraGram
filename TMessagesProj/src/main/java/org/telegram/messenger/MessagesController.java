@@ -15220,6 +15220,7 @@ public class MessagesController extends BaseController implements NotificationCe
             if (error == null) {
                 TLRPC.updates_Difference res = (TLRPC.updates_Difference) response;
                 if (res instanceof TLRPC.TL_updates_differenceTooLong) {
+                    KeepAliveJob.finishJob();
                     AndroidUtilities.runOnUIThread(() -> {
                         loadedFullUsers.clear();
                         loadedFullChats.clear();
@@ -15400,6 +15401,7 @@ public class MessagesController extends BaseController implements NotificationCe
                                 for (int a = 0; a < 3; a++) {
                                     processUpdatesQueue(a, 1);
                                 }
+                                KeepAliveJob.finishJob();
                             } else if (res instanceof TLRPC.TL_updates_differenceSlice) {
                                 getMessagesStorage().setLastDateValue(res.intermediate_state.date);
                                 getMessagesStorage().setLastPtsValue(res.intermediate_state.pts);
@@ -15413,6 +15415,7 @@ public class MessagesController extends BaseController implements NotificationCe
                                 for (int a = 0; a < 3; a++) {
                                     processUpdatesQueue(a, 1);
                                 }
+                                KeepAliveJob.finishJob();
                             }
                             getMessagesStorage().saveDiffParams(getMessagesStorage().getLastSeqValue(), getMessagesStorage().getLastPtsValue(), getMessagesStorage().getLastDateValue(), getMessagesStorage().getLastQtsValue());
                             if (BuildVars.LOGS_ENABLED) {
@@ -15425,6 +15428,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 gettingDifference = false;
                 getConnectionsManager().setIsUpdating(false);
                 FileLog.d("received: isUpdating = false");
+                KeepAliveJob.finishJob();
             }
         });
     }
