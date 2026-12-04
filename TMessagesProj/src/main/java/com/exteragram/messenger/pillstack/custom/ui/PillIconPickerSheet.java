@@ -240,6 +240,20 @@ public class PillIconPickerSheet extends BottomSheet implements NotificationCent
         return Math.max(0, getBottomInset());
     }
 
+    @Override
+    protected void onInsetsChanged() {
+        if (tabsView != null) {
+            tabsView.requestLayout();
+        }
+        if (viewPager != null) {
+            for (View view : viewPager.getViewPages()) {
+                if (view != null) {
+                    view.requestLayout();
+                }
+            }
+        }
+    }
+
     private void select(@Nullable CustomPillSpec.Icon icon) {
         onSelected.run(icon);
         dismiss();
