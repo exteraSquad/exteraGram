@@ -254,9 +254,13 @@ public final class DictationLid {
 
     /** {@link #predict}, waiting for the result: on a background thread. Null without a model or with too little speech. */
     public static float[] predictNow(byte[] pcm, int minSpeechMs, int[] speechMsOut) {
+        return predictNow(pcm, minSpeechMs, speechMsOut, false);
+    }
+
+    public static float[] predictNow(byte[] pcm, int minSpeechMs, int[] speechMsOut, boolean whole) {
         if (model == 0) return null;
         final Future<float[]> f = executor.submit(() -> {
-            final byte[] speech = speechOnly(pcm);
+            final byte[] speech = whole ? pcm : speechOnly(pcm);
             final int len = Math.min(speech.length, MAX_SPEECH_BYTES);
             speechMsOut[0] = len / 32;
             final long m = model; // read here: a reload (on this executor) frees the one before

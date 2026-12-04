@@ -1695,8 +1695,18 @@ public final class DictationAsr {
         final int[] speechMs = {0};
         final long t0 = SystemClock.elapsedRealtime();
         DictationLid.awaitLoad(LID_WAIT_MS); // the first time: still downloading / loading
-        final float[] probs = DictationLid.predictNow(pcm16, 500, speechMs);
-        final DictationLid.Verdict v = DictationLid.verdict(probs, .6f);
+        float[] probs = DictationLid.predictNow(pcm16, 500, speechMs);
+        DictationLid.Verdict v = DictationLid.verdict(probs, .6f);
+        boolean whole = false;
+        if (v == null || !v.sure) {
+            final float[] wholeProbs = DictationLid.predictNow(pcm16, 500, new int[1], true);
+            final DictationLid.Verdict w = DictationLid.verdict(wholeProbs, .6f);
+            if (w != null && (v == null || w.p > v.p)) {
+                probs = wholeProbs;
+                v = w;
+                whole = true;
+            }
+        }
         Route r = null;
         if (v != null && v.sure) {
             r = routeFor(v.lang, fallback, true); // null: a language no model knows
@@ -1705,7 +1715,7 @@ public final class DictationAsr {
         }
         if (r == null && (v == null || "nospeech".equals(v.lang))) r = fallback; // no verdict, or nothing said (older models)
         FileLog.d("Dictation: tinylid: file, " + speechMs[0] + " ms speech in " + (SystemClock.elapsedRealtime() - t0) + " ms: " + v
-            + " → " + (r != null ? r : "unknown language"));
+            + (whole ? " (whole audio)" : "") + " → " + (r != null ? r : "unknown language"));
         return r;
     }
 
