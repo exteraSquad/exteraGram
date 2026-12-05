@@ -567,7 +567,7 @@ public class GroupMedia {
                 int sec = Math.round(h.imageReceiver.getAnimation().currentTime / 1000f);
                 h.setTime(sec);
             }
-            if (hiddenAlpha > 0) {
+            if (hiddenAlpha > 0 && (!hidden || h.hidden)) {
                 l = Math.min(x + h.l, l);
                 t = Math.min(y + h.t, t);
                 r = Math.max(x + h.r, r);
@@ -600,7 +600,7 @@ public class GroupMedia {
             h.radialProgress.draw(canvas);
             canvas.restore();
         }
-        if (hiddenAlpha > 0 && withSpoilers) {
+        if (hiddenAlpha > 0 && withSpoilers && l < r && t < b) {
             canvas.save();
             canvas.clipPath(clipPath2);
             canvas.translate(l, t);
