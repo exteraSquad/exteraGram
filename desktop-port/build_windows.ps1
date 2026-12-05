@@ -66,6 +66,30 @@ try {
 
     Push-Location $worktree
     try {
+        $jomShimDirectory = Join-Path (Split-Path -Parent $worktree) "jom-shim"
+        New-Item -ItemType Directory -Path $jomShimDirectory -Force | Out-Null
+        $jomShim = @'
+@echo off
+setlocal EnableDelayedExpansion
+for /f "delims=" %%J in ('where jom.exe 2^>nul') do (
+  "%%J" %*
+  exit /b !errorlevel!
+)
+set "jom_args="
+:next
+if "%~1"=="" goto run
+set "jom_arg=%~1"
+if /I "!jom_arg!"=="-j" shift
+if /I not "!jom_arg:~0,2!"=="-j" set "jom_args=!jom_args! %~1"
+shift
+goto next
+:run
+nmake !jom_args!
+exit /b !errorlevel!
+'@
+        Set-Content -Path (Join-Path $jomShimDirectory "jom.cmd") -Value $jomShim -Encoding ASCII
+        $env:PATH = "$jomShimDirectory;$env:PATH"
+
         $dependencyLog = Join-Path $worktree "windows-dependency-preparation.log"
         & .\Telegram\build\prepare\win.bat 2>&1 | Tee-Object -FilePath $dependencyLog
         $dependencyExitCode = $LASTEXITCODE
