@@ -21,15 +21,16 @@ if ($pythonVersion -notmatch '^Python 3\.10\.') {
     throw "Telegram Desktop's Windows dependency preparation requires Python 3.10; found $pythonVersion."
 }
 $pluginPythonExecutable = $env:EXTERAGRAM_PLUGIN_PYTHON
-if ([string]::IsNullOrWhiteSpace($pluginPythonExecutable)) {
+if ([string]::IsNullOrWhiteSpace($pluginPythonExecutable) -or
+    -not (Test-Path $pluginPythonExecutable -PathType Leaf)) {
     $pythonLauncher = Get-Command py -CommandType Application -ErrorAction SilentlyContinue
-    if (-not $pythonLauncher) {
-        throw "Set EXTERAGRAM_PLUGIN_PYTHON or install the Python launcher and Python 3.11 x64 runtime."
+    if ($pythonLauncher) {
+        $pluginPythonExecutable = (& $pythonLauncher.Source -3.11 -c "import sys; print(sys.executable)" 2>$null | Out-String).Trim()
     }
-    $pluginPythonExecutable = (& $pythonLauncher.Source -3.11 -c "import sys; print(sys.executable)" 2>$null | Out-String).Trim()
 }
-if (-not (Test-Path $pluginPythonExecutable -PathType Leaf)) {
-    throw "A Python 3.11 x64 executable is required for the plugin runtime."
+if ([string]::IsNullOrWhiteSpace($pluginPythonExecutable) -or
+    -not (Test-Path $pluginPythonExecutable -PathType Leaf)) {
+    throw "A Python 3.11 x64 executable is required for the plugin runtime. EXTERAGRAM_PLUGIN_PYTHON was not a valid file path and the Python launcher did not locate Python 3.11."
 }
 $pluginPythonExecutable = (Resolve-Path $pluginPythonExecutable).Path
 $pluginPythonVersion = (& $pluginPythonExecutable --version 2>&1 | Out-String).Trim()
