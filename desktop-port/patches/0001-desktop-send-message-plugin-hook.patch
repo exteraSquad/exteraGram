@@ -1,0 +1,717 @@
+diff --git a/Telegram/CMakeLists.txt b/Telegram/CMakeLists.txt
+index f5d372a..cc38d69 100644
+--- a/Telegram/CMakeLists.txt
++++ b/Telegram/CMakeLists.txt
+@@ -174,0 +175,2 @@ PRIVATE
++    exteragram/desktop_plugin_bridge.cpp
++    exteragram/desktop_plugin_bridge.h
+@@ -2932,0 +2935 @@ PRIVATE
++    qrc/exteragram.qrc
+diff --git a/Telegram/Resources/exteragram/base_plugin.py b/Telegram/Resources/exteragram/base_plugin.py
+new file mode 100644
+index 0000000..9deaa08
+--- /dev/null
++++ b/Telegram/Resources/exteragram/base_plugin.py
+@@ -0,0 +1,8 @@
++"""Import-compatibility entry point for simple exteraGram plugin sources.
++
++This is not a full replacement for Android's ``base_plugin`` module. It intentionally exports only
++the platform-neutral contract implemented by ``plugin_api``.
++"""
++from plugin_api import AppEvent, BasePlugin, HookParams, HookResult, HookStrategy
++
++__all__ = ["AppEvent", "BasePlugin", "HookParams", "HookResult", "HookStrategy"]
+diff --git a/Telegram/Resources/exteragram/plugin_api.py b/Telegram/Resources/exteragram/plugin_api.py
+new file mode 100644
+index 0000000..1309502
+--- /dev/null
++++ b/Telegram/Resources/exteragram/plugin_api.py
+@@ -0,0 +1,91 @@
++"""Small, platform-neutral subset of exteraGram's Python plugin API for Desktop.
++
++Desktop plugins run in a separate host process. This module deliberately does not expose Android,
++Java reflection, Xposed hooks, raw Telegram sessions, or filesystem APIs beyond normal Python.
++"""
++from __future__ import annotations
++
++from dataclasses import dataclass
++from enum import Enum
++import logging
++from typing import Any
++
++
++class HookStrategy(str, Enum):
++    DEFAULT = "default"
++    MODIFY = "modify"
++    CANCEL = "cancel"
++
++
++class AppEvent(str, Enum):
++    START = "start"
++    STOP = "stop"
++    PAUSE = "pause"
++    RESUME = "resume"
++
++
++class HookParams(dict[str, Any]):
++    """A JSON-backed message parameter object with both dict and attribute access."""
++
++    def __getattr__(self, key: str) -> Any:
++        try:
++            return self[key]
++        except KeyError as error:
++            raise AttributeError(key) from error
++
++    def __setattr__(self, key: str, value: Any) -> None:
++        self[key] = value
++
++
++@dataclass
++class HookResult:
++    # Keep the Android SDK field order so code using keyword params remains source-compatible.
++    strategy: HookStrategy = HookStrategy.DEFAULT
++    request: Any = None
++    response: Any = None
++    update: Any = None
++    updates: Any = None
++    error: Any = None
++    params: Any = None
++
++
++class BasePlugin:
++    """Base class for the Desktop-compatible outgoing-message hook subset.
++
++    Implement ``on_send_message_hook(account, params)`` and call
++    ``add_on_send_message_hook`` from ``on_plugin_load``. ``params`` is a JSON-compatible dict
++    containing ``chat_id`` and ``text``. To modify it, return
++    ``HookResult(strategy=HookStrategy.MODIFY, params=params)``.
++    """
++
++    id = ""
++    name = ""
++    description = ""
++    author = ""
++    version = "0.0.0"
++    enabled = True
++    initialized = False
++
++    def __init__(self) -> None:
++        self._send_message_priority: int | None = None
++
++    def log(self, message: Any) -> None:
++        logging.info("plugin %s: %s", self.id or type(self).__name__, message)
++
++    def create_settings(self) -> list[Any]:
++        return []
++
++    def on_plugin_load(self) -> None:
++        self.initialized = True
++
++    def on_plugin_unload(self) -> None:
++        self.initialized = False
++
++    def on_app_event(self, event_type: AppEvent) -> None:
++        pass
++
++    def add_on_send_message_hook(self, priority: int = 0) -> None:
++        self._send_message_priority = int(priority)
++
++    def on_send_message_hook(self, account: int, params: dict[str, Any]) -> HookResult:
++        return HookResult()
+diff --git a/Telegram/Resources/exteragram/plugin_host.py b/Telegram/Resources/exteragram/plugin_host.py
+new file mode 100644
+index 0000000..ebd904c
+--- /dev/null
++++ b/Telegram/Resources/exteragram/plugin_host.py
+@@ -0,0 +1,148 @@
++"""JSON-lines host for a small, cross-platform subset of exteraGram plugins.
++
++Run with ``python3 desktop-port/plugin_host.py PLUGIN_DIRECTORY``. The process reads one request
++per line from stdin and writes one response per line to stdout. Plugin code is arbitrary Python;
++loading a plugin grants it the same OS-user permissions as this process.
++"""
++from __future__ import annotations
++
++import contextlib
++import importlib.machinery
++import importlib.util
++import json
++import logging
++import sys
++import traceback
++from pathlib import Path
++from types import ModuleType
++from typing import Any
++
++from plugin_api import AppEvent, BasePlugin, HookParams, HookResult, HookStrategy
++
++logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="%(levelname)s: %(message)s")
++
++
++class PluginHost:
++    def __init__(self, directory: Path) -> None:
++        self.directory = directory.expanduser().resolve()
++        if str(self.directory) not in sys.path:
++            sys.path.insert(0, str(self.directory))
++        self.plugins: list[tuple[int, str, BasePlugin]] = []
++        self.errors: list[dict[str, str]] = []
++        self._load_plugins()
++
++    def _load_file(self, path: Path) -> ModuleType:
++        module_name = f"exteragram_desktop_plugin_{path.stem}"
++        loader = importlib.machinery.SourceFileLoader(module_name, str(path))
++        spec = importlib.util.spec_from_loader(module_name, loader)
++        if spec is None:
++            raise ImportError(f"cannot load {path.name}")
++        module = importlib.util.module_from_spec(spec)
++        # Match the Android plugin convention: metadata may be declared at module scope.
++        sys.modules[module_name] = module
++        with contextlib.redirect_stdout(sys.stderr):
++            spec.loader.exec_module(module)
++        return module
++
++    def _load_plugins(self) -> None:
++        if not self.directory.is_dir():
++            return
++        for path in sorted(self.directory.iterdir()):
++            if path.suffix not in (".plugin", ".py") or not path.is_file():
++                continue
++            try:
++                module = self._load_file(path)
++                classes = [
++                    value for value in vars(module).values()
++                    if isinstance(value, type) and issubclass(value, BasePlugin)
++                    and value is not BasePlugin and value.__module__ == module.__name__
++                ]
++                if len(classes) != 1:
++                    raise ValueError("plugin must define exactly one BasePlugin subclass")
++                plugin = classes[0]()
++                plugin.id = str(getattr(plugin, "id", "") or getattr(module, "__id__", "") or path.stem)
++                module_name = getattr(module, "__name__", "")
++                metadata_name = module_name if module_name != f"exteragram_desktop_plugin_{path.stem}" else ""
++                plugin.name = str(getattr(plugin, "name", "") or metadata_name or path.stem)
++                if any(existing_id == plugin.id for _, existing_id, _ in self.plugins):
++                    raise ValueError(f"duplicate plugin id: {plugin.id}")
++                with contextlib.redirect_stdout(sys.stderr):
++                    plugin.on_plugin_load()
++                    plugin.on_app_event(AppEvent.START)
++                if plugin._send_message_priority is not None:
++                    self.plugins.append((plugin._send_message_priority, plugin.id, plugin))
++            except Exception as error:  # Keep one broken plugin from disabling the rest.
++                logging.error("Could not load %s: %s", path.name, error)
++                self.errors.append({"file": path.name, "error": str(error)})
++        self.plugins.sort(key=lambda item: (-item[0], item[1]))
++
++    def handle(self, request: dict[str, Any]) -> dict[str, Any]:
++        request_id = request.get("id")
++        event = request.get("event")
++        if event == "list_plugins":
++            return {
++                "id": request_id,
++                "plugins": [
++                    {"id": plugin.id, "name": plugin.name, "version": plugin.version}
++                    for _, _, plugin in self.plugins
++                ],
++                "errors": self.errors,
++            }
++        if event != "send_message":
++            return {"id": request_id, "error": "unsupported event"}
++
++        account = request.get("account", 0)
++        params = request.get("params")
++        if not isinstance(params, dict) or not isinstance(params.get("text"), str):
++            return {"id": request_id, "error": "send_message requires params.text"}
++        current = HookParams(params)
++        for _, plugin_id, plugin in self.plugins:
++            try:
++                with contextlib.redirect_stdout(sys.stderr):
++                    result = plugin.on_send_message_hook(account, current)
++                if result is None:
++                    continue
++                if not isinstance(result, HookResult):
++                    raise TypeError("hook must return HookResult or None")
++                if result.strategy == HookStrategy.CANCEL:
++                    return {"id": request_id, "cancelled": True, "plugin": plugin_id}
++                if result.strategy == HookStrategy.MODIFY:
++                    if not isinstance(result.params, dict) or not isinstance(result.params.get("text"), str):
++                        raise ValueError("MODIFY result must contain a string params.text")
++                    current = HookParams(result.params)
++            except Exception as error:
++                logging.error("Plugin %s failed: %s\n%s", plugin_id, error, traceback.format_exc())
++        return {"id": request_id, "params": current}
++
++    def close(self) -> None:
++        for _, _, plugin in reversed(self.plugins):
++            try:
++                with contextlib.redirect_stdout(sys.stderr):
++                    plugin.on_app_event(AppEvent.STOP)
++                    plugin.on_plugin_unload()
++            except Exception:
++                logging.exception("Plugin unload failed: %s", plugin.id)
++
++
++def main() -> int:
++    if len(sys.argv) != 2:
++        print("usage: plugin_host.py PLUGIN_DIRECTORY", file=sys.stderr)
++        return 2
++    host = PluginHost(Path(sys.argv[1]))
++    try:
++        for line in sys.stdin:
++            try:
++                request = json.loads(line)
++                if not isinstance(request, dict):
++                    raise ValueError("request must be a JSON object")
++                response = host.handle(request)
++            except Exception as error:
++                response = {"id": None, "error": str(error)}
++            print(json.dumps(response, ensure_ascii=False, separators=(",", ":")), flush=True)
++    finally:
++        host.close()
++    return 0
++
++
++if __name__ == "__main__":
++    raise SystemExit(main())
+diff --git a/Telegram/Resources/qrc/exteragram.qrc b/Telegram/Resources/qrc/exteragram.qrc
+new file mode 100644
+index 0000000..2541889
+--- /dev/null
++++ b/Telegram/Resources/qrc/exteragram.qrc
+@@ -0,0 +1,7 @@
++<RCC>
++  <qresource prefix="/exteragram">
++    <file alias="plugin_host.py">../exteragram/plugin_host.py</file>
++    <file alias="plugin_api.py">../exteragram/plugin_api.py</file>
++    <file alias="base_plugin.py">../exteragram/base_plugin.py</file>
++  </qresource>
++</RCC>
+diff --git a/Telegram/SourceFiles/boxes/about_box.cpp b/Telegram/SourceFiles/boxes/about_box.cpp
+index 59934a6..802c9c4 100644
+--- a/Telegram/SourceFiles/boxes/about_box.cpp
++++ b/Telegram/SourceFiles/boxes/about_box.cpp
+@@ -65,0 +66,6 @@ rpl::producer<TextWithEntities> Text3() {
++rpl::producer<TextWithEntities> TextExteraGramAttribution() {
++	return rpl::single(tr::link(
++		"Unofficial plugin hook based on exteraGram",
++		"https://github.com/exteraSquad/exteraGram"));
++}
++
+@@ -69 +75 @@ void AboutBox(not_null<Ui::GenericBox*> box) {
+-	box->setTitle(u"Telegram Desktop"_q);
++	box->setTitle(u"Unofficial Telegram Desktop fork"_q);
+@@ -130,0 +137 @@ void AboutBox(not_null<Ui::GenericBox*> box) {
++	addText(TextExteraGramAttribution());
+diff --git a/Telegram/SourceFiles/exteragram/desktop_plugin_bridge.cpp b/Telegram/SourceFiles/exteragram/desktop_plugin_bridge.cpp
+new file mode 100644
+index 0000000..5647646
+--- /dev/null
++++ b/Telegram/SourceFiles/exteragram/desktop_plugin_bridge.cpp
+@@ -0,0 +1,280 @@
++/*
++This file is part of exteraGram Desktop.
++See the repository license and additional terms for attribution requirements.
++*/
++#include "stdafx.h"
++
++#include "exteragram/desktop_plugin_bridge.h"
++
++#include <QtCore/QCoreApplication>
++#include <QtCore/QDir>
++#include <QtCore/QFile>
++#include <QtCore/QFileInfo>
++#include <QtCore/QHash>
++#include <QtCore/QJsonDocument>
++#include <QtCore/QJsonObject>
++#include <QtCore/QProcess>
++#include <QtCore/QQueue>
++#include <QtCore/QStandardPaths>
++#include <QtCore/QSaveFile>
++#include <QtCore/QTimer>
++
++namespace Extera::Plugins {
++namespace {
++
++QString PluginDirectory() {
++	const auto configured = qEnvironmentVariable("EXTERAGRAM_PLUGIN_DIR");
++	if (!configured.isEmpty()) {
++		return QDir::cleanPath(configured);
++	}
++	return QDir(QStandardPaths::writableLocation(
++		QStandardPaths::AppLocalDataLocation)).filePath("exteragram/plugins");
++}
++
++QString RuntimeDirectory() {
++	return QDir(QStandardPaths::writableLocation(
++		QStandardPaths::AppLocalDataLocation)).filePath("exteragram/runtime");
++}
++
++bool EnsureRuntimeFiles() {
++	static const auto installed = [] {
++		const auto directory = RuntimeDirectory();
++		if (!QDir().mkpath(directory)) {
++			return false;
++		}
++		for (const auto &name : {
++				QStringLiteral("plugin_host.py"),
++				QStringLiteral("plugin_api.py"),
++				QStringLiteral("base_plugin.py") }) {
++			const auto path = QDir(directory).filePath(name);
++			QFile source(":/exteragram/" + name);
++			if (!source.open(QIODevice::ReadOnly)) {
++				return false;
++			}
++			const auto bytes = source.readAll();
++			QSaveFile destination(path);
++			if (!destination.open(QIODevice::WriteOnly)
++				|| destination.write(bytes) != bytes.size()
++				|| !destination.commit()) {
++				return false;
++			}
++		}
++		return true;
++	}();
++	return installed;
++}
++
++QString HostFile() {
++	const auto configured = qEnvironmentVariable("EXTERAGRAM_PLUGIN_HOST");
++	if (!configured.isEmpty()) {
++		return QDir::cleanPath(configured);
++	}
++	return QDir(RuntimeDirectory()).filePath("plugin_host.py");
++}
++
++QString PythonExecutable() {
++	const auto configured = qEnvironmentVariable("EXTERAGRAM_PYTHON");
++	if (!configured.isEmpty()) {
++		return configured;
++	}
++#ifdef Q_OS_WIN
++	const auto bundled = QDir(QCoreApplication::applicationDirPath()).filePath(
++		"exteragram/python/python.exe");
++	if (QFileInfo::exists(bundled)) {
++		return bundled;
++	}
++#endif
++	for (const auto &name : { QStringLiteral("python3"), QStringLiteral("python") }) {
++		const auto found = QStandardPaths::findExecutable(name);
++		if (!found.isEmpty()) {
++			return found;
++		}
++	}
++	return QString();
++}
++
++bool ContainsPluginFiles() {
++	const auto directory = QDir(PluginDirectory());
++	if (!directory.exists()) {
++		return false;
++	}
++	return !directory.entryList(
++		{ QStringLiteral("*.plugin"), QStringLiteral("*.py") },
++		QDir::Files).isEmpty();
++}
++
++struct PendingRequest {
++	QString original;
++	SendTextCallback callback;
++};
++
++class Bridge final : public QObject {
++public:
++	Bridge() : QObject(QCoreApplication::instance()) {
++		_process.setProcessChannelMode(QProcess::ForwardedErrorChannel);
++		connect(&_process, &QProcess::started, this, [=] {
++			_ready = true;
++			while (!_queued.isEmpty()) {
++				const auto request = _queued.dequeue();
++				_process.write(QJsonDocument(request).toJson(QJsonDocument::Compact));
++				_process.write("\n");
++			}
++		});
++		connect(&_process, &QProcess::readyReadStandardOutput, this, [=] {
++			_buffer += _process.readAllStandardOutput();
++			for (;;) {
++				const auto newline = _buffer.indexOf('\n');
++				if (newline < 0) {
++					break;
++				}
++				const auto line = _buffer.left(newline).trimmed();
++				_buffer.remove(0, newline + 1);
++				const auto document = QJsonDocument::fromJson(line);
++				if (!document.isObject()) {
++					continue;
++				}
++				complete(document.object());
++			}
++		});
++		connect(&_process, &QProcess::errorOccurred, this, [=](QProcess::ProcessError) {
++			if (_process.state() == QProcess::NotRunning) {
++				_ready = false;
++				failAll();
++			}
++		});
++		connect(&_process, &QProcess::finished, this, [=] {
++			_ready = false;
++			failAll();
++			_buffer.clear();
++		});
++	}
++
++	~Bridge() override {
++		if (_process.state() != QProcess::Running) {
++			return;
++		}
++		_process.closeWriteChannel();
++		if (!_process.waitForFinished(1500)) {
++			_process.terminate();
++			if (!_process.waitForFinished(500)) {
++				_process.kill();
++				_process.waitForFinished(500);
++			}
++		}
++	}
++
++	void transform(QString text, int accountIndex, quint64 chatId, SendTextCallback callback) {
++		const auto id = ++_nextId;
++		_pending.insert(id, { text, callback });
++		auto request = QJsonObject{
++			{ "id", id },
++			{ "event", "send_message" },
++			{ "account", accountIndex },
++			{ "params", QJsonObject{
++				{ "chat_id", QString::number(chatId) },
++				{ "text", text },
++			} },
++		};
++		if (_ready) {
++			_process.write(QJsonDocument(request).toJson(QJsonDocument::Compact));
++			_process.write("\n");
++		} else {
++			_queued.enqueue(request);
++		}
++		QTimer::singleShot(5000, this, [=] {
++			const auto i = _pending.find(id);
++			if (i == _pending.end()) {
++				return;
++			}
++			const auto pending = i.value();
++			_pending.erase(i);
++			for (auto queued = _queued.begin(); queued != _queued.end();) {
++				if (queued->value("id").toInt() == id) {
++					queued = _queued.erase(queued);
++				} else {
++					++queued;
++				}
++			}
++			if (pending.callback) {
++				pending.callback(pending.original, false, false);
++			}
++		});
++		if (_process.state() == QProcess::NotRunning) {
++			const auto python = PythonExecutable();
++			const auto host = HostFile();
++			if (python.isEmpty() || !QFileInfo::exists(host)) {
++				failAll();
++				return;
++			}
++			_process.start(python, { host, PluginDirectory() });
++		}
++	}
++
++private:
++	void complete(const QJsonObject &response) {
++		const auto id = response.value("id").toInt(-1);
++		const auto i = _pending.find(id);
++		if (i == _pending.end()) {
++			return;
++		}
++		const auto pending = i.value();
++		_pending.erase(i);
++		if (!pending.callback) {
++			return;
++		}
++		if (response.value("cancelled").toBool()) {
++			pending.callback(pending.original, true, false);
++			return;
++		}
++		const auto params = response.value("params").toObject();
++		const auto text = params.value("text");
++		if (!text.isString()) {
++			pending.callback(pending.original, false, false);
++			return;
++		}
++		const auto updated = text.toString();
++		pending.callback(updated, false, updated != pending.original);
++	}
++
++	void failAll() {
++		auto pending = std::move(_pending);
++		_pending.clear();
++		_queued.clear();
++		for (const auto &item : pending) {
++			if (item.callback) {
++				item.callback(item.original, false, false);
++			}
++		}
++	}
++
++	QProcess _process;
++	QByteArray _buffer;
++	bool _ready = false;
++	QQueue<QJsonObject> _queued;
++	QHash<int, PendingRequest> _pending;
++	int _nextId = 0;
++};
++
++Bridge *Instance() {
++	static auto bridge = new Bridge;
++	return bridge;
++}
++
++} // namespace
++
++bool HasOutgoingMessagePlugins() {
++	return EnsureRuntimeFiles()
++		&& ContainsPluginFiles()
++		&& !PythonExecutable().isEmpty()
++		&& QFileInfo::exists(HostFile());
++}
++
++void TransformOutgoingMessage(
++		QString text,
++		int accountIndex,
++		quint64 chatId,
++		SendTextCallback callback) {
++	Instance()->transform(std::move(text), accountIndex, chatId, callback);
++}
++
++} // namespace Extera::Plugins
+diff --git a/Telegram/SourceFiles/exteragram/desktop_plugin_bridge.h b/Telegram/SourceFiles/exteragram/desktop_plugin_bridge.h
+new file mode 100644
+index 0000000..d6e4320
+--- /dev/null
++++ b/Telegram/SourceFiles/exteragram/desktop_plugin_bridge.h
+@@ -0,0 +1,22 @@
++/*
++This file is part of exteraGram Desktop.
++See the repository license and additional terms for attribution requirements.
++*/
++#pragma once
++
++#include <QtCore/QString>
++
++#include <functional>
++
++namespace Extera::Plugins {
++
++using SendTextCallback = std::function<void(QString, bool, bool)>;
++
++[[nodiscard]] bool HasOutgoingMessagePlugins();
++void TransformOutgoingMessage(
++	QString text,
++	int accountIndex,
++	quint64 chatId,
++	SendTextCallback callback);
++
++} // namespace Extera::Plugins
+diff --git a/Telegram/SourceFiles/history/history_widget.cpp b/Telegram/SourceFiles/history/history_widget.cpp
+index 67ec550..71b2f86 100644
+--- a/Telegram/SourceFiles/history/history_widget.cpp
++++ b/Telegram/SourceFiles/history/history_widget.cpp
+@@ -9,0 +10,2 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
++#include "exteragram/desktop_plugin_bridge.h"
++
+@@ -155,0 +158,2 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
++#include "main/main_account.h"
++#include "main/main_domain.h"
+@@ -6192 +6196,46 @@ void HistoryWidget::sendTextWithTags(
+-		bool fromField) {
++		bool fromField,
++		bool pluginsPassed) {
++	if (_history
++		&& fromField
++		&& !pluginsPassed
++		&& !textWithTags.text.isEmpty()
++		&& textWithTags.tags.isEmpty()
++		&& Extera::Plugins::HasOutgoingMessagePlugins()) {
++		const auto currentHistory = _history;
++		const auto &account = currentHistory->peer->session().account();
++		auto accountIndex = 0;
++		for (const auto &entry : account.domain().accounts()) {
++			if (entry.account.get() == &account) {
++				accountIndex = entry.index;
++				break;
++			}
++		}
++		auto safe = QPointer<HistoryWidget>(this);
++		auto doneRef = std::make_shared<Fn<void()>>(std::move(done));
++		Extera::Plugins::TransformOutgoingMessage(
++			textWithTags.text,
++			accountIndex,
++			currentHistory->peer->id.value,
++			[safe,
++			 currentHistory,
++			 textWithTags = std::move(textWithTags),
++			 useWebPageDraft,
++			 options,
++			 doneRef,
++			 fromField](QString result, bool cancelled, bool changed) mutable {
++				if (!safe || safe->_history != currentHistory || cancelled) {
++					return;
++				}
++				if (changed) {
++					textWithTags.text = std::move(result);
++				}
++				safe->sendTextWithTags(
++					std::move(textWithTags),
++					useWebPageDraft && !changed,
++					options,
++					base::take(*doneRef),
++					fromField,
++					true);
++			});
++		return;
++	}
+diff --git a/Telegram/SourceFiles/history/history_widget.h b/Telegram/SourceFiles/history/history_widget.h
+index f820a09..0eaec2c 100644
+--- a/Telegram/SourceFiles/history/history_widget.h
++++ b/Telegram/SourceFiles/history/history_widget.h
+@@ -473 +473,2 @@ private:
+-		bool fromField = false);
++		bool fromField = false,
++		bool pluginsPassed = false);
+diff --git a/Telegram/SourceFiles/settings/sections/settings_advanced.cpp b/Telegram/SourceFiles/settings/sections/settings_advanced.cpp
+index 427339e..cbbc491 100644
+--- a/Telegram/SourceFiles/settings/sections/settings_advanced.cpp
++++ b/Telegram/SourceFiles/settings/sections/settings_advanced.cpp
+@@ -85,0 +86,3 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
++#include <QtCore/QDir>
++#include <QtCore/QStandardPaths>
++
+@@ -180,0 +184,25 @@ void BuildDataStorageSection(SectionBuilder &builder) {
++		.id = u"advanced/exteragram_plugins"_q,
++		.title = rpl::single(u"Python plugins (experimental)"_q),
++		.icon = { &st::menuIconSettings },
++		.onClick = [=] {
++			controller->show(Ui::MakeConfirmBox({
++				.text = rpl::single(
++					u"Plugins are executable Python code and can access files and data available to your user account. Only install plugins you trust."_q),
++				.confirmed = [=] {
++					const auto configured = qEnvironmentVariable(
++						"EXTERAGRAM_PLUGIN_DIR");
++					const auto path = !configured.isEmpty()
++						? QDir::cleanPath(configured)
++						: QDir(QStandardPaths::writableLocation(
++							QStandardPaths::AppLocalDataLocation)).filePath(
++							"exteragram/plugins");
++					QDir().mkpath(path);
++					File::ShowInFolder(path);
++				},
++				.confirmText = rpl::single(u"Open plugin folder"_q),
++			}));
++		},
++		.keywords = { u"exteragram"_q, u"python"_q, u"plugins"_q, u"extensions"_q },
++	});
++
++	builder.addButton({

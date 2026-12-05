@@ -1,0 +1,22 @@
+from base_plugin import BasePlugin, HookResult, HookStrategy
+
+__id__ = "desktop_prefix_outgoing"
+__name__ = "Prefix outgoing messages"
+__description__ = "Adds a configurable prefix to text messages."
+__author__ = "exteraGram"
+__version__ = "0.1.0"
+
+
+class PrefixOutgoingPlugin(BasePlugin):
+    prefix = "[extera] "
+
+    def on_plugin_load(self):
+        self.add_on_send_message_hook(priority=10)
+
+    def on_send_message_hook(self, account, params):
+        text = params["text"]
+        if not text or text.startswith(self.prefix):
+            return HookResult()
+        updated = dict(params)
+        updated["text"] = self.prefix + text
+        return HookResult(HookStrategy.MODIFY, params=updated)

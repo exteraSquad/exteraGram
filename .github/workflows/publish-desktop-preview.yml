@@ -1,0 +1,132 @@
+name: Publish unofficial Desktop preview
+run-name: Build Desktop preview from ${{ github.ref_name }}
+
+on:
+  push:
+    branches:
+      - arena/7bfc686f-exteragram
+    paths:
+      - .github/workflows/publish-desktop-preview.yml
+      - desktop-port/**
+      - DESKTOP_PORT.md
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-preview-release
+  cancel-in-progress: false
+
+jobs:
+  windows-x64:
+    name: Build and publish Windows x64 ZIP
+    runs-on: windows-2025
+    timeout-minutes: 360
+    steps:
+      - name: Check out this branch
+        uses: actions/checkout@v4
+
+      - name: Set up Visual Studio C++ environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Cache pinned Windows dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            desktop-port/.work/Libraries
+            desktop-port/.work/ThirdParty
+            desktop-port/.work/cache_keys
+          key: tdesktop-win-x64-b6595496-${{ hashFiles('desktop-port/patches/*.patch') }}
+          restore-keys: |
+            tdesktop-win-x64-b6595496-
+
+      # Capture Python 3.11 before setup-python switches PATH to the 3.10 build dependency.
+      - name: Set up bundled plugin runtime Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          architecture: x64
+
+      - name: Remember Python 3.11 executable
+        shell: pwsh
+        run: |
+          $python = (Get-Command python -CommandType Application).Source
+          "EXTERAGRAM_PLUGIN_PYTHON=$python" >> $env:GITHUB_ENV
+
+      - name: Set up Telegram Desktop build Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          architecture: x64
+
+      - name: Check release credentials
+        shell: pwsh
+        env:
+          TDESKTOP_API_ID: ${{ secrets.TDESKTOP_API_ID }}
+          TDESKTOP_API_HASH: ${{ secrets.TDESKTOP_API_HASH }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:TDESKTOP_API_ID) -or
+              [string]::IsNullOrWhiteSpace($env:TDESKTOP_API_HASH)) {
+            throw "Configure repository Actions secrets TDESKTOP_API_ID and TDESKTOP_API_HASH before publishing. Do not put API credentials in source files or workflow inputs."
+          }
+
+      - name: Build and package
+        shell: pwsh
+        env:
+          TDESKTOP_API_ID: ${{ secrets.TDESKTOP_API_ID }}
+          TDESKTOP_API_HASH: ${{ secrets.TDESKTOP_API_HASH }}
+        run: |
+          try {
+            .\desktop-port\build_windows.ps1
+          } catch {
+            $message = $_.Exception.Message
+            foreach ($secret in @($env:TDESKTOP_API_ID, $env:TDESKTOP_API_HASH)) {
+              if (-not [string]::IsNullOrWhiteSpace($secret)) {
+                $message = $message.Replace($secret, "[REDACTED]")
+              }
+            }
+            Write-Host "::error title=Desktop build failed::$message"
+            throw
+          }
+
+      - name: Save prepared dependencies even when a later build step fails
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            desktop-port/.work/Libraries
+            desktop-port/.work/ThirdParty
+            desktop-port/.work/cache_keys
+          key: tdesktop-win-x64-b6595496-${{ hashFiles('desktop-port/patches/*.patch') }}
+
+      - name: Keep ZIP available as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: unofficial-telegram-desktop-extera-plugin-preview-win-x64
+          path: |
+            desktop-port/out/unofficial-telegram-desktop-extera-plugin-preview-win-x64.zip
+            desktop-port/out/unofficial-telegram-desktop-extera-plugin-preview-win-x64.zip.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish GitHub prerelease and attach ZIP
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "desktop-preview-$env:GITHUB_RUN_NUMBER-$env:GITHUB_RUN_ATTEMPT"
+          $zip = "desktop-port/out/unofficial-telegram-desktop-extera-plugin-preview-win-x64.zip"
+          $checksum = "$zip.sha256"
+          gh release create $tag `
+            --repo MFC001-dev/exteraGram `
+            --target $env:GITHUB_SHA `
+            --title "Unofficial Telegram Desktop + exteraGram plugins (preview $env:GITHUB_RUN_NUMBER)" `
+            --notes "Experimental unofficial Windows x64 build. Plugin compatibility is limited to the documented Desktop Python API. Not an official Telegram or exteraGram release." `
+            --prerelease `
+            $zip $checksum
+          if ($LASTEXITCODE -ne 0) { throw "GitHub prerelease creation failed." }
+          $releaseUrl = gh release view $tag --repo MFC001-dev/exteraGram --json url --jq .url
+          "Published release: $releaseUrl" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append

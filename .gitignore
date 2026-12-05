@@ -35,7 +35,10 @@ API_KEYS*
 
 # Debug / share artifacts
 **.patch
+!desktop-port/patches/*.patch
 **.sqlite
+desktop-port/.work/
+desktop-port/out/
 *.db
 *-shm
 *-wal

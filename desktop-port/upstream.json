@@ -1,0 +1,5 @@
+{
+  "repository": "https://github.com/telegramdesktop/tdesktop.git",
+  "commit": "b6595496ca487b5ab480243de8b7589d26d3769e",
+  "note": "Pinned source inspected for the initial Desktop-port work; update deliberately and review API changes before rebasing patches."
+}
