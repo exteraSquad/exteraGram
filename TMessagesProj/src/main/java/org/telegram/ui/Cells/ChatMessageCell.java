@@ -14324,11 +14324,11 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 if (drawMediaCheckBox && !textIsSelectionMode() && (mediaCheckBox.isChecked() || mediaCheckBox.getProgress() != 0 || checkBoxAnimationInProgress)) {
                     if (checkBoxAnimationInProgress) {
                         mediaCheckBox.setBackgroundAlpha(checkBoxAnimationProgress);
-                        if (radialProgress.getMiniIcon() == MediaActionDrawable.ICON_NONE) {
-                            radialProgress.setMiniIconScale(checkBoxAnimationProgress);
-                        }
                     } else {
                         mediaCheckBox.setBackgroundAlpha(checkBoxVisible ? 1.0f : mediaCheckBox.getProgress());
+                    }
+                    if (radialProgress.getMiniIcon() == MediaActionDrawable.ICON_NONE) {
+                        radialProgress.setMiniIconScale(checkBoxAnimationProgress);
                     }
                 } else if (mediaCheckBox != null) {
                     mediaCheckBox.setBackgroundAlpha(1.0f);
