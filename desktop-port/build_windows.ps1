@@ -72,7 +72,7 @@ try {
         if ($dependencyExitCode -ne 0) {
             # Some pinned prepare.py builds unpack jom.exe one directory deeper than PATH_PREFIX.
             # The first pass installs it; add the discovered executable directory and resume cached stages.
-            $jomRoot = Join-Path $worktree "Telegram\ThirdParty\jom"
+            $jomRoot = Join-Path (Split-Path -Parent $worktree) "ThirdParty\jom"
             $jomExecutable = Get-ChildItem $jomRoot -Filter "jom.exe" -File -Recurse -ErrorAction SilentlyContinue |
                 Select-Object -First 1
             if ($jomExecutable) {
