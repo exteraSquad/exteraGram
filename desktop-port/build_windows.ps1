@@ -68,6 +68,21 @@ try {
     & bash $prepareScript
     if ($LASTEXITCODE -ne 0) { throw "Pinned Telegram Desktop source preparation failed." }
 
+    # The pinned opus stage invokes Get-FileHash through a command shell that may resolve a
+    # restricted PowerShell host. Preserve the pinned SHA-256 check using Python's hashlib.
+    $preparePython = Join-Path $worktree "Telegram\build\prepare\prepare.py"
+    $prepareSource = [System.IO.File]::ReadAllText($preparePython)
+    $upstreamHashCommand = 'powershell -Command "if ((Get-FileHash opus.tar.gz -Algorithm SHA256).Hash -ne ''6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1'') { exit 1 }"'
+    $pythonHashCommand = 'python -c "import hashlib,sys;sys.exit(hashlib.sha256(open(''opus.tar.gz'',''rb'').read()).hexdigest() != ''6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1'')"'
+    if (-not $prepareSource.Contains($upstreamHashCommand)) {
+        throw "Pinned upstream opus checksum command was not found; review the Windows build preparation patch."
+    }
+    $prepareSource = $prepareSource.Replace($upstreamHashCommand, $pythonHashCommand)
+    [System.IO.File]::WriteAllText(
+        $preparePython,
+        $prepareSource,
+        [System.Text.UTF8Encoding]::new($false))
+
     Push-Location $worktree
     try {
         $jomShimDirectory = Join-Path (Split-Path -Parent $worktree) "jom-shim"

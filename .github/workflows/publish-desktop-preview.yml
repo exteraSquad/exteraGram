@@ -92,6 +92,16 @@ jobs:
             throw
           }
 
+      - name: Save prepared dependencies even when a later build step fails
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            desktop-port/.work/Libraries
+            desktop-port/.work/ThirdParty
+            desktop-port/.work/cache_keys
+          key: tdesktop-win-x64-b6595496-${{ hashFiles('desktop-port/patches/*.patch') }}
+
       - name: Keep ZIP available as a workflow artifact
         uses: actions/upload-artifact@v4
         with:
