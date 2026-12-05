@@ -67,7 +67,19 @@ jobs:
         env:
           TDESKTOP_API_ID: ${{ secrets.TDESKTOP_API_ID }}
           TDESKTOP_API_HASH: ${{ secrets.TDESKTOP_API_HASH }}
-        run: .\desktop-port\build_windows.ps1
+        run: |
+          try {
+            .\desktop-port\build_windows.ps1
+          } catch {
+            $message = $_.Exception.Message
+            foreach ($secret in @($env:TDESKTOP_API_ID, $env:TDESKTOP_API_HASH)) {
+              if (-not [string]::IsNullOrWhiteSpace($secret)) {
+                $message = $message.Replace($secret, "[REDACTED]")
+              }
+            }
+            Write-Host "::error title=Desktop build failed::$message"
+            throw
+          }
 
       - name: Keep ZIP available as a workflow artifact
         uses: actions/upload-artifact@v4
