@@ -32,6 +32,7 @@ class Plugin(
     private var isEnabled = false
     private var pack: String? = null
     private var index = -1
+    private var emojiId = 0L
     @Volatile
     private var error: Throwable? = null
     @Volatile
@@ -114,23 +115,29 @@ class Plugin(
         isNotResponding = notResponding
     }
 
+    fun getEmojiId(): Long = emojiId
+
+    fun hasIcon(): Boolean = emojiId != 0L || (pack != null && index >= 0)
+
     fun getIcon(): String? {
+        if (emojiId != 0L) {
+            return emojiId.toString()
+        }
         if (pack == null || index < 0) {
             return null
         }
         return "$pack/$index"
     }
 
+    /**
+     * Accepts either a sticker reference ("pack_short_name/index")
+     * or a custom emoji document id ("4945000417177110371").
+     */
     fun setIcon(link: String?) {
-        if (!isIconValid(link)) {
-            return
-        }
-        val iconIndex = link!!.lastIndexOf('/')
-        if (iconIndex == -1) {
-            return
-        }
-        pack = link.substring(0, iconIndex)
-        index = link.substring(iconIndex + 1).toInt()
+        val icon = PluginIcon.parse(link) ?: return
+        pack = icon.pack
+        index = icon.index
+        emojiId = icon.emojiId
     }
 
     override fun equals(other: Any?): Boolean {
@@ -142,10 +149,4 @@ class Plugin(
     }
 
     override fun hashCode(): Int = id.hashCode()
-
-    companion object {
-        private fun isIconValid(input: String?): Boolean {
-            return input != null && input.matches(Regex("^[a-zA-Z][a-zA-Z0-9_]*/\\d+$"))
-        }
-    }
 }

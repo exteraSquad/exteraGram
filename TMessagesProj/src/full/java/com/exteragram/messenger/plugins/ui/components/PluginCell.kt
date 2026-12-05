@@ -32,6 +32,7 @@ import android.widget.TextView
 import androidx.annotation.DrawableRes
 import com.exteragram.messenger.getSectionRadiusDp
 import com.exteragram.messenger.plugins.Plugin
+import com.exteragram.messenger.plugins.PluginIcon
 import com.exteragram.messenger.plugins.PluginsController
 import com.exteragram.messenger.pluginsCompactView
 import com.exteragram.messenger.utils.AppUtils
@@ -39,7 +40,6 @@ import com.exteragram.messenger.utils.text.LocaleUtils
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.AndroidUtilities.dp
 import org.telegram.messenger.LocaleController
-import org.telegram.messenger.MediaDataController
 import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.R
 import org.telegram.messenger.UserConfig
@@ -338,20 +338,8 @@ class PluginCell(context: Context) : FrameLayout(context),
         openInButton.visibility =
             if (pluginCellDelegate.canOpenInExternalApp()) VISIBLE else GONE
 
-        val showImage = plugin.getPack() != null && plugin.getIndex() >= 0
+        val showImage = PluginIcon.load(imageView, plugin.getIcon(), UserConfig.selectedAccount, "100_100")
         imageView.visibility = if (showImage) VISIBLE else GONE
-
-        if (showImage) {
-            MediaDataController.getInstance(UserConfig.selectedAccount)
-                .setPlaceholderImageByIndex(
-                    imageView,
-                    plugin.getPack(),
-                    plugin.getIndex(),
-                    "100_100"
-                )
-        } else {
-            imageView.setImageDrawable(null)
-        }
 
         pluginNameView.text = plugin.getName()
         subtitleView.text =

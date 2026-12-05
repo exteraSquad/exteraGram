@@ -29,6 +29,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.exteragram.messenger.getSectionRadiusDp
+import com.exteragram.messenger.plugins.PluginIcon
 import com.exteragram.messenger.plugins.catalog.CatalogPlugin
 import com.exteragram.messenger.utils.text.LocaleUtils
 import org.telegram.messenger.AndroidUtilities
@@ -169,7 +170,7 @@ class CatalogPluginCell(
     ) {
         updateIconRadius()
         val metadata = plugin.metadata?.takeIf { it.error == null }
-        val icon = metadata?.icon?.takeIf { ICON_PATTERN.matches(it) }
+        val icon = metadata?.icon?.takeIf { PluginIcon.isValid(it) }
         if (icon != null) {
             loadIcon(icon)
         } else {
@@ -247,11 +248,12 @@ class CatalogPluginCell(
     private fun loadIcon(icon: String) {
         iconView.visibility = VISIBLE
         placeholderView.visibility = GONE
-        val separator = icon.lastIndexOf('/')
-        val setName = icon.substring(0, separator)
-        val index = icon.substring(separator + 1).toInt()
+        PluginIcon.load(iconView, icon, currentAccount, "100_100", resourcesProvider)
+        val parsed = PluginIcon.parse(icon) ?: return
+        if (parsed.isEmoji) return
+        val setName = parsed.pack
+        val index = parsed.index
         val mediaDataController = MediaDataController.getInstance(currentAccount)
-        mediaDataController.setPlaceholderImageByIndex(iconView, setName, index, "100_100", resourcesProvider)
         val tag = iconView.tag
         val inputStickerSet = TLRPC.TL_inputStickerSetShortName().apply { short_name = setName }
         mediaDataController.getStickerSet(inputStickerSet, 0, false) { set ->
@@ -263,6 +265,7 @@ class CatalogPluginCell(
 
     private fun showPlaceholder() {
         iconView.tag = null
+        iconView.setAnimatedEmojiDrawable(null)
         iconView.setImageDrawable(null)
         iconView.visibility = GONE
         placeholderView.visibility = VISIBLE
@@ -436,7 +439,6 @@ class CatalogPluginCell(
         const val PADDING = 12f
         const val ICON_SIZE = 44f
         const val TEXT_START = PADDING + ICON_SIZE + PADDING
-        private val ICON_PATTERN = Regex("^[a-zA-Z][a-zA-Z0-9_]*/\\d{1,9}$")
 
         fun getIconRadius(): Float = max(getSectionRadiusDp() - PADDING, 8f)
     }
