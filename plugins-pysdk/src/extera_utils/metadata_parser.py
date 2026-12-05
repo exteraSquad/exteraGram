@@ -91,6 +91,11 @@ def get_metadata(file_path):
     except Exception as e:
         raise Exception(f"Failed to parse metadata: {e}\n{traceback.format_exc()}")
 
+    # __icon__ may be a custom emoji document id written as a bare int
+    icon = metadata.get("icon")
+    if isinstance(icon, int) and not isinstance(icon, bool):
+        metadata["icon"] = str(icon)
+
     if "min_version" in metadata:
         metadata.setdefault("app_version", ">=" + str(metadata.pop("min_version")))
 

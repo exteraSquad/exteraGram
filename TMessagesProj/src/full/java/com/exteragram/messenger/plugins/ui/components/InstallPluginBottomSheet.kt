@@ -45,6 +45,7 @@ import com.exteragram.messenger.components.CheckBoxRow
 import com.exteragram.messenger.editor
 import com.exteragram.messenger.getSectionRadiusDp
 import com.exteragram.messenger.plugins.Plugin
+import com.exteragram.messenger.plugins.PluginIcon
 import com.exteragram.messenger.plugins.PluginsConstants
 import com.exteragram.messenger.plugins.PluginsController
 import com.exteragram.messenger.plugins.analyzer.AnalyzerReport
@@ -568,7 +569,7 @@ class InstallPluginBottomSheet(
         }
 
         val customIcon = params.iconDrawable
-        if (customIcon != null || (plugin.getPack() != null && plugin.getIndex() >= 0)) {
+        if (customIcon != null || plugin.hasIcon()) {
             val imageContainer = FrameLayout(activity).apply {
                 clipChildren = false
                 clipToPadding = false
@@ -615,14 +616,7 @@ class InstallPluginBottomSheet(
             if (customIcon != null) {
                 imageView.setImageDrawable(customIcon)
             } else {
-                MediaDataController.getInstance(UserConfig.selectedAccount)
-                    .setPlaceholderImageByIndex(
-                        imageView,
-                        plugin.getPack(),
-                        plugin.getIndex(),
-                        "150_150",
-                        resourcesProvider
-                    )
+                PluginIcon.load(imageView, plugin.getIcon(), UserConfig.selectedAccount, "150_150", resourcesProvider)
             }
         } else {
             val imageView = ImageView(activity).apply {
