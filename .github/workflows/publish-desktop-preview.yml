@@ -32,6 +32,17 @@ jobs:
         with:
           arch: x64
 
+      - name: Cache pinned Windows dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            desktop-port/.work/Libraries
+            desktop-port/.work/ThirdParty
+            desktop-port/.work/cache_keys
+          key: tdesktop-win-x64-b6595496-${{ hashFiles('desktop-port/patches/*.patch') }}
+          restore-keys: |
+            tdesktop-win-x64-b6595496-
+
       # Capture Python 3.11 before setup-python switches PATH to the 3.10 build dependency.
       - name: Set up bundled plugin runtime Python
         uses: actions/setup-python@v5

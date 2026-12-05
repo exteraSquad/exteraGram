@@ -5,6 +5,10 @@ $worktree = Join-Path $PSScriptRoot ".work\tdesktop"
 $prepareScript = Join-Path $PSScriptRoot "prepare_upstream.sh"
 $packageScript = Join-Path $PSScriptRoot "package_windows.ps1"
 
+# Upstream dependency scripts invoke the Windows PowerShell 5.1 executable by name.
+$legacyPowerShellDirectory = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0"
+$env:PATH = "$legacyPowerShellDirectory;$env:PATH"
+
 if (-not $env:VSCMD_VER) {
     throw "Open an x64 Native Tools / Developer PowerShell for Visual Studio 2022 or later before running this script."
 }
