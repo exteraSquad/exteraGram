@@ -28,7 +28,7 @@ if ([string]::IsNullOrWhiteSpace($pluginPythonExecutable)) {
     }
     $pluginPythonExecutable = (& $pythonLauncher.Source -3.11 -c "import sys; print(sys.executable)" 2>$null | Out-String).Trim()
 }
-if ($LASTEXITCODE -ne 0 -or -not (Test-Path $pluginPythonExecutable -PathType Leaf)) {
+if (-not (Test-Path $pluginPythonExecutable -PathType Leaf)) {
     throw "A Python 3.11 x64 executable is required for the plugin runtime."
 }
 $pluginPythonExecutable = (Resolve-Path $pluginPythonExecutable).Path
