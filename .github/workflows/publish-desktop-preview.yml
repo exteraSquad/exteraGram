@@ -1,4 +1,5 @@
 name: Publish unofficial Desktop preview
+run-name: Build Desktop preview from ${{ github.ref_name }}
 
 on:
   push:
