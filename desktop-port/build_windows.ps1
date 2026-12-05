@@ -70,6 +70,21 @@ try {
         & .\Telegram\build\prepare\win.bat 2>&1 | Tee-Object -FilePath $dependencyLog
         $dependencyExitCode = $LASTEXITCODE
         if ($dependencyExitCode -ne 0) {
+            # Some pinned prepare.py builds unpack jom.exe one directory deeper than PATH_PREFIX.
+            # The first pass installs it; add the discovered executable directory and resume cached stages.
+            $jomRoot = Join-Path $worktree "Telegram\ThirdParty\jom"
+            $jomExecutable = Get-ChildItem $jomRoot -Filter "jom.exe" -File -Recurse -ErrorAction SilentlyContinue |
+                Select-Object -First 1
+            if ($jomExecutable) {
+                $jomDirectory = Split-Path -Parent $jomExecutable.FullName
+                if ($env:PATH -notlike "*$jomDirectory*") {
+                    $env:PATH = "$jomDirectory;$env:PATH"
+                }
+                & .\Telegram\build\prepare\win.bat 2>&1 | Tee-Object -FilePath $dependencyLog -Append
+                $dependencyExitCode = $LASTEXITCODE
+            }
+        }
+        if ($dependencyExitCode -ne 0) {
             $tail = (Get-Content $dependencyLog -Tail 50 -ErrorAction SilentlyContinue) -join "`n"
             $encodedTail = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($tail))
             Write-Host "::error title=Dependency preparation log (base64)::$encodedTail"
