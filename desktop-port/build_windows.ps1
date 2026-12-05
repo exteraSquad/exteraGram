@@ -78,6 +78,20 @@ try {
         throw "Pinned upstream opus checksum command was not found; review the Windows build preparation patch."
     }
     $prepareSource = $prepareSource.Replace($upstreamHashCommand, $pythonHashCommand)
+
+    # dav1d 1.5.4's MSVC compatibility header combines a short-circuit condition with an
+    # unsupported preprocessor operator. The Windows target uses cl, not clang-cl.
+    $dav1dApplyCommand = '    git apply ../patches/dav1d.patch'
+    $dav1dMsvcFix = @'
+    git apply ../patches/dav1d.patch
+win:
+    python -c "from pathlib import Path;p=Path('include/compat/msvc/stdatomic.h');s=p.read_text();old='#if defined(__clang__) && __has_include_next(<stdatomic.h>)';assert old in s;p.write_text(s.replace(old,'#if defined(__clang__)'))"
+'@
+    if (-not $prepareSource.Contains($dav1dApplyCommand)) {
+        throw "Pinned upstream dav1d stage command was not found; review the Windows compiler compatibility fix."
+    }
+    $prepareSource = $prepareSource.Replace($dav1dApplyCommand, $dav1dMsvcFix.TrimEnd())
+
     [System.IO.File]::WriteAllText(
         $preparePython,
         $prepareSource,
