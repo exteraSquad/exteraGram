@@ -1,0 +1,94 @@
+$ErrorActionPreference = "Stop"
+
+$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$worktree = Join-Path $PSScriptRoot ".work\tdesktop"
+$prepareScript = Join-Path $PSScriptRoot "prepare_upstream.sh"
+$packageScript = Join-Path $PSScriptRoot "package_windows.ps1"
+
+if (-not $env:VSCMD_VER) {
+    throw "Open an x64 Native Tools / Developer PowerShell for Visual Studio 2022 or later before running this script."
+}
+if (-not (Get-Command bash -ErrorAction SilentlyContinue)) {
+    throw "Git Bash is required to prepare the pinned source checkout."
+}
+if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
+    throw "Python 3.10 is required by Telegram Desktop's Windows dependency preparation."
+}
+$pythonCommand = Get-Command python -CommandType Application | Select-Object -First 1
+$pythonExecutable = $pythonCommand.Source
+$pythonVersion = (& $pythonExecutable --version 2>&1 | Out-String).Trim()
+if ($pythonVersion -notmatch '^Python 3\.10\.') {
+    throw "Telegram Desktop's Windows dependency preparation requires Python 3.10; found $pythonVersion."
+}
+$pluginPythonExecutable = $env:EXTERAGRAM_PLUGIN_PYTHON
+if ([string]::IsNullOrWhiteSpace($pluginPythonExecutable)) {
+    $pythonLauncher = Get-Command py -CommandType Application -ErrorAction SilentlyContinue
+    if (-not $pythonLauncher) {
+        throw "Set EXTERAGRAM_PLUGIN_PYTHON or install the Python launcher and Python 3.11 x64 runtime."
+    }
+    $pluginPythonExecutable = (& $pythonLauncher.Source -3.11 -c "import sys; print(sys.executable)" 2>$null | Out-String).Trim()
+}
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path $pluginPythonExecutable -PathType Leaf)) {
+    throw "A Python 3.11 x64 executable is required for the plugin runtime."
+}
+$pluginPythonExecutable = (Resolve-Path $pluginPythonExecutable).Path
+$pluginPythonVersion = (& $pluginPythonExecutable --version 2>&1 | Out-String).Trim()
+if ($pluginPythonVersion -notmatch '^Python 3\.11\.') {
+    throw "Expected Python 3.11 for the plugin runtime; found $pluginPythonVersion."
+}
+
+$apiId = $env:TDESKTOP_API_ID
+if ([string]::IsNullOrWhiteSpace($apiId)) {
+    $apiId = Read-Host "Telegram API ID"
+}
+$apiHash = $env:TDESKTOP_API_HASH
+$apiHashSecure = $null
+if ([string]::IsNullOrWhiteSpace($apiHash)) {
+    $apiHashSecure = Read-Host "Telegram API hash (input hidden)" -AsSecureString
+    $apiHashPtr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($apiHashSecure)
+    try {
+        $apiHash = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($apiHashPtr)
+    } finally {
+        [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($apiHashPtr)
+    }
+}
+if ($apiId -notmatch '^[0-9]+$' -or $apiHash -notmatch '^[A-Fa-f0-9]{32}$') {
+    $apiHash = $null
+    throw "API ID must be numeric and API hash must be 32 hexadecimal characters."
+}
+
+try {
+    $env:TDESKTOP_WORKTREE = $worktree
+    $env:TDESKTOP_WINDOWS_BUILD = "1"
+    & bash $prepareScript
+    if ($LASTEXITCODE -ne 0) { throw "Pinned Telegram Desktop source preparation failed." }
+
+    Push-Location $worktree
+    try {
+        & .\Telegram\build\prepare\win.bat
+        if ($LASTEXITCODE -ne 0) { throw "Telegram Desktop dependency preparation failed." }
+
+        Push-Location .\Telegram
+        try {
+            & .\configure.bat x64 -D "TDESKTOP_API_ID=$apiId" -D "TDESKTOP_API_HASH=$apiHash" -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON
+            if ($LASTEXITCODE -ne 0) { throw "CMake configuration failed." }
+            & cmake --build ..\out --config Release --target Telegram
+            if ($LASTEXITCODE -ne 0) { throw "Telegram Desktop build failed." }
+        } finally {
+            Pop-Location
+        }
+    } finally {
+        Pop-Location
+    }
+
+    & $packageScript -BuildDirectory (Join-Path $worktree "out\Release") -PythonExecutable $pluginPythonExecutable
+    if ($LASTEXITCODE -ne 0) { throw "Windows package step failed." }
+} finally {
+    Remove-Item Env:\TDESKTOP_WORKTREE -ErrorAction SilentlyContinue
+    Remove-Item Env:\TDESKTOP_WINDOWS_BUILD -ErrorAction SilentlyContinue
+    Remove-Item Env:\TDESKTOP_API_ID -ErrorAction SilentlyContinue
+    Remove-Item Env:\TDESKTOP_API_HASH -ErrorAction SilentlyContinue
+    Remove-Item Env:\EXTERAGRAM_PLUGIN_PYTHON -ErrorAction SilentlyContinue
+    $apiHash = $null
+    if ($apiHashSecure) { $apiHashSecure.Dispose() }
+}
