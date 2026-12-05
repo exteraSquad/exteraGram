@@ -1,6 +1,13 @@
 name: Publish unofficial Desktop preview
 
 on:
+  push:
+    branches:
+      - arena/7bfc686f-exteragram
+    paths:
+      - .github/workflows/publish-desktop-preview.yml
+      - desktop-port/**
+      - DESKTOP_PORT.md
   workflow_dispatch:
 
 permissions:
