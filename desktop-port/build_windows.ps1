@@ -66,8 +66,15 @@ try {
 
     Push-Location $worktree
     try {
-        & .\Telegram\build\prepare\win.bat
-        if ($LASTEXITCODE -ne 0) { throw "Telegram Desktop dependency preparation failed." }
+        $dependencyLog = Join-Path $worktree "windows-dependency-preparation.log"
+        & .\Telegram\build\prepare\win.bat 2>&1 | Tee-Object -FilePath $dependencyLog
+        $dependencyExitCode = $LASTEXITCODE
+        if ($dependencyExitCode -ne 0) {
+            $tail = (Get-Content $dependencyLog -Tail 50 -ErrorAction SilentlyContinue) -join "`n"
+            $encodedTail = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($tail))
+            Write-Host "::error title=Dependency preparation log (base64)::$encodedTail"
+            throw "Telegram Desktop dependency preparation failed with exit code $dependencyExitCode."
+        }
 
         Push-Location .\Telegram
         try {
