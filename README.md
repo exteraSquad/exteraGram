@@ -26,6 +26,10 @@
 
 Releases are published in [@exteraReleases](https://t.me/exteraReleases).
 
+## Desktop port
+
+The Android app remains the primary build target. An initial, separately-applied C++/Qt patch set adds a limited Desktop Python plugin hook. No Desktop binary is checked in; the Windows build workflow can publish a downloadable ZIP to [GitHub Releases](https://github.com/MFC001-dev/exteraGram/releases). See the [Desktop port inventory](DESKTOP_PORT.md) and [Windows build/release instructions](desktop-port/BUILD_WINDOWS.md).
+
 ## Editions
 
 | Flavor | What is inside                                              | ABIs                                  |
