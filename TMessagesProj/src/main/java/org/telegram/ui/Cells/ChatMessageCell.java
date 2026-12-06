@@ -1682,6 +1682,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     private boolean avatarPressed;
     private boolean namePressed;
     private boolean avatarPressedInside;
+    private ChatMessageCell avatarPressedOwner;
     private boolean forwardNamePressed;
     private boolean forwardBotPressed;
     private boolean forwardBotPressedInName;
@@ -5040,9 +5041,15 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             }
             if (event.getAction() == MotionEvent.ACTION_DOWN) {
                 if (delegate == null || delegate.canPerformActions()) {
-                    if (isAvatarVisibleOutside() && avatarImage.isInsideImage(x, y + getTop())) {
+                    final ChatMessageCell avatarOwner = findAvatarOwnerAt(x, y);
+                    if (avatarOwner != null) {
                         avatarPressed = true;
                         avatarPressedInside = false;
+                        avatarPressedOwner = avatarOwner;
+                        if (avatarOwner != this) {
+                            avatarOwner.lastTouchX = x + getLeft() - avatarOwner.getLeft();
+                            avatarOwner.lastTouchY = y + getTop() - avatarOwner.getTop();
+                        }
                         result = true;
                     } else if (currentMessageObject != null && currentMessageObject.searchType == ChatActivity.SEARCH_FEED && drawNameLayout && nameLayout != null && !nameViaBotBounds.contains(x, y) && x >= nameX && x <= nameX + nameLayout.getLineWidth(0) && y >= nameY - dp(4) && y <= nameY + nameLayout.getHeight() + dp(2)) {
                         namePressed = true;
@@ -5112,18 +5119,26 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     cancelCheckLongPress();
                 }
                 if (avatarPressed) {
+                    final ChatMessageCell avatarOwner = avatarPressedOwner != null ? avatarPressedOwner : this;
                     if (event.getAction() == MotionEvent.ACTION_UP) {
                         avatarPressed = false;
                         avatarPressedInside = false;
+                        avatarPressedOwner = null;
                         playSoundEffect(SoundEffectConstants.CLICK);
-                        didPressAvatar(false);
+                        if (avatarOwner != this) {
+                            avatarOwner.lastTouchX = x + getLeft() - avatarOwner.getLeft();
+                            avatarOwner.lastTouchY = y + getTop() - avatarOwner.getTop();
+                        }
+                        avatarOwner.didPressAvatar(false);
                     } else if (event.getAction() == MotionEvent.ACTION_CANCEL) {
                         avatarPressed = false;
                         avatarPressedInside = false;
+                        avatarPressedOwner = null;
                     } else if (event.getAction() == MotionEvent.ACTION_MOVE) {
-                        if (!isAvatarVisibleOutside() || !avatarImage.isInsideImage(x, y + getTop())) {
+                        if (!avatarOwner.hasAvatarAt(x, y + getTop())) {
                             avatarPressed = false;
                             avatarPressedInside = false;
+                            avatarPressedOwner = null;
                         }
                     }
                 } else if (namePressed) {
@@ -11566,7 +11581,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         if (delegate != null) {
             boolean handled = false;
 
-            if (avatarPressed) {
+            if (avatarPressed && avatarPressedOwner != null && avatarPressedOwner != this) {
+                handled = avatarPressedOwner.didLongPressOutsideAvatar();
+            } else if (avatarPressed) {
                 TLRPC.User widePostsProfileUser = avatarPressedInside ? getWidePostsProfileUser() : null;
                 TLRPC.Chat widePostsProfileChat = avatarPressedInside ? getWidePostsProfileChat() : null;
                 if (widePostsProfileUser != null) {
@@ -13034,6 +13051,55 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     boolean isWidePostsBackground() {
         return widePosts
                 && WidePosts.shouldDrawBackground(currentMessageObject);
+    }
+
+    private boolean hasAvatarAt(float x, float listY) {
+        return isAvatarVisibleOutside() && avatarImage.isInsideImage(x, listY);
+    }
+
+    private boolean didLongPressOutsideAvatar() {
+        if (delegate == null) {
+            return false;
+        }
+        if (feedDisplayChannel != null) {
+            return delegate.didLongPressChannelAvatar(this, feedDisplayChannel, 0, lastTouchX, lastTouchY);
+        } else if (currentUser != null) {
+            return currentUser.id != 0 && delegate.didLongPressUserAvatar(this, currentUser, lastTouchX, lastTouchY);
+        } else if (currentChat != null) {
+            final int id;
+            if (currentMessageObject.messageOwner.fwd_from != null) {
+                if ((currentMessageObject.messageOwner.fwd_from.flags & 16) != 0) {
+                    id = currentMessageObject.messageOwner.fwd_from.saved_from_msg_id;
+                } else {
+                    id = currentMessageObject.messageOwner.fwd_from.channel_post;
+                }
+            } else {
+                id = 0;
+            }
+            return delegate.didLongPressChannelAvatar(this, currentChat, id, lastTouchX, lastTouchY);
+        }
+        return false;
+    }
+
+    private ChatMessageCell findAvatarOwnerAt(float x, float y) {
+        final float listY = y + getTop();
+        if (hasAvatarAt(x, listY)) {
+            return this;
+        }
+        if (!(getParent() instanceof ViewGroup)) {
+            return null;
+        }
+        final ViewGroup parent = (ViewGroup) getParent();
+        for (int i = 0, count = parent.getChildCount(); i < count; i++) {
+            final View child = parent.getChildAt(i);
+            if (child != this && child instanceof ChatMessageCell) {
+                final ChatMessageCell cell = (ChatMessageCell) child;
+                if (cell.avatarImage.getVisible() && cell.hasAvatarAt(x, listY)) {
+                    return cell;
+                }
+            }
+        }
+        return null;
     }
 
     private boolean isAvatarVisibleOutside() {
