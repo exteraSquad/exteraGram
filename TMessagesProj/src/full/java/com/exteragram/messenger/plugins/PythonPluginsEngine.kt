@@ -25,6 +25,7 @@ import com.chaquo.python.PyException
 import com.chaquo.python.PyObject
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
+import com.exteragram.messenger.plugins.debug.console.DebugConsoleController
 import com.exteragram.messenger.plugins.hooks.PluginsHooks
 import com.exteragram.messenger.plugins.models.CustomSetting
 import com.exteragram.messenger.plugins.models.DividerSetting
@@ -525,6 +526,7 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
     }
 
     override fun checkDevServer() {
+        DebugConsoleController.update()
         if (pluginsSafeMode) return
 
         if (pluginsDevMode) {

@@ -29,6 +29,7 @@ import com.exteragram.messenger.pinnedPlugins
 import com.exteragram.messenger.plugins.Plugin
 import com.exteragram.messenger.plugins.PluginsController
 import com.exteragram.messenger.plugins.catalog.ui.PluginRepositoriesActivity
+import com.exteragram.messenger.plugins.debug.console.DebugConsoleController
 import com.exteragram.messenger.plugins.ui.components.EmptyPluginsView
 import com.exteragram.messenger.plugins.ui.components.PluginCell
 import com.exteragram.messenger.plugins.ui.components.PluginCellDelegate
@@ -405,6 +406,7 @@ class PluginsActivity : BasePreferencesActivity(), NotificationCenter.Notificati
         isSwitchingEngineState = true
 
         pluginsEngine = !pluginsEngine
+        DebugConsoleController.update()
         editor.putBoolean("pluginsEngine", pluginsEngine).apply()
 
         val textCheckCell = view as TextCheckCell

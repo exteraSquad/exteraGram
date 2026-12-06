@@ -25,8 +25,10 @@ import com.exteragram.messenger.plugins.analyzer.AnalyzerUpdate
 import com.exteragram.messenger.plugins.analyzer.AnalyzerUpdater
 import com.exteragram.messenger.plugins.analyzer.PluginAnalyzer
 import com.exteragram.messenger.plugins.catalog.PluginCatalogController
+import com.exteragram.messenger.plugins.debug.console.DebugConsoleController
 import com.exteragram.messenger.plugins.ui.components.UnknownSourcesBottomSheet
 import com.exteragram.messenger.pluginsCompactView
+import com.exteragram.messenger.pluginsDebugConsole
 import com.exteragram.messenger.pluginsDevMode
 import com.exteragram.messenger.pluginsDisableArtOpts
 import com.exteragram.messenger.pluginsEngine
@@ -43,6 +45,7 @@ import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.R
 import org.telegram.messenger.browser.Browser
+import org.telegram.ui.ActionBar.AlertDialog
 import org.telegram.ui.Cells.TextCheckCell
 import org.telegram.ui.Components.BulletinFactory
 import org.telegram.ui.Components.UItem
@@ -65,7 +68,8 @@ class PluginsInfoActivity : BasePreferencesActivity(),
         UNKNOWN_SOURCES,
         STATIC_ANALYSIS,
         SENSITIVE_REQUESTS,
-        CHECK_ANALYZER_UPDATES;
+        CHECK_ANALYZER_UPDATES,
+        DEBUG_CONSOLE;
 
         fun getId(): Int = ordinal + 1
     }
@@ -160,6 +164,21 @@ class PluginsInfoActivity : BasePreferencesActivity(),
                 .setSearchable(this)
                 .setLinkAlias("pluginsDeveloperMode", this),
         )
+        if (pluginsDevMode) {
+            items.add(
+                UItem.asCheck(
+                    PreferenceItem.DEBUG_CONSOLE.getId(),
+                    getString(R.string.PluginsDebugConsole),
+                    R.drawable.formatting_code
+                )
+                    .setChecked(pluginsDebugConsole)
+                    .setEnabled(pluginsEngine && !pluginsSafeMode)
+                    .setSearchable(this)
+                    .setValue(getString(R.string.PluginsDebugConsoleInfo))
+                    .setMultiline(true)
+                    .setLinkAlias("pluginsDebugConsole", this),
+            )
+        }
         items.add(
             UItem.asCheck(
                 PreferenceItem.COMPACT_VIEW.getId(),
@@ -346,6 +365,27 @@ class PluginsInfoActivity : BasePreferencesActivity(),
                         .show()
                 }
 
+                PreferenceItem.DEBUG_CONSOLE -> {
+                    val toggle = Runnable {
+                        toggleBooleanSettingAndRefresh(item) { value ->
+                            pluginsDebugConsole = value
+                            DebugConsoleController.update()
+                        }
+                    }
+                    if (pluginsDebugConsole) {
+                        toggle.run()
+                    } else {
+                        showDialog(
+                            AlertDialog.Builder(parentActivity)
+                                .setTitle(getString(R.string.PluginsDebugConsole))
+                                .setMessage(getString(R.string.PluginsDebugConsoleWarning))
+                                .setPositiveButton(getString(R.string.Continue)) { _, _ -> toggle.run() }
+                                .setNegativeButton(getString(R.string.Cancel), null)
+                                .create()
+                        )
+                    }
+                }
+
                 PreferenceItem.COMPACT_VIEW -> toggleBooleanSettingAndRefresh(item) { value ->
                     pluginsCompactView = value
                     NotificationCenter.getGlobalInstance()
@@ -374,6 +414,7 @@ class PluginsInfoActivity : BasePreferencesActivity(),
                             }
                         }
                         PluginsController.getInstance().restart(value)
+                        DebugConsoleController.update()
                     }
                 }
 

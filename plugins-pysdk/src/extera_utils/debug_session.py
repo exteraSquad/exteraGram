@@ -238,8 +238,8 @@ class DebugSession:
                     result["value"] = describe(value, depth)
                     if value is not None:
                         result["handle"] = self._keep(value)
-            except BaseException:
-                result["error"] = traceback.format_exc()
+            except BaseException as e:
+                result["error"] = "".join(traceback.format_exception(type(e), e, e.__traceback__.tb_next))
             finally:
                 done.set()
 
@@ -564,6 +564,9 @@ def handle(action: str, command: Dict[str, Any]) -> Dict[str, Any]:
             )
         if action == "debug_reset":
             return session.reset()
+        if action == "debug_run":
+            from extera_utils import debug_console
+            return debug_console.run(command.get("argv"))
         return {"error": f"unknown debug action '{action}'"}
     except DebugError as e:
         return {"error": str(e)}

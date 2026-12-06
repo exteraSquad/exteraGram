@@ -80,6 +80,7 @@ public class PreferencesUtils {
             "pluginsSafeMode",
             "pluginsStaticAnalysis",
             "pluginsDisableArtOpts",
+            "pluginsDebugConsole",
             "editingIconPackId",
             "iconPacksLayout",
             "iconPacksHidden",

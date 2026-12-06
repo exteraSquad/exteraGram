@@ -1,6 +1,6 @@
 ---
 name: runtime-debug
-description: Use when a bug needs facts from a running app - a field's value, which branch ran, who called a method, with what arguments, in what order - and a device or emulator is connected over adb. Reads state and traces Java methods in the live process with Tools/extera_debug.py, without a rebuild. Do not use for release-only or lite-flavor behavior, or when no device is attached.
+description: Use when a bug needs facts from a running app - a field's value, which branch ran, who called a method, with what arguments, in what order - and a device or emulator is connected over adb or has a remote debug session open. Reads state and traces Java methods in the live process with Tools/extera_debug.py, without a rebuild. Do not use for release-only or lite-flavor behavior, or when the app cannot be reached either way.
 ---
 
 # Runtime Debug
@@ -12,10 +12,48 @@ by hand and send a log.
 | Situation                                                            | Use                         |
 |----------------------------------------------------------------------|-----------------------------|
 | A value, a call order or a caller is unknown; a device is attached   | This skill                  |
-| The device is not attached, or the bug is on someone else's phone    | `debug-logging`             |
+| The device is not attached, but a remote session is open on it       | This skill, with `--remote` |
+| No device and no remote session, or the bug is on someone else's phone | `debug-logging`           |
 | `lite` flavor, or plugins safe mode is on                            | `debug-logging`             |
 | The code path runs before the plugin engine starts (early app start) | `debug-logging`             |
 | Retained objects, heap growth                                        | `memory-leaks`              |
+
+## Transports
+
+The same commands reach the app three ways. The command parser lives in the SDK
+(`plugins-pysdk/src/extera_utils/debug_console.py`) and is shared by all of them.
+
+| Transport            | How                                   | Needs                                                        |
+|----------------------|---------------------------------------|--------------------------------------------------------------|
+| adb (default)        | `extera_debug.py <command>`           | A device on adb                                              |
+| Remote session       | `extera_debug.py --remote <command>`  | No adb. A `debug` build on screen with a remote session open |
+| Terminal in the app  | Typed on the phone by a person        | Plugins -> Developer Mode -> "Debug Terminal"                |
+
+`--in-app` runs a command over adb the way the terminal and the remote session run it; use it to
+check that path, not for normal work.
+
+### Remote session
+
+For debugging while the phone is away from the computer. Commands travel as messages in the private
+chat between the developer's account and their bot (`bot.token` in `local.properties`, the bot that
+`Tools/send_build.py` uses, through the local Bot API container); the app answers with replies.
+
+- The person opens it on the phone: floating terminal button -> menu -> "Remote Session", with the
+  bot's username. It lasts 30 minutes, ends with the app process, and exists only in `debug` builds.
+- Pairing is done once: terminal menu -> "Copy Pairing Key", saved as `debug.remote=<key>` in
+  `local.properties`. Every command is signed with it; a refused command answers `rejected: ...`.
+- "the app did not answer" means no session is open, it expired, or the app is not on screen: in the
+  background its connection sleeps. Ask the person; the tool cannot open a session.
+- A command is one Telegram message, at most 4096 characters. Long output and screenshots come back
+  as files and are read through the Bot API container (`docker`).
+- `tap`, `swipe`, `text` and `back` are delivered straight to the app's windows, not through the
+  system: they do not reach the keyboard, system dialogs or other apps, a tap outside a popup does
+  not close it (use `back`), and `text` needs a focused text field. `screenshot` shows only the
+  app's own windows.
+- Everything typed in the terminal or sent remotely is listed in the terminal on the phone.
+- Closing the session removes the hooks it set. The bot chat is muted while it is open.
+- In the terminal `help` lists the commands and `help <command>` its options; text that does not
+  start with a command runs as Python, and an `eval` line followed by more lines takes them as code.
 
 ## Requirements
 

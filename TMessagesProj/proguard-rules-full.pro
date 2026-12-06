@@ -1,6 +1,6 @@
 # Plugins
 -keep class com.exteragram.messenger.api.** { *; }
--keep class com.exteragram.messenger.plugins.** { *; }
+-keep class !com.exteragram.messenger.plugins.debug.console.DebugRemoteSession,com.exteragram.messenger.plugins.** { *; }
 -keep class !org.telegram.messenger.R,!org.telegram.messenger.R$*,org.telegram.messenger.* { *; }
 -keep class org.telegram.messenger.R
 -keep class org.telegram.messenger.R$* { public static <fields>; }
