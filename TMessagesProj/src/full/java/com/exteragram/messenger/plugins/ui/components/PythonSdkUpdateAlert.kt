@@ -15,37 +15,49 @@
 package com.exteragram.messenger.plugins.ui.components
 
 import android.app.Activity
-import android.view.Gravity
-import android.widget.FrameLayout
-import com.exteragram.messenger.components.CheckBoxRow
+import android.text.SpannableStringBuilder
 import com.exteragram.messenger.plugins.PythonPluginsEngine
 import com.exteragram.messenger.plugins.PythonPluginsEngine.Updater.Companion.PythonSdkUpdateInfo
 import org.telegram.messenger.FileLog
-import org.telegram.messenger.LocaleController
+import org.telegram.messenger.LocaleController.getString
+import org.telegram.messenger.MessageObject
 import org.telegram.messenger.R
 import org.telegram.ui.ActionBar.BaseFragment
-import org.telegram.ui.Components.LayoutHelper
+import org.telegram.ui.Components.UItem
 import java.io.IOException
 
 class PythonSdkUpdateAlert(
     fragment: BaseFragment,
     private val update: PythonSdkUpdateInfo,
-) : PluginUpdateAlert(fragment.parentActivity, update, fragment.currentAccount) {
+) : ComponentUpdateSheet(
+    fragment,
+    R.drawable.plugins_filled,
+    getString(R.string.PluginsPySdkUpdate),
+    update.version,
+    update.document?.size ?: 0L,
+    getString(R.string.UpdatePlugin),
+) {
 
     internal var preview = false
-    private var enableAutoUpdate = false
     private var installStarted = false
 
+    private val infoView = textCard(getString(R.string.PluginsPySdkUpdateInfo))
+    private val changelogView = update.text?.takeIf { it.isNotBlank() }?.let { text ->
+        val builder = SpannableStringBuilder(text)
+        MessageObject.addEntitiesToText(builder, update.entities, false, false, false, false)
+        textCard(builder)
+    }
+
     init {
-        if (appUpdate.can_not_skip) {
+        if (update.can_not_skip) {
             setCanDismissWithSwipe(false)
-            allowNestedScroll = false
             setCanDismissWithTouchOutside(false)
             setCancelable(false)
             setDelegate(object : BottomSheetDelegate() {
                 override fun canDismiss(): Boolean = installStarted || isActivityGone()
             })
         }
+        contentReady()
     }
 
     private fun isActivityGone(): Boolean {
@@ -53,38 +65,17 @@ class PythonSdkUpdateAlert(
         return activity.isFinishing || activity.isDestroyed
     }
 
-    override fun hasSecondaryButton(): Boolean = false
-
-    override fun getDoneButtonText(): String = LocaleController.getString(R.string.AppUpdateNow)
-
-    override fun getTitleText(): String = LocaleController.getString(R.string.PluginsPySdkUpdate)
-
-    override fun getExtraBottomContentHeight(): Int = AUTO_UPDATE_ROW_HEIGHT + BUTTON_GAP
-
-    override fun addContentAfterDoneButton(container: FrameLayout) {
-        val autoUpdateRow = CheckBoxRow(
-            context,
-            LocaleController.getString(R.string.EnableAutoUpdate),
-            resourcesProvider = resourcesProvider,
-        )
-        autoUpdateRow.onCheckedChange = { enableAutoUpdate = it }
-        container.addView(
-            autoUpdateRow,
-            LayoutHelper.createFrame(
-                LayoutHelper.WRAP_CONTENT,
-                LayoutHelper.WRAP_CONTENT.toFloat(),
-                Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM,
-                0f,
-                0f,
-                0f,
-                12f
-            ),
-        )
+    override fun fillContent(items: ArrayList<UItem>) {
+        items.add(UItem.asCustom(infoView))
+        if (changelogView != null) {
+            addSection(items, getString(R.string.PluginsPySdkWhatsNew))
+            items.add(UItem.asCustom(changelogView))
+        }
     }
 
-    override fun onDone() {
+    override fun onConfirm(enableAutoUpdate: Boolean) {
+        installStarted = true
         if (preview) {
-            dismiss()
             return
         }
         if (enableAutoUpdate) {
@@ -98,12 +89,5 @@ class PythonSdkUpdateAlert(
                 e
             )
         }
-        installStarted = true
-        dismiss()
-    }
-
-    companion object {
-        private const val AUTO_UPDATE_ROW_HEIGHT = 36
-        private const val BUTTON_GAP = 12
     }
 }

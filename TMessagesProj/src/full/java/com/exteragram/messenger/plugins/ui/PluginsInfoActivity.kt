@@ -27,6 +27,7 @@ import com.exteragram.messenger.plugins.analyzer.PluginAnalyzer
 import com.exteragram.messenger.plugins.catalog.PluginCatalogController
 import com.exteragram.messenger.plugins.debug.console.DebugConsoleController
 import com.exteragram.messenger.plugins.ui.components.UnknownSourcesBottomSheet
+import com.exteragram.messenger.plugins.ui.components.withBadge
 import com.exteragram.messenger.pluginsCompactView
 import com.exteragram.messenger.pluginsDebugConsole
 import com.exteragram.messenger.pluginsDevMode
@@ -46,6 +47,7 @@ import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.R
 import org.telegram.messenger.browser.Browser
 import org.telegram.ui.ActionBar.AlertDialog
+import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Cells.TextCheckCell
 import org.telegram.ui.Components.BulletinFactory
 import org.telegram.ui.Components.UItem
@@ -137,7 +139,6 @@ class PluginsInfoActivity : BasePreferencesActivity(),
     }
 
     private fun analyzerSubtitle(): CharSequence {
-        val version = analyzerVersion?.let { "v$it" }
         return when (AnalyzerUpdater.status) {
             AnalyzerUpdater.Status.CHECKING -> getString(R.string.CheckingForUpdates)
             AnalyzerUpdater.Status.LOADING -> getString(R.string.LoadingUpdate)
@@ -145,10 +146,15 @@ class PluginsInfoActivity : BasePreferencesActivity(),
             AnalyzerUpdater.Status.CURRENT, AnalyzerUpdater.Status.IDLE -> when {
                 !analyzerInstalled -> getString(R.string.PluginAnalyzerMissing)
                 analyzerUpdatePending -> getString(R.string.PluginAnalyzerUpdatePending)
-                AnalyzerUpdater.status == AnalyzerUpdater.Status.CURRENT -> getString(R.string.LatestVersionInstalled) + (version?.let { " ($it)" } ?: "")
-                else -> version ?: getString(R.string.PluginAnalyzerBundled)
+                AnalyzerUpdater.status == AnalyzerUpdater.Status.CURRENT -> getString(R.string.LatestVersionInstalled)
+                analyzerVersion != null -> getString(R.string.PluginsPySdkCheckUpdates)
+                else -> getString(R.string.PluginAnalyzerBundled)
             }
         }
+    }
+
+    private fun UItem.withVersionChip(version: String?): UItem = apply {
+        text = withBadge(text, version, getThemedColor(Theme.key_windowBackgroundWhiteBlueText4))
     }
 
     override fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
@@ -268,14 +274,16 @@ class PluginsInfoActivity : BasePreferencesActivity(),
         )
         val sdkStatus = PythonPluginsEngine.Updater.status
         val checkingAnalyzer = AnalyzerUpdater.status == AnalyzerUpdater.Status.CHECKING
+        val sdkVersion = PythonPluginsEngine.Updater.getVersionLabel()
         items.add(
             uButton(
                 PreferenceItem.CHECK_SDK_UPDATES.getId(),
                 "Python SDK",
                 icon = R.drawable.msg_plugins,
-                subtext = PythonPluginsEngine.Updater.getStateString(),
+                subtext = PythonPluginsEngine.Updater.getStateString(sdkVersion != null),
                 linkAlias = "pluginsPySdkCheckUpdates",
-            ).setEnabled(!checkingAnalyzer && (sdkStatus == 0 || sdkStatus == 2 || sdkStatus == 5)),
+            ).setEnabled(!checkingAnalyzer && (sdkStatus == 0 || sdkStatus == 2 || sdkStatus == 5))
+                .withVersionChip(sdkVersion),
         )
         if (AnalyzerUpdate.enabled) {
             items.add(
@@ -285,7 +293,8 @@ class PluginsInfoActivity : BasePreferencesActivity(),
                     icon = R.drawable.msg_policy,
                     subtext = analyzerSubtitle(),
                     linkAlias = "pluginAnalyzerCheckUpdates",
-                ).setEnabled(sdkStatus != 1 && AnalyzerUpdater.canCheck),
+                ).setEnabled(sdkStatus != 1 && AnalyzerUpdater.canCheck)
+                    .withVersionChip(analyzerVersion?.takeIf { analyzerInstalled }?.let { "v$it" }),
             )
         }
         items.add(

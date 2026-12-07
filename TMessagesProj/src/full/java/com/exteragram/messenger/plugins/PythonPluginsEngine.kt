@@ -2257,7 +2257,7 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
             private val download = TelegramUpdateSource.Download()
 
             @JvmStatic
-            fun getVersion(): CharSequence {
+            fun getVersionLabel(): String? {
                 var version = if (pluginsEngine && sdkInitialized) SDK_VERSION else null
                 var isBeta = SDK_BETA
                 if (version == null) {
@@ -2268,13 +2268,15 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
                         version = versionText.substringBefore('|')
                     }
                 }
-                val versionText = version?.let { "v" + it + if (isBeta) "-beta" else "" }
+                return version?.let { "v" + it + if (isBeta) "-beta" else "" }
+            }
+
+            private fun getIdleStateText(hasVersion: Boolean): CharSequence {
                 val stateText = if (pluginsEngine) getSdkStateText() else null
                 return when {
-                    stateText != null && versionText != null -> "$stateText ($versionText)"
                     stateText != null -> stateText
-                    versionText != null -> versionText
                     !pluginsEngine -> LocaleController.getString(R.string.PluginsPySdkEngineDisabled)
+                    hasVersion -> LocaleController.getString(R.string.PluginsPySdkCheckUpdates)
                     else -> LocaleController.getString(R.string.PluginsPySdkNotInstalled)
                 }
             }
@@ -2296,11 +2298,11 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
             }
 
             @JvmStatic
-            fun getStateString(): CharSequence? {
+            fun getStateString(hasVersion: Boolean): CharSequence? {
                 return when (status) {
-                    0 -> getVersion()
+                    0 -> getIdleStateText(hasVersion)
                     1 -> LocaleController.getString(R.string.CheckingForUpdates)
-                    2 -> LocaleController.getString(R.string.LatestVersionInstalled) + " (${getVersion()})"
+                    2 -> LocaleController.getString(R.string.LatestVersionInstalled)
                     3 -> LocaleController.getString(R.string.LoadingUpdate)
                     4 -> LocaleController.getString(R.string.RestartPluginSystemToApplyUpdate)
                     5 -> LocaleController.getString(R.string.PluginComponentUpdateFailed)

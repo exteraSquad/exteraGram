@@ -308,7 +308,10 @@ class InstallPluginBottomSheet(
             true,
             this::fillItems,
             resourcesProvider,
-        ).also { adapter = it }
+        ).also {
+            it.setApplyBackground(false)
+            adapter = it
+        }
     }
 
     private fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {

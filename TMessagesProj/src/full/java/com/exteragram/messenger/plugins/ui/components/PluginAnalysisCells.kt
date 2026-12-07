@@ -220,7 +220,7 @@ private class BadgeSpan(private val text: String, private val color: Int) : Repl
     }
 }
 
-private fun withBadge(title: CharSequence, badge: CharSequence?, color: Int): CharSequence {
+internal fun withBadge(title: CharSequence, badge: CharSequence?, color: Int): CharSequence {
     if (badge.isNullOrEmpty()) {
         return title
     }

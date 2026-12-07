@@ -182,7 +182,7 @@ internal object AnalyzerUpdater {
         }
 
         var confirmed = false
-        val alert = AnalyzerUpdateAlert(activity, account, candidate.version, candidate.document, firstInstall) {
+        val alert = AnalyzerUpdateAlert(fragment, candidate.version, candidate.document, firstInstall) {
             if (!inProgress) {
                 confirmed = true
                 install(account, candidate, retryRejected = true)

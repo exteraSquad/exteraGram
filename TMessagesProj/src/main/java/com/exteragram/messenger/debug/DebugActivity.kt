@@ -76,7 +76,9 @@ class DebugActivity : BasePreferencesActivity() {
         DELETE_MESSAGE_EXPORT_ISSUES,
         SHOW_ANALYZER_UPDATE_PREVIEW,
         CHECK_ANALYZER_UPDATE,
-        SHOW_PYTHON_SDK_UPDATE_PREVIEW;
+        SHOW_PYTHON_SDK_UPDATE_PREVIEW,
+        SHOW_ANALYZER_INSTALL_PREVIEW,
+        SHOW_PYTHON_SDK_MANDATORY_PREVIEW;
 
         fun getId(): Int = ordinal + 1
     }
@@ -111,8 +113,10 @@ class DebugActivity : BasePreferencesActivity() {
 
         if (PythonSdkUpdateDebug.isAvailable) {
             items.add(UItem.asButton(DebugItem.SHOW_PYTHON_SDK_UPDATE_PREVIEW.getId(), "Show Python SDK update sheet"))
+            items.add(UItem.asButton(DebugItem.SHOW_PYTHON_SDK_MANDATORY_PREVIEW.getId(), "Show mandatory Python SDK update sheet"))
         }
         if (AnalyzerUpdateDebug.isAvailable) {
+            items.add(UItem.asButton(DebugItem.SHOW_ANALYZER_INSTALL_PREVIEW.getId(), "Show analyzer install sheet"))
             items.add(UItem.asButton(DebugItem.SHOW_ANALYZER_UPDATE_PREVIEW.getId(), "Show analyzer update sheet"))
             items.add(UItem.asButton(DebugItem.CHECK_ANALYZER_UPDATE.getId(), "Check analyzer update now"))
         }
@@ -287,8 +291,10 @@ class DebugActivity : BasePreferencesActivity() {
                     "Message export issues deleted."
                 ).show()
             }
-            DebugItem.SHOW_PYTHON_SDK_UPDATE_PREVIEW -> PythonSdkUpdateDebug.showPreview(this)
-            DebugItem.SHOW_ANALYZER_UPDATE_PREVIEW -> AnalyzerUpdateDebug.showPreview(this)
+            DebugItem.SHOW_PYTHON_SDK_UPDATE_PREVIEW -> PythonSdkUpdateDebug.showPreview(this, false)
+            DebugItem.SHOW_PYTHON_SDK_MANDATORY_PREVIEW -> PythonSdkUpdateDebug.showPreview(this, true)
+            DebugItem.SHOW_ANALYZER_INSTALL_PREVIEW -> AnalyzerUpdateDebug.showPreview(this, true)
+            DebugItem.SHOW_ANALYZER_UPDATE_PREVIEW -> AnalyzerUpdateDebug.showPreview(this, false)
             DebugItem.CHECK_ANALYZER_UPDATE -> AnalyzerUpdateDebug.checkNow { message ->
                 val activity = parentActivity
                 if (activity == null || finishing) return@checkNow
