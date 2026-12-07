@@ -91,6 +91,7 @@ import com.exteragram.messenger.security.SensitiveRequestConfirmation;
 import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.utils.system.VibratorUtils;
 import com.exteragram.messenger.utils.ui.predictiveback.PredictiveBackAnimationHelper;
+import com.exteragram.messenger.utils.ui.predictiveback.PredictiveBackSheetScale;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -1065,12 +1066,12 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 }
                 if (containerView.getY() + containerView.getMeasuredHeight() < getMeasuredHeight()) {
                     backgroundPaint.setColor(behindKeyboardColorKey >= 0 ? getThemedColor(behindKeyboardColorKey) : behindKeyboardColor);
-                    canvas.drawRect(containerView.getLeft() + backgroundPaddingLeft, containerView.getY() + containerView.getMeasuredHeight(), containerView.getRight() - backgroundPaddingLeft, getMeasuredHeight(), backgroundPaint);
+                    drawBehindKeyboardRect(canvas);
                 }
             } else {
                 if ((getMeasuredHeight() - containerView.getY() - containerView.getMeasuredHeight()) > dp(48)) {
                     backgroundPaint.setColor(behindKeyboardColorKey >= 0 ? getThemedColor(behindKeyboardColorKey) : behindKeyboardColor);
-                    canvas.drawRect(containerView.getLeft() + backgroundPaddingLeft, containerView.getY() + containerView.getMeasuredHeight(), containerView.getRight() - backgroundPaddingLeft, getMeasuredHeight(), backgroundPaint);
+                    drawBehindKeyboardRect(canvas);
                 }
             }
         }
@@ -1111,6 +1112,18 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             }
         }
 
+        private void drawBehindKeyboardRect(Canvas canvas) {
+            final boolean scaled = containerView.getScaleX() != 1f;
+            if (scaled) {
+                canvas.save();
+                canvas.scale(containerView.getScaleX(), 1f, containerView.getLeft() + containerView.getWidth() / 2f, 0);
+            }
+            canvas.drawRect(containerView.getLeft() + backgroundPaddingLeft, containerView.getY() + containerView.getMeasuredHeight(), containerView.getRight() - backgroundPaddingLeft, getMeasuredHeight(), backgroundPaint);
+            if (scaled) {
+                canvas.restore();
+            }
+        }
+
         public void drawNavigationBar(Canvas canvas, float alpha) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 if (navBarColorKey >= 0) {
@@ -1125,6 +1138,11 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 return;
             }
             if ((drawNavigationBar && bottomInset != 0) || currentPanTranslationY != 0) {
+                final boolean scaled = containerView.getScaleX() != 1f;
+                if (scaled) {
+                    canvas.save();
+                    canvas.scale(containerView.getScaleX(), 1f, containerView.getLeft() + containerView.getWidth() / 2f, 0);
+                }
                 float translation = 0;
                 int navBarHeight = drawNavigationBar ? getBottomInset() : 0;
                 if (scrollNavBar || Build.VERSION.SDK_INT >= 29 && getAdditionalMandatoryOffsets() > 0) {
@@ -1158,6 +1176,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                         canvas.drawRect(left + backgroundPaddingLeft, getMeasuredHeight() - navBarHeight + translation - currentPanTranslationY, containerView.getRight() - backgroundPaddingLeft, getMeasuredHeight() + translation, backgroundPaint);
                     }
                     backgroundPaint.setAlpha(wasAlpha);
+                }
+                if (scaled) {
+                    canvas.restore();
                 }
             }
         }
@@ -2527,6 +2548,8 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     }
 
     public void dismissInternal() {
+        PredictiveBackSheetScale.reset(containerView);
+        restorePredictiveBackNavBar();
         if (attachedFragment != null) {
             attachedFragment.removeSheet(this);
             AndroidUtilities.removeFromParent(container);
@@ -2882,6 +2905,33 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     private boolean predictiveBackAnimationInProgress;
 
     private boolean isBackCallbackRegistered;
+    private boolean predictiveBackNavBarHidden;
+    private int predictiveBackNavBarColor;
+
+    private void restorePredictiveBackNavBar() {
+        if (!predictiveBackNavBarHidden) {
+            return;
+        }
+        predictiveBackNavBarHidden = false;
+        if (getWindow() != null) {
+            getWindow().setNavigationBarColor(predictiveBackNavBarColor);
+        }
+    }
+
+    private void cancelPredictiveBackScale() {
+        final Animator animator = PredictiveBackSheetScale.createCancelAnimator(containerView);
+        animator.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                restorePredictiveBackNavBar();
+                if (container != null) {
+                    container.invalidate();
+                }
+                onContainerViewTranslation();
+            }
+        });
+        animator.start();
+    }
 
     @RequiresApi(api = 34)
     private void updateBackCallbackState() {
@@ -2931,23 +2981,22 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 predictiveBackAnimationInProgress = true;
                 if (container != null) {
                     container.resetTouch();
+                    container.cancelCurrentAnimation();
                 }
             }
 
             @Override
             public void onBackProgressed(@NonNull BackEvent backEvent) {
-                if (dismissed || container == null) return;
+                if (dismissed || container == null || !predictiveBackAnimationInProgress) return;
 
-                float progress = backEvent.getProgress();
-                float translationY = containerView.getMeasuredHeight() * (progress * 0.15f);
-
-                containerView.setTranslationY(translationY);
-                onContainerViewTranslation();
-
-                if (backDrawable != null) {
-                    int alpha = (int) (dimBehindAlpha * (1f - progress));
-                    backDrawable.setAlpha(alpha);
+                if (!predictiveBackNavBarHidden && attachedFragment == null && getWindow() != null) {
+                    predictiveBackNavBarHidden = true;
+                    predictiveBackNavBarColor = getWindow().getNavigationBarColor();
+                    getWindow().setNavigationBarColor(0);
                 }
+                PredictiveBackSheetScale.apply(containerView, backgroundPaddingLeft, PredictiveBackAnimationHelper.getGestureProgress(backEvent.getProgress()));
+                container.invalidate();
+                onContainerViewTranslation();
             }
 
             @Override
@@ -2961,6 +3010,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     container.resetTouch();
                 }
                 dismiss();
+                if (!dismissed && containerView != null) {
+                    cancelPredictiveBackScale();
+                }
             }
 
             @Override
@@ -2970,31 +3022,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 if (container == null) return;
 
                 container.resetTouch();
-                container.cancelCurrentAnimation();
-
-                ObjectAnimator translationAnimator = ObjectAnimator.ofFloat(containerView, View.TRANSLATION_Y, 0f);
-                translationAnimator.addUpdateListener(a -> onContainerViewTranslation());
-
-                container.currentAnimation = new AnimatorSet();
-                container.currentAnimation.playTogether(translationAnimator);
-
-                if (backDrawable != null) {
-                    container.currentAnimation.playTogether(ObjectAnimator.ofInt(backDrawable, AnimationProperties.COLOR_DRAWABLE_ALPHA, dimBehind ? dimBehindAlpha : 0));
+                if (!dismissed) {
+                    cancelPredictiveBackScale();
                 }
-
-                container.currentAnimation.setDuration(250);
-                container.currentAnimation.setInterpolator(CubicBezierInterpolator.DEFAULT);
-
-                container.currentAnimation.addListener(new AnimatorListenerAdapter() {
-                    @Override
-                    public void onAnimationEnd(Animator animation) {
-                        if (container.currentAnimation != null && container.currentAnimation.equals(animation)) {
-                            container.currentAnimation = null;
-                        }
-                    }
-                });
-
-                container.currentAnimation.start();
             }
         };
 

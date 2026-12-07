@@ -16,7 +16,6 @@ package com.exteragram.messenger.utils.ui.predictiveback;
 
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
-import android.animation.ObjectAnimator;
 import android.os.Build;
 import android.view.MotionEvent;
 import android.view.View;
@@ -29,21 +28,15 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.RequiresApi;
 
-import org.telegram.ui.Components.AnimationProperties;
 import org.telegram.ui.Components.AttachSheetDialog;
-import org.telegram.ui.Components.CubicBezierInterpolator;
 
 import java.util.function.BooleanSupplier;
-import java.util.function.IntSupplier;
 
 public final class PredictiveBackSheetHelper {
 
-    private static final float SHEET_TRAVEL = 0.15f;
-    private static final long DIM_RESTORE_DURATION = 250;
-
     private final AttachSheetDialog sheet;
-    private final IntSupplier dimAlpha;
     private final BooleanSupplier closesSheet;
+    private final BooleanSupplier roundTopCorners;
     private final Runnable takeSheet;
     private final Runnable returnSheet;
 
@@ -54,15 +47,16 @@ public final class PredictiveBackSheetHelper {
     private boolean registered;
     private boolean inProgress;
     private boolean moving;
-    private float startTranslation;
+    private boolean roundTop;
     @Nullable
-    private ObjectAnimator dimAnimation;
+    private Animator cancelAnimator;
 
-    public PredictiveBackSheetHelper(@NonNull AttachSheetDialog sheet, @NonNull IntSupplier dimAlpha, @NonNull BooleanSupplier closesSheet,
-                                     @NonNull Runnable takeSheet, @NonNull Runnable returnSheet) {
+    public PredictiveBackSheetHelper(@NonNull AttachSheetDialog sheet, @NonNull BooleanSupplier closesSheet,
+                                     @NonNull BooleanSupplier roundTopCorners, @NonNull Runnable takeSheet,
+                                     @NonNull Runnable returnSheet) {
         this.sheet = sheet;
-        this.dimAlpha = dimAlpha;
         this.closesSheet = closesSheet;
+        this.roundTopCorners = roundTopCorners;
         this.takeSheet = takeSheet;
         this.returnSheet = returnSheet;
     }
@@ -87,9 +81,22 @@ public final class PredictiveBackSheetHelper {
         registered = false;
         callback = null;
         dispatcher = null;
+        reset();
+    }
+
+    public void reset() {
         inProgress = false;
         moving = false;
-        cancelDimAnimation();
+        cancelScaleAnimation();
+        final View view = sheet.getContainerView();
+        if (view != null) {
+            final boolean wasScaled = view.getScaleX() != 1f || view.getScaleY() != 1f;
+            PredictiveBackSheetScale.reset(view);
+            if (wasScaled) {
+                sheet.getContainer().invalidate();
+                view.invalidate();
+            }
+        }
     }
 
     public void update() {
@@ -124,9 +131,9 @@ public final class PredictiveBackSheetHelper {
                 inProgress = true;
                 moving = sheet.getContainerView() != null && !sheet.isDismissed() && closesSheet.getAsBoolean();
                 if (moving) {
-                    cancelDimAnimation();
+                    cancelScaleAnimation();
                     takeSheet.run();
-                    startTranslation = sheet.getContainerView().getTranslationY();
+                    roundTop = roundTopCorners.getAsBoolean();
                 }
             }
 
@@ -136,9 +143,13 @@ public final class PredictiveBackSheetHelper {
                 if (!moving || view == null || sheet.isDismissed()) {
                     return;
                 }
-                final float progress = backEvent.getProgress();
-                view.setTranslationY(startTranslation + view.getMeasuredHeight() * progress * SHEET_TRAVEL);
-                sheet.getBackDrawable().setAlpha((int) (dimAlpha.getAsInt() * (1f - progress)));
+                final boolean wasScaled = view.getScaleX() != 1f || view.getScaleY() != 1f;
+                PredictiveBackSheetScale.apply(view, sheet.getBackgroundPaddingLeft(), PredictiveBackAnimationHelper.getGestureProgress(backEvent.getProgress()), roundTop);
+                final boolean isScaled = view.getScaleX() != 1f || view.getScaleY() != 1f;
+                sheet.getContainer().invalidate();
+                if (wasScaled != isScaled) {
+                    view.invalidate();
+                }
             }
 
             @SuppressWarnings("deprecation")
@@ -172,33 +183,34 @@ public final class PredictiveBackSheetHelper {
     }
 
     private void restoreSheet() {
-        returnSheet.run();
-        cancelDimAnimation();
-        final ObjectAnimator animation = ObjectAnimator.ofInt(sheet.getBackDrawable(), AnimationProperties.COLOR_DRAWABLE_ALPHA, dimAlpha.getAsInt());
-        animation.setDuration(DIM_RESTORE_DURATION);
-        animation.setInterpolator(CubicBezierInterpolator.DEFAULT);
-        animation.addUpdateListener(a -> {
-            if (sheet.isDismissed()) {
-                cancelDimAnimation();
-            }
-        });
-        animation.addListener(new AnimatorListenerAdapter() {
+        final View view = sheet.getContainerView();
+        if (view != null && view.getTranslationY() > 0f) {
+            returnSheet.run();
+        }
+        cancelScaleAnimation();
+        if (view == null) {
+            return;
+        }
+        final Animator animator = PredictiveBackSheetScale.createCancelAnimator(view);
+        animator.addListener(new AnimatorListenerAdapter() {
             @Override
-            public void onAnimationEnd(Animator a) {
-                if (dimAnimation == a) {
-                    dimAnimation = null;
+            public void onAnimationEnd(Animator animation) {
+                if (cancelAnimator == animation) {
+                    cancelAnimator = null;
                 }
+                sheet.getContainer().invalidate();
+                view.invalidate();
             }
         });
-        dimAnimation = animation;
-        animation.start();
+        cancelAnimator = animator;
+        animator.start();
     }
 
-    private void cancelDimAnimation() {
-        if (dimAnimation != null) {
-            final ObjectAnimator animation = dimAnimation;
-            dimAnimation = null;
-            animation.cancel();
+    private void cancelScaleAnimation() {
+        if (cancelAnimator != null) {
+            final Animator animator = cancelAnimator;
+            cancelAnimator = null;
+            animator.cancel();
         }
     }
 }

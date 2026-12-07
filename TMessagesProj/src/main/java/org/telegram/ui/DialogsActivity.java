@@ -115,6 +115,7 @@ import com.exteragram.messenger.utils.ui.tabs.TabsVisibilityAnimator;
 import com.exteragram.messenger.utils.text.LocaleUtils;
 import com.exteragram.messenger.translator.TranslatorUtils;
 import com.exteragram.messenger.utils.system.VibratorUtils;
+import com.exteragram.messenger.utils.ui.predictiveback.PredictiveBackHandler;
 
 import org.telegram.messenger.AccountInstance;
 import org.telegram.messenger.AndroidUtilities;
@@ -7707,6 +7708,16 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 && (getLastStoryViewer() == null || !getLastStoryViewer().attachedToParent())
                 && (actionBar == null || !actionBar.isSearchFieldVisible())
                 && onBackPressed(false);
+    }
+
+    @Override
+    public PredictiveBackHandler getPredictiveBackHandler() {
+        final PredictiveBackHandler handler = super.getPredictiveBackHandler();
+        if (handler != null || hasShownSheet() || actionBar != null && actionBar.isSearchFieldVisible() || rightSlidingDialogContainer == null || !rightSlidingDialogContainer.canCloseByPredictiveBack()
+                || !rightSlidingDialogContainer.getFragment().onBackPressed(false)) {
+            return handler;
+        }
+        return rightSlidingDialogContainer.predictiveBackHandler;
     }
 
     @Override

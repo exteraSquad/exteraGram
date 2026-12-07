@@ -6171,6 +6171,17 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
         return selectedPosition;
     }
 
+    public boolean hasKeyboardOrEmojiToClose() {
+        return likesReactionShowing
+            || storyCaptionView.textSelectionHelper.isInSelectionMode()
+            || storyEditCaptionView != null && (storyEditCaptionView.editText.emojiExpanded || storyEditCaptionView.editText.isPopupShowing() || storyEditCaptionView.editText.isKeyboardVisible())
+            || popupMenu != null && popupMenu.isShowing()
+            || chatActivityEnterView != null && (chatActivityEnterView.isRecordLocked() || chatActivityEnterView.isPopupShowing())
+            || reactionsContainerLayout != null && reactionsContainerLayout.getReactionsWindow() != null && reactionsContainerLayout.getReactionsWindow().isShowing()
+            || getKeyboardHeight() >= AndroidUtilities.dp(20)
+            || storyCaptionView.getVisibility() == View.VISIBLE && storyCaptionView.getProgressToBlackout() > 0;
+    }
+
     public boolean closeKeyboardOrEmoji() {
         if (likesReactionShowing) {
             if (likesReactionLayout.getReactionsWindow() != null) {

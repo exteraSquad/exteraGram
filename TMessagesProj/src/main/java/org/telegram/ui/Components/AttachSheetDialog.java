@@ -180,10 +180,12 @@ public abstract class AttachSheetDialog extends Dialog {
 
         container = new RootView(context);
         focusSink = new View(context);
-        predictiveBack = new PredictiveBackSheetHelper(this, () -> dimBehind ? dimBehindAlpha : 0, this::isBackClosingSheet, () -> {
-            container.cancelCurrentAnimation();
-            onSheetDragged();
-        }, container::animateSheetBack);
+        predictiveBack = new PredictiveBackSheetHelper(this, this::isBackClosingSheet,
+            () -> containerView != null && containerView.getTop() + getSheetVisibleTop() <= 0,
+            () -> {
+                container.cancelCurrentAnimation();
+                onSheetDragged();
+            }, container::animateSheetBack);
         container.setClipChildren(false);
         container.setClipToPadding(false);
         if (Build.VERSION.SDK_INT >= 30) {
@@ -1318,6 +1320,10 @@ public abstract class AttachSheetDialog extends Dialog {
             if (containerView == null) {
                 return;
             }
+            if (containerView.getScaleX() != 1f || containerView.getScaleY() != 1f) {
+                drawDim(canvas, 0, 0, getMeasuredWidth(), getMeasuredHeight());
+                return;
+            }
             final float left = containerView.getLeft() + backgroundPaddingLeft;
             final float right = containerView.getRight() - backgroundPaddingLeft;
             if (left > 0) {
@@ -1547,6 +1553,7 @@ public abstract class AttachSheetDialog extends Dialog {
         resetKeyboardState();
         dismissed = false;
         cancelSheetAnimation();
+        predictiveBack.reset();
         backDrawable.setAlpha(0);
         // below the window until the open animation starts (it is invisible meanwhile)
         containerView.setTranslationY(Math.max(containerView.getHeight(), container.getHeight()));
@@ -1746,6 +1753,7 @@ public abstract class AttachSheetDialog extends Dialog {
 
     /** Removes the window at once, without an animation. */
     public void dismissInternal() {
+        predictiveBack.reset();
         try {
             super.dismiss();
         } catch (Exception e) {

@@ -2117,18 +2117,20 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 if (currentAttachLayout != null) {
                     // the dim of the sheet's column above its edge (the root dims the sides), riding the sheet's moves
                     final AttachSheetMetrics m = sheetMetrics;
-                    if (m.backgroundOpaque) {
-                        // down to the edge (a pixel under it, where the background may start), and under the rounded
-                        // corners as far as they reach: the opaque sheet covers the rest of those squares
-                        final float edge = m.sheetTop + dp(1);
-                        drawDim(canvas, m.columnLeft, -m.windowHeight, m.columnRight, edge);
-                        if (m.round > 0) {
-                            final int extent = dp(AttachSheetChrome.CORNER_EXTENT_DP);
-                            drawDim(canvas, m.columnLeft, edge, m.columnLeft + extent, m.sheetTop + extent);
-                            drawDim(canvas, m.columnRight - extent, edge, m.columnRight, m.sheetTop + extent);
+                    if (getScaleX() == 1f && getScaleY() == 1f) {
+                        if (m.backgroundOpaque) {
+                            // down to the edge (a pixel under it, where the background may start), and under the rounded
+                            // corners as far as they reach: the opaque sheet covers the rest of those squares
+                            final float edge = m.sheetTop + dp(1);
+                            drawDim(canvas, m.columnLeft, -m.windowHeight, m.columnRight, edge);
+                            if (m.round > 0) {
+                                final int extent = dp(AttachSheetChrome.CORNER_EXTENT_DP);
+                                drawDim(canvas, m.columnLeft, edge, m.columnLeft + extent, m.sheetTop + extent);
+                                drawDim(canvas, m.columnRight - extent, edge, m.columnRight, m.sheetTop + extent);
+                            }
+                        } else {
+                            drawDim(canvas, m.columnLeft, -m.windowHeight, m.columnRight, m.containerHeight + dp(45));
                         }
-                    } else {
-                        drawDim(canvas, m.columnLeft, -m.windowHeight, m.columnRight, m.containerHeight + dp(45));
                     }
                     final float handle = 1f - halfShown;
                     sheetChrome.drawBehind(canvas, sheetMetrics, getMeasuredWidth(), handle, getThemedColor(Theme.key_sheet_scrollUp), getSheetBackgroundHole());

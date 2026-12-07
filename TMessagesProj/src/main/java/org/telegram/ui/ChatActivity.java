@@ -38723,15 +38723,25 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private boolean backPressedHidesPopup;
+    private boolean backPressedClosesTopicsPanel;
 
     @Override
     public PredictiveBackHandler getPredictiveBackHandler() {
-        if (chatActivityEnterView == null || !chatActivityEnterView.canHidePopupByBackGesture()) {
+        if (hasShownSheet()) {
+            return super.getPredictiveBackHandler();
+        }
+        final boolean canCloseTopicsPanel = !topicsPanelSwiping && topicsPanel != null && topicsPanel.canCloseByPredictiveBack();
+        final boolean canHidePopup = chatActivityEnterView != null && chatActivityEnterView.canHidePopupByBackGesture();
+        if (!canCloseTopicsPanel && !canHidePopup) {
             return null;
         }
         backPressedHidesPopup = false;
+        backPressedClosesTopicsPanel = false;
         onBackPressed(false);
-        return backPressedHidesPopup ? chatActivityEnterView.popupBackHandler : null;
+        if (backPressedClosesTopicsPanel) {
+            return canCloseTopicsPanel ? topicsPanel.predictiveBackHandler : null;
+        }
+        return backPressedHidesPopup && canHidePopup ? chatActivityEnterView.popupBackHandler : null;
     }
 
     /** [VOICE-FIELD-SCRIM] how dark the message menu's scrim is now (black, 0..1): the voice field (a root overlay drawn
@@ -38755,6 +38765,7 @@ public class ChatActivity extends BaseFragment implements
         }
         if (topicsPanel != null && topicsPanel.isOpen()) {
             if (invoked) topicsPanel.close();
+            else backPressedClosesTopicsPanel = true;
             return false;
         }
         if (channelMembershipMenu != null && channelMembershipMenu.isShowing()) {

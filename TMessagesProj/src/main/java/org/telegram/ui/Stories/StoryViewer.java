@@ -39,10 +39,14 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
+import android.window.BackEvent;
+import android.window.OnBackAnimationCallback;
+import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.RequiresApi;
 import androidx.core.graphics.ColorUtils;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -52,6 +56,8 @@ import androidx.viewpager.widget.ViewPager;
 import androidx.media3.exoplayer.ExoPlayer;
 
 import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.utils.ui.predictiveback.PredictiveBackAnimationHelper;
+import com.exteragram.messenger.utils.ui.predictiveback.PredictiveBackHandler;
 
 import org.telegram.ui.AspectRatioFrameLayout;
 
@@ -408,6 +414,7 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
         currentAccount = account;
         swipeToDismissOffset = 0;
         swipeToDismissHorizontalOffset = 0;
+        predictiveBackInProgress = false;
         if (storiesViewPager != null) {
             storiesViewPager.setHorizontalProgressToDismiss(0);
             storiesViewPager.currentState = ViewPager.SCROLL_STATE_IDLE;
@@ -1804,15 +1811,16 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 final OnBackInvokedDispatcher dispatcher = windowView.findOnBackInvokedDispatcher();
                 if (dispatcher != null) {
+                    final OnBackInvokedCallback onBack = () -> {
+                        if (LaunchActivity.instance != null) {
+                            LaunchActivity.instance.onBackPressed();
+                        } else {
+                            onAttachedBackPressed();
+                        }
+                    };
                     dispatcher.registerOnBackInvokedCallback(
                         OnBackInvokedDispatcher.PRIORITY_DEFAULT,
-                        () -> {
-                            if (LaunchActivity.instance != null) {
-                                LaunchActivity.instance.onBackPressed();
-                            } else {
-                                onAttachedBackPressed();
-                            }
-                        }
+                        PredictiveBackAnimationHelper.isEnabled() ? createPredictiveBackCallback(onBack) : onBack
                     );
                 }
             }
@@ -2789,6 +2797,110 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
     private float getBlackoutAlpha() {
         return progressToOpen * (0.5f + 0.5f * (1f - progressToDismiss));
     }
+
+    private static final int PREDICTIVE_BACK_OFFSET_DP = 96;
+    private boolean predictiveBackInProgress;
+
+    @RequiresApi(34)
+    private OnBackInvokedCallback createPredictiveBackCallback(OnBackInvokedCallback onBack) {
+        return new OnBackAnimationCallback() {
+            @Override
+            public void onBackProgressed(@NonNull BackEvent backEvent) {
+                predictiveBackHandler.onBackProgress(backEvent.getProgress());
+            }
+
+            @Override
+            public void onBackCancelled() {
+                predictiveBackHandler.onBackCancelled();
+            }
+
+            @Override
+            public void onBackInvoked() {
+                if (!predictiveBackHandler.onBackInvoked()) {
+                    onBack.onBackInvoked();
+                }
+            }
+        };
+    }
+
+    public boolean canCloseByPredictiveBack() {
+        if (isClosed || progressToOpen != 1f || storiesViewPager == null || selfStoriesViewsOffset != 0
+            || swipeToReplyOffset != 0 || swipeToDismissHorizontalOffset != 0 || inSwipeToDissmissMode || keyboardVisible
+            || isInTextSelectionMode || isRecording) {
+            return false;
+        }
+        final PeerStoriesView peerView = storiesViewPager.getCurrentPeerView();
+        return peerView != null && !peerView.hasKeyboardOrEmojiToClose();
+    }
+
+    public final PredictiveBackHandler predictiveBackHandler = new PredictiveBackHandler() {
+        @Override
+        public void onBackProgress(float progress) {
+            if (!predictiveBackInProgress) {
+                if (!canCloseByPredictiveBack()) {
+                    return;
+                }
+                predictiveBackInProgress = true;
+            } else if (isClosed) {
+                return;
+            }
+            if (swipeToDissmissBackAnimator != null) {
+                swipeToDissmissBackAnimator.cancel();
+            }
+            final boolean wasDismissing = progressToDismiss != 0;
+            swipeToDismissOffset = dp(PREDICTIVE_BACK_OFFSET_DP) * PredictiveBackAnimationHelper.getGestureProgress(progress);
+            updateProgressToDismiss();
+            if (wasDismissing != (progressToDismiss != 0)) {
+                updatePlayingMode();
+            }
+        }
+
+        @Override
+        public void onBackCancelled() {
+            if (!predictiveBackInProgress) {
+                return;
+            }
+            predictiveBackInProgress = false;
+            if (isClosed) {
+                return;
+            }
+            swipeToDissmissBackAnimator = ValueAnimator.ofFloat(swipeToDismissOffset, 0);
+            swipeToDissmissBackAnimator.addUpdateListener(animation -> {
+                swipeToDismissOffset = (float) animation.getAnimatedValue();
+                updateProgressToDismiss();
+            });
+            swipeToDissmissBackAnimator.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    swipeToDismissOffset = 0;
+                    updateProgressToDismiss();
+                    updatePlayingMode();
+                }
+            });
+            swipeToDissmissBackAnimator.setDuration(150);
+            swipeToDissmissBackAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
+            swipeToDissmissBackAnimator.start();
+        }
+
+        @Override
+        public boolean onBackInvoked() {
+            if (!predictiveBackInProgress) {
+                return false;
+            }
+            if (isClosed) {
+                predictiveBackInProgress = false;
+                return true;
+            }
+            final PeerStoriesView peerView = storiesViewPager.getCurrentPeerView();
+            if (selfStoriesViewsOffset != 0 || keyboardVisible || peerView == null || peerView.hasKeyboardOrEmojiToClose()) {
+                onBackCancelled();
+                return false;
+            }
+            predictiveBackInProgress = false;
+            close(true);
+            return true;
+        }
+    };
 
     @Override
     public boolean onAttachedBackPressed() {

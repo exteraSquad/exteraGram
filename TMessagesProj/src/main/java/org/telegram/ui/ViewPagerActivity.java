@@ -16,6 +16,7 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.exteragram.messenger.config.BottomNavigationBar;
+import com.exteragram.messenger.utils.ui.predictiveback.PredictiveBackHandler;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.ui.ActionBar.ActionBar;
@@ -288,6 +289,19 @@ public abstract class ViewPagerActivity extends BaseFragment {
         return super.onBackPressed(invoked);
     }
 
+
+    @Override
+    public PredictiveBackHandler getPredictiveBackHandler() {
+        final PredictiveBackHandler handler = super.getPredictiveBackHandler();
+        if (handler != null || hasShownSheet()) {
+            return handler;
+        }
+        final BaseFragment fragment = getCurrentVisibleFragment();
+        if (fragment == null || fragment.getSimpleActionBar() != null && fragment.getSimpleActionBar().hasBackAction()) {
+            return null;
+        }
+        return fragment.getPredictiveBackHandler();
+    }
 
     /** child fragments live inside this page, not in the navigation stack: forward the theme hooks to them */
     @Override

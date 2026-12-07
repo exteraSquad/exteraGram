@@ -826,7 +826,7 @@ public abstract class BottomSheetWithRecyclerListView extends BottomSheet {
         }
 
         final Rect sBounds = shadowDrawable.getBounds();
-        if (containerView.getMeasuredWidth() >= container.getMeasuredWidth()) {
+        if (containerView.getMeasuredWidth() >= container.getMeasuredWidth() && containerView.getScaleX() == 1f) {
             backDrawable.setBackgroundInsets(0, 0, 0, containerView.getMeasuredHeight() - sBounds.top - dp(30) - (int) containerView.getTranslationY());
         } else {
             backDrawable.setBackgroundInsets(0, 0, 0, 0);

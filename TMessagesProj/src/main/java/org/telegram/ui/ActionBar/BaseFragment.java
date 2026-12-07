@@ -784,6 +784,10 @@ public abstract class BaseFragment {
     }
 
     public PredictiveBackHandler getPredictiveBackHandler() {
+        final AttachedSheet sheet = getLastSheet();
+        if (sheet instanceof StoryViewer && ((StoryViewer) sheet).canCloseByPredictiveBack()) {
+            return ((StoryViewer) sheet).predictiveBackHandler;
+        }
         return null;
     }
 
