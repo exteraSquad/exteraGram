@@ -458,11 +458,16 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             boolean backAnimation = translationY < AndroidUtilities.getPixelsInCM(0.8f, false) && (velY < 3500 || Math.abs(velY) < Math.abs(velX)) || velY < 0 && Math.abs(velY) >= 3500;
             if (!backAnimation) {
                 boolean allowOld = allowCustomAnimation;
+                boolean fastOld = useFastDismiss;
                 allowCustomAnimation = false;
                 useFastDismiss = true;
                 dismiss();
                 allowCustomAnimation = allowOld;
-            } else {
+                if (!dismissed) {
+                    useFastDismiss = fastOld;
+                }
+            }
+            if (backAnimation || !dismissed) {
                 maybeStartTracking = false;
                 currentAnimation = new AnimatorSet();
                 ValueAnimator invalidateContainer = ValueAnimator.ofFloat(0, 1);
@@ -476,7 +481,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     ObjectAnimator.ofFloat(containerView, "translationY", 0),
                     invalidateContainer
                 );
-                currentAnimation.setDuration((int) (250 * (Math.max(0, translationY) / AndroidUtilities.getPixelsInCM(0.8f, false))));
+                currentAnimation.setDuration((int) (250 * Math.min(1f, Math.max(0, translationY) / AndroidUtilities.getPixelsInCM(0.8f, false))));
                 currentAnimation.setInterpolator(CubicBezierInterpolator.DEFAULT);
                 currentAnimation.addListener(new AnimatorListenerAdapter() {
                     @Override
