@@ -77,7 +77,6 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.exteragram.messenger.ExteraFileHandler;
-import com.exteragram.messenger.profilecolor.ProfileColorTheme;
 import com.exteragram.messenger.utils.chats.ForwardContext;
 import com.exteragram.messenger.utils.AppUtils;
 import com.exteragram.messenger.utils.text.LocaleUtils;
@@ -1681,7 +1680,6 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
     final Delegate delegate;
     private HintView2 fwdRestrictedHint;
     private Theme.ResourcesProvider resourcesProvider;
-    private Theme.ResourcesProvider overlayResourcesProvider;
 
     private Runnable applyBulletin;
 
@@ -1705,8 +1703,6 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         super(context);
 
         iBlur3SourceColor = new GlassSourceColor();
-        this.resourcesProvider = resourcesProvider;
-        this.overlayResourcesProvider = ProfileColorTheme.unwrap(resourcesProvider);
         iBlur3SourceColor.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
 
         if (iBlur3FactoryLiquidGlass == null) {
@@ -1714,8 +1710,9 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         }
 
         this.viewType = viewType;
+        this.resourcesProvider = resourcesProvider;
 
-        globalGradientView = new FlickerLoadingView(context, resourcesProvider);
+        globalGradientView = new FlickerLoadingView(context);
         globalGradientView.setIsSingleCell(true);
 
         TLRPC.User user = parent.getMessagesController().getUser(did);
@@ -1812,7 +1809,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         for (int a = 0; a < 10; a++) {
             //cellCache.add(new SharedPhotoVideoCell(context));
             if (initialTab == MediaDataController.MEDIA_MUSIC) {
-                SharedAudioCell cell = new SharedAudioCell(context, resourcesProvider) {
+                SharedAudioCell cell = new SharedAudioCell(context) {
                     @Override
                     public boolean needPlayMessage(MessageObject messageObject) {
                         if (messageObject.isVoice() || messageObject.isRoundVideo()) {
@@ -2117,7 +2114,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         documentsAdapter = new SharedDocumentsAdapter(context, 1);
         voiceAdapter = new SharedDocumentsAdapter(context, 2);
         audioAdapter = new SharedDocumentsAdapter(context, 4);
-        pollAdapter = new PollAdapter(context, profileActivity.getCurrentAccount(), resourcesProvider);
+        pollAdapter = new PollAdapter(context, profileActivity.getCurrentAccount(), profileActivity.getResourceProvider());
         gifAdapter = new GifAdapter(context);
         documentsSearchAdapter = new MediaSearchAdapter(context, 1);
         audioSearchAdapter = new MediaSearchAdapter(context, 4);
@@ -2447,7 +2444,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
                             @Override
                             public void onTabAlbumCreateCollection() {
-                                AlertsCreator.createStoriesAlbumEnterNameForCreate(context, parent, overlayResourcesProvider, name -> {
+                                AlertsCreator.createStoriesAlbumEnterNameForCreate(context, parent, resourcesProvider, name -> {
                                     getStoriesController().createAlbum(dialog_id, name, SharedMediaLayout.this::onStoryAlbumCreate);
                                 });
                             }
@@ -3283,7 +3280,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                             if (messageObject.canUnvote()) {
                                 o.add(R.drawable.msg_unvote, getString(R.string.Unvote), () -> {
                                     final AlertDialog[] progressDialog = new AlertDialog[] {
-                                        new AlertDialog(getContext(), AlertDialog.ALERT_TYPE_SPINNER, overlayResourcesProvider)
+                                        new AlertDialog(getContext(), AlertDialog.ALERT_TYPE_SPINNER, resourcesProvider)
                                     };
                                     int requestId = SendMessagesHelper.getInstance(currentAccount).sendVote(messageObject, null, () -> {
                                         try {
@@ -3304,7 +3301,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                             }
                             if (!messageObject.isForwarded() && (messageObject.isOut() && (!ChatObject.isChannel(currentChat) || currentChat.megagroup) || ChatObject.isChannel(currentChat) && !currentChat.megagroup && (currentChat.creator || currentChat.admin_rights != null && currentChat.admin_rights.edit_messages))) {
                                 o.add(R.drawable.msg_pollstop, getString(messageObject.isQuiz() ? R.string.StopQuiz : R.string.StopPoll), () -> {
-                                    AlertDialog.Builder builder = new AlertDialog.Builder(getContext(), overlayResourcesProvider);
+                                    AlertDialog.Builder builder = new AlertDialog.Builder(getContext(), resourcesProvider);
                                     builder.setDimEnabled(false);
                                     if (messageObject.isQuiz()) {
                                         builder.setTitle(LocaleController.getString(R.string.StopQuizAlertTitle));
@@ -3314,7 +3311,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                                         builder.setMessage(LocaleController.getString(R.string.StopPollAlertText));
                                     }
                                     builder.setPositiveButton(LocaleController.getString(R.string.Stop), (dialogInterface, i) -> {
-                                        final AlertDialog[] progressDialog = new AlertDialog[]{ new AlertDialog(getContext(), AlertDialog.ALERT_TYPE_SPINNER, overlayResourcesProvider) };
+                                        final AlertDialog[] progressDialog = new AlertDialog[]{ new AlertDialog(getContext(), AlertDialog.ALERT_TYPE_SPINNER, resourcesProvider) };
                                         final TLRPC.TL_messages_editMessage req = new TLRPC.TL_messages_editMessage();
                                         final TLRPC.TL_messageMediaPoll mediaPoll = (TLRPC.TL_messageMediaPoll) messageObject.messageOwner.media;
                                         final TLRPC.TL_inputMediaPoll poll = new TLRPC.TL_inputMediaPoll();
@@ -3467,7 +3464,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             mediaPages[a].animatingImageView.setVisibility(View.GONE);
             mediaPages[a].listView.addOverlayView(mediaPages[a].animatingImageView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
-            mediaPages[a].progressView = new FlickerLoadingView(context, resourcesProvider) {
+            mediaPages[a].progressView = new FlickerLoadingView(context) {
 
                 @Override
                 public int getColumnsCount() {
@@ -5180,7 +5177,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                             }
                         }
                         if (!medias.isEmpty()) {
-                            AlertDialog.Builder builder = new AlertDialog.Builder(getContext(), overlayResourcesProvider);
+                            AlertDialog.Builder builder = new AlertDialog.Builder(getContext(), resourcesProvider);
                             builder.setTitle(medias.size() > 1 ? LocaleController.getString(R.string.DeleteBotPreviewsTitle) : LocaleController.getString(R.string.DeleteBotPreviewTitle));
                             builder.setMessage(LocaleController.formatPluralString("DeleteBotPreviewsSubtitle", medias.size()));
                             builder.setPositiveButton(LocaleController.getString(R.string.Delete), (dialog, which) -> {
@@ -5204,7 +5201,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                             }
                         }
                         if (!storyItems.isEmpty()) {
-                            AlertDialog.Builder builder = new AlertDialog.Builder(getContext(), overlayResourcesProvider);
+                            AlertDialog.Builder builder = new AlertDialog.Builder(getContext(), resourcesProvider);
                             builder.setTitle(storyItems.size() > 1 ? LocaleController.getString(R.string.DeleteStoriesTitle) : LocaleController.getString(R.string.DeleteStoryTitle));
                             builder.setMessage(LocaleController.formatPluralString("DeleteStoriesSubtitle", storyItems.size()));
                             builder.setPositiveButton(LocaleController.getString(R.string.Delete), (dialog, which) -> {
@@ -5252,7 +5249,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                         }
                     }
                 }
-                AlertDialog dialog = new AlertDialog.Builder(getContext(), overlayResourcesProvider)
+                AlertDialog dialog = new AlertDialog.Builder(getContext(), resourcesProvider)
                     .setTitle(selectedDialogs.size() == 1 ? LocaleController.formatString(firstDialogSelf ? R.string.ClearHistoryMyNotesTitle : R.string.ClearHistoryTitleSingle2, firstDialog) : LocaleController.formatPluralString("ClearHistoryTitleMultiple", selectedDialogs.size()))
                     .setMessage(selectedDialogs.size() == 1 ? LocaleController.formatString(firstDialogSelf ? R.string.ClearHistoryMyNotesMessage : R.string.ClearHistoryMessageSingle, firstDialog) : LocaleController.formatPluralString("ClearHistoryMessageMultiple", selectedDialogs.size()))
                     .setPositiveButton(getString(R.string.Remove), (di, w) -> {
@@ -5285,7 +5282,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 showActionMode(false);
                 closeHeaderSearchField();
                 cantDeleteMessagesCount = 0;
-            }, null, overlayResourcesProvider);
+            }, null, resourcesProvider);
         } else if (id == forward || id == forward_noquote) {
             final boolean forwardNoQuote = id == forward_noquote;
             if (userInfo != null) {
@@ -7635,7 +7632,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             oi.add(R.drawable.ic_ab_back, getString(R.string.Back), options::closeSwipeback);
             oi.addGap();
             ItemOptions.addAlbumsItemOptions(oi, getStoriesController().getStoryAlbumsList(dialog_id), albumsSet, true, () -> {
-                AlertsCreator.createStoriesAlbumEnterNameForCreate(getContext(), null, overlayResourcesProvider, name -> {
+                AlertsCreator.createStoriesAlbumEnterNameForCreate(getContext(), null, resourcesProvider, name -> {
                     getStoriesController().createAlbum(dialog_id, name, album -> {
                         getStoriesController().addStoryToAlbum(dialog_id, album.album_id, storyItem);
                         onStoryAlbumCreate(album);
@@ -7696,7 +7693,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             }
 
             options.add(R.drawable.msg_delete, getString(R.string.Delete), true, () -> {
-                AlertDialog.Builder builder = new AlertDialog.Builder(getContext(), overlayResourcesProvider);
+                AlertDialog.Builder builder = new AlertDialog.Builder(getContext(), resourcesProvider);
                 builder.setTitle(LocaleController.getString(R.string.DeleteStoryTitle));
                 builder.setMessage(LocaleController.formatPluralString("DeleteStoriesSubtitle", 1));
                 builder.setPositiveButton(LocaleController.getString(R.string.Delete), (dialog, which) -> {
@@ -8877,7 +8874,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                                 return true;
                             }
                         };
-                        fragment.setResourceProvider(overlayResourcesProvider);
+                        fragment.setResourceProvider(resourcesProvider);
                         TLRPC.TL_message message = new TLRPC.TL_message();
                         message.local_id = -1;
                         message.peer_id = MessagesController.getInstance(currentAccount).getPeer(dialog_id);
@@ -8919,7 +8916,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                                 TLRPC.TL_inputStickerSetID inputStickerSet = new TLRPC.TL_inputStickerSetID();
                                 inputStickerSet.access_hash = set.access_hash;
                                 inputStickerSet.id = set.id;
-                                StickersAlert alert = new StickersAlert(getContext(), profileActivity, inputStickerSet, null, null, overlayResourcesProvider, false);
+                                StickersAlert alert = new StickersAlert(getContext(), profileActivity, inputStickerSet, null, null, resourcesProvider, false);
                                 alert.setCalcMandatoryInsets(true);
                                 alert.setClearsInputField(clearsInputField);
                                 alert.show();
@@ -8961,7 +8958,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                         });
                         ContentPreviewViewer.getInstance().open(media.document, null, "", null, null,
                                 MessageObject.isAnimatedEmoji(media.document) ? ContentPreviewViewer.CONTENT_TYPE_EMOJI : ContentPreviewViewer.CONTENT_TYPE_STICKER,
-                                false, cell.getMessageObject(), overlayResourcesProvider, 200);
+                                false, cell.getMessageObject(), resourcesProvider, 200);
                     } else {
                         final TLRPC.Message omsg = messageObject.messageOwner;
                         final ArrayList<Integer> indexes = new ArrayList<>();
@@ -9037,7 +9034,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                         if (index <= -1 || messages.isEmpty()) return;
 
                         messageObject.pollMediaMapping = indexes;
-                        PhotoViewer.getInstance().setParentActivity(profileActivity, overlayResourcesProvider);
+                        PhotoViewer.getInstance().setParentActivity(profileActivity, resourcesProvider);
                         PhotoViewer.getInstance().openPhoto(messages, index, dialog_id, 0, 0, new PhotoViewer.EmptyPhotoViewerProvider() {
 
                             @Override
@@ -10259,7 +10256,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 });
                 view = cell;
             } else {
-                view = new ProfileSearchCell(mContext, resourcesProvider).useCustomPaints();
+                view = new ProfileSearchCell(mContext, resourcesProvider);
             }
             view.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             return new RecyclerListView.Holder(view);
@@ -10385,7 +10382,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             this.currentAccount = currentAccount;
             this.resourcesProvider = resourcesProvider;
 
-            channelCell = new ProfileSearchCell(context, resourcesProvider).useCustomPaints();
+            channelCell = new ProfileSearchCell(context, resourcesProvider);
             ThemeBind.selectorBackground(channelCell, Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector, resourcesProvider), Theme.RIPPLE_MASK_ALL), null, ThemeBind.of(Theme.key_listSelector), resourcesProvider);
             addView(channelCell, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
@@ -10549,10 +10546,10 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             View view;
             switch (viewType) {
                 case VIEW_TYPE_GROUP:
-                    view = new ProfileSearchCell(mContext, resourcesProvider).useCustomPaints();
+                    view = new ProfileSearchCell(mContext, resourcesProvider);
                     break;
                 case VIEW_TYPE_GROUP_CREATE:
-                    ManageChatTextCell createCell = new ManageChatTextCell(mContext, resourcesProvider);
+                    ManageChatTextCell createCell = new ManageChatTextCell(mContext);
                     createCell.setColors(Theme.key_windowBackgroundWhiteBlueIcon, Theme.key_windowBackgroundWhiteBlueButton);
                     createCell.setTextLeft(AndroidUtilities.leftBaseline);
                     view = createCell;
@@ -11168,7 +11165,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 final TLRPC.User user = profileActivity.getMessagesController().getUser(part.user_id);
                 final boolean showAddTag = UserObject.isUserSelf(user) && ChatObject.canManageMyTag(profileActivity.getMessagesController().getChat(-dialog_id));
                 userCell.setAdminRole(role, isAdmin, isOwner, showAddTag, v -> {
-                    TagEditCell.showInfoSheet(getContext(), profileActivity.getCurrentAccount(), dialog_id, user, finalRole, isAdmin, isOwner, canEditAdmin, overlayResourcesProvider);
+                    TagEditCell.showInfoSheet(getContext(), profileActivity.getCurrentAccount(), dialog_id, user, finalRole, isAdmin, isOwner, canEditAdmin, resourcesProvider);
                 });
                 userCell.setData(user, null, null, 0, position != chatInfo.participants.participants.size() - 1);
             }
@@ -12703,7 +12700,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
         final String link = "https://" + MessagesController.getInstance(fragment.getCurrentAccount()).linkPrefix + "/"+ username + "/a/" + albumId;
         options.add(R.drawable.media_share, getString(R.string.StoriesAlbumMenuShareLink), false, true, () -> {
-            ShareAlert alert = new ShareAlert(getContext(), null, link, false, link, false, overlayResourcesProvider) {
+            ShareAlert alert = new ShareAlert(getContext(), null, link, false, link, false, resourcesProvider) {
                 @Override
                 protected void onSend(androidx.collection.LongSparseArray<TLRPC.Dialog> dids, int count, TLRPC.TL_forumTopic topic, boolean showToast) {
                     AndroidUtilities.runOnUIThread(() -> {
@@ -13207,7 +13204,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
         if ((tab == TAB_STORIES || isStoryAlbumPageType(tab)) && canEditStoryAlbums) {
             o.add(R.drawable.menu_album_add, getString(R.string.StoriesAlbumAddAlbum), false, true, () -> {
-                AlertsCreator.createStoriesAlbumEnterNameForCreate(getContext(), profileActivity, overlayResourcesProvider, name -> getStoriesController().createAlbum(dialog_id, name, SharedMediaLayout.this::onStoryAlbumCreate));
+                AlertsCreator.createStoriesAlbumEnterNameForCreate(getContext(), profileActivity, resourcesProvider, name -> getStoriesController().createAlbum(dialog_id, name, SharedMediaLayout.this::onStoryAlbumCreate));
             });
             o.addGap();
         }

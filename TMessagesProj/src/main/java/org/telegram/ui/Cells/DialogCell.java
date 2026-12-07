@@ -3339,9 +3339,6 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             return;
         }
         float scale = 0.5f + 0.5f * alpha;
-        if (resourcesProvider != null) {
-            setCheckStatusColors(resourcesProvider);
-        }
         if (drawClock) {
             setDrawableBounds(Theme.dialogs_clockDrawable, clockDrawLeft, checkDrawTop);
             if (alpha != 1f) {
@@ -3403,16 +3400,6 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 }
             }
         }
-        if (resourcesProvider != null) {
-            setCheckStatusColors(null);
-        }
-    }
-
-    private static void setCheckStatusColors(Theme.ResourcesProvider resourcesProvider) {
-        Theme.setDrawableColor(Theme.dialogs_checkDrawable, Theme.getColor(Theme.key_chats_sentCheck, resourcesProvider));
-        Theme.setDrawableColor(Theme.dialogs_checkReadDrawable, Theme.getColor(Theme.key_chats_sentReadCheck, resourcesProvider));
-        Theme.setDrawableColor(Theme.dialogs_halfCheckDrawable, Theme.getColor(Theme.key_chats_sentReadCheck, resourcesProvider));
-        Theme.setDrawableColor(Theme.dialogs_clockDrawable, Theme.getColor(Theme.key_chats_sentClock, resourcesProvider));
     }
 
     public boolean isPointInsideAvatar(float x, float y) {
@@ -4493,10 +4480,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 }
 
                 final int tpColor = timeLayout.getPaint().getColor();
-                final int timeColor = resourcesProvider == null ? timeTextPaint.getColor() : Theme.getColor(timeTextPaint == Theme.dialogs_timePaint ? Theme.key_chats_date : timeTextPaint == Theme.dialogs_timePaintBold ? Theme.key_chats_date_bold : Theme.key_telegram_color_text, resourcesProvider);
-                final boolean updateTextColor = tpColor != timeColor;
+                final boolean updateTextColor = tpColor != timeTextPaint.getColor();
                 if (updateTextColor) {
-                    timeLayout.getPaint().setColor(timeColor);
+                    timeLayout.getPaint().setColor(timeTextPaint.getColor());
                 }
                 SpoilerEffect.layoutDrawMaybe(timeLayout, canvas);
                 if (updateTextColor) {
@@ -4544,7 +4530,6 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 } else {
                     Theme.dialogs_messagePaint[paintIndex].setColor(Theme.dialogs_messagePaint[paintIndex].linkColor = Theme.getColor(Theme.key_chats_message, resourcesProvider));
                 }
-                Theme.dialogs_messagePrintingPaint[paintIndex].setColor(Theme.getColor(Theme.key_chats_actionMessage, resourcesProvider));
                 float top;
                 float typingAnimationOffset = dp(14);
                 if (updateHelper.typingOutToTop) {

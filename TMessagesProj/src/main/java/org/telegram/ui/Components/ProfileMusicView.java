@@ -148,18 +148,8 @@ public class ProfileMusicView extends View {
         invalidate();
     }
 
-    private boolean keepColorsOnPhoto;
-
-    public void setKeepColorsOnPhoto(boolean keep) {
-        keepColorsOnPhoto = keep;
-        if (trailingView != null) trailingView.setKeepColorsOnPhoto(keep);
-    }
-
     public void setParentExpanded(float expanded) {
         if (trailingView != null) trailingView.setParentExpanded(expanded);
-        if (keepColorsOnPhoto) {
-            expanded = 0f;
-        }
         if (parentExpanded != expanded) {
             parentExpanded = expanded;
             checkTextColor();

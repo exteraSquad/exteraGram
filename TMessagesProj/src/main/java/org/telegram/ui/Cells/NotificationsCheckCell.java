@@ -220,13 +220,13 @@ public class NotificationsCheckCell extends FrameLayout {
                 getMeasuredHeight() - 1,
                 getMeasuredWidth() - (LocaleController.isRTL ? dp(imageView != null ? textOffset - AndroidUtilities.dp(2) : 20) : 0),
                 getMeasuredHeight() - 1,
-                Theme.getThemePaint(Theme.key_paint_divider, resourcesProvider)
+                Theme.dividerPaint
             );
         }
         if (drawLine) {
             int x = LocaleController.isRTL ? dp(76) : getMeasuredWidth() - dp(76) - 1;
             int y = (getMeasuredHeight() - dp(22)) / 2;
-            canvas.drawRect(x, y, x + 2, y + dp(22), Theme.getThemePaint(Theme.key_paint_divider, resourcesProvider));
+            canvas.drawRect(x, y, x + 2, y + dp(22), Theme.dividerPaint);
         }
     }
 

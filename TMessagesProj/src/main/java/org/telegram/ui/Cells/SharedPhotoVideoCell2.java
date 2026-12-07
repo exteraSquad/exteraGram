@@ -198,7 +198,7 @@ public class SharedPhotoVideoCell2 extends FrameLayout {
         }
         this.style = style;
         if (style == STYLE_CACHE) {
-            checkBoxBase = new CheckBoxBase(this, 21, sharedResources.resourcesProvider);
+            checkBoxBase = new CheckBoxBase(this, 21, null);
             checkBoxBase.setColor(-1, Theme.key_sharedMedia_photoPlaceholder, Theme.key_checkboxCheck);
             checkBoxBase.setDrawUnchecked(true);
             checkBoxBase.setBackgroundType(0);
@@ -1202,7 +1202,7 @@ public class SharedPhotoVideoCell2 extends FrameLayout {
             return;
         }
         if (checkBoxBase == null) {
-            checkBoxBase = new CheckBoxBase(this, 21, sharedResources.resourcesProvider);
+            checkBoxBase = new CheckBoxBase(this, 21, null);
             checkBoxBase.setColor(-1, Theme.key_sharedMedia_photoPlaceholder, Theme.key_checkboxCheck);
             if (check2 && imageReceiverColor != 0) {
                 checkBoxBase.setBackgroundColor(Theme.blendOver(imageReceiverColor, Theme.multAlpha(Color.WHITE, .25f)));
@@ -1273,10 +1273,8 @@ public class SharedPhotoVideoCell2 extends FrameLayout {
         Paint highlightPaint = new Paint();
         SparseArray<String> imageFilters = new SparseArray<>();
         private final HashMap<Integer, Bitmap> privacyBitmaps = new HashMap<>();
-        final Theme.ResourcesProvider resourcesProvider;
 
         public SharedResources(Context context, Theme.ResourcesProvider resourcesProvider) {
-            this.resourcesProvider = resourcesProvider;
             textPaint.setTextSize(dp(12));
             textPaint.setColor(Theme.isCurrentThemeMonet() ? Theme.getColor(Theme.key_chat_mediaTimeText) : 0xffffffff);
             textPaint.setTypeface(AndroidUtilities.bold());

@@ -52,7 +52,6 @@ class DebugActivity : BasePreferencesActivity() {
         DISABLE_API_REQUESTS,
         DISABLE_CHAT_FADE_WALLPAPER_BLEND,
         CHAT_FADE_USE_WHITE_BACKGROUND,
-        PROFILE_COLOR_DESIGN,
         FORCE_NEWS_FEED,
         FORCE_REFRESH_REMOTE_CONFIG,
         CLEAR_DB,
@@ -95,8 +94,6 @@ class DebugActivity : BasePreferencesActivity() {
             .setChecked(disableChatFadeWallpaperBlend))
         items.add(UItem.asCheck(DebugItem.CHAT_FADE_USE_WHITE_BACKGROUND.getId(), "Use windowBackgroundWhite for chat fade")
             .setChecked(chatFadeUseWhiteBackground))
-        items.add(UItem.asCheck(DebugItem.PROFILE_COLOR_DESIGN.getId(), "Profile color design")
-            .setChecked(profileColorDesign))
         items.add(UItem.asCheck(DebugItem.FORCE_NEWS_FEED.getId(), "Force Telegram News availability")
             .setChecked(forceNewsFeed))
         items.add(UItem.asShadow())
@@ -187,7 +184,6 @@ class DebugActivity : BasePreferencesActivity() {
             DebugItem.DISABLE_API_REQUESTS -> toggleBooleanSettingAndRefresh(item) { disableApiRequests = it }
             DebugItem.DISABLE_CHAT_FADE_WALLPAPER_BLEND -> toggleBooleanSettingAndRefresh(item) { disableChatFadeWallpaperBlend = it }
             DebugItem.CHAT_FADE_USE_WHITE_BACKGROUND -> toggleBooleanSettingAndRefresh(item) { chatFadeUseWhiteBackground = it }
-            DebugItem.PROFILE_COLOR_DESIGN -> toggleBooleanSettingAndRefresh(item) { profileColorDesign = it }
             DebugItem.FORCE_NEWS_FEED -> toggleBooleanSettingAndRefresh(item) { forceNewsFeed = it }
             DebugItem.FORCE_REFRESH_REMOTE_CONFIG -> RemoteUtils.forceRefresh()
             DebugItem.CLEAR_DB -> {

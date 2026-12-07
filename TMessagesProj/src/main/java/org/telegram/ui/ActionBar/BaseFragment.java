@@ -1392,10 +1392,6 @@ public abstract class BaseFragment {
         return resourceProvider;
     }
 
-    public Theme.ResourcesProvider getPopupResourceProvider() {
-        return getResourceProvider();
-    }
-
     protected boolean allowPresentFragment() {
         return true;
     }

@@ -53,8 +53,6 @@ import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.exteragram.messenger.profilecolor.ProfileColorTheme;
-
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.BirthdayController;
 import org.telegram.messenger.ChatObject;
@@ -128,7 +126,6 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
     private final StarsController.GiftsList list;
     public final StarsController.GiftsCollections collections;
     private final Theme.ResourcesProvider resourcesProvider;
-    private final Theme.ResourcesProvider overlayResourcesProvider;
     private int backgroundColor;
 
     private final ViewPagerFixed viewPager;
@@ -226,7 +223,6 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
         private final ProfileGiftsContainer parent;
         private final int currentAccount;
         private final Theme.ResourcesProvider resourcesProvider;
-        private final Theme.ResourcesProvider overlayResourcesProvider;
 
         public boolean isCollection;
         @Nullable
@@ -253,7 +249,6 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
             this.parent = parent;
             this.currentAccount = currentAccount;
             this.resourcesProvider = resourcesProvider;
-            this.overlayResourcesProvider = ProfileColorTheme.unwrap(resourcesProvider);
 
             listView = new UniversalRecyclerView(context, currentAccount, 0, false, this::fillItems, this::onItemClick, this::onItemLongPress, resourcesProvider, 3, LinearLayoutManager.VERTICAL) {
                 @Override
@@ -762,7 +757,7 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
                         listView.scrollToPosition(0);
                     }
                 } else {
-                    new StarGiftSheet(getContext(), currentAccount, parent.dialogId, overlayResourcesProvider)
+                    new StarGiftSheet(getContext(), currentAccount, parent.dialogId, resourcesProvider)
                         .setOnGiftUpdatedListener(() -> {
                             update(false);
                         })
@@ -916,7 +911,7 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
 
                             final boolean newPinned = !savedStarGift.pinned_to_top;
                             if (list.togglePinned(savedStarGift, newPinned, false)) {
-                                new UnpinSheet(getContext(), parent.dialogId, savedStarGift, overlayResourcesProvider, () -> {
+                                new UnpinSheet(getContext(), parent.dialogId, savedStarGift, resourcesProvider, () -> {
                                     ((GiftSheet.GiftCell) view).setPinned(newPinned, true);
                                     listView.scrollToPosition(0);
                                     return BulletinFactory.of(parent.fragment);
@@ -953,7 +948,7 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
                     if (isMineWithActions(currentAccount, DialogObject.getPeerDialogId(gift.owner_id))) {
                         final boolean worn = StarGiftSheet.isWorn(currentAccount, gift);
                         o.add(worn ? R.drawable.menu_takeoff : R.drawable.menu_wear, getString(worn ? R.string.Gift2Unwear : R.string.Gift2Wear), () -> {
-                            new StarGiftSheet(getContext(), currentAccount, parent.dialogId, overlayResourcesProvider) {
+                            new StarGiftSheet(getContext(), currentAccount, parent.dialogId, resourcesProvider) {
                                 @Override
                                 public BulletinFactory getBulletinFactory() {
                                     return BulletinFactory.of(parent.fragment);
@@ -970,7 +965,7 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
                             .show();
                     });
                     o.addIf(link != null, R.drawable.msg_share, getString(R.string.ShareFile), () -> {
-                        new StarGiftSheet(getContext(), currentAccount, parent.dialogId, overlayResourcesProvider) {
+                        new StarGiftSheet(getContext(), currentAccount, parent.dialogId, resourcesProvider) {
                             @Override
                             public BulletinFactory getBulletinFactory() {
                                 return BulletinFactory.of(parent.fragment);
@@ -1006,7 +1001,7 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
                     final long selfId = UserConfig.getInstance(currentAccount).getClientUserId();
                     final boolean canTransfer = DialogObject.getPeerDialogId(gift.owner_id) == selfId;
                     o.addIf(canTransfer, R.drawable.menu_transfer, getString(R.string.Gift2TransferOption), () -> {
-                        new StarGiftSheet(getContext(), currentAccount, parent.dialogId, overlayResourcesProvider) {
+                        new StarGiftSheet(getContext(), currentAccount, parent.dialogId, resourcesProvider) {
                             @Override
                             public BulletinFactory getBulletinFactory() {
                                 return BulletinFactory.of(parent.fragment);
@@ -1103,9 +1098,8 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
         }
         this.list.load();
         this.resourcesProvider = resourcesProvider;
-        this.overlayResourcesProvider = ProfileColorTheme.unwrap(resourcesProvider);
 
-        viewPager = new ViewPagerFixed(context, resourcesProvider) {
+        viewPager = new ViewPagerFixed(context) {
             @Override
             public void onTabAnimationUpdate(boolean manual) {
                 super.onTabAnimationUpdate(manual);
@@ -1314,7 +1308,7 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
                 .addIf(isMine, R.drawable.menu_gift_add, getString(R.string.Gift2CollectionsAdd), this::addGifts)
                 .addIf(!TextUtils.isEmpty(username), R.drawable.msg_share, getString(R.string.Gift2CollectionsShare), () -> {
                     final String link = MessagesController.getInstance(currentAccount).linkPrefix + "/" + username + "/c/" + collection.collection_id;
-                    new ShareAlert(context, null, link, false, link, false, overlayResourcesProvider) {
+                    new ShareAlert(context, null, link, false, link, false, resourcesProvider) {
                         @Override
                         protected void onSend(LongSparseArray<TLRPC.Dialog> dids, int count, TLRPC.TL_forumTopic topic, boolean showToast) {
                             if (!showToast) return;
@@ -2080,9 +2074,9 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
         AlertDialog[] dialog = new AlertDialog[1];
         AlertDialog.Builder builder;
         if (adaptive) {
-            builder = new AlertDialogDecor.Builder(context, overlayResourcesProvider);
+            builder = new AlertDialogDecor.Builder(context, resourcesProvider);
         } else {
-            builder = new AlertDialog.Builder(context, overlayResourcesProvider);
+            builder = new AlertDialog.Builder(context, resourcesProvider);
         }
         TextView[] positiveButton = new TextView[1];
 
@@ -2093,7 +2087,7 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
             builder.setMessage(getString(R.string.Gift2NewCollectionText));
         }
         final int MAX_LENGTH = 12;
-        EditTextCaption editText = new EditTextCaption(context, overlayResourcesProvider) {
+        EditTextCaption editText = new EditTextCaption(context, resourcesProvider) {
             AnimatedColor limitColor = new AnimatedColor(this);
             private int limitCount;
             AnimatedTextView.AnimatedTextDrawable limit = new AnimatedTextView.AnimatedTextDrawable(false, true, true); {
@@ -2123,7 +2117,7 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
             protected void dispatchDraw(Canvas canvas) {
                 super.dispatchDraw(canvas);
 
-                limit.setTextColor(limitColor.set(Theme.getColor(limitCount < 0 ? Theme.key_text_RedRegular : Theme.key_dialogSearchHint, overlayResourcesProvider)));
+                limit.setTextColor(limitColor.set(Theme.getColor(limitCount < 0 ? Theme.key_text_RedRegular : Theme.key_dialogSearchHint, resourcesProvider)));
                 limit.setBounds(getScrollX(), 0, getScrollX() + getWidth(), getHeight());
                 limit.draw(canvas);
             }
@@ -2154,12 +2148,12 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
         });
         MediaDataController.getInstance(currentAccount).fetchNewEmojiKeywords(AndroidUtilities.getCurrentKeyboardLanguage(), true);
         editText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
-        ThemeBind.textColor(editText, Theme.key_dialogTextBlack, overlayResourcesProvider);
-        ThemeBind.editHintColor(editText, Theme.key_groupcreate_hintText, overlayResourcesProvider);
+        ThemeBind.textColor(editText, Theme.key_dialogTextBlack, resourcesProvider);
+        ThemeBind.editHintColor(editText, Theme.key_groupcreate_hintText, resourcesProvider);
         editText.setHintText(getString(R.string.Gift2NewCollectionHint));
         editText.setFocusable(true);
         editText.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        ThemeBind.lineColors(editText, Theme.key_windowBackgroundWhiteInputField, Theme.key_windowBackgroundWhiteInputFieldActivated, Theme.key_text_RedRegular, overlayResourcesProvider);
+        ThemeBind.lineColors(editText, Theme.key_windowBackgroundWhiteInputField, Theme.key_windowBackgroundWhiteInputFieldActivated, Theme.key_text_RedRegular, resourcesProvider);
         editText.setImeOptions(EditorInfo.IME_ACTION_DONE);
         editText.setBackgroundDrawable(null);
         editText.setPadding(0, dp(6), 0, dp(6));

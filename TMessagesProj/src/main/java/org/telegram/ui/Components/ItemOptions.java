@@ -274,7 +274,7 @@ public class ItemOptions {
         fragment = downFragment(fragment);
 
         this.fragment = fragment;
-        this.resourcesProvider = fragment.getPopupResourceProvider();
+        this.resourcesProvider = fragment.getResourceProvider();
         this.context = fragment.getContext();
         this.scrimView = scrimView;
         this.dimAlpha = AndroidUtilities.computePerceivedBrightness(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider)) > .705 ? 0x66 : 0x33;

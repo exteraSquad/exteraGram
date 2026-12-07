@@ -16,17 +16,22 @@ package com.exteragram.messenger.messageexport.debug;
 
 import android.graphics.Bitmap;
 import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.TextView;
 
 import com.exteragram.messenger.debug.DebugFilesKt;
-import com.exteragram.messenger.profilecolor.debug.ProfileColorDebugData;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.UItem;
@@ -54,13 +59,28 @@ public final class MessageExportDebugActivity extends UniversalFragment implemen
     private boolean finished;
     private long lastUpdate;
 
+    public static void addEntry(BaseFragment fragment, FrameLayout container, View anchor) {
+        final TextView button = new TextView(container.getContext());
+        button.setText("Debug");
+        button.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        button.setTypeface(AndroidUtilities.bold());
+        button.setGravity(Gravity.CENTER);
+        button.setPadding(AndroidUtilities.dp(12), 0, AndroidUtilities.dp(12), 0);
+        button.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4));
+        button.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), Theme.RIPPLE_MASK_ROUNDRECT_6DP));
+        button.setOnClickListener(v -> fragment.presentFragment(new MessageExportDebugActivity()));
+        container.addView(button, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 40, Gravity.TOP | Gravity.LEFT, 8, 0, 0, 0));
+        anchor.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
+                button.setTranslationY(top + (bottom - top - AndroidUtilities.dp(40)) / 2f));
+    }
+
     @Override
     public void onFragmentDestroy() {
         super.onFragmentDestroy();
         if (runner != null) {
             runner.stop();
         }
-        ProfileColorDebugData.restore(currentAccount);
+        MessageExportDebugData.restoreSelf(currentAccount);
     }
 
     @Override

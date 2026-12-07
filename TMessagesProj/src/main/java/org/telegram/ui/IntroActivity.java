@@ -54,7 +54,7 @@ import androidx.core.graphics.ColorUtils;
 import androidx.viewpager.widget.PagerAdapter;
 import androidx.viewpager.widget.ViewPager;
 
-import com.exteragram.messenger.profilecolor.debug.ProfileColorDebugActivity;
+import com.exteragram.messenger.messageexport.debug.MessageExportDebugActivity;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
@@ -420,7 +420,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
 
         frameContainerView.addView(themeFrameLayout, LayoutHelper.createFrame(64, 64, Gravity.TOP | Gravity.RIGHT, 0, themeMargin, themeMargin, 0));
         if (BuildVars.DEBUG_VERSION) {
-            ProfileColorDebugActivity.addEntry(this, frameContainerView, themeFrameLayout);
+            MessageExportDebugActivity.addEntry(this, frameContainerView, themeFrameLayout);
         }
 
         fragmentView = scrollView;

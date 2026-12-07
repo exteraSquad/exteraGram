@@ -18,7 +18,6 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 
 import com.exteragram.messenger.messageexport.model.MessageExportChatContext;
-import com.exteragram.messenger.profilecolor.debug.ProfileColorDebugData;
 
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.FileLog;
@@ -39,6 +38,7 @@ final class MessageExportDebugData {
     private static final long USER_ID = 1_090_000_000_000L;
     private static final long CHAT_ID = 1_091_000_000_000L;
 
+    private static final long SELF = USER_ID + 99;
     private static final long ALICE = USER_ID + 1;
     private static final long BOT = USER_ID + 2;
     private static final long MEMBER = USER_ID + 3;
@@ -72,7 +72,7 @@ final class MessageExportDebugData {
 
     MessageExportDebugData(int account) {
         this.account = account;
-        ProfileColorDebugData.ensureSelf(account);
+        ensureSelf(account);
         selfId = UserConfig.getInstance(account).getClientUserId();
         for (long shift = 0; shift <= LONG_NAME; shift += LONG_NAME) {
             putUser(ALICE + shift, shift == 0 ? "Ann" : "Bartholomew Maximilian", shift == 0 ? null : "Featherstonehaugh-Cholmondeley the Third", false);
@@ -109,6 +109,29 @@ final class MessageExportDebugData {
         color.colors.add(0xC0C0C0);
         user.color = color;
         MessagesController.getInstance(account).putUser(user, false);
+    }
+
+    private static void ensureSelf(int account) {
+        final UserConfig userConfig = UserConfig.getInstance(account);
+        if (userConfig.isClientActivated()) {
+            return;
+        }
+        final TLRPC.TL_user user = new TLRPC.TL_user();
+        user.id = SELF;
+        user.access_hash = 1;
+        user.first_name = "Debug";
+        user.last_name = "Self";
+        user.flags |= 1 | 2 | 4;
+        user.status = new TLRPC.TL_userStatusOnline();
+        user.status.expires = Integer.MAX_VALUE;
+        userConfig.setCurrentUser(user);
+    }
+
+    static void restoreSelf(int account) {
+        final UserConfig userConfig = UserConfig.getInstance(account);
+        if (userConfig.getClientUserId() == SELF) {
+            userConfig.clearConfig();
+        }
     }
 
     private void putUser(long id, String firstName, String lastName, boolean bot) {
