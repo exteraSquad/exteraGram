@@ -61,6 +61,7 @@ public class ProfileGalleryBlurView extends View {
     private boolean needNewFrame = false;
 
     private RenderNode blurNode;
+    private boolean drawingCapture;
 
     private final SizeNotifierFrameLayout.IViewWithInvalidateCallback[] listeners =
             new SizeNotifierFrameLayout.IViewWithInvalidateCallback[3];
@@ -125,6 +126,15 @@ public class ProfileGalleryBlurView extends View {
             alpha.set(0f, true);
             invalidate();
         }
+    }
+
+    public void setDrawingCapture(boolean drawingCapture) {
+        this.drawingCapture = drawingCapture;
+    }
+
+    @RequiresApi(api = Build.VERSION_CODES.S)
+    private boolean shouldRecord() {
+        return !drawingCapture || !blurNode.hasDisplayList();
     }
 
     public boolean isUsingRenderNode() {
@@ -506,28 +516,30 @@ public class ProfileGalleryBlurView extends View {
     public void drawRenderNode(Canvas canvas, float width) {
         initRenderNode();
 
-        if (listeners[0] != null) listeners[0].listenInvalidate(null);
-        if (listeners[1] != null) listeners[1].listenInvalidate(null);
-
         float scale = getRenderNodeScale();
-        blurNode.setPosition(0, 0, (int) Math.ceil(width / scale), (int) Math.ceil((size + actionSize) / scale));
-        RecordingCanvas recordingCanvas = blurNode.beginRecording();
-        recordingCanvas.scale(1f / scale, 1f / scale);
+        if (shouldRecord()) {
+            if (listeners[0] != null) listeners[0].listenInvalidate(null);
+            if (listeners[1] != null) listeners[1].listenInvalidate(null);
 
-        recordingCanvas.save();
-        recordingCanvas.translate(-offset, 0);
-        drawViewWithRenderNode(recordingCanvas, 0);
-        recordingCanvas.restore();
+            blurNode.setPosition(0, 0, (int) Math.ceil(width / scale), (int) Math.ceil((size + actionSize) / scale));
+            RecordingCanvas recordingCanvas = blurNode.beginRecording();
+            recordingCanvas.scale(1f / scale, 1f / scale);
 
-        if (offset != 0) {
             recordingCanvas.save();
-            recordingCanvas.translate(-offset + width, 0f);
-            drawViewWithRenderNode(recordingCanvas, 1);
+            recordingCanvas.translate(-offset, 0);
+            drawViewWithRenderNode(recordingCanvas, 0);
             recordingCanvas.restore();
-        }
 
-        blurNode.endRecording();
-        blurNode.setAlpha(alpha.set(1f));
+            if (offset != 0) {
+                recordingCanvas.save();
+                recordingCanvas.translate(-offset + width, 0f);
+                drawViewWithRenderNode(recordingCanvas, 1);
+                recordingCanvas.restore();
+            }
+
+            blurNode.endRecording();
+            blurNode.setAlpha(alpha.set(1f));
+        }
 
         canvas.save();
         canvas.scale(scale, scale);
@@ -570,21 +582,23 @@ public class ProfileGalleryBlurView extends View {
         float scale = getRenderNodeScale() * openingScale;
         initRenderNode();
 
-        blurNode.setPosition(0, 0, (int) Math.ceil(width / scale), (int) Math.ceil((croppedSize + actionSize) / scale));
-        final RecordingCanvas recordingCanvas = blurNode.beginRecording();
-        recordingCanvas.scale(1f / scale, 1f / scale);
+        if (shouldRecord()) {
+            blurNode.setPosition(0, 0, (int) Math.ceil(width / scale), (int) Math.ceil((croppedSize + actionSize) / scale));
+            final RecordingCanvas recordingCanvas = blurNode.beginRecording();
+            recordingCanvas.scale(1f / scale, 1f / scale);
 
-        final ImageReceiver imageReceiver = avatarImageView.animatedEmojiDrawable != null
-                ? avatarImageView.animatedEmojiDrawable.getImageReceiver()
-                : avatarImageView.imageReceiver;
+            final ImageReceiver imageReceiver = avatarImageView.animatedEmojiDrawable != null
+                    ? avatarImageView.animatedEmojiDrawable.getImageReceiver()
+                    : avatarImageView.imageReceiver;
 
-        drawOpeningImageRenderNode(imageReceiver, recordingCanvas, scaledSize, height);
-        if (avatarImageView.drawForeground && avatarImageView.foregroundAlpha > 0f) {
-            drawOpeningImageRenderNode(avatarImageView.foregroundImageReceiver, recordingCanvas, scaledSize, height);
+            drawOpeningImageRenderNode(imageReceiver, recordingCanvas, scaledSize, height);
+            if (avatarImageView.drawForeground && avatarImageView.foregroundAlpha > 0f) {
+                drawOpeningImageRenderNode(avatarImageView.foregroundImageReceiver, recordingCanvas, scaledSize, height);
+            }
+
+            blurNode.endRecording();
+            blurNode.setAlpha(alpha);
         }
-
-        blurNode.endRecording();
-        blurNode.setAlpha(alpha);
 
         canvas.translate(0f, -scaledSize);
         canvas.scale(scale, scale);
@@ -608,6 +622,12 @@ public class ProfileGalleryBlurView extends View {
         imageReceiver.draw(recordingCanvas);
         recordingCanvas.restore();
 
+        final float x = imageReceiver.getImageX();
+        final float y = imageReceiver.getImageY();
+        final float w = imageReceiver.getImageWidth();
+        final float h = imageReceiver.getImageHeight();
+        imageReceiver.setImageCoords(x, y + h - w, w, w);
+
         recordingCanvas.save();
         recordingCanvas.scale(1f, -1f);
         recordingCanvas.translate(0f, -height - scaledSize);
@@ -615,6 +635,7 @@ public class ProfileGalleryBlurView extends View {
         imageReceiver.draw(recordingCanvas);
         recordingCanvas.restore();
 
+        imageReceiver.setImageCoords(x, y, w, h);
         imageReceiver.setRoundRadius(oldR);
     }
 

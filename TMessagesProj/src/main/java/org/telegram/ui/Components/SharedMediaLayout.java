@@ -12139,6 +12139,20 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
      * scroll, the fade) stay outside the lists.
      */
     public void capturePages(Canvas canvas, RectF position, ViewGroup root) {
+        if (pagesFullscreen && pagesVisibleOverscanTop < pagesOverscanTop) {
+            if (!ViewPositionWatcher.computeRectInParent(this, root, capturePageRect)) {
+                return;
+            }
+            canvas.save();
+            canvas.clipRect(capturePageRect.left, capturePageRect.top - pagesVisibleOverscanTop, capturePageRect.right, capturePageRect.bottom + pagesOverscanBottom);
+            capturePagesInternal(canvas, position, root);
+            canvas.restore();
+        } else {
+            capturePagesInternal(canvas, position, root);
+        }
+    }
+
+    private void capturePagesInternal(Canvas canvas, RectF position, ViewGroup root) {
         for (MediaPage page : mediaPages) {
             if (page == null || page.getVisibility() != VISIBLE) {
                 continue;

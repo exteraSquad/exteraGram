@@ -6330,18 +6330,41 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 Blur3Utils.captureRelativeParent(listView::captureSectionsBackgrounds, c, p, listView, root);
                 listViewCapture.capture(c, p);
             }
-            if (mediaProgress > 0f) {
+            if (mediaProgress > 0f && mediaProgress < 1f) {
                 // going over to the media: the rows above them fade into the background of the pages
-                final float mediaTop = mediaProgress < 1f ? listView.getY() + sharedMediaLayout.getY() : Float.MAX_VALUE;
-                captureFillPaint.setColor(getThemedColor(Theme.key_windowBackgroundGray));
-                captureFillPaint.setAlpha((int) (255 * mediaProgress));
-                c.drawRect(p.left, p.top, p.right, Math.min(p.bottom, mediaTop), captureFillPaint);
+                final float mediaTop = Math.max(p.top, Math.min(p.bottom, listView.getY() + sharedMediaLayout.getY()));
+                c.save();
+                c.clipRect(p.left, mediaTop, p.right, p.bottom);
+                sharedMediaLayout.capturePages(c, p, root);
+                c.restore();
+                if (mediaTop > p.top) {
+                    c.saveLayerAlpha(p.left, p.top, p.right, mediaTop, (int) (255 * mediaProgress));
+                    c.clipRect(p.left, p.top, p.right, mediaTop);
+                    captureFillPaint.setColor(getThemedColor(Theme.key_windowBackgroundGray));
+                    c.drawRect(p.left, p.top, p.right, mediaTop, captureFillPaint);
+                    sharedMediaLayout.capturePages(c, p, root);
+                    c.restore();
+                }
+            } else {
+                if (mediaProgress >= 1f) {
+                    captureFillPaint.setColor(getThemedColor(Theme.key_windowBackgroundGray));
+                    c.drawRect(p.left, p.top, p.right, p.bottom, captureFillPaint);
+                }
+                sharedMediaLayout.capturePages(c, p, root);
             }
-            sharedMediaLayout.capturePages(c, p, root);
-            captureHeaderImage(avatarGooey, c, p, root);
-            captureHeaderImage(avatarsViewPager, c, p, root);
-            // the blur at the bottom of the photo goes on under the action buttons
-            captureHeaderImage(avatarsBlurView, c, p, root);
+            if (avatarsBlurView != null) {
+                avatarsBlurView.setDrawingCapture(true);
+            }
+            try {
+                captureHeaderImage(avatarGooey, c, p, root);
+                captureHeaderImage(avatarsViewPager, c, p, root);
+                // the blur at the bottom of the photo goes on under the action buttons
+                captureHeaderImage(avatarsBlurView, c, p, root);
+            } finally {
+                if (avatarsBlurView != null) {
+                    avatarsBlurView.setDrawingCapture(false);
+                }
+            }
         };
         setupHeaderGlass();
 
