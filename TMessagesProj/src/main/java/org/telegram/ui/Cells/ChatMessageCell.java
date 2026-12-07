@@ -10191,7 +10191,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                                 reactionsLayoutInBubble.drawServiceShaderBackground = 1f;
                             }
                             int heightLocal = reactionsLayoutInBubble.height;
-                            if (captionLayout == null) {
+                            if (captionLayout == null || isGroupCaptionAbove()) {
                                 heightLocal += dp(12);
                                 heightLocal += dp(4);
                             } else {
@@ -14743,7 +14743,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             }
             // A widget's caption has its own row in totalHeight above the reactions (measured as a text message's,
             // without the media path's positionOffsetY): no caption shift for them.
-            if (currentMessageObject.type != MessageObject.TYPE_FILE && !isWidgetMessage() && (captionLayout != null && ((currentMessageObject.type != MessageObject.TYPE_VOICE && currentMessageObject.type != MessageObject.TYPE_POLL && (currentMessageObject.type == MessageObject.TYPE_MUSIC || !(currentMessageObject.isOut() && drawForwardedName && !drawPhotoImage))) || (currentPosition != null && currentMessagesGroup != null) || currentMessageObject.type == MessageObject.TYPE_PAID_MEDIA))) {
+            if (currentMessageObject.type != MessageObject.TYPE_FILE && !isWidgetMessage() && (captionLayout != null && !isGroupCaptionAbove() && ((currentMessageObject.type != MessageObject.TYPE_VOICE && currentMessageObject.type != MessageObject.TYPE_POLL && (currentMessageObject.type == MessageObject.TYPE_MUSIC || !(currentMessageObject.isOut() && drawForwardedName && !drawPhotoImage))) || (currentPosition != null && currentMessagesGroup != null) || currentMessageObject.type == MessageObject.TYPE_PAID_MEDIA))) {
                 reactionsLayoutInBubble.y -= dp(14);
             }
             reactionsLayoutInBubble.y += reactionsLayoutInBubble.positionOffsetY;
@@ -14779,6 +14779,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         } else {
             widget.setSafeArea(0, 0);
         }
+    }
+
+    private boolean isGroupCaptionAbove() {
+        return captionAbove && currentMessagesGroup != null && !currentMessagesGroup.isDocuments && currentPosition != null;
     }
 
     public float getPhotoBottom() {

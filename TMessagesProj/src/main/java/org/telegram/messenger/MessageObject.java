@@ -1578,6 +1578,7 @@ public class MessageObject {
                         int rightWidth = (int) Math.max(minWidth, Math.min(maxSizeWidth * 0.5f, Math.round(Math.min(thirdHeight * position3.aspectRatio, secondHeight * position2.aspectRatio))));
 
                         int leftWidth = Math.round(Math.min(maxSizeHeight * position1.aspectRatio + paddingsWidth, maxSizeWidth - rightWidth));
+                        leftWidth = Math.min(maxSizeWidth - rightWidth, Math.max(leftWidth, getCommentButtonSpan() - rightWidth));
                         position1.set(0, 0, 0, 1, leftWidth, 1.0f, POSITION_FLAG_LEFT | POSITION_FLAG_BOTTOM | POSITION_FLAG_TOP);
 
                         position2.set(1, 1, 0, 0, rightWidth, secondHeight / maxSizeHeight, POSITION_FLAG_RIGHT | POSITION_FLAG_TOP);
@@ -1642,6 +1643,7 @@ public class MessageObject {
                         float h1 = Math.min(0.33f, Math.max(minHeight, w / position3.aspectRatio) / maxSizeHeight);
                         float h2 = 1.0f - h0 - h1;
                         int w0 = Math.round(Math.min(maxSizeHeight * position1.aspectRatio + paddingsWidth, maxSizeWidth - w));
+                        w0 = Math.min(maxSizeWidth - w, Math.max(w0, getCommentButtonSpan() - w));
 
                         position1.set(0, 0, 0, 2, w0, h0 + h1 + h2, POSITION_FLAG_LEFT | POSITION_FLAG_TOP | POSITION_FLAG_BOTTOM);
 
@@ -1902,6 +1904,25 @@ public class MessageObject {
                 }
             }
             return result;
+        }
+
+        private int getCommentButtonSpan() {
+            if (messages.isEmpty() || Theme.chat_commentTextPaint == null) {
+                return 0;
+            }
+            MessageObject messageObject = messages.get(0);
+            if (messageObject.messageOwner == null || !messageObject.isComments()) {
+                return 0;
+            }
+            int count = messageObject.getRepliesCount();
+            String text = count == 0 ? getString(R.string.LeaveAComment) : formatPluralString("CommentsCount", count);
+            int avatarsOffset = 0;
+            ArrayList<TLRPC.Peer> repliers = messageObject.messageOwner.replies.recent_repliers;
+            if (count != 0 && repliers != null && !repliers.isEmpty()) {
+                avatarsOffset = 2 + 17 * (Math.min(3, repliers.size()) - 1);
+            }
+            float width = Theme.chat_commentTextPaint.measureText(text) + dp(4 + 70 + 28 + 9 + avatarsOffset);
+            return (int) Math.ceil(width * 1000 / Math.min(AndroidUtilities.displaySize.x, AndroidUtilities.displaySize.y));
         }
 
         public MessageObject findPrimaryMessageObject() {
