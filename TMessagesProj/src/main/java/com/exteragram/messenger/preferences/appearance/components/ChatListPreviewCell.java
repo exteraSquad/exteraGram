@@ -79,6 +79,7 @@ public class ChatListPreviewCell extends FrameLayout implements CustomPreference
         super.invalidate();
         if (actionBar != null) {
             actionBar.invalidate();
+            actionBar.updateHolidayEffect();
         }
     }
 

@@ -9,6 +9,7 @@
 package org.telegram.ui.Components;
 
 import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
+import com.exteragram.messenger.components.SnowflakesView;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.lerp;
 
@@ -90,7 +91,7 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
     private float emojiOffset;
     private boolean animationInProgress;
     private boolean skipBackgroundDrawing;
-    SnowflakesEffect snowflakesEffect;
+    private SnowflakesView snowflakesView;
     public View backgroundView;
     private GiftContainer giftContainer;
     private GiftView giftView;
@@ -178,10 +179,24 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
             if (giftContainer != null) {
                 giftContainer.updateVisibility();
             }
+            if (snowflakesView != null) {
+                snowflakesView.setVisibility(visibility);
+            }
+        }
+
+        @Override
+        public void setClipBounds(Rect clipBounds) {
+            super.setClipBounds(clipBounds);
+            if (snowflakesView != null) {
+                snowflakesView.setClipBounds(clipBounds);
+            }
         }
 
         @Override
         protected void onDraw(Canvas canvas) {
+            if (snowflakesView != null) {
+                snowflakesView.check();
+            }
             if (backgroundDrawable == null || skipBackgroundDrawing) {
                 if (giftContainer != null) {
                     giftContainer.hide();
@@ -264,7 +279,6 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
                         canvas.clipRect(0, actionBarHeight, width, getMeasuredHeight() - bottomClip);
                         drawable.setBounds(x, y, x + width, y + height);
                         drawable.draw(canvas);
-                        checkSnowflake(canvas);
                         canvas.restore();
                         if (a == 1) {
                             placeGift(motionBackgroundDrawable);
@@ -292,7 +306,6 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
                     }
                     drawable.setBounds(0, 0, getMeasuredWidth(), getRootView().getMeasuredHeight());
                     drawable.draw(canvas);
-                    checkSnowflake(canvas);
                     if (bottomClip != 0) {
                         canvas.restore();
                     }
@@ -303,7 +316,6 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
                     }
                     drawable.setBounds(0, backgroundTranslationY, getMeasuredWidth(), backgroundTranslationY + getRootView().getMeasuredHeight());
                     drawable.draw(canvas);
-                    checkSnowflake(canvas);
                     if (bottomClip != 0) {
                         canvas.restore();
                     }
@@ -315,7 +327,6 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
                         canvas.scale(scale, scale);
                         drawable.setBounds(0, 0, (int) Math.ceil(getMeasuredWidth() / scale), (int) Math.ceil(getRootView().getMeasuredHeight() / scale));
                         drawable.draw(canvas);
-                        checkSnowflake(canvas);
                         canvas.restore();
                     } else {
                         int actionBarHeight = (isActionBarVisible() ? ActionBar.getCurrentActionBarHeight() : 0) + (isStatusBarVisible() && occupyStatusBar ? AndroidUtilities.statusBarHeight : 0);
@@ -331,7 +342,6 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
                         canvas.clipRect(0, actionBarHeight, width, getMeasuredHeight() - bottomClip);
                         drawable.setBounds(x, y, x + width, y + height);
                         drawable.draw(canvas);
-                        checkSnowflake(canvas);
                         canvas.restore();
                     }
                 } else {
@@ -352,7 +362,6 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
                     );
 
                     drawable.draw(canvas);
-                    checkSnowflake(canvas);
                     if (bottomClip != 0) {
                         canvas.restore();
                     }
@@ -409,7 +418,7 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
 
     /** The views that draw the wallpaper: they stay in place when the content moves. */
     public boolean isBackgroundChild(View child) {
-        return child != null && (child == backgroundView || child == giftContainer);
+        return child != null && (child == backgroundView || child == giftContainer || child == snowflakesView);
     }
 
     /**
@@ -521,6 +530,7 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
         if (backgroundView == null) {
             addView(backgroundView = new BackgroundView(getContext()), 0, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
             addView(giftContainer = new GiftContainer(getContext()), 1, new FrameLayout.LayoutParams(0, 0, Gravity.TOP | Gravity.LEFT));
+            addView(snowflakesView = new BackgroundSnowflakesView(getContext()), 2, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
             giftView = giftContainer.gift;
             checkLayerType();
         }
@@ -597,8 +607,7 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
         final boolean cache = backgroundDrawable instanceof MotionBackgroundDrawable
             && ((MotionBackgroundDrawable) backgroundDrawable).isStatic()
             && parallaxEffect == null
-            && oldBackgroundDrawable == null
-            && snowflakesEffect == null;
+            && oldBackgroundDrawable == null;
         final int type = cache ? LAYER_TYPE_HARDWARE : LAYER_TYPE_NONE;
         if (backgroundView.getLayerType() != type) {
             backgroundView.setLayerType(type, null);
@@ -734,14 +743,90 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
         }
     }
 
-    private void checkSnowflake(Canvas canvas) {
-        if (backgroundView != null && Theme.canStartHolidayAnimation() && LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND)) {
-            if (snowflakesEffect == null) {
-                snowflakesEffect = new SnowflakesEffect(1);
-                snowflakesEffect.setForcedColor(0xFFFFFFFF);
-            }
-            snowflakesEffect.onDraw(backgroundView, canvas);
+    @Override
+    public void addView(View child, int index, ViewGroup.LayoutParams params) {
+        if (snowflakesView != null && child != snowflakesView && index > 0) {
+            index = Math.max(index, indexOfChild(snowflakesView) + 1);
         }
+        super.addView(child, index, params);
+    }
+
+    private class BackgroundSnowflakesView extends SnowflakesView {
+        BackgroundSnowflakesView(Context context) {
+            super(context, 1);
+        }
+
+        @Override
+        protected boolean shouldDraw() {
+            return backgroundDrawable != null && !skipBackgroundDrawing;
+        }
+
+        @Override
+        protected int getForcedColor() {
+            return getSnowflakesColor();
+        }
+
+        @Override
+        protected void onDraw(@NonNull Canvas canvas) {
+            final int top = (isActionBarVisible() ? ActionBar.getCurrentActionBarHeight() : 0) + (isStatusBarVisible() && occupyStatusBar ? AndroidUtilities.statusBarHeight : 0);
+            canvas.save();
+            canvas.clipRect(0, top, getMeasuredWidth(), getMeasuredHeight() - bottomClip);
+            super.onDraw(canvas);
+            canvas.restore();
+        }
+    }
+
+    private Drawable snowflakesColorDrawable;
+    private int snowflakesColorAverage;
+
+    private int getSnowflakesColor() {
+        Drawable drawable = backgroundDrawable;
+        if (drawable instanceof ChatBackgroundDrawable) {
+            drawable = ((ChatBackgroundDrawable) drawable).getDrawable(true);
+        }
+        final int average;
+        if (drawable instanceof MotionBackgroundDrawable) {
+            final MotionBackgroundDrawable motion = (MotionBackgroundDrawable) drawable;
+            if (motion.getIntensity() < 0) {
+                return 0xFFFFFFFF;
+            }
+            final int[] colors = motion.getColors();
+            int color = colors[0];
+            for (int i = 1; i < colors.length; i++) {
+                if (colors[i] != 0) {
+                    color = AndroidUtilities.getAverageColor(color, colors[i]);
+                }
+            }
+            average = color;
+        } else if (drawable == null) {
+            return 0xFFFFFFFF;
+        } else {
+            if (drawable != snowflakesColorDrawable) {
+                snowflakesColorDrawable = drawable;
+                snowflakesColorAverage = calcSnowflakesAverageColor(drawable);
+            }
+            average = snowflakesColorAverage;
+        }
+        if (Color.alpha(average) == 0 || AndroidUtilities.computePerceivedBrightness(average) < 0.85f) {
+            return 0xFFFFFFFF;
+        }
+        final double[] hsv = AndroidUtilities.rgbToHsv(Color.red(average), Color.green(average), Color.blue(average));
+        final int[] rgb = AndroidUtilities.hsvToRgb(hsv[0], Math.min(1.0, hsv[1] + 0.05 + 0.1 * (1.0 - hsv[1])), hsv[2] * 0.7);
+        return Color.rgb(rgb[0], rgb[1], rgb[2]);
+    }
+
+    private static int calcSnowflakesAverageColor(Drawable drawable) {
+        if (drawable instanceof BitmapDrawable) {
+            return AndroidUtilities.calcBitmapColor(((BitmapDrawable) drawable).getBitmap());
+        } else if (drawable instanceof ColorDrawable) {
+            return ((ColorDrawable) drawable).getColor();
+        } else if (drawable instanceof BackgroundGradientDrawable) {
+            final int[] colors = ((BackgroundGradientDrawable) drawable).getColorsList();
+            if (colors != null && colors.length > 0) {
+                return colors.length > 1 ? AndroidUtilities.getAverageColor(colors[0], colors[1]) : colors[0];
+            }
+        }
+        return 0;
     }
 
     protected boolean useRootView() {

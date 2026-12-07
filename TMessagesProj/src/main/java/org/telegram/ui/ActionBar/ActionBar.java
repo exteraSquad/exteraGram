@@ -56,11 +56,11 @@ import androidx.core.graphics.ColorUtils;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.components.SnowflakesView;
 import com.exteragram.messenger.utils.ui.ActionBarTitleCollapseHelper;
 import com.exteragram.messenger.utils.ui.ChatHeaderUiHelper;
 
 import org.telegram.messenger.AndroidUtilities;
-import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
@@ -79,7 +79,6 @@ import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.SectionsScrollView;
 import org.telegram.ui.Components.SizeNotifierFrameLayout;
-import org.telegram.ui.Components.SnowflakesEffect;
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
 import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
 import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider;
@@ -137,7 +136,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     private View[] actionModeHidingViews;
 
     private boolean supportsHolidayImage;
-    private SnowflakesEffect snowflakesEffect;
+    private SnowflakesView snowflakesView;
     private FireworksEffect fireworksEffect;
     private Paint.FontMetricsInt fontMetricsInt;
     private boolean fireworks;
@@ -617,11 +616,40 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         }
     }
 
+    private void ensureSnowflakesView() {
+        if (snowflakesView != null) {
+            snowflakesView.setVisibility(VISIBLE);
+            snowflakesView.check();
+            return;
+        }
+        snowflakesView = new SnowflakesView(getContext(), 0) {
+            @Override
+            protected boolean shouldDraw() {
+                return supportsHolidayImage && !titleOverlayShown && !actionModeVisible && !LocaleController.isRTL && !fireworks;
+            }
+        };
+        snowflakesView.setOccupyStatusBar(occupyStatusBar);
+        snowflakesView.setClickable(false);
+        snowflakesView.setFocusable(false);
+        snowflakesView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        addView(snowflakesView, 0, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+    }
+
+    public void updateHolidayEffect() {
+        if (snowflakesView != null) {
+            snowflakesView.check();
+        }
+    }
+
     public void setSupportsHolidayImage(boolean value) {
         supportsHolidayImage = value;
         if (supportsHolidayImage) {
             fontMetricsInt = new Paint.FontMetricsInt();
             rect = new Rect();
+            ensureSnowflakesView();
+        } else if (snowflakesView != null) {
+            snowflakesView.setVisibility(GONE);
+            snowflakesView.check();
         }
         invalidate();
     }
@@ -649,15 +677,11 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             Drawable drawable = Theme.getCurrentHolidayDrawable();
             if (drawable != null && drawable.getBounds().contains((int) ev.getX(), (int) ev.getY())) {
                 fireworks ^= true;
-                if (!fireworks || snowflakesEffect == null) {
-                    fireworksEffect = null;
-                    snowflakesEffect = new SnowflakesEffect(0);
-                    snowflakesEffect.occupyStatusBar = this.occupyStatusBar;
-                } else {
-                    snowflakesEffect = null;
-                    fireworksEffect = new FireworksEffect();
+                fireworksEffect = fireworks ? new FireworksEffect() : null;
+                updateHolidayEffect();
+                if (titleTextView[0] != null) {
+                    titleTextView[0].invalidate();
                 }
-                titleTextView[0].invalidate();
                 invalidate();
             }
         }
@@ -665,7 +689,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     }
 
     protected boolean shouldClipChild(View child) {
-        return clipContent && (child == titleTextView[0] || child == titleTextView[1] || child == subtitleTextView || child == menu || child == backButtonImageView || child == additionalSubtitleTextView || child == titlesContainer);
+        return clipContent && (child == titleTextView[0] || child == titleTextView[1] || child == subtitleTextView || child == menu || child == backButtonImageView || child == additionalSubtitleTextView || child == titlesContainer || child == snowflakesView);
     }
 
     @Override
@@ -1186,7 +1210,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         canvas.translate(front ? getWidth() * progress * 0.5f : -getWidth() * 0.4f * (1f - progress), 0);
         for (int i = 0; i < getChildCount(); i++) {
             View ch = getChildAt(i);
-            if ((!hideBackDrawable || ch != backButtonImageView) && ch.getVisibility() == View.VISIBLE && !(ch instanceof ActionBarMenu)) {
+            if ((!hideBackDrawable || ch != backButtonImageView) && ch.getVisibility() == View.VISIBLE && !(ch instanceof ActionBarMenu) && ch != snowflakesView) {
                 canvas.save();
                 canvas.translate(ch.getX(), ch.getY());
                 ch.draw(canvas);
@@ -1209,6 +1233,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             return;
         }
         actionModeVisible = true;
+        updateHolidayEffect();
         checkMenuItemsWidth();
         if (animated) {
             ArrayList<Animator> animators = new ArrayList<>();
@@ -1384,6 +1409,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         }
         actionMode.hideAllPopupMenus();
         actionModeVisible = false;
+        updateHolidayEffect();
         checkMenuItemsWidth();
         ArrayList<Animator> animators = new ArrayList<>();
         animators.add(ObjectAnimator.ofFloat(actionMode, View.ALPHA, 0.0f));
@@ -2231,6 +2257,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     public void onResume() {
         resumed = true;
         updateAttachState();
+        updateHolidayEffect();
     }
 
     protected void onPause() {
@@ -2290,6 +2317,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             }
         }
         titleOverlayShown = title != null;
+        updateHolidayEffect();
         if ((textToSet != null && titleTextView[0] == null) || getMeasuredWidth() == 0 || (titleTextView[0] != null && titleTextView[0].getVisibility() != View.VISIBLE)) {
             createTitleTextView(0);
             if (supportsHolidayImage) {
@@ -2387,6 +2415,9 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
 
     public void setOccupyStatusBar(boolean value) {
         occupyStatusBar = value;
+        if (snowflakesView != null) {
+            snowflakesView.setOccupyStatusBar(occupyStatusBar);
+        }
         if (actionMode != null) {
             actionMode.setPadding(0, occupyStatusBar ? getStatusBarInset() : 0, 0, 0);
         }
@@ -3173,25 +3204,14 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         if (!supportsHolidayImage || titleOverlayShown || LocaleController.isRTL || !Theme.canStartHolidayAnimation()) {
             return false;
         }
-        if (!fireworks && snowflakesEffect == null) {
-            fireworksEffect = null;
-            snowflakesEffect = new SnowflakesEffect(0);
-            snowflakesEffect.occupyStatusBar = this.occupyStatusBar;
-        } else if (fireworks && snowflakesEffect != null) {
-            snowflakesEffect = null;
-            fireworksEffect = new FireworksEffect();
-        }
-
-        if (snowflakesEffect != null) {
-            if (!LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND)) {
-                return false;
+        if (fireworks) {
+            if (fireworksEffect == null) {
+                fireworksEffect = new FireworksEffect();
             }
-            snowflakesEffect.onDraw(this, canvas);
-            return true;
-        } else if (fireworksEffect != null) {
             fireworksEffect.onDraw(this, canvas);
             return true;
         }
+        fireworksEffect = null;
         return false;
     }
 

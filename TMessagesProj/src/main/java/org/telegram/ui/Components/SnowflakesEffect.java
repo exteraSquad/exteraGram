@@ -17,22 +17,25 @@ import android.graphics.Paint;
 import android.os.SystemClock;
 import android.view.View;
 
-import androidx.core.graphics.ColorUtils;
-
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.Utilities;
+import org.telegram.messenger.utils.Choreographer60FpsContent;
 import org.telegram.ui.ActionBar.Theme;
 
 import java.util.ArrayList;
 
 public class SnowflakesEffect {
+    private static final float FADE_IN_MS = 400f;
+    private static final float BAR_FADE_OUT_FRACTION = 0.35f;
+    private static final float MAX_FRAME_MS = 50f;
+    private static final int TARGET_FPS = 60;
+
     private final BatchParticlesDrawHelper.BatchParticlesBuffer batchParticlesBuffer;
     private final Paint batchParticlesPaint;
+    private final int texSize;
 
     private final Paint particlePaint;
-    private final Paint particleThinPaint;
-    private final Paint bitmapPaint = new Paint();
     private int colorKey = Theme.key_actionBarDefaultTitle;
     private int forcedColor;
     private final int viewType;
@@ -40,50 +43,31 @@ public class SnowflakesEffect {
 
     public boolean occupyStatusBar = true;
 
-    Bitmap particleBitmap;
-
     private long lastAnimationTime;
+    private boolean prewarmed;
+    private float spawnAccumulator;
+    private View invalidateTarget;
+    private final Runnable invalidateRunnable = () -> {
+        View target = invalidateTarget;
+        invalidateTarget = null;
+        if (target != null && target.isAttachedToWindow()) {
+            target.invalidate();
+        }
+    };
 
-    private class Particle {
+    private static class Particle {
+        float baseX;
         float x;
         float y;
-        float vx;
-        float vy;
-        float velocity;
-        float alpha;
-        float lifeTime;
-        float currentTime;
+        float speed;
+        float drift;
+        float swayAmplitude;
+        float swayFrequency;
+        float swayPhase;
         float scale;
-        int type;
-        int paintType;
-
-        public void draw(Canvas canvas) {
-            switch (type) {
-                case 0: {
-                    int a = getAlphaComponent(alpha);
-                    if (paintType == 0) {
-                        particlePaint.setAlpha(a);
-                    } else {
-                        particleThinPaint.setAlpha(a);
-                    }
-                    canvas.drawPoint(x, y, paintType == 0 ? particlePaint : particleThinPaint);
-                    break;
-                }
-                case 1:
-                default: {
-                    if (particleBitmap == null) {
-                        particleBitmap = createParticlesBitmap(false);
-                    }
-                    bitmapPaint.setAlpha(getAlphaComponent(alpha));
-                    canvas.save();
-                    canvas.scale(scale, scale, x, y);
-                    canvas.drawBitmap(particleBitmap, x, y, bitmapPaint);
-                    canvas.restore();
-                    break;
-                }
-            }
-
-        }
+        float maxAlpha;
+        float alpha;
+        float age;
     }
 
     private final ArrayList<Particle> particles = new ArrayList<>();
@@ -93,19 +77,14 @@ public class SnowflakesEffect {
 
     public SnowflakesEffect(int viewType) {
         this.viewType = viewType;
-        this.maxCount = viewType == 0 ? 100 : 300;
+        this.maxCount = viewType == 0 ? 50 : 220;
         particlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        particlePaint.setStrokeWidth(dp(2.5f));
-        particlePaint.setStrokeCap(Paint.Cap.ROUND);
-        particlePaint.setStyle(Paint.Style.STROKE);
+        particlePaint.setStyle(Paint.Style.FILL);
 
-        particleThinPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        particleThinPaint.setStrokeWidth(dp(1f));
-        particleThinPaint.setStrokeCap(Paint.Cap.ROUND);
-        particleThinPaint.setStyle(Paint.Style.STROKE);
-
+        texSize = dp(TEXTURE_SIZE_DP);
         if (BatchParticlesDrawHelper.isAvailable()) {
             batchParticlesBuffer = new BatchParticlesDrawHelper.BatchParticlesBuffer(maxCount);
+            batchParticlesBuffer.fillParticleTextureCords(texSize, 0, texSize * 2, texSize);
             batchParticlesPaint = BatchParticlesDrawHelper.createBatchParticlesPaint(createParticlesBitmap(true));
         } else {
             batchParticlesBuffer = null;
@@ -113,10 +92,12 @@ public class SnowflakesEffect {
         }
 
         updateColors();
+    }
 
-        for (int a = 0; a < 20; a++) {
-            freeParticles.add(new Particle());
-        }
+    public void detach() {
+        invalidateTarget = null;
+        Choreographer60FpsContent.getInstance().removeFrameCallbackOnce(invalidateRunnable);
+        lastAnimationTime = 0;
     }
 
     public void setForcedColor(int forcedColor) {
@@ -134,39 +115,70 @@ public class SnowflakesEffect {
         if (this.color != color) {
             this.color = color;
             particlePaint.setColor(color);
-            particleThinPaint.setColor(color);
         }
     }
 
-    private void updateParticles(long dt) {
-        int count = particles.size();
-        for (int a = 0; a < count; a++) {
-            Particle particle = particles.get(a);
-            if (particle.currentTime >= particle.lifeTime) {
+    private float getAreaTop() {
+        return viewType == 0 && occupyStatusBar ? AndroidUtilities.statusBarHeight : 0;
+    }
+
+    private static float averageSpeed() {
+        return dp(38);
+    }
+
+    private void spawn(View parent, float top, float bottom, boolean anywhere) {
+        final Particle particle;
+        if (!freeParticles.isEmpty()) {
+            particle = freeParticles.remove(freeParticles.size() - 1);
+        } else {
+            particle = new Particle();
+        }
+        final float depth = (float) Math.pow(Utilities.fastRandom.nextFloat(), 1.4);
+        particle.scale = AndroidUtilities.lerp(0.6f, 1.8f, depth);
+        particle.speed = dpf2(AndroidUtilities.lerp(22f, 60f, depth)) * (0.9f + 0.2f * Utilities.fastRandom.nextFloat());
+        particle.maxAlpha = AndroidUtilities.lerp(0.45f, 1f, depth);
+        particle.swayAmplitude = dpf2(AndroidUtilities.lerp(3f, 10f, depth)) * (0.5f + 0.5f * Utilities.fastRandom.nextFloat());
+        particle.swayFrequency = (float) (Math.PI * 2 / (2500 + Utilities.fastRandom.nextInt(2500)));
+        particle.swayPhase = (float) (Math.PI * 2 * Utilities.fastRandom.nextFloat());
+        particle.drift = dp(6) * (Utilities.fastRandom.nextFloat() * 2 - 1);
+        particle.baseX = Utilities.fastRandom.nextFloat() * parent.getMeasuredWidth();
+        particle.x = particle.baseX;
+        particle.y = anywhere ? top + Utilities.fastRandom.nextFloat() * (bottom - top) : top - dp(2) * particle.scale;
+        particle.age = 0;
+        particle.alpha = 0;
+        particles.add(particle);
+    }
+
+    private void updateParticles(float dt, float top, float bottom, float width) {
+        final float fadeOutStart = bottom - (bottom - top) * BAR_FADE_OUT_FRACTION;
+        for (int a = particles.size() - 1; a >= 0; a--) {
+            final Particle particle = particles.get(a);
+            particle.age += dt;
+            particle.y += particle.speed * dt / 1000f;
+            particle.baseX += particle.drift * dt / 1000f;
+            particle.x = particle.baseX + (float) Math.sin(particle.swayPhase + particle.age * particle.swayFrequency) * particle.swayAmplitude;
+
+            final float margin = dp(4) * particle.scale;
+            final boolean gone;
+            float alpha = particle.maxAlpha * Math.min(1f, particle.age / FADE_IN_MS);
+            if (viewType == 0) {
+                if (particle.y > fadeOutStart) {
+                    alpha *= Math.max(0f, (bottom - particle.y) / (bottom - fadeOutStart));
+                }
+                gone = particle.y >= bottom;
+            } else {
+                gone = particle.y - margin > bottom;
+            }
+            if (gone || particle.x < -margin - particle.swayAmplitude * 2 || particle.x > width + margin + particle.swayAmplitude * 2) {
+                final int last = particles.size() - 1;
+                particles.set(a, particles.get(last));
+                particles.remove(last);
                 if (freeParticles.size() < 40) {
                     freeParticles.add(particle);
                 }
-                particles.remove(a);
-                a--;
-                count--;
                 continue;
             }
-            if (viewType == 0) {
-                if (particle.currentTime < 200.0f) {
-                    particle.alpha = AndroidUtilities.accelerateInterpolator.getInterpolation(particle.currentTime / 200.0f);
-                } else {
-                    particle.alpha = 1.0f - AndroidUtilities.decelerateInterpolator.getInterpolation((particle.currentTime - 200.0f) / (particle.lifeTime - 200.0f));
-                }
-            } else {
-                if (particle.currentTime < 200.0f) {
-                    particle.alpha = AndroidUtilities.accelerateInterpolator.getInterpolation(particle.currentTime / 200.0f);
-                } else if (particle.lifeTime - particle.currentTime < 2000) {
-                    particle.alpha = AndroidUtilities.decelerateInterpolator.getInterpolation((particle.lifeTime - particle.currentTime) / 2000);
-                }
-            }
-            particle.x += particle.vx * particle.velocity * dt / 500.0f;
-            particle.y += particle.vy * particle.velocity * dt / 500.0f;
-            particle.currentTime += dt;
+            particle.alpha = alpha;
         }
     }
 
@@ -174,89 +186,63 @@ public class SnowflakesEffect {
         if (parent == null || canvas == null || !LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND)) {
             return;
         }
-        updateColors(); // cheap (cached), follows theme switches: owners never call it
+        final int width = parent.getMeasuredWidth();
+        final int height = parent.getMeasuredHeight();
+        if (width <= 0 || height <= 0) {
+            return;
+        }
+        updateColors();
 
-        final float parentArea = Math.max(1, parent.getMeasuredWidth() * parent.getMeasuredHeight());
-        final float screenArea = Math.max(1, AndroidUtilities.displaySize.x * AndroidUtilities.displaySize.y);
+        final float top = getAreaTop();
+        final float bottom = viewType == 0 ? Math.max(top + 1, height) : height;
+
+        final float parentArea = Math.max(1, (float) width * height);
+        final float screenArea = Math.max(1, (float) AndroidUtilities.displaySize.x * AndroidUtilities.displaySize.y);
         final float areaScale = viewType == 1 ? Math.max(0.12f, Math.min(1.0f, parentArea / screenArea)) : 1.0f;
-        final int targetMaxCount = Math.max(1, Math.round(maxCount * areaScale));
-        final int createPerFrame = Math.max(1, Math.round((viewType == 0 ? 1 : 10) * areaScale));
+        final int targetCount = Math.min(maxCount, Math.max(1, Math.round(maxCount * areaScale)));
 
+        final long now = SystemClock.elapsedRealtime();
+        final float dt = lastAnimationTime == 0 ? 0 : Utilities.clamp((float) (now - lastAnimationTime), MAX_FRAME_MS, 0f);
+        lastAnimationTime = now;
+
+        if (!prewarmed) {
+            prewarmed = true;
+            for (int i = 0; i < targetCount; i++) {
+                spawn(parent, top, bottom, true);
+            }
+        }
+
+        updateParticles(dt, top, bottom, width);
+
+        final float spawnPerMs = targetCount * averageSpeed() / Math.max(1f, bottom - top) / 1000f;
+        spawnAccumulator += spawnPerMs * dt;
+        while (spawnAccumulator >= 1f) {
+            spawnAccumulator -= 1f;
+            if (particles.size() < targetCount) {
+                spawn(parent, top, bottom, false);
+            }
+        }
+
+        final int count = Math.min(particles.size(), maxCount);
         if (batchParticlesBuffer != null) {
-            final int count = Math.min(targetMaxCount, particles.size());
-            final int texSize = dp(TEXTURE_SIZE_DP);
-
             for (int a = 0; a < count; a++) {
-                Particle particle = particles.get(a);
-                final float x = particle.x, y = particle.y;
-                final float h = particle.type == 0 ? (texSize / 2f) : (texSize / 2f * particle.scale);
-                final float tx = particle.type == 0 ? texSize : 0;
-
-                batchParticlesBuffer.setParticleColor(a, ColorUtils.setAlphaComponent(color, getAlphaComponent(particle.alpha)));
-                batchParticlesBuffer.setParticleVertexCords(a, x - h, y - h, x + h, y + h);
-                batchParticlesBuffer.setParticleTextureCords(a, tx, 0, tx + texSize, texSize);
+                final Particle particle = particles.get(a);
+                final float h = texSize / 2f * particle.scale;
+                batchParticlesBuffer.setParticleColor(a, (color & 0x00FFFFFF) | (getAlphaComponent(particle.alpha) << 24));
+                batchParticlesBuffer.setParticleVertexCords(a, particle.x - h, particle.y - h, particle.x + h, particle.y + h);
             }
             BatchParticlesDrawHelper.draw(canvas, batchParticlesBuffer, count, batchParticlesPaint);
         } else {
-            final int count = particles.size();
+            final float radius = dpf2(0.75f);
             for (int a = 0; a < count; a++) {
-                Particle particle = particles.get(a);
-                particle.draw(canvas);
+                final Particle particle = particles.get(a);
+                particlePaint.setAlpha(getAlphaComponent(particle.alpha));
+                canvas.drawCircle(particle.x, particle.y, radius * particle.scale, particlePaint);
             }
         }
 
-        if (particles.size() < targetMaxCount) {
-            for (int i = 0; i < createPerFrame; i++) {
-                if (particles.size() < targetMaxCount && Utilities.random.nextFloat() > 0.7f) {
-                    int statusBarHeight = occupyStatusBar ? AndroidUtilities.statusBarHeight : 0;
-                    float cx = Utilities.random.nextFloat() * parent.getMeasuredWidth();
-                    float cy;
-                    if (viewType == 0) {
-                        cy = statusBarHeight + Utilities.random.nextFloat() * (parent.getMeasuredHeight() - dp(20) - statusBarHeight);
-                    } else {
-                        cy = Utilities.random.nextFloat() * (parent.getMeasuredHeight());
-                    }
-
-                    int angle = Utilities.random.nextInt(40) - 20 + 90;
-                    float vx = (float) Math.cos(Math.PI / 180.0 * angle);
-                    float vy = (float) Math.sin(Math.PI / 180.0 * angle);
-
-                    Particle newParticle;
-                    if (!freeParticles.isEmpty()) {
-                        newParticle = freeParticles.get(0);
-                        freeParticles.remove(0);
-                    } else {
-                        newParticle = new Particle();
-                    }
-                    newParticle.x = cx;
-                    newParticle.y = cy;
-
-                    newParticle.vx = vx;
-                    newParticle.vy = vy;
-
-                    newParticle.alpha = 0.0f;
-                    newParticle.currentTime = 0;
-
-                    newParticle.scale = Utilities.random.nextFloat() * 1.2f;
-                    newParticle.type = 0; // force 0 bruuuuuuuh Utilities.random.nextInt(2);
-                    newParticle.paintType = Utilities.random.nextInt(2);
-
-                    if (viewType == 0) {
-                        newParticle.lifeTime = 2000 + Utilities.random.nextInt(100);
-                    } else {
-                        newParticle.lifeTime = 3000 + Utilities.random.nextInt(2000);
-                    }
-                    newParticle.velocity = 20.0f + Utilities.random.nextFloat() * 4.0f;
-                    particles.add(newParticle);
-                }
-            }
-        }
-
-        long newTime = SystemClock.elapsedRealtime();
-        long dt = Utilities.clamp(newTime - lastAnimationTime, 17, 0);
-        updateParticles(dt);
-        lastAnimationTime = newTime;
-        parent.invalidate();
+        invalidateTarget = parent;
+        Choreographer60FpsContent.getInstance().addFrameCallbackOnce(invalidateRunnable, TARGET_FPS);
     }
 
     private static int getAlphaComponent(float alpha) {
