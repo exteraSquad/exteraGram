@@ -52,7 +52,6 @@ object PluginAnalyzer {
         val filePath: String,
         val name: String,
         val previousPath: String?,
-        val useCache: Boolean,
     )
 
     class Result(
@@ -313,7 +312,7 @@ object PluginAnalyzer {
         if (task.cancelled) {
             return Result(STATUS_FAILED, snapshot, sha256 = sha256)
         }
-        if (request.useCache && request.previousPath == null) {
+        if (request.previousPath == null) {
             cachedReport(sha256, request.name)?.let { return Result(STATUS_DONE, snapshot, report = it, sha256 = sha256) }
         }
         if (!isInstalled) {
@@ -346,7 +345,7 @@ object PluginAnalyzer {
                 data.writeString(snapshot.absolutePath)
                 data.writeString(request.name)
                 data.writeString(sha256)
-                data.writeInt(if (request.useCache && trial == null) 1 else 0)
+                data.writeInt(if (trial == null) 1 else 0)
             }) { reply ->
                 when (reply.readInt()) {
                     PluginAnalyzerService.STATUS_OK -> {

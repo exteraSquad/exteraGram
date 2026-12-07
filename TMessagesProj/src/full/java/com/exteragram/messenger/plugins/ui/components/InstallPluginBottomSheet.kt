@@ -447,7 +447,6 @@ class InstallPluginBottomSheet(
             filePath = params.filePath,
             name = File(params.filePath).name,
             previousPath = installedPath,
-            useCache = params.trusted,
         )
         analysisTask = PluginAnalyzer.analyze(request) { result ->
             analysisTask = null
@@ -518,7 +517,7 @@ class InstallPluginBottomSheet(
             (analysisSection.maxSeverity >= AnalyzerReport.SEVERITY_CRITICAL || analysisSection.isIncomplete)
 
     private fun applyButtonState(animated: Boolean): Unit = button.run {
-        updateColors()
+        updateColors(resourcesProvider)
         val disabledColor = ColorUtils.compositeColors(
             ColorUtils.setAlphaComponent(
                 getThemedColor(Theme.key_featuredStickers_addButton),

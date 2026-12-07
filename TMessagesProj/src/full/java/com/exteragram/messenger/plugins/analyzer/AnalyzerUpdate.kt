@@ -217,7 +217,8 @@ internal class AnalyzerUpdateStore(private val context: Context) {
 
     fun canOffer(release: Long, includeRejected: Boolean): Boolean {
         val floor = (ledger ?: return false).floor
-        return release > bundledRelease && (floor == null || release > floor.release) && isNewer(release) &&
+        val reinstall = floor != null && release == floor.release && state.active == null && state.pending == null
+        return release > bundledRelease && (floor == null || release > floor.release || reinstall) && isNewer(release) &&
             (includeRejected || release !in state.rejectedReleases)
     }
 
