@@ -6565,7 +6565,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             }
         } else if (currentMessageObject != null && currentMessageObject.hasMediaSpoilers() && SpoilerEffect2.supports()) {
             mediaSpoilerEffect2 = makeSpoilerEffect();
-            if (mediaSpoilerEffect2Index != null && mediaSpoilerEffect2 != null) {
+            if (mediaSpoilerEffect2 != null && mediaSpoilerEffect2Index != null) {
                 mediaSpoilerEffect2.reassignAttach(this, mediaSpoilerEffect2Index);
             }
         }

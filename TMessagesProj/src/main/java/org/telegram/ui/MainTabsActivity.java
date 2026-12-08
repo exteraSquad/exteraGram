@@ -492,7 +492,13 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                         }
                         checkUnreadCount(true);
                     })
-                    .add(R.drawable.msg_settings, getString(R.string.FeedSettings), () -> presentFragment(new FeedChannelsActivity()))
+                    .add(R.drawable.msg_settings, getString(newsShown ? R.string.NewsSettings : R.string.FeedSettings), () -> {
+                        if (newsShown) {
+                            openNewsSettings();
+                        } else {
+                            presentFragment(new FeedChannelsActivity());
+                        }
+                    })
                     .setGravity(Gravity.CENTER_HORIZONTAL)
                     .translate(0, -dp(4))
                     .setScrimViewBackground(MainTabsUiHelper.createMainTabsScrimBackground(resourceProvider, false))
@@ -615,6 +621,18 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             final int feedUnreadCount = newsShown ? 0 : FeedController.getInstance(currentAccount).getUnreadCount();
             tabs[INDEX_NEWS].setCounter(feedUnreadCount > 0 ? LocaleController.formatNumber(feedUnreadCount, ',') : null, false, animated);
         }
+    }
+
+    /** [NEWS-SETTINGS] A long press on News opens its settings, through the feed when it is open (it follows a change). */
+    private void openNewsSettings() {
+        for (int a = 0, N = fragmentsArr.size(); a < N; a++) {
+            final BaseFragment fragment = fragmentsArr.valueAt(a).fragment;
+            if (fragment instanceof NewsActivity) {
+                ((NewsActivity) fragment).openNewsSettings();
+                return;
+            }
+        }
+        presentFragment(new NewsSettingsActivity(null));
     }
 
     public boolean openCallsSelector(View anchor) {
