@@ -66,6 +66,11 @@ public final class AnimatedFileDrawable extends BitmapDrawable implements Animat
     private boolean PRERENDER_FRAME;
 
     private long lastFrameTime;
+
+    private static final long WEBM_SWAP_REANCHOR_MS = 100;
+    private long nextSwapDeadline;
+    private boolean swapDeadlineAnchored;
+
     private int lastTimeStamp;
     private int invalidateAfter = 50;
     private final int[] metaData = new int[8];
@@ -155,6 +160,9 @@ public final class AnimatedFileDrawable extends BitmapDrawable implements Animat
         if (pendingSeekToUI >= 0 && pendingSeekTo == -1) {
             pendingSeekToUI = -1;
             invalidateAfter = 0;
+            if (isWebmSticker && !PRERENDER_FRAME) {
+                swapDeadlineAnchored = false;
+            }
         }
         scheduleNextGetFrame();
         invalidateInternal();
@@ -270,19 +278,48 @@ public final class AnimatedFileDrawable extends BitmapDrawable implements Animat
         }
         backgroundBuffer = null;
 
+        if (isWebmSticker && !PRERENDER_FRAME && discardFrameBeforeSeek()) {
+            isRestarted = false;
+            scheduleNextGetFrame();
+            return;
+        }
+
         if (isRestarted) {
             isRestarted = false;
             repeatCount++;
             checkRepeat();
         }
 
-        if (metaData[3] < lastTimeStamp) {
+        final boolean wrapped = metaData[3] < lastTimeStamp;
+        final int previousTimeStamp = lastTimeStamp;
+        if (wrapped) {
             lastTimeStamp = startTime > 0 ? (int) (startTime * 1000) : 0;
         }
-        if (metaData[3] - lastTimeStamp != 0) {
-            invalidateAfter = metaData[3] - lastTimeStamp;
+        final int frameDuration = metaData[3] - lastTimeStamp;
+        if (frameDuration != 0) {
+            invalidateAfter = frameDuration;
             if (limitFps && invalidateAfter < 32) {
                 invalidateAfter = 32;
+            }
+        }
+        if (isWebmSticker && !PRERENDER_FRAME) {
+            if (pendingSeekToUI >= 0) {
+                swapDeadlineAnchored = false;
+            } else if (swapDeadlineAnchored && renderingBuffer != null) {
+                int duration = frameDuration;
+                if (wrapped && loop) {
+                    final int playbackEnd = endTime > 0 ? (int) (endTime * 1000) : metaData[4];
+                    duration += Math.max(0, playbackEnd - previousTimeStamp);
+                    if (duration <= 0 && invalidateAfter > 0) {
+                        duration = invalidateAfter;
+                    }
+                }
+                if (limitFps && duration > 0 && duration < 32) {
+                    duration = 32;
+                }
+                if (duration > 0) {
+                    nextSwapDeadline += duration;
+                }
             }
         }
         if (pendingSeekToUI >= 0 && pendingSeekTo == -1) {
@@ -462,6 +499,9 @@ public final class AnimatedFileDrawable extends BitmapDrawable implements Animat
 
     @UiThread
     private void uiStartTaskImpl() {
+        if (isWebmSticker && !PRERENDER_FRAME) {
+            swapDeadlineAnchored = false;
+        }
         for (View view : secondParentViews) {
             view.invalidate();
         }
@@ -676,6 +716,25 @@ public final class AnimatedFileDrawable extends BitmapDrawable implements Animat
                 }
             }
         }
+        if (isWebmSticker && !PRERENDER_FRAME && bitmapsCache == null) {
+            AndroidUtilities.executeOnUIThread(() -> {
+                if (discardFrameBeforeSeek()) {
+                    scheduleNextGetFrame();
+                }
+            });
+        }
+    }
+
+    @UiThread
+    private boolean discardFrameBeforeSeek() {
+        if (isRecycled || bitmapsCache != null || pendingSeekTo < 0 || loadFrameTask != null || nextRenderingBuffer == null) {
+            return false;
+        }
+        unusedBuffers.add(nextRenderingBuffer);
+        nextRenderingBuffer = null;
+        swapDeadlineAnchored = false;
+        singleFrameDecoded = false;
+        return true;
     }
 
     public void seekToSync(long ms) {
@@ -1325,14 +1384,22 @@ public final class AnimatedFileDrawable extends BitmapDrawable implements Animat
 
     @UiThread
     private void updateCurrentFrameInternal(long now, boolean updateInBackground) {
-        // final boolean canSwapBuffers = Math.abs(now - lastFrameTime) >= invalidateAfter;
         final boolean canSwapBuffers = swapBuffersAllowedByChoreographer
             || !isRunning && decodeSingleFrame;
+        final boolean canSwap;
+        if (isWebmSticker && !PRERENDER_FRAME) {
+            now = android.os.SystemClock.uptimeMillis();
+            canSwap = swapBuffersAllowedByChoreographer
+                && (!swapDeadlineAnchored
+                    || now + getWebmSwapHalfTickMs() >= nextSwapDeadline);
+        } else {
+            canSwap = canSwapBuffers;
+        }
 
         if (isRunning) {
             if (renderingBuffer == null && nextRenderingBuffer == null) {
                 scheduleNextGetFrame();
-            } else if (nextRenderingBuffer != null && (renderingBuffer == null || (canSwapBuffers && !skipFrameUpdate && pendingSeekToUI < 0))) {
+            } else if (nextRenderingBuffer != null && (renderingBuffer == null || (canSwap && !skipFrameUpdate && pendingSeekToUI < 0))) {
                 swapBuffers(now);
                 scheduleNextGetFrame();
             }
@@ -1340,6 +1407,11 @@ public final class AnimatedFileDrawable extends BitmapDrawable implements Animat
             swapBuffers(now);
             scheduleNextGetFrame();
         }
+    }
+
+    private long getWebmSwapHalfTickMs() {
+        final int fps = Math.max(1, Math.min(metaData[5], 60));
+        return 500L / fps;
     }
 
     @UiThread
@@ -1352,6 +1424,12 @@ public final class AnimatedFileDrawable extends BitmapDrawable implements Animat
         nextRenderingBuffer2 = null;
         lastFrameTime = now;
         swapBuffersAllowedByChoreographer = false;
+        if (isWebmSticker && !PRERENDER_FRAME) {
+            if (!swapDeadlineAnchored || now - nextSwapDeadline > WEBM_SWAP_REANCHOR_MS) {
+                nextSwapDeadline = now;
+                swapDeadlineAnchored = true;
+            }
+        }
     }
 
     public int getFps() {
