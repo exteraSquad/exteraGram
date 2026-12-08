@@ -197,7 +197,6 @@
     <string name="DividerStyleHidden">מוסתר</string>
     <string name="DividerStyleLine">קו</string>
     <string name="DividerStyleSegments">קטעים</string>
-    <string name="UseSystemFonts">השתמש בגופן המערכת</string>
     <string name="UseSystemEmoji">השתמש באימוג\'ים של המערכת</string>
     <string name="NewLoadingStyle">סגנון טעינה</string>
     <string name="NewSliderStyle">סגנון מחוון</string>

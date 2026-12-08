@@ -37,7 +37,6 @@
     <string name="BlurOptions">模糊選項</string>
     <string name="ForceSnow">強制「雪花」</string>
     <string name="ForceSnowInfo">「雪花」也會出現在動作列和聊天背景中。</string>
-    <string name="UseSystemFonts">使用系統字型</string>
     <string name="UseSystemEmoji">使用系統表情符號</string>
     <string name="NewSwitchStyle">開關樣式</string>
     <!-- General -->

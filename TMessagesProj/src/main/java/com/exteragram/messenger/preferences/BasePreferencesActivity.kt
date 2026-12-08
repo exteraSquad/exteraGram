@@ -430,27 +430,36 @@ abstract class BasePreferencesActivity : BaseFragment() {
     ) {
         showDialog(object : ShareAlert(context, null, link, false, link, false, resourceProvider) {
             override fun onSend(dialogIds: LongSparseArray<TLRPC.Dialog>?, count: Int, topic: TLRPC.TL_forumTopic?, showToast: Boolean) {
-                if (!showToast) return
-
-                val messageText: CharSequence = when {
-                    dialogIds?.size() == 1 -> {
-                        val dialogId = dialogIds.valueAt(0).id
-                        if (dialogId == 0L || dialogId == userConfig.clientUserId)
-                            AndroidUtilities.replaceSingleTag(getString(savedMessagesRes), -1, AndroidUtilities.REPLACING_TAG_TYPE_LINKBOLD, SavedMessagesController::openSavedMessages)
-                        else
-                            AndroidUtilities.replaceSingleTag(formatString(userRes, messagesController.getPeerName(dialogId, true)), -1, AndroidUtilities.REPLACING_TAG_TYPE_LINKBOLD) {
-                                this@BasePreferencesActivity.presentFragment(ChatActivity.of(dialogId))
-                            }
-                    }
-                    else -> AndroidUtilities.replaceTags(formatString(chatsRes, LocaleController.formatPluralString("Chats", count)))
-                }
-
-                BulletinFactory.of(this@BasePreferencesActivity).createSimpleBulletin(R.raw.forward, messageText, 2).apply {
-                    hideAfterBottomSheet = false
-                    show(true)
-                }
+                if (showToast) showSentBulletin(dialogIds, savedMessagesRes, userRes, chatsRes)
             }
         })
+    }
+
+    fun showSentBulletin(
+        dialogIds: LongSparseArray<TLRPC.Dialog>?,
+        @StringRes savedMessagesRes: Int,
+        @StringRes userRes: Int,
+        @StringRes chatsRes: Int,
+        top: Boolean = true,
+    ) {
+        if (dialogIds == null || dialogIds.size() == 0) return
+
+        val messageText: CharSequence = if (dialogIds.size() == 1) {
+            val dialogId = dialogIds.keyAt(0)
+            if (dialogId == 0L || dialogId == userConfig.clientUserId)
+                AndroidUtilities.replaceSingleTag(getString(savedMessagesRes), -1, AndroidUtilities.REPLACING_TAG_TYPE_LINKBOLD, SavedMessagesController::openSavedMessages)
+            else
+                AndroidUtilities.replaceSingleTag(formatString(userRes, messagesController.getPeerName(dialogId, true)), -1, AndroidUtilities.REPLACING_TAG_TYPE_LINKBOLD) {
+                    presentFragment(ChatActivity.of(dialogId))
+                }
+        } else {
+            AndroidUtilities.replaceTags(formatString(chatsRes, LocaleController.formatPluralString("Chats", dialogIds.size())))
+        }
+
+        BulletinFactory.of(this).createSimpleBulletin(R.raw.forward, messageText, 2).apply {
+            hideAfterBottomSheet = false
+            show(top)
+        }
     }
 
     @Deprecated("Deprecated in Java")

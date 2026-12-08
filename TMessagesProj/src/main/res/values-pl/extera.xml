@@ -203,7 +203,6 @@
     <string name="DividerStyleHidden">Ukryty</string>
     <string name="DividerStyleLine">Linia</string>
     <string name="DividerStyleSegments">Segmenty</string>
-    <string name="UseSystemFonts">Używaj systemowych czcionek</string>
     <string name="UseSystemEmoji">Używaj systemowych emoji</string>
     <string name="NewLoadingStyle">Styl wczytywania</string>
     <string name="NewSliderStyle">Styl suwaka</string>

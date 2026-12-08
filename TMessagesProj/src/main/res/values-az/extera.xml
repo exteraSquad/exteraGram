@@ -37,7 +37,6 @@
     <string name="BlurOptions">Bulanıqlıq Seçimləri</string>
     <string name="ForceSnow">Məcburi qar yağışı</string>
     <string name="ForceSnowInfo">Qar yağışı paneli, çəkməcə və söhbətlərin fonunda görünəcək.</string>
-    <string name="UseSystemFonts">Sistem şriftini istifadə et</string>
     <string name="UseSystemEmoji">Sistem emojisini istifadə et</string>
     <string name="NewSwitchStyle">keçid üslubu</string>
     <!-- General -->

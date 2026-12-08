@@ -188,7 +188,6 @@
     <string name="DividerStyleHidden">Oculto</string>
     <string name="DividerStyleLine">Linha</string>
     <string name="DividerStyleSegments">Segmentos</string>
-    <string name="UseSystemFonts">Usar fontes do sistema</string>
     <string name="UseSystemEmoji">Usar emojis do sistema</string>
     <string name="NewLoadingStyle">Estilo do Carregamento</string>
     <string name="NewSliderStyle">Estilo do Slider</string>

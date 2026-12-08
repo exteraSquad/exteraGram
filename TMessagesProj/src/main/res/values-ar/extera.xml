@@ -176,7 +176,6 @@
     <string name="DividerStyleHidden">مخفي</string>
     <string name="DividerStyleLine">خط</string>
     <string name="DividerStyleSegments">قطاعات</string>
-    <string name="UseSystemFonts">استخدام خطوط النظام</string>
     <string name="UseSystemEmoji">استخدام رموز النظام التعبيرية</string>
     <string name="NewLoadingStyle">تحميل المظهر</string>
     <string name="NewSliderStyle">نمط شريط التمرير</string>

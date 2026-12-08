@@ -337,7 +337,6 @@
     <string name="DividerStyleHidden">Прихований</string>
     <string name="DividerStyleLine">Лінія</string>
     <string name="DividerStyleSegments">Сегменти</string>
-    <string name="UseSystemFonts">Системні шрифти</string>
     <string name="UseSystemEmoji">Системні емодзі</string>
     <string name="NewLoadingStyle">Індикатори завантаження</string>
     <string name="NewSliderStyle">Стиль слайдера</string>

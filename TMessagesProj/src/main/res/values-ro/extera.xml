@@ -185,7 +185,6 @@
     <string name="DividerStyleHidden">Ascuns</string>
     <string name="DividerStyleLine">Linie</string>
     <string name="DividerStyleSegments">Segmente</string>
-    <string name="UseSystemFonts">Utilizează fonturile sistemului</string>
     <string name="UseSystemEmoji">Utilizează emoji de sistem</string>
     <string name="NewLoadingStyle">Stil de încărcare</string>
     <string name="NewSliderStyle">Stil cursor</string>

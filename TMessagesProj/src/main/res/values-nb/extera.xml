@@ -185,7 +185,6 @@
     <string name="DividerStyleHidden">Skjult</string>
     <string name="DividerStyleLine">Linje</string>
     <string name="DividerStyleSegments">Segmenter</string>
-    <string name="UseSystemFonts">Bruk systemfonter</string>
     <string name="UseSystemEmoji">Bruk system-emoji</string>
     <string name="NewLoadingStyle">Lastestil</string>
     <string name="NewSliderStyle">Glidebryterstil</string>

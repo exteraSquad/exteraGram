@@ -379,6 +379,78 @@
     <string name="IconPackErrorCompressionRatioTooHigh">Icon pack archive is compressed too aggressively.</string>
     <string name="IconPackErrorStorage">Couldn\'t save icon pack.</string>
 
+    <!-- Fonts -->
+    <string name="Fonts">Fonts</string>
+    <string name="FontsApp">App Font</string>
+    <string name="FontBuiltIn">Built-in</string>
+    <string name="FontSystem">System</string>
+    <string name="FontsCustom">My Fonts</string>
+    <string name="FontAdd">Add Font</string>
+    <string name="FontFromFile">From File</string>
+    <string name="FontFromGoogle">From Google Fonts</string>
+    <string name="FontsInfo">TTF and OTF files are supported. To add several styles of one family, select all of its files at once. Hold a font to change its styles, share it or delete it.</string>
+    <string name="FontNoCyrillic">This font has no Cyrillic letters. Russian text is shown in the system font.</string>
+    <string name="FontNoCyrillicShort">No Cyrillic</string>
+    <string name="FontNoCyrillicFallback">This font has no Cyrillic letters. Russian text is shown in the system font. **Add a fallback font >**</string>
+    <string name="FontFallbacks">Fallback Fonts</string>
+    <string name="FontAddFallback">Add Fallback Font</string>
+    <string name="FontFallbacksInfo">Fallback fonts are used for characters this font doesn\'t have, in the order shown. Hold and drag a font to move it.</string>
+    <string name="FontFallbackNoFonts">Install another font to use it as a fallback.</string>
+    <string name="FontVariable">Variable</string>
+    <string name="FontStyles_one">%1$d style</string>
+    <string name="FontStyles_two">%1$d styles</string>
+    <string name="FontStyles_few">%1$d styles</string>
+    <string name="FontStyles_many">%1$d styles</string>
+    <string name="FontStyles_other">%1$d styles</string>
+    <string name="FontsCount_one">%1$d font</string>
+    <string name="FontsCount_two">%1$d fonts</string>
+    <string name="FontsCount_few">%1$d fonts</string>
+    <string name="FontsCount_many">%1$d fonts</string>
+    <string name="FontsCount_other">%1$d fonts</string>
+    <string name="FontChanged">Font changed.</string>
+    <string name="FontStyles">Styles</string>
+    <string name="FontAddStyle">Add Style</string>
+    <string name="FontStylesInfo">The line under each style shows which text it is used for. The app picks styles on its own, and missing ones are synthesized.</string>
+    <string name="FontRoleRegular">Regular text</string>
+    <string name="FontRoleBold">Bold text</string>
+    <string name="FontRoleItalic">Italic text</string>
+    <string name="FontRoleBoldItalic">Bold italic text</string>
+    <string name="FontRoleAll">All text</string>
+    <string name="FontRoleUnused">Not used</string>
+    <string name="FontInstall">Install Font</string>
+    <string name="FontInstallMany">Install Fonts</string>
+    <string name="FontAddStyles">Add Styles</string>
+    <string name="FontApplyAfterInstall">Apply After Installation</string>
+    <string name="FontInstalled">Font **%1$s** installed.</string>
+    <string name="FontUpdated">Font **%1$s** updated.</string>
+    <string name="FontsInstalled">Fonts installed.</string>
+    <string name="FontPreviewIncoming">How do you like the new font? Here is **bold**, here is __italic__, and a link: exteragram.app</string>
+    <string name="FontPreviewOutgoing">The quick brown fox jumps over the lazy dog. 0123456789</string>
+    <string name="FontImportFailed">This file is not a font.</string>
+    <string name="FontImportSkipped">Some files were not added: only TTF and OTF fonts are supported.</string>
+    <string name="FontErrorWebFont">WOFF and WOFF2 web fonts are not supported. Use a TTF or OTF file.</string>
+    <string name="FontErrorCollection">TTC font collections are not supported. Use a TTF or OTF file.</string>
+    <string name="FontErrorTooLarge">The font file is too large.</string>
+    <string name="FontErrorUnsupported">This Android version can\'t load this font.</string>
+    <string name="GoogleFonts" translatable="false">Google Fonts</string>
+    <string name="GoogleFontsInfo">The catalog and the font files are downloaded from Google servers.</string>
+    <string name="GoogleFontsLoadFailed">Couldn\'t load the catalog.</string>
+    <string name="GoogleFontsDownloadFailed">Couldn\'t download the font.</string>
+    <string name="GoogleFontsCyrillicOnly">Cyrillic Only</string>
+    <string name="FontInstalledLabel">Installed</string>
+    <string name="FontCategoryAll">All Categories</string>
+    <string name="FontCategorySans">Sans Serif</string>
+    <string name="FontCategorySerif">Serif</string>
+    <string name="FontCategoryDisplay">Display</string>
+    <string name="FontCategoryHandwriting">Handwriting</string>
+    <string name="FontCategoryMonospace">Monospace</string>
+    <string name="FontShare">Share Font</string>
+    <string name="FontSentToSavedMessages">Font sent to **Saved Messages**.</string>
+    <string name="FontSentToUser">Font sent to **%1$s**.</string>
+    <string name="FontSentToChats">Font sent to **%1$s**.</string>
+    <string name="DeleteFont">Delete Font</string>
+    <string name="DeleteFontInfo">Are you sure you want to delete **%1$s**?</string>
+
     <!-- App Icons -->
     <string name="IconPack">Icon Pack</string>
     <string name="AppIconMonet" translatable="false">Monet</string>
@@ -421,7 +493,6 @@
     <string name="DividerStyleHidden">Hidden</string>
     <string name="DividerStyleLine">Line</string>
     <string name="DividerStyleSegments">Segments</string>
-    <string name="UseSystemFonts">Use System Fonts</string>
     <string name="UseSystemEmoji">Use System Emoji</string>
     <string name="NewLoadingStyle">Loading Style</string>
     <string name="NewSliderStyle">Slider Style</string>

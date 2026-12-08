@@ -2547,11 +2547,7 @@ public class AndroidUtilities {
     public static Typeface getTypeface(String assetPath) {
         return typefaceCache.computeIfAbsent(assetPath, path -> {
             try {
-                if (!ExteraConfig.getUseSystemFonts()) {
-                    return FontUtils.getFontFromAssets(path);
-                }
-                var systemTypeface = FontUtils.getSystemTypeface(path);
-                return systemTypeface != null ? systemTypeface : FontUtils.getFontFromAssets(path);
+                return FontUtils.resolveTypeface(path);
             } catch (Exception e) {
                 FileLog.e("Could not get typeface '" + path + "' because " + e.getMessage());
                 return null;

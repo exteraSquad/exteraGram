@@ -84,6 +84,7 @@ public class PreferencesUtils {
             "editingIconPackId",
             "iconPacksLayout",
             "iconPacksHidden",
+            "customFontId",
             "updateScheduleTimestamp",
             "sdkUpdateScheduleTimestamp",
             "selectedService",
@@ -113,6 +114,7 @@ public class PreferencesUtils {
             new BackupItem("pinnedPlugins", Set.class),
             new BackupItem("hideStickerTime", Boolean.class),
             new BackupItem("tabCounter", Boolean.class),
+            new BackupItem("useSystemFonts", Boolean.class),
             new BackupItem("springAnimations", Boolean.class),
             new BackupItem("aospTransitions", Boolean.class),
             new BackupItem("stickerCornerRoundness", Integer.class),
@@ -322,7 +324,8 @@ public class PreferencesUtils {
         return switch (key) {
             case "tabIcons", "tabletMode", "downloadSpeedBoost", "showIdAndDc", "stickerShape", "bottomButton",
                  "videoMessagesCamera", "cameraType", "iconPack", "bottomNavigationBarMode",
-                 "dividerStyle", "glassOutlineStyle", "stickerTimeMode", "transitionAnimation", "splashIconMode" ->
+                 "dividerStyle", "glassOutlineStyle", "stickerTimeMode", "transitionAnimation", "splashIconMode",
+                 "fontMode" ->
                     n >= 0 && n <= 2;
             case "translationProvider" -> n >= 0 && n <= TranslationProviders.getLastIndex();
             case "titleText", "doubleTapSeekDuration", "stickerCornerRoundness" -> n >= 0 && n <= 3;

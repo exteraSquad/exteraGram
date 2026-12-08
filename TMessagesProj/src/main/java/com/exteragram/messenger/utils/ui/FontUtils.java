@@ -14,6 +14,7 @@
 
 package com.exteragram.messenger.utils.ui;
 
+import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -22,8 +23,11 @@ import android.graphics.fonts.Font;
 import android.graphics.fonts.SystemFonts;
 import android.os.Build;
 import android.support.annotation.RequiresApi;
+import android.text.TextUtils;
 
 import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.FontMode;
+import com.exteragram.messenger.fonts.CustomFonts;
 
 import org.lsposed.hiddenapibypass.HiddenApiBypass;
 import org.telegram.messenger.AndroidUtilities;
@@ -40,6 +44,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
 public class FontUtils {
 
@@ -51,13 +56,33 @@ public class FontUtils {
     private static final int WEIGHT_BOLD = 700;
     private static final int WEIGHT_EXTRA_BOLD = 800;
     public static final String SANS_SERIF = "sans-serif";
-    private static final Typeface SYSTEM_SANS = Typeface.create(SANS_SERIF, Typeface.NORMAL);
+    private static final String SANS_SERIF_MEDIUM = "sans-serif-medium";
+    private static final Field PENDING_TYPEFACE = findPendingTypefaceField();
+    private static final Typeface SYSTEM_SANS = resolvePending(Typeface.create(SANS_SERIF, Typeface.NORMAL));
+    private static final Typeface SYSTEM_SANS_MEDIUM = resolvePending(Typeface.create(SANS_SERIF_MEDIUM, Typeface.NORMAL));
+    private static final Typeface SYSTEM_SANS_BLACK = resolvePending(Typeface.create("sans-serif-black", Typeface.NORMAL));
+    private static final Typeface SYSTEM_SANS_CONDENSED = resolvePending(Typeface.create("sans-serif-condensed", Typeface.NORMAL));
+    private static final String SYSTEM_FALLBACK_FAMILY = "extera-system-sans";
+    private static final String VENDOR_TEST_TEXT = "Rag";
+    private static final String CONFIG_BODY_FONT = "config_bodyFontFamily";
+    private static final String CONFIG_BODY_FONT_MEDIUM = "config_bodyFontFamilyMedium";
     private static final String ROBOTO_METRICS_TEST_TEXT = "Hamburgefontsiv0123456789";
     private static final float ROBOTO_METRICS_MAX_DIFFERENCE = 0.01f;
     public static boolean loadSystemEmojiFailed = false;
     private static volatile Boolean mediumWeightSupported = null;
     private static volatile Boolean italicSupported = null;
-    private static volatile Boolean usePixelGoogleSans = null;
+    private static final VendorSans[] VENDOR_SANS = {
+            new VendorSans("google", "pixel",
+                    new String[]{"google-sans-text", "google-sans"},
+                    new String[]{"variable-title-medium-emphasized", "variable-title-medium"},
+                    new String[]{"googlesanstext", "google-sans-text", "googlesans", "google-sans"}),
+            new VendorSans("samsung", null, new String[]{"sec"}, null, null),
+    };
+    private static volatile boolean vendorSansResolved;
+    private static Typeface vendorSans;
+    private static Typeface vendorSansMedium;
+    private static boolean systemFallbackChecked;
+    private static boolean systemFallbackRegistered;
     private static Typeface systemEmojiTypeface;
 
     static {
@@ -119,6 +144,10 @@ public class FontUtils {
     }
 
     private static boolean rendersDifferently(Typeface typeface1, Typeface typeface2) {
+        return rendersDifferently(typeface1, typeface2, TEST_TEXT);
+    }
+
+    private static boolean rendersDifferently(Typeface typeface1, Typeface typeface2, String text) {
         Canvas canvas = new Canvas();
 
         Bitmap bitmap1 = Bitmap.createBitmap(CANVAS_SIZE * 2, CANVAS_SIZE, Bitmap.Config.ARGB_8888);
@@ -126,11 +155,11 @@ public class FontUtils {
         synchronized (PAINT) {
             canvas.setBitmap(bitmap1);
             PAINT.setTypeface(typeface1);
-            canvas.drawText(TEST_TEXT, 0, CANVAS_SIZE, PAINT);
+            canvas.drawText(text, 0, CANVAS_SIZE, PAINT);
 
             canvas.setBitmap(bitmap2);
             PAINT.setTypeface(typeface2);
-            canvas.drawText(TEST_TEXT, 0, CANVAS_SIZE, PAINT);
+            canvas.drawText(text, 0, CANVAS_SIZE, PAINT);
             PAINT.setTypeface(null);
         }
 
@@ -148,33 +177,104 @@ public class FontUtils {
                 differsFromRegular(createWeightedSansTypeface(WEIGHT_MEDIUM, false), false)) {
             return true;
         }
-        return differsFromRegular(Typeface.create("sans-serif-medium", Typeface.NORMAL), false);
+        return differsFromRegular(SYSTEM_SANS_MEDIUM, false);
     }
 
-    private static Typeface systemGoogleSans = null;
-    private static boolean systemGoogleSansLoaded = false;
+    private static final class VendorSans {
+        final String manufacturer;
+        final String modelPrefix;
+        final String[] families;
+        final String[] mediumFamilies;
+        final String[] fileNames;
 
-    private static boolean isGooglePixelDevice() {
-        return "google".equalsIgnoreCase(Build.MANUFACTURER) &&
-                Build.MODEL != null &&
-                Build.MODEL.toLowerCase(Locale.US).startsWith("pixel");
-    }
-
-    private static boolean shouldUsePixelGoogleSans() {
-        if (!isGooglePixelDevice()) {
-            return false;
+        VendorSans(String manufacturer, String modelPrefix, String[] families, String[] mediumFamilies, String[] fileNames) {
+            this.manufacturer = manufacturer;
+            this.modelPrefix = modelPrefix;
+            this.families = families;
+            this.mediumFamilies = mediumFamilies;
+            this.fileNames = fileNames;
         }
-        if (usePixelGoogleSans == null) {
-            synchronized (FontUtils.class) {
-                if (usePixelGoogleSans == null) {
-                    Typeface systemSans = SYSTEM_SANS;
-                    Typeface roboto = getFontFromAssets(AndroidUtilities.TYPEFACE_ROBOTO_REGULAR);
-                    usePixelGoogleSans = hasSimilarMetrics(systemSans, roboto);
-                    FileLog.d("usePixelGoogleSans = " + usePixelGoogleSans);
+
+        boolean matchesDevice() {
+            if (!manufacturer.equalsIgnoreCase(Build.MANUFACTURER)) {
+                return false;
+            }
+            return modelPrefix == null || Build.MODEL != null && Build.MODEL.toLowerCase(Locale.US).startsWith(modelPrefix);
+        }
+    }
+
+    private static void resolveVendorSans() {
+        if (vendorSansResolved) {
+            return;
+        }
+        synchronized (FontUtils.class) {
+            if (vendorSansResolved) {
+                return;
+            }
+            if (hasSimilarMetrics(SYSTEM_SANS, getFontFromAssets(AndroidUtilities.TYPEFACE_ROBOTO_REGULAR))) {
+                VendorSans vendor = null;
+                for (VendorSans candidate : VENDOR_SANS) {
+                    if (candidate.matchesDevice()) {
+                        vendor = candidate;
+                        break;
+                    }
+                }
+                Typeface regular = findDistinctFamily(SYSTEM_SANS, getSystemFontFamily(CONFIG_BODY_FONT));
+                boolean fromConfig = regular != null;
+                if (regular == null && vendor != null) {
+                    regular = findDistinctFamily(SYSTEM_SANS, vendor.families);
+                    if (regular == null && vendor.fileNames != null && Build.VERSION.SDK_INT >= 29) {
+                        File file = findSystemFontFile(vendor.fileNames);
+                        if (file != null) {
+                            regular = Typeface.createFromFile(file);
+                            FileLog.d("vendor sans file = " + file.getAbsolutePath());
+                        }
+                    }
+                }
+                if (regular != null) {
+                    Typeface medium = vendor != null ? findDistinctFamily(SYSTEM_SANS, vendor.mediumFamilies) : null;
+                    if (medium == null && fromConfig) {
+                        medium = findDistinctFamily(regular, getSystemFontFamily(CONFIG_BODY_FONT_MEDIUM));
+                    }
+                    vendorSans = regular;
+                    vendorSansMedium = medium;
                 }
             }
+            vendorSansResolved = true;
         }
-        return usePixelGoogleSans;
+    }
+
+    private static String getSystemFontFamily(String config) {
+        try {
+            Resources resources = Resources.getSystem();
+            int id = resources.getIdentifier(config, "string", "android");
+            if (id != 0) {
+                String family = resources.getString(id);
+                if (!TextUtils.isEmpty(family) && !family.startsWith(SANS_SERIF)) {
+                    return family;
+                }
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        return null;
+    }
+
+    private static Typeface findDistinctFamily(Typeface reference, String... families) {
+        if (families == null) {
+            return null;
+        }
+        for (String family : families) {
+            if (family == null) {
+                continue;
+            }
+            Typeface typeface = Typeface.create(family, Typeface.NORMAL);
+            if (typeface != Typeface.DEFAULT && rendersDifferently(typeface, reference, VENDOR_TEST_TEXT)) {
+                FileLog.d("vendor sans family = " + family);
+                return typeface;
+            }
+        }
+        return null;
     }
 
     private static boolean hasSimilarMetrics(Typeface typeface1, Typeface typeface2) {
@@ -199,56 +299,18 @@ public class FontUtils {
     }
 
     private static Typeface getBaseSystemTypeface() {
-        if (!shouldUsePixelGoogleSans()) {
-            return SYSTEM_SANS;
-        }
-        if (!systemGoogleSansLoaded) {
-            systemGoogleSansLoaded = true;
-            String[] aliases = {"google-sans-text", "google-sans"};
-            for (var alias : aliases) {
-                var tf = Typeface.create(alias, Typeface.NORMAL);
-                if (rendersDifferently(tf, Typeface.DEFAULT)) {
-                    systemGoogleSans = tf;
-                    FileLog.d("system google sans alias = " + alias);
-                    return systemGoogleSans;
-                }
-            }
-            if (Build.VERSION.SDK_INT >= 29) {
-                var file = getGoogleSansFromSystemApi();
-                if (file != null) {
-                    systemGoogleSans = Typeface.createFromFile(file);
-                    FileLog.d("system google sans file = " + file.getAbsolutePath());
-                }
-            }
-        }
-        return systemGoogleSans != null ? systemGoogleSans : SYSTEM_SANS;
+        resolveVendorSans();
+        return vendorSans != null ? vendorSans : SYSTEM_SANS;
     }
 
-    private static Typeface systemGoogleSansMedium = null;
-    private static boolean systemGoogleSansMediumLoaded = false;
-
-    private static Typeface getSystemGoogleSansMedium() {
-        if (!shouldUsePixelGoogleSans()) {
-            return null;
-        }
-        if (!systemGoogleSansMediumLoaded) {
-            systemGoogleSansMediumLoaded = true;
-            String[] aliases = {"variable-title-medium-emphasized", "variable-title-medium"};
-            for (String alias : aliases) {
-                var tf = Typeface.create(alias, Typeface.NORMAL);
-                if (rendersDifferently(tf, Typeface.DEFAULT)) {
-                    systemGoogleSansMedium = tf;
-                    FileLog.d("system google sans medium alias = " + alias);
-                    return systemGoogleSansMedium;
-                }
-            }
-        }
-        return systemGoogleSansMedium;
+    private static Typeface getVendorSansMedium() {
+        resolveVendorSans();
+        return vendorSansMedium;
     }
 
     private static Typeface createWeightedSansTypeface(int weight, boolean italic) {
         if (weight >= WEIGHT_MEDIUM && weight < WEIGHT_BOLD) {
-            var medium = getSystemGoogleSansMedium();
+            var medium = getVendorSansMedium();
             if (medium != null) {
                 if (italic) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -288,7 +350,7 @@ public class FontUtils {
         Typeface base = getBaseSystemTypeface();
 
         if (weight >= WEIGHT_EXTRA_BOLD) {
-            Typeface black = Typeface.create("sans-serif-black", italic ? Typeface.ITALIC : Typeface.NORMAL);
+            Typeface black = Typeface.create(SYSTEM_SANS_BLACK, italic ? Typeface.ITALIC : Typeface.NORMAL);
             if (differsFromRegular(black, italic)) {
                 return black;
             }
@@ -297,14 +359,14 @@ public class FontUtils {
 
         if (weight >= WEIGHT_MEDIUM) {
             if (weight < WEIGHT_BOLD) {
-                var titleMedium = getSystemGoogleSansMedium();
+                var titleMedium = getVendorSansMedium();
                 if (titleMedium != null) {
                     if (differsFromRegular(titleMedium, italic)) {
                         return titleMedium;
                     }
                 }
             }
-            Typeface medium = Typeface.create("sans-serif-medium", italic ? Typeface.ITALIC : Typeface.NORMAL);
+            Typeface medium = Typeface.create(SYSTEM_SANS_MEDIUM, italic ? Typeface.ITALIC : Typeface.NORMAL);
             if (differsFromRegular(medium, italic)) {
                 return medium;
             }
@@ -318,7 +380,7 @@ public class FontUtils {
         return switch (assetPath) {
             case AndroidUtilities.TYPEFACE_ROBOTO_MONO -> Typeface.MONOSPACE;
             case AndroidUtilities.TYPEFACE_ROBOTO_CONDENSED_BOLD ->
-                    Typeface.create("sans-serif-condensed", Typeface.BOLD);
+                    Typeface.create(SYSTEM_SANS_CONDENSED, Typeface.BOLD);
             case AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM_ITALIC ->
                     resolveSansTypeface(WEIGHT_MEDIUM, true);
             case AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM ->
@@ -348,15 +410,19 @@ public class FontUtils {
     }
 
     @RequiresApi(api = Build.VERSION_CODES.Q)
-    private static File getGoogleSansFromSystemApi() {
+    private static File findSystemFontFile(String[] names) {
         try {
             for (Font font : SystemFonts.getAvailableFonts()) {
                 File file = font.getFile();
                 if (file != null) {
                     String name = file.getName().toLowerCase(Locale.ROOT);
-                    if ((name.contains("googlesanstext") || name.contains("google-sans-text") || name.contains("googlesans") || name.contains("google-sans"))
-                            && !name.contains("medium") && !name.contains("bold") && !name.contains("italic") && !name.contains("condensed")) {
-                        return file;
+                    if (name.contains("medium") || name.contains("bold") || name.contains("italic") || name.contains("condensed")) {
+                        continue;
+                    }
+                    for (String candidate : names) {
+                        if (name.contains(candidate)) {
+                            return file;
+                        }
                     }
                 }
             }
@@ -469,20 +535,30 @@ public class FontUtils {
         return t;
     }
 
+    public static Typeface resolveTypeface(String assetPath) {
+        Typeface typeface = switch (ExteraConfig.getFontMode()) {
+            case CUSTOM -> CustomFonts.getTypeface(assetPath);
+            case SYSTEM -> getSystemTypeface(assetPath);
+            default -> null;
+        };
+        return typeface != null ? typeface : getFontFromAssets(assetPath);
+    }
+
     public static void applyDefaultTypeface() {
-        Typeface regular = AndroidUtilities.regular();
-        if (regular == null) {
+        Typeface regular = resolvePending(AndroidUtilities.regular());
+        Typeface medium = resolvePending(AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM));
+        if (regular == null || medium == null) {
             return;
         }
         Typeface bold, italic, boldItalic;
-        if (ExteraConfig.getUseSystemFonts()) {
+        if (ExteraConfig.getFontMode() == FontMode.SYSTEM) {
             bold = Typeface.create(regular, Typeface.BOLD);
             italic = Typeface.create(regular, Typeface.ITALIC);
             boldItalic = Typeface.create(regular, Typeface.BOLD_ITALIC);
         } else {
-            bold = AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM);
-            italic = AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_ITALIC);
-            boldItalic = AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM_ITALIC);
+            bold = medium;
+            italic = resolvePending(AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_ITALIC));
+            boldItalic = resolvePending(AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM_ITALIC));
         }
         try {
             Method setDefault;
@@ -498,31 +574,110 @@ public class FontUtils {
             return;
         }
         try {
+            Typeface defaultTypeface = setStaticTypeface("DEFAULT", regular);
+            Typeface defaultBold = setStaticTypeface("DEFAULT_BOLD", bold);
+            setStaticTypeface("SANS_SERIF", regular);
             Field defaults = Typeface.class.getDeclaredField("sDefaults");
             defaults.setAccessible(true);
-            defaults.set(null, new Typeface[]{regular, bold, italic, boldItalic});
-            setStaticTypeface("DEFAULT", regular);
-            setStaticTypeface("DEFAULT_BOLD", bold);
-            setStaticTypeface("SANS_SERIF", regular);
-            Field fontMap = Typeface.class.getDeclaredField("sSystemFontMap");
-            fontMap.setAccessible(true);
-            //noinspection unchecked
-            Map<String, Typeface> families = (Map<String, Typeface>) fontMap.get(null);
-            try {
-                families.put(SANS_SERIF, regular);
-            } catch (UnsupportedOperationException e) {
-                families = new HashMap<>(families);
-                families.put(SANS_SERIF, regular);
-                fontMap.set(null, families);
+            defaults.set(null, new Typeface[]{defaultTypeface, defaultBold, italic, boldItalic});
+            if (!setPending(getSystemFamilies().get(SANS_SERIF), regular)) {
+                putSystemFamily(SANS_SERIF, regular);
             }
+            putSystemFamily(SANS_SERIF_MEDIUM, medium);
         } catch (Throwable e) {
             FileLog.e(e);
         }
     }
 
-    private static void setStaticTypeface(String name, Typeface typeface) throws ReflectiveOperationException {
+    public static synchronized String getSystemFallbackFamily() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return null;
+        }
+        if (!systemFallbackChecked) {
+            systemFallbackChecked = true;
+            try {
+                putSystemFamily(SYSTEM_FALLBACK_FAMILY, SYSTEM_SANS);
+                systemFallbackRegistered = true;
+            } catch (Throwable e) {
+                FileLog.e(e);
+            }
+        }
+        return systemFallbackRegistered ? SYSTEM_FALLBACK_FAMILY : null;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Typeface> getSystemFamilies() throws ReflectiveOperationException {
+        Field fontMap = Typeface.class.getDeclaredField("sSystemFontMap");
+        fontMap.setAccessible(true);
+        return (Map<String, Typeface>) fontMap.get(null);
+    }
+
+    private static void putSystemFamily(String name, Typeface typeface) throws ReflectiveOperationException {
+        Map<String, Typeface> families = getSystemFamilies();
+        try {
+            families.put(name, typeface);
+        } catch (UnsupportedOperationException e) {
+            families = new HashMap<>(families);
+            families.put(name, typeface);
+            Field fontMap = Typeface.class.getDeclaredField("sSystemFontMap");
+            fontMap.setAccessible(true);
+            fontMap.set(null, families);
+        }
+    }
+
+    private static Typeface setStaticTypeface(String name, Typeface typeface) throws ReflectiveOperationException {
         Field field = Typeface.class.getDeclaredField(name);
+        Typeface current = (Typeface) field.get(null);
+        if (setPending(current, typeface)) {
+            return current;
+        }
         field.setAccessible(true);
         field.set(null, typeface);
+        return typeface;
+    }
+
+    private static Field findPendingTypefaceField() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) {
+            return null;
+        }
+        try {
+            for (Field field : HiddenApiBypass.getInstanceFields(Typeface.class)) {
+                if ("mPendingTypeface".equals(field.getName())) {
+                    field.setAccessible(true);
+                    return field;
+                }
+            }
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
+        return null;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static AtomicReference<Typeface> getPending(Typeface typeface) {
+        if (PENDING_TYPEFACE == null || typeface == null) {
+            return null;
+        }
+        try {
+            return (AtomicReference<Typeface>) PENDING_TYPEFACE.get(typeface);
+        } catch (Throwable e) {
+            FileLog.e(e);
+            return null;
+        }
+    }
+
+    private static Typeface resolvePending(Typeface typeface) {
+        AtomicReference<Typeface> pending = getPending(typeface);
+        Typeface target = pending != null ? pending.get() : null;
+        return target != null ? target : typeface;
+    }
+
+    private static boolean setPending(Typeface placeholder, Typeface typeface) {
+        AtomicReference<Typeface> pending = getPending(placeholder);
+        if (pending == null) {
+            return false;
+        }
+        pending.set(typeface);
+        return true;
     }
 }

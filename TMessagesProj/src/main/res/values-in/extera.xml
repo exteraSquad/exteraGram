@@ -180,7 +180,6 @@
     <string name="DividerStyleHidden">Tersembunyi</string>
     <string name="DividerStyleLine">Garis</string>
     <string name="DividerStyleSegments">Segmen</string>
-    <string name="UseSystemFonts">Gunakan Font Sistem</string>
     <string name="UseSystemEmoji">Gunakan Emoji Sistem</string>
     <string name="NewLoadingStyle">Gaya Memuat</string>
     <string name="NewSliderStyle">Gaya Penggeser</string>

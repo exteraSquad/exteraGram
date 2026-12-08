@@ -23,6 +23,7 @@ import com.exteragram.messenger.appicons.AppIcon
 import com.exteragram.messenger.appicons.AppIconController
 import com.exteragram.messenger.appicons.AppIconPreviewDrawable
 import com.exteragram.messenger.appicons.ui.AppIconsActivity
+import com.exteragram.messenger.fonts.ui.FontsActivity
 import com.exteragram.messenger.icons.ui.IconPacksActivity
 import com.exteragram.messenger.pillstack.ui.PillStackPreferencesActivity
 import com.exteragram.messenger.preferences.BasePreferencesActivity
@@ -34,14 +35,12 @@ import com.exteragram.messenger.preferences.appearance.components.FilterTabsPrev
 import com.exteragram.messenger.utils.addIf
 import com.exteragram.messenger.utils.folders.FolderCounters
 import com.exteragram.messenger.utils.network.RemoteUtils
-import com.exteragram.messenger.utils.ui.FontUtils
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.LocaleController
 import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.R
 import org.telegram.messenger.SharedConfig
-import org.telegram.ui.ActionBar.INavigationLayout.REBUILD_FLAG_REBUILD_LAST
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Cells.TextCell
 import org.telegram.ui.Components.BulletinFactory
@@ -83,7 +82,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
         NEW_LOADING_STYLE,
         NEW_SLIDER_STYLE,
         NEW_SWITCH_STYLE,
-        USE_SYSTEM_FONTS,
+        FONTS,
         USE_SYSTEM_EMOJI,
         GOOEY_AVATAR_ANIMATION,
         CUSTOM_THEMES,
@@ -208,12 +207,12 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
             }
         )
         items.add(uButton(AppearanceItem.ICON_PACKS, getString(R.string.IconPacks), R.drawable.msg_sticker, subtext = getString(R.string.IconPacksInfo), linkAlias = "iconPacks"))
+        items.add(uButton(AppearanceItem.FONTS, getString(R.string.Fonts), R.drawable.msg_fonts, subtext = FontsActivity.currentFontName(), linkAlias = "fonts").setLinkAlias("useSystemFonts", this))
         items.add(uButton(AppearanceItem.PILL_STACK, getString(R.string.PillStackPills), R.drawable.outline_header_search, subtext = getString(R.string.PillStackPillsInfo), linkAlias = "pillStack"))
         items.add(UItem.asShadow())
 
         items.add(UItem.asHeader(getString(R.string.Appearance)))
         items.add(UItem.asCustom(AppearanceItem.FAB_SHAPE.id, fabShapeCell).setLinkAlias("fabShape", this))
-        items.add(uCheck(AppearanceItem.USE_SYSTEM_FONTS, getString(R.string.UseSystemFonts), useSystemFonts, linkAlias = "useSystemFonts"))
         items.add(uCheck(AppearanceItem.USE_SYSTEM_EMOJI, getString(R.string.UseSystemEmoji), SharedConfig.useSystemEmoji, linkAlias = "useSystemEmoji"))
         md3Styles.fill(items)
         items.add(uCheck(AppearanceItem.GOOEY_AVATAR_ANIMATION, getString(R.string.GooeyAvatarAnimation), gooeyAvatarAnimation, linkAlias = "gooeyAvatarAnimation"))
@@ -292,6 +291,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
             AppearanceItem.APP_NAVIGATION_SETTINGS -> presentFragment(AppNavigationPreferencesActivity())
             AppearanceItem.APP_ICON -> presentFragment(AppIconsActivity())
             AppearanceItem.ICON_PACKS -> presentFragment(IconPacksActivity())
+            AppearanceItem.FONTS -> presentFragment(FontsActivity())
             AppearanceItem.SEPARATED_HEADERS -> {
                 if (dividerStyle == DividerStyle.SEGMENTS) return
                 toggleBooleanSettingAndRefresh(item) { sectionsSeparatedHeaders = it }
@@ -303,10 +303,6 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
                     if (dividerStyle == DividerStyle.SEGMENTS) sectionsSeparatedHeaders = true
                     handleDividerStyleChange()
                 }
-            AppearanceItem.USE_SYSTEM_FONTS -> {
-                toggleBooleanSettingAndRefresh(item) { useSystemFonts = it }
-                handleUseSystemFontsClick()
-            }
             AppearanceItem.USE_SYSTEM_EMOJI -> handleUseSystemEmojiClick(item)
             AppearanceItem.MD3_STYLES, AppearanceItem.NEW_LOADING_STYLE, AppearanceItem.NEW_SLIDER_STYLE, AppearanceItem.NEW_SWITCH_STYLE,
             AppearanceItem.NEW_CHAT_HEADER_STYLE, AppearanceItem.NEW_NAVIGATION_BAR_STYLE, AppearanceItem.NEW_FAB_STYLE,
@@ -414,12 +410,6 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
     private fun handleHideAllChatsClick() {
         notificationCenter.postNotificationName(NotificationCenter.dialogFiltersUpdated)
         notificationCenter.postNotificationName(NotificationCenter.mainUserInfoChanged)
-    }
-
-    private fun handleUseSystemFontsClick() {
-        AndroidUtilities.clearTypefaceCache()
-        FontUtils.applyDefaultTypeface()
-        parentLayout.rebuildFragments(REBUILD_FLAG_REBUILD_LAST)
     }
 
     private fun currentHeaderBlurStyle() = if (headerBlurStyle in headerBlurStyles) headerBlurStyle else HeaderBlurStyle.DEFAULT

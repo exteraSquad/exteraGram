@@ -1,0 +1,234 @@
+/*
+
+ This is the source code of exteraGram for Android.
+
+ We do not and cannot prevent the use of our code,
+ but be respectful and credit the original author.
+
+ Copyright @exteraGram, 2022-2026
+
+ Licensed under the GNU GPL v. 3 or later, with the additional terms
+ in ADDITIONAL_TERMS.md at the root of the repository.
+
+*/
+
+package com.exteragram.messenger.fonts.ui
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.view.View
+import com.exteragram.messenger.fonts.CustomFont
+import com.exteragram.messenger.fonts.CustomFonts
+import com.exteragram.messenger.fonts.FontFace
+import com.exteragram.messenger.fonts.FontRole
+import com.exteragram.messenger.preferences.BasePreferencesActivity
+import org.telegram.messenger.AndroidUtilities
+import org.telegram.messenger.LocaleController.getString
+import org.telegram.messenger.R
+import org.telegram.ui.Components.BulletinFactory
+import org.telegram.ui.Components.ItemOptions
+import org.telegram.ui.Components.UItem
+import org.telegram.ui.Components.UniversalAdapter
+import java.util.ArrayList
+import java.util.Locale
+
+class FontStylesActivity(private val fontId: String) : BasePreferencesActivity() {
+
+    private val font: CustomFont?
+        get() = CustomFonts.find(fontId)
+
+    override fun getTitle(): String = font?.name ?: getString(R.string.Fonts)
+
+    override fun createView(context: Context): View {
+        val view = super.createView(context)
+        if (CustomFonts.supportsFallbacks) {
+            listView.allowReorder(true)
+            listView.listenReorder(::onReorder)
+        }
+        return view
+    }
+
+    override fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
+        val font = font ?: return
+        items.add(UItem.asHeader(getString(R.string.FontStyles)))
+        for (face in font.faces) {
+            items.add(
+                FontCell.Factory.of(
+                    FACE_ID_FLAG or (face.file.hashCode() and FACE_ID_MASK),
+                    FontCell.Data(
+                        title = face.style,
+                        subtitle = rolesLabel(CustomFonts.roles(font, face)),
+                        sample = CustomFonts.faceTypeface(font, face),
+                        radio = false,
+                    ),
+                    tag = face,
+                )
+            )
+        }
+        items.add(FontUi.addButton(this, ID_ADD, getString(R.string.FontAddStyle)))
+        items.add(UItem.asShadow(getString(R.string.FontStylesInfo)))
+        if (CustomFonts.supportsFallbacks) {
+            items.add(UItem.asHeader(getString(R.string.FontFallbacks)))
+            adapter.reorderSectionStart()
+            for (fallback in CustomFonts.fallbacks(font)) {
+                items.add(
+                    FontCell.Factory.of(
+                        FALLBACK_ID_FLAG or (fallback.id.hashCode() and FALLBACK_ID_MASK),
+                        FontCell.Data(
+                            title = fallback.name,
+                            subtitle = FontUi.stylesLabel(fallback.isVariable, fallback.faces.size),
+                            sample = CustomFonts.previewTypeface(fallback),
+                            radio = false,
+                            reorder = true,
+                        ),
+                        tag = fallback,
+                    )
+                )
+            }
+            adapter.reorderSectionEnd()
+            items.add(FontUi.addButton(this, ID_ADD_FALLBACK, getString(R.string.FontAddFallback)))
+            items.add(UItem.asShadow(getString(R.string.FontFallbacksInfo)))
+        }
+        items.add(uButton(ID_SHARE, getString(R.string.FontShare), R.drawable.msg_share, searchable = false))
+        items.add(uButton(ID_DELETE, getString(R.string.DeleteFont), R.drawable.msg_delete, red = true, searchable = false))
+        items.add(UItem.asShadow())
+    }
+
+    override fun onClick(item: UItem, view: View, position: Int, x: Float, y: Float) {
+        when (item.id) {
+            ID_ADD -> FontUi.openPicker(this, STYLE_PICKER)
+            ID_ADD_FALLBACK -> showFallbackCandidates(view)
+            ID_SHARE -> font?.let { FontUi.share(this, it) }
+            ID_DELETE -> font?.let { FontsActivity.confirmDelete(this, it, ::finishFragment) }
+            else -> when (val tag = item.`object`) {
+                is FontFace -> showFaceOptions(tag, view)
+                is CustomFont -> showFallbackOptions(tag, view)
+            }
+        }
+    }
+
+    override fun onLongClick(item: UItem, view: View, position: Int, x: Float, y: Float): Boolean {
+        val face = item.`object` as? FontFace ?: return false
+        showFaceOptions(face, view)
+        return true
+    }
+
+    override fun onActivityResultFragment(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResultFragment(requestCode, resultCode, data)
+        if (requestCode != STYLE_PICKER || resultCode != Activity.RESULT_OK) return
+        val uris = FontUi.pickedUris(data)
+        val font = font
+        if (uris.isEmpty() || font == null) return
+        FontsActivity.importFonts(this, uris, font) { result ->
+            if (result.fonts.isEmpty()) return@importFonts
+            if (CustomFonts.isInUse(font)) {
+                CustomFonts.apply()
+            } else if (fragmentView != null) {
+                listView.adapter?.update(true)
+            }
+        }
+    }
+
+    private fun showFaceOptions(face: FontFace, view: View) {
+        ItemOptions.makeOptions(this, view).apply {
+            add(R.drawable.msg_share, getString(R.string.ShareFile)) { font?.let { FontUi.share(this@FontStylesActivity, it, listOf(face)) } }
+            add(R.drawable.msg_delete, getString(R.string.Delete), true) { removeFace(face) }
+            setScrimViewBackground(listView.getClipBackground(view))
+            setDismissOnMoveOutside(true)
+            show()
+        }
+    }
+
+    private fun removeFace(face: FontFace) {
+        val font = font ?: return
+        if (font.faces.size <= 1) {
+            FontsActivity.confirmDelete(this, font, ::finishFragment)
+            return
+        }
+        val active = CustomFonts.isInUse(font)
+        AndroidUtilities.runOnUIThread {
+            CustomFonts.removeFace(font, face)
+            if (!active && fragmentView != null) listView.adapter?.update(true)
+        }
+    }
+
+    private fun showFallbackCandidates(view: View) {
+        val font = font ?: return
+        val candidates = CustomFonts.fallbackCandidates(font)
+        if (candidates.isEmpty()) {
+            if (BulletinFactory.canShowBulletin(this)) {
+                BulletinFactory.of(this).createSimpleBulletin(R.raw.info, getString(R.string.FontFallbackNoFonts)).show()
+            }
+            return
+        }
+        ItemOptions.makeOptions(this, view).apply {
+            for (candidate in candidates) {
+                add(candidate.name) { setFallbacks(font.fallbacks + candidate.id) }
+            }
+            setScrimViewBackground(listView.getClipBackground(view))
+            setDismissOnMoveOutside(true)
+            show()
+        }
+    }
+
+    private fun showFallbackOptions(fallback: CustomFont, view: View) {
+        ItemOptions.makeOptions(this, view).apply {
+            add(R.drawable.msg_edit, getString(R.string.FontStyles)) { presentFragment(FontStylesActivity(fallback.id)) }
+            add(R.drawable.msg_cancel, getString(R.string.Remove), true) {
+                font?.let { font -> setFallbacks(font.fallbacks - fallback.id) }
+            }
+            setScrimViewBackground(listView.getClipBackground(view))
+            setDismissOnMoveOutside(true)
+            show()
+        }
+    }
+
+    private fun onReorder(sectionId: Int, items: ArrayList<UItem>) {
+        val font = font ?: return
+        val ids = items.mapNotNull { (it.`object` as? CustomFont)?.id }
+        if (ids.isEmpty() || ids == CustomFonts.fallbacks(font).map { it.id }) return
+        setFallbacks(ids)
+    }
+
+    private fun setFallbacks(ids: List<String>) {
+        val font = font ?: return
+        val active = CustomFonts.isActive(font)
+        AndroidUtilities.runOnUIThread {
+            CustomFonts.setFallbacks(font, ids)
+            if (active) {
+                CustomFonts.apply()
+            } else if (fragmentView != null) {
+                listView.adapter?.update(true)
+            }
+        }
+    }
+
+    private fun rolesLabel(roles: List<FontRole>): String {
+        if (roles.isEmpty()) return getString(R.string.FontRoleUnused)
+        if (roles.size == FontRole.entries.size) return getString(R.string.FontRoleAll)
+        val names = roles.map {
+            getString(
+                when (it) {
+                    FontRole.REGULAR -> R.string.FontRoleRegular
+                    FontRole.BOLD -> R.string.FontRoleBold
+                    FontRole.ITALIC -> R.string.FontRoleItalic
+                    FontRole.BOLD_ITALIC -> R.string.FontRoleBoldItalic
+                }
+            )
+        }
+        return names.first() + names.drop(1).joinToString("") { ", " + it.lowercase(Locale.getDefault()) }
+    }
+
+    private companion object {
+        const val STYLE_PICKER = 0x6673
+        const val ID_ADD = 1
+        const val ID_DELETE = 2
+        const val ID_SHARE = 3
+        const val ID_ADD_FALLBACK = 4
+        const val FALLBACK_ID_FLAG = 0x20000000
+        const val FALLBACK_ID_MASK = 0x1fffffff
+        const val FACE_ID_FLAG = 0x40000000
+        const val FACE_ID_MASK = 0x3fffffff
+    }
+}

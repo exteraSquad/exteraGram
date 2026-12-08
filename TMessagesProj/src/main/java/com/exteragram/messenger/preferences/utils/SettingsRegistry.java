@@ -77,6 +77,7 @@ public class SettingsRegistry {
     public static List<String> newFeatures = List.of(
             // Appearance
             "eventType",
+            "fonts",
             "Appearance-M3Styles-AttachToolbar",
 
             // Chats

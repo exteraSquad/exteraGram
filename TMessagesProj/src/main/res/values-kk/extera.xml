@@ -191,7 +191,6 @@
     <string name="DividerStyleHidden">Жасырылған</string>
     <string name="DividerStyleLine">Сызық</string>
     <string name="DividerStyleSegments">Сегменттер</string>
-    <string name="UseSystemFonts">Жүйе қаріптерін пайдалану</string>
     <string name="UseSystemEmoji">Жүйе эмодзиін пайдалану</string>
     <string name="NewLoadingStyle">Жүктеу стилі</string>
     <string name="NewSliderStyle">Слайдер стилі</string>

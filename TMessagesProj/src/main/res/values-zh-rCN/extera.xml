@@ -350,7 +350,6 @@
     <string name="DividerStyleHidden">隐藏</string>
     <string name="DividerStyleLine">线条</string>
     <string name="DividerStyleSegments">分段</string>
-    <string name="UseSystemFonts">使用系统字体</string>
     <string name="UseSystemEmoji">使用系统 Emoji</string>
     <string name="NewLoadingStyle">加载样式</string>
     <string name="NewSliderStyle">滑块样式</string>

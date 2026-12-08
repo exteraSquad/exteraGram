@@ -102,6 +102,12 @@ enum class DividerStyle(override val prefId: Int) : PrefEnum {
     SEGMENTS(2)
 }
 
+enum class FontMode(override val prefId: Int) : PrefEnum {
+    BUILT_IN(0),
+    SYSTEM(1),
+    CUSTOM(2)
+}
+
 enum class AvatarCornerType {
     DEFAULT,
     FORUM,
@@ -295,7 +301,8 @@ var playerMode by IntegerPref(0)
 
 var tabletMode by IntegerPref(0)
 var tabletLeftFraction by FloatPref(0.35f)
-var useSystemFonts by BooleanPref(true)
+var fontMode by EnumPref(FontMode.SYSTEM)
+var customFontId by NullableStringPref(null)
 var gooeyAvatarAnimation by BooleanPref(true)
 var customThemes by BooleanPref(true)
 var predictiveBackIntensity by FloatPref(1.0f)
@@ -514,6 +521,13 @@ private fun migrateTabCounterMode() {
     editor.remove("tabCounter").apply()
 }
 
+private fun migrateFontMode() {
+    if (!preferences.contains("useSystemFonts")) return
+    if (!preferences.getBoolean("useSystemFonts", true))
+        fontMode = FontMode.BUILT_IN
+    editor.remove("useSystemFonts").apply()
+}
+
 private fun deleteVoskModels() {
     Utilities.globalQueue.postRunnable {
         val context = ApplicationLoader.applicationContext
@@ -555,6 +569,7 @@ fun loadConfig() {
         migrateStickerTimeMode()
         migrateTransitionAnimation()
         migrateTabCounterMode()
+        migrateFontMode()
         migrateCameraType()
         migrateInlineCurrencyRates()
         migrateInlineResults()

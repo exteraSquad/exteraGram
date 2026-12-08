@@ -171,7 +171,6 @@
     <string name="DividerStyleHidden">Ausgeblendet</string>
     <string name="DividerStyleLine">Linie</string>
     <string name="DividerStyleSegments">Segmente</string>
-    <string name="UseSystemFonts">Systemschriftarten verwenden</string>
     <string name="UseSystemEmoji">System-Emojis verwenden</string>
     <string name="NewLoadingStyle">Lade-Stil</string>
     <string name="NewSliderStyle">Schieberegler-Stil</string>

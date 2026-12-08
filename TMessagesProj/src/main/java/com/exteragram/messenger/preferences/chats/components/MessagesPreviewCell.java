@@ -45,11 +45,16 @@ import org.telegram.ui.Components.BackgroundGradientDrawable;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 
+import java.util.ArrayList;
+
 @SuppressLint("ViewConstructor")
 public class MessagesPreviewCell extends LinearLayout implements CustomPreferenceCell {
 
     public static final int TYPE_DEFAULT = 0;
     public static final int TYPE_SINGLE = 1;
+    public static final int TYPE_FONT = 2;
+
+    private static final String FONT_PREVIEW_LINK = "exteragram.app";
 
     private ChatMessageCell[] cells;
     private final MessageObject[] messageObjects;
@@ -182,6 +187,9 @@ public class MessagesPreviewCell extends LinearLayout implements CustomPreferenc
             messageObjects[0].forceAvatar = true;
             messageObjects[0].resetLayout();
             messageObjects[0].eventId = 1;
+        } else if (type == TYPE_FONT) {
+            messageObjects[0] = createTextMessage(R.string.FontPreviewIncoming, date + 60, false);
+            messageObjects[1] = createTextMessage(R.string.FontPreviewOutgoing, date + 120, true);
         }
 
         for (int a = 0; a < cells.length; a++) {
@@ -224,7 +232,7 @@ public class MessagesPreviewCell extends LinearLayout implements CustomPreferenc
 
                 @Override
                 public boolean canPerformActions() {
-                    return true;
+                    return type == TYPE_DEFAULT;
                 }
 
                 @Override
@@ -246,6 +254,63 @@ public class MessagesPreviewCell extends LinearLayout implements CustomPreferenc
             cells[a].setFullyDraw(true);
             cells[a].setMessageObject(messageObjects[a], null, false, false, false);
             addView(cells[a], LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        }
+    }
+
+    private static MessageObject createTextMessage(int text, int date, boolean out) {
+        final int account = UserConfig.selectedAccount;
+        final TLRPC.TL_message message = new TLRPC.TL_message();
+        final StringBuilder plain = new StringBuilder(LocaleController.getString(text));
+        applyPreviewMarkup(plain, "**", true, message.entities);
+        applyPreviewMarkup(plain, "__", false, message.entities);
+        message.message = plain.toString();
+        final int link = message.message.indexOf(FONT_PREVIEW_LINK);
+        if (link >= 0) {
+            final TLRPC.TL_messageEntityUrl url = new TLRPC.TL_messageEntityUrl();
+            url.offset = link;
+            url.length = FONT_PREVIEW_LINK.length();
+            message.entities.add(url);
+        }
+        message.date = date;
+        message.dialog_id = out ? 1 : -1;
+        message.flags = 257;
+        message.id = out ? 2 : 1;
+        message.media = new TLRPC.TL_messageMediaEmpty();
+        message.out = out;
+        message.from_id = new TLRPC.TL_peerUser();
+        message.from_id.user_id = out ? UserConfig.getInstance(account).getClientUserId() : 0;
+        message.peer_id = new TLRPC.TL_peerUser();
+        message.peer_id.user_id = out ? 0 : 1;
+        return new MessageObject(account, message, true, false);
+    }
+
+    private static void applyPreviewMarkup(StringBuilder text, String marker, boolean bold, ArrayList<TLRPC.MessageEntity> entities) {
+        int from = 0;
+        while (true) {
+            final int start = text.indexOf(marker, from);
+            if (start < 0) {
+                return;
+            }
+            final int end = text.indexOf(marker, start + marker.length());
+            if (end < 0) {
+                return;
+            }
+            text.delete(end, end + marker.length());
+            text.delete(start, start + marker.length());
+            final int length = end - start - marker.length();
+            for (TLRPC.MessageEntity entity : entities) {
+                if (entity.offset > start) {
+                    entity.offset -= marker.length();
+                }
+                if (entity.offset > end - marker.length()) {
+                    entity.offset -= marker.length();
+                }
+            }
+            final TLRPC.MessageEntity entity = bold ? new TLRPC.TL_messageEntityBold() : new TLRPC.TL_messageEntityItalic();
+            entity.offset = start;
+            entity.length = length;
+            entities.add(entity);
+            from = start + length;
         }
     }
 
@@ -354,7 +419,7 @@ public class MessagesPreviewCell extends LinearLayout implements CustomPreferenc
 
     @Override
     public boolean onInterceptTouchEvent(MotionEvent ev) {
-        if (type == TYPE_SINGLE) {
+        if (type != TYPE_DEFAULT) {
             return false;
         }
         return super.onInterceptTouchEvent(ev);
@@ -362,7 +427,7 @@ public class MessagesPreviewCell extends LinearLayout implements CustomPreferenc
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
-        if (type == TYPE_SINGLE) {
+        if (type != TYPE_DEFAULT) {
             return false;
         }
         return super.dispatchTouchEvent(ev);
@@ -376,7 +441,7 @@ public class MessagesPreviewCell extends LinearLayout implements CustomPreferenc
     @SuppressLint("ClickableViewAccessibility")
     @Override
     public boolean onTouchEvent(MotionEvent event) {
-        if (type == TYPE_SINGLE) {
+        if (type != TYPE_DEFAULT) {
             return false;
         }
         return super.onTouchEvent(event);

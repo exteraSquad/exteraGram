@@ -183,7 +183,6 @@
     <string name="DividerStyle">Estil de separador</string>
     <string name="DividerStyleHidden">Ocult</string>
     <string name="DividerStyleLine">Línia</string>
-    <string name="UseSystemFonts">Utilitza les fonts del sistema</string>
     <string name="UseSystemEmoji">Utilitza els emojis del sistema</string>
     <string name="NewLoadingStyle">Estil de càrrega</string>
     <string name="NewSliderStyle">Estil de control lliscant</string>

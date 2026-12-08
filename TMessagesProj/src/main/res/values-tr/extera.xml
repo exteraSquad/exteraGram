@@ -195,7 +195,6 @@
     <string name="DividerStyleHidden">Gizli</string>
     <string name="DividerStyleLine">Çizgi</string>
     <string name="DividerStyleSegments">Parçalı</string>
-    <string name="UseSystemFonts">Sistem Yazı Tipini Kullan</string>
     <string name="UseSystemEmoji">Sistem Emojilerini Kullan</string>
     <string name="NewLoadingStyle">Yükleme Animasyonu</string>
     <string name="NewSliderStyle">Kaydırıcı Tarzı</string>

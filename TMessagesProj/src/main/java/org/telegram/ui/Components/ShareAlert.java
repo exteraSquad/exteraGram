@@ -2783,7 +2783,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                             String newName = sendingFile = backup.getParent() + "/" + PreferencesUtils.generateBackupName(text[0].toString());
                             backup.renameTo(new File(newName));
                         }
-                        ArrayList<String> paths = new ArrayList<>(List.of(sendingFile));
+                        ArrayList<String> paths = new ArrayList<>(getSendingFiles());
                         if (sendFileAsPhoto()) {
                             SendMessagesHelper.SendingMediaInfo info = new SendMessagesHelper.SendingMediaInfo();
                             info.path = sendingFile;
@@ -2805,6 +2805,10 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
             }
             dismiss();
         });
+    }
+
+    protected List<String> getSendingFiles() {
+        return List.of(sendingFile);
     }
 
     protected boolean sendFileWithCaption() {

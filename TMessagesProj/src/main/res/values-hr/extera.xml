@@ -186,7 +186,6 @@
     <string name="DividerStyleHidden">Skriveno</string>
     <string name="DividerStyleLine">Linija</string>
     <string name="DividerStyleSegments">Segmenti</string>
-    <string name="UseSystemFonts">Koristi sustavske fontove</string>
     <string name="UseSystemEmoji">Koristi sustavske emojije</string>
     <string name="NewLoadingStyle">Stil učitavanja</string>
     <string name="NewSliderStyle">Stil klizača</string>

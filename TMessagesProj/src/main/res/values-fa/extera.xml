@@ -199,7 +199,6 @@
     <string name="DividerStyleHidden">پنهان</string>
     <string name="DividerStyleLine">خط</string>
     <string name="DividerStyleSegments">چندبخشی</string>
-    <string name="UseSystemFonts">استفاده از فونت سیستم</string>
     <string name="UseSystemEmoji">استفاده از ایموجی سیستم</string>
     <string name="NewLoadingStyle">سبک لود شدن</string>
     <string name="NewSliderStyle">سبک لغزنده</string>

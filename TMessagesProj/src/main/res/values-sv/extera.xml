@@ -185,7 +185,6 @@
     <string name="DividerStyleHidden">Dold</string>
     <string name="DividerStyleLine">Linje</string>
     <string name="DividerStyleSegments">Segment</string>
-    <string name="UseSystemFonts">Använd systemtypsnitt</string>
     <string name="UseSystemEmoji">Använd systememoji</string>
     <string name="NewLoadingStyle">Laddningsstil</string>
     <string name="NewSliderStyle">Reglagestil</string>

@@ -180,7 +180,6 @@
     <string name="DividerStyleHidden">Verborgen</string>
     <string name="DividerStyleLine">Lijn</string>
     <string name="DividerStyleSegments">Segmenten</string>
-    <string name="UseSystemFonts">Systeemlettertypen gebruiken</string>
     <string name="UseSystemEmoji">Systeem-emoji gebruiken</string>
     <string name="NewLoadingStyle">Laadstijl</string>
     <string name="NewSliderStyle">Schuifregelaarstijl</string>

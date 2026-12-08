@@ -187,7 +187,6 @@
     <string name="DividerStyleHidden">Skrytý</string>
     <string name="DividerStyleLine">Čára</string>
     <string name="DividerStyleSegments">Segmenty</string>
-    <string name="UseSystemFonts">Použít systémová písma</string>
     <string name="UseSystemEmoji">Používat systémové emoji</string>
     <string name="NewLoadingStyle">Styl načítání</string>
     <string name="NewSliderStyle">Styl posuvníku</string>

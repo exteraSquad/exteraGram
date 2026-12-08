@@ -189,7 +189,6 @@
     <string name="DividerStyleHidden">Piilotettu</string>
     <string name="DividerStyleLine">Viiva</string>
     <string name="DividerStyleSegments">Segmentit</string>
-    <string name="UseSystemFonts">Käytä järjestelmän fontteja</string>
     <string name="UseSystemEmoji">Käytä järjestelmän emojeita</string>
     <string name="NewLoadingStyle">Lataustyyli</string>
     <string name="NewSliderStyle">Liukutyyli</string>

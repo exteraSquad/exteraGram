@@ -178,7 +178,6 @@
     <string name="DividerStyleHidden">非表示</string>
     <string name="DividerStyleLine">線</string>
     <string name="DividerStyleSegments">セグメント</string>
-    <string name="UseSystemFonts">システムフォントを使用</string>
     <string name="UseSystemEmoji">システム絵文字を使用</string>
     <string name="NewLoadingStyle">ローディングスタイル</string>
     <string name="NewSliderStyle">スライダースタイル</string>

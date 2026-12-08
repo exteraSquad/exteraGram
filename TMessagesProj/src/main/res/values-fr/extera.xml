@@ -178,7 +178,6 @@
     <string name="DividerStyle">Style de séparateur</string>
     <string name="DividerStyleHidden">Masqué</string>
     <string name="DividerStyleLine">Ligne</string>
-    <string name="UseSystemFonts">Utiliser la police du système</string>
     <string name="UseSystemEmoji">Utiliser les émojis du système</string>
     <string name="NewLoadingStyle">Style de chargement</string>
     <string name="NewSliderStyle">Style du curseur</string>

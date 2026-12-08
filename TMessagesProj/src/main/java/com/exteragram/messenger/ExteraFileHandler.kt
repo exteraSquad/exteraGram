@@ -17,6 +17,7 @@ package com.exteragram.messenger
 import com.exteragram.messenger.backup.BackupBottomSheet
 import com.exteragram.messenger.backup.PreferencesUtils
 import com.exteragram.messenger.export.ui.ExportBrowser
+import com.exteragram.messenger.fonts.FontInstaller
 import com.exteragram.messenger.icons.IconManager
 import com.exteragram.messenger.pillstack.custom.CustomPillIO
 import com.exteragram.messenger.plugins.PluginsController
@@ -69,6 +70,7 @@ object ExteraFileHandler {
             }
             name.endsWith(".icons") -> IconManager.handleIconPack(fragment, path)
             CustomPillIO.isPillFile(name) -> CustomPillIO.handleFile(fragment, path)
+            FontInstaller.isFontFile(name) -> FontInstaller.open(fragment, file, fileMessage)
             name.endsWith(".html") || name.endsWith(".htm") -> return ExportBrowser.openFile(fragment.context, file, fileName)
             else -> return false
         }

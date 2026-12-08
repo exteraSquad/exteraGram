@@ -180,7 +180,6 @@
     <string name="DividerStyleHidden">Nascosto</string>
     <string name="DividerStyleLine">Linea</string>
     <string name="DividerStyleSegments">Segmenti</string>
-    <string name="UseSystemFonts">Usa font di sistema</string>
     <string name="UseSystemEmoji">Usa emoji di sistema</string>
     <string name="NewLoadingStyle">Stile caricamento</string>
     <string name="NewSliderStyle">Stile slider</string>

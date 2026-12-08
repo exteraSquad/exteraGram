@@ -188,7 +188,6 @@
     <string name="DividerStyleHidden">숨김</string>
     <string name="DividerStyleLine">선</string>
     <string name="DividerStyleSegments">세그먼트</string>
-    <string name="UseSystemFonts">시스템 글꼴 사용</string>
     <string name="UseSystemEmoji">시스템 이모지 사용</string>
     <string name="NewLoadingStyle">로딩 스타일</string>
     <string name="NewSliderStyle">슬라이더 스타일</string>
