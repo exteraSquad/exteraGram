@@ -7134,6 +7134,21 @@ public class Theme {
         saveOtherThemes(true);
     }
 
+    private static long appUpdateTime = -1;
+
+    private static long getAppUpdateTime() {
+        if (appUpdateTime < 0) {
+            try {
+                final Context context = ApplicationLoader.applicationContext;
+                appUpdateTime = context.getPackageManager().getPackageInfo(context.getPackageName(), 0).lastUpdateTime;
+            } catch (Exception e) {
+                appUpdateTime = 0;
+                FileLog.e(e);
+            }
+        }
+        return appUpdateTime;
+    }
+
     public static File getAssetFile(String assetName) {
         File file = new File(ApplicationLoader.getFilesDirFixed(), assetName);
         long size;
@@ -7145,7 +7160,7 @@ public class Theme {
             size = 0;
             FileLog.e(e);
         }
-        if (!file.exists() || size != 0 && file.length() != size) {
+        if (!file.exists() || size != 0 && file.length() != size || file.lastModified() < getAppUpdateTime()) {
             try (InputStream in = ApplicationLoader.applicationContext.getAssets().open(assetName)) {
                 AndroidUtilities.copyFile(in, file);
             } catch (Exception e) {
