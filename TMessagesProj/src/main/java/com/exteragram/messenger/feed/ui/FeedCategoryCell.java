@@ -59,6 +59,7 @@ public class FeedCategoryCell extends TextCell {
     private final Drawable hiddenDrawable;
     private ValueAnimator visibilityAnimator;
     private float hiddenProgress;
+    private boolean hidden;
     private int boundCategoryId;
 
     public FeedCategoryCell(Context context, int currentAccount, Theme.ResourcesProvider resourcesProvider) {
@@ -115,6 +116,11 @@ public class FeedCategoryCell extends TextCell {
         }
         visibilityView.setContentDescription(getString(hidden ? R.string.FeedCategoryShow : R.string.FeedCategoryHide));
         visibilityView.setOnClickListener(onVisibilityClick);
+        this.hidden = hidden;
+        applyHiddenAlpha(animated);
+    }
+
+    private void applyHiddenAlpha(boolean animated) {
         final float alpha = hidden ? HIDDEN_ALPHA : 1f;
         final View[] views = {textView, imageView, visibilityView};
         for (View view : views) {
@@ -125,6 +131,12 @@ public class FeedCategoryCell extends TextCell {
                 view.setAlpha(alpha);
             }
         }
+    }
+
+    @Override
+    public void setEnabled(boolean enabled, boolean animated) {
+        super.setEnabled(enabled, animated);
+        applyHiddenAlpha(false);
     }
 
     private void setHiddenProgress(float progress) {
