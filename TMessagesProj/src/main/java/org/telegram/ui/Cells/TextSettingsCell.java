@@ -81,7 +81,6 @@ public class TextSettingsCell extends FrameLayout {
 
         textView = new TextView(context);
         textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-        textView.setTypeface(AndroidUtilities.regular());
         textView.setLines(1);
         textView.setMaxLines(1);
         textView.setSingleLine(true);

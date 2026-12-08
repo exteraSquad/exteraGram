@@ -80,7 +80,6 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
             }
         });
         textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-        textView.setTypeface(AndroidUtilities.regular());
         textView.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
         if (textMultiline) {
             setMinimumHeight(dp(60));
@@ -119,7 +118,6 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
             valueTextView.setSingleLine(true);
         }
         valueTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-        valueTextView.setTypeface(AndroidUtilities.regular());
         valueTextView.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
         valueTextView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         valueTextView.setEllipsize(TextUtils.TruncateAt.END);

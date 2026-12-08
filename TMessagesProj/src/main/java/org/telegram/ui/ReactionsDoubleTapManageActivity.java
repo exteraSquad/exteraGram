@@ -216,7 +216,6 @@ public class ReactionsDoubleTapManageActivity extends BaseFragment implements No
             TextView textView = new TextView(context);
             textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
             ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteBlackText, ReactionsDoubleTapManageActivity.this.getResourceProvider());
-            textView.setTypeface(AndroidUtilities.regular());
             textView.setText(LocaleController.getString(R.string.DoubleTapSetting));
             addView(textView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL | Gravity.FILL_HORIZONTAL, 20, 0, 48, 0));
 

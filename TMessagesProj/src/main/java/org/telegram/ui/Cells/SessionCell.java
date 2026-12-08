@@ -119,7 +119,6 @@ public class SessionCell extends FrameLayout {
 
         onlineTextView = new TextView(context);
         onlineTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, type == 0 ? 12 : 13);
-        onlineTextView.setTypeface(AndroidUtilities.regular());
         onlineTextView.setGravity((LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.TOP);
 
         if (LocaleController.isRTL) {
@@ -143,7 +142,6 @@ public class SessionCell extends FrameLayout {
         detailTextView = new TextView(context);
         ThemeBind.textColor(detailTextView, Theme.key_windowBackgroundWhiteBlackText);
         detailTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, type == 0 ? 13 : 14);
-        detailTextView.setTypeface(AndroidUtilities.regular());
         detailTextView.setLines(1);
         detailTextView.setMaxLines(1);
         detailTextView.setSingleLine(true);
@@ -154,7 +152,6 @@ public class SessionCell extends FrameLayout {
         detailExTextView = new TextView(context);
         ThemeBind.textColor(detailExTextView, Theme.key_windowBackgroundWhiteGrayText3);
         detailExTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, type == 0 ? 13 : 14);
-        detailExTextView.setTypeface(AndroidUtilities.regular());
         detailExTextView.setLines(1);
         detailExTextView.setMaxLines(1);
         detailExTextView.setSingleLine(true);

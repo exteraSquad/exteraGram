@@ -108,7 +108,6 @@ public class MessagePrivateSeenView extends FrameLayout {
         ThemeBind.textColor(loadingView, ThemeBind.multAlpha(Theme.key_dialogTextBlack, .7f), resourcesProvider);
         loadingView.setText(text);
         loadingView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-        loadingView.setTypeface(AndroidUtilities.regular());
         addView(loadingView, LayoutHelper.createFrame(96, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL, 42, -1, 8, 0));
 
         valueLayout = new LinearLayout(context);
@@ -119,14 +118,12 @@ public class MessagePrivateSeenView extends FrameLayout {
         valueTextView = new TextView(context);
         ThemeBind.textColor(valueTextView, Theme.key_dialogTextBlack, resourcesProvider);
         valueTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        valueTextView.setTypeface(AndroidUtilities.regular());
         valueLayout.addView(valueTextView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL, 0, -1, 0, 0));
 
         premiumTextView = new TextView(context);
         ThemeBind.fillBackground(premiumTextView, Theme.createRoundRectDrawable(dp(20), Theme.multAlpha(Theme.getColor(Theme.key_divider, resourcesProvider), .75f)), ThemeBind.multAlpha(Theme.key_divider, .75f), resourcesProvider);
         ThemeBind.textColor(premiumTextView, Theme.key_dialogTextBlack, resourcesProvider);
         premiumTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
-        premiumTextView.setTypeface(AndroidUtilities.regular());
         premiumTextView.setPadding(dp(5.33f), dp(2), dp(5.33f), dp(2.33f));
         valueLayout.addView(premiumTextView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL, 4, 0, 0, 0));
 

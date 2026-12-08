@@ -39,7 +39,6 @@ public class EditTextSettingsCell extends FrameLayout {
         ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteBlackText);
         ThemeBind.hintTextColor(textView, Theme.key_windowBackgroundWhiteHintText);
         textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-        textView.setTypeface(AndroidUtilities.regular());
         textView.setLines(1);
         textView.setMaxLines(1);
         textView.setSingleLine(true);

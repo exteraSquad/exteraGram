@@ -1125,7 +1125,6 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
             textView.setGravity(Gravity.CENTER_HORIZONTAL);
             ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteBlackText);
             textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-            textView.setTypeface(AndroidUtilities.regular());
             ThemeBind.linkTextColor(textView, Theme.key_windowBackgroundWhiteLinkText);
             ThemeBind.highlightColor(textView, Theme.key_windowBackgroundWhiteLinkSelection);
 

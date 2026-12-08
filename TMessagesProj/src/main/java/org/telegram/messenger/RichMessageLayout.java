@@ -229,8 +229,6 @@ public class RichMessageLayout {
         if (prev != null) {
             this.resourcesProvider = prev.resourcesProvider;
         }
-        textPaint.setTypeface(AndroidUtilities.regular());
-        numTextPaint.setTypeface(AndroidUtilities.regular());
         layout(prev);
     }
 
@@ -7740,7 +7738,6 @@ public class RichMessageLayout {
             this.currentMessageObject = root.audioBlocks.get(block);
             this.currentDocument = currentMessageObject != null ? currentMessageObject.getDocument() : null;
             this.observerTag = DownloadController.getInstance(root.currentAccount).generateObserverTag();
-            audioTimePaint.setTypeface(AndroidUtilities.regular());
 
             radialProgress = new RadialProgress2(null);
             radialProgress.setCircleRadius(dp(24));

@@ -23,6 +23,9 @@ import android.graphics.fonts.SystemFonts;
 import android.os.Build;
 import android.support.annotation.RequiresApi;
 
+import com.exteragram.messenger.ExteraConfig;
+
+import org.lsposed.hiddenapibypass.HiddenApiBypass;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
@@ -31,8 +34,12 @@ import org.telegram.messenger.LocaleController;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 public class FontUtils {
 
@@ -44,6 +51,7 @@ public class FontUtils {
     private static final int WEIGHT_BOLD = 700;
     private static final int WEIGHT_EXTRA_BOLD = 800;
     public static final String SANS_SERIF = "sans-serif";
+    private static final Typeface SYSTEM_SANS = Typeface.create(SANS_SERIF, Typeface.NORMAL);
     private static final String ROBOTO_METRICS_TEST_TEXT = "Hamburgefontsiv0123456789";
     private static final float ROBOTO_METRICS_MAX_DIFFERENCE = 0.01f;
     public static boolean loadSystemEmojiFailed = false;
@@ -159,7 +167,7 @@ public class FontUtils {
         if (usePixelGoogleSans == null) {
             synchronized (FontUtils.class) {
                 if (usePixelGoogleSans == null) {
-                    Typeface systemSans = Typeface.create(SANS_SERIF, Typeface.NORMAL);
+                    Typeface systemSans = SYSTEM_SANS;
                     Typeface roboto = getFontFromAssets(AndroidUtilities.TYPEFACE_ROBOTO_REGULAR);
                     usePixelGoogleSans = hasSimilarMetrics(systemSans, roboto);
                     FileLog.d("usePixelGoogleSans = " + usePixelGoogleSans);
@@ -192,7 +200,7 @@ public class FontUtils {
 
     private static Typeface getBaseSystemTypeface() {
         if (!shouldUsePixelGoogleSans()) {
-            return Typeface.create(SANS_SERIF, Typeface.NORMAL);
+            return SYSTEM_SANS;
         }
         if (!systemGoogleSansLoaded) {
             systemGoogleSansLoaded = true;
@@ -213,7 +221,7 @@ public class FontUtils {
                 }
             }
         }
-        return systemGoogleSans != null ? systemGoogleSans : Typeface.create(SANS_SERIF, Typeface.NORMAL);
+        return systemGoogleSans != null ? systemGoogleSans : SYSTEM_SANS;
     }
 
     private static Typeface systemGoogleSansMedium = null;
@@ -459,5 +467,62 @@ public class FontUtils {
             t = Typeface.createFromAsset(ApplicationLoader.applicationContext.getAssets(), assetPath);
         }
         return t;
+    }
+
+    public static void applyDefaultTypeface() {
+        Typeface regular = AndroidUtilities.regular();
+        if (regular == null) {
+            return;
+        }
+        Typeface bold, italic, boldItalic;
+        if (ExteraConfig.getUseSystemFonts()) {
+            bold = Typeface.create(regular, Typeface.BOLD);
+            italic = Typeface.create(regular, Typeface.ITALIC);
+            boldItalic = Typeface.create(regular, Typeface.BOLD_ITALIC);
+        } else {
+            bold = AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM);
+            italic = AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_ITALIC);
+            boldItalic = AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM_ITALIC);
+        }
+        try {
+            Method setDefault;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                setDefault = HiddenApiBypass.getDeclaredMethod(Typeface.class, "setDefault", Typeface.class);
+            } else {
+                setDefault = Typeface.class.getDeclaredMethod("setDefault", Typeface.class);
+            }
+            setDefault.setAccessible(true);
+            setDefault.invoke(null, regular);
+        } catch (Throwable e) {
+            FileLog.e(e);
+            return;
+        }
+        try {
+            Field defaults = Typeface.class.getDeclaredField("sDefaults");
+            defaults.setAccessible(true);
+            defaults.set(null, new Typeface[]{regular, bold, italic, boldItalic});
+            setStaticTypeface("DEFAULT", regular);
+            setStaticTypeface("DEFAULT_BOLD", bold);
+            setStaticTypeface("SANS_SERIF", regular);
+            Field fontMap = Typeface.class.getDeclaredField("sSystemFontMap");
+            fontMap.setAccessible(true);
+            //noinspection unchecked
+            Map<String, Typeface> families = (Map<String, Typeface>) fontMap.get(null);
+            try {
+                families.put(SANS_SERIF, regular);
+            } catch (UnsupportedOperationException e) {
+                families = new HashMap<>(families);
+                families.put(SANS_SERIF, regular);
+                fontMap.set(null, families);
+            }
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
+    }
+
+    private static void setStaticTypeface(String name, Typeface typeface) throws ReflectiveOperationException {
+        Field field = Typeface.class.getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(null, typeface);
     }
 }

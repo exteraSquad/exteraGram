@@ -2633,7 +2633,6 @@ public class ActionBarMenuItem extends FrameLayout {
 
             titleView = new TextView(context);
             titleView.setSingleLine();
-            titleView.setTypeface(AndroidUtilities.regular());
             titleView.setEllipsize(TextUtils.TruncateAt.END);
             titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             addView(titleView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL, 38, 0, 12, 0));

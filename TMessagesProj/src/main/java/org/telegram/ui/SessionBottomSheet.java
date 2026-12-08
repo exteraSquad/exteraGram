@@ -83,7 +83,6 @@ public class SessionBottomSheet extends BottomSheet {
         TextView timeView = new TextView(context);
         ThemeBind.textColor(timeView, Theme.key_windowBackgroundWhiteGrayText);
         timeView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        timeView.setTypeface(AndroidUtilities.regular());
         timeView.setGravity(Gravity.CENTER);
         linearLayout.addView(timeView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 21, 4, 21, 21));
 
@@ -417,14 +416,12 @@ public class SessionBottomSheet extends BottomSheet {
 
             valueText = new TextView(context);
             valueText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-            valueText.setTypeface(AndroidUtilities.regular());
             valueText.setGravity(Gravity.LEFT);
             ThemeBind.textColor(valueText, Theme.key_windowBackgroundWhiteBlackText);
             linearLayout.addView(valueText, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, needSwitch ? 64 : 0, 0));
 
             descriptionText = new TextView(context);
             descriptionText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-            descriptionText.setTypeface(AndroidUtilities.regular());
             descriptionText.setGravity(Gravity.LEFT);
             ThemeBind.textColor(descriptionText, Theme.key_windowBackgroundWhiteGrayText);
             linearLayout.addView(descriptionText, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 4, needSwitch ? 64 : 0, 0));

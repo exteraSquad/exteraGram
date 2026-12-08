@@ -119,7 +119,9 @@ public class CheckBoxCell extends FrameLayout {
             animatedTextView.getDrawable().setHacks(true, true, false);
             animatedTextView.setTag(getThemedColor(type == TYPE_CHECK_BOX_DEFAULT || type == TYPE_CHECK_BOX_URL ? Theme.key_dialogTextBlack : Theme.key_windowBackgroundWhiteBlackText));
             animatedTextView.setTextSize(dp(16));
-            animatedTextView.setTypeface(type == TYPE_CHECK_BOX_USER ? AndroidUtilities.bold() : AndroidUtilities.regular());
+            if (type == TYPE_CHECK_BOX_USER) {
+                animatedTextView.setTypeface(AndroidUtilities.bold());
+            }
             if (type == TYPE_CHECK_BOX_UNKNOWN) {
                 animatedTextView.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
                 addView(animatedTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL, 29, 0, 0, 0));
@@ -159,7 +161,9 @@ public class CheckBoxCell extends FrameLayout {
             linksTextView.setMaxLines(1);
             linksTextView.setSingleLine(true);
             linksTextView.setEllipsize(TextUtils.TruncateAt.END);
-            linksTextView.setTypeface(type == TYPE_CHECK_BOX_USER ? AndroidUtilities.bold() : AndroidUtilities.regular());
+            if (type == TYPE_CHECK_BOX_USER) {
+                linksTextView.setTypeface(AndroidUtilities.bold());
+            }
             if (type == TYPE_CHECK_BOX_UNKNOWN) {
                 linksTextView.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
                 addView(linksTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL, 29, 0, 0, 0));
@@ -182,7 +186,6 @@ public class CheckBoxCell extends FrameLayout {
         valueTextView = new TextView(context);
         valueTextView.setTag(type == TYPE_CHECK_BOX_DEFAULT || type == TYPE_CHECK_BOX_URL ? Theme.key_dialogTextBlue : Theme.key_windowBackgroundWhiteValueText);
         valueTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-        valueTextView.setTypeface(AndroidUtilities.regular());
         valueTextView.setLines(1);
         valueTextView.setMaxLines(1);
         valueTextView.setSingleLine(true);

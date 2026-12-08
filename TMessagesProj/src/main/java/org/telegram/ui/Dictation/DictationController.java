@@ -1770,7 +1770,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
             title.setSingleLine(true);
             title.setEllipsize(TextUtils.TruncateAt.END);
             title.setGravity(Gravity.CENTER_VERTICAL);
-            title.setTypeface(AndroidUtilities.regular());
             if (subtitle != null) {
                 final android.widget.LinearLayout lines = new android.widget.LinearLayout(context);
                 lines.setOrientation(android.widget.LinearLayout.VERTICAL);
@@ -1783,7 +1782,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
                 sub.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
                 sub.setTextColor(Theme.multAlpha(textColor, .55f));
                 sub.setSingleLine(true);
-                sub.setTypeface(AndroidUtilities.regular());
                 lines.addView(sub, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 1, 0, 0));
                 addView(lines, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.LEFT, 18, 0, 44, 0));
             } else {

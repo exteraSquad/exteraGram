@@ -1439,7 +1439,7 @@ public class Bulletin {
             textView.setDisablePaddingsOffsetY(true);
             textView.setSingleLine();
             ThemeBind.textColor(textView, Theme.key_undo_infoColor, resourcesProvider);
-            textView.setTypeface(AndroidUtilities.regular());
+            textView.setTypeface(Typeface.SANS_SERIF);
             textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
             addView(textView, LayoutHelper.createFrameRelatively(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.START | Gravity.CENTER_VERTICAL, 56, 0, 16, 0));
         }
@@ -1503,7 +1503,7 @@ public class Bulletin {
             ThemeBind.textColor(subtitleTextView, Theme.key_undo_infoColor, resourcesProvider);
             ThemeBind.linkTextColor(subtitleTextView, Theme.key_undo_cancelColor, resourcesProvider);
             subtitleTextView.setMovementMethod(new LinkMovementMethod());
-            subtitleTextView.setTypeface(AndroidUtilities.regular());
+            subtitleTextView.setTypeface(Typeface.SANS_SERIF);
             subtitleTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
             linearLayout.addView(subtitleTextView);
         }
@@ -1561,7 +1561,7 @@ public class Bulletin {
             subtitleTextView.setPadding(dp(4), 0, dp(4), 0);
             ThemeBind.textColor(subtitleTextView, Theme.key_undo_infoColor, resourcesProvider);
             ThemeBind.linkTextColor(subtitleTextView, Theme.key_undo_cancelColor, resourcesProvider);
-            subtitleTextView.setTypeface(AndroidUtilities.regular());
+            subtitleTextView.setTypeface(Typeface.SANS_SERIF);
             subtitleTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
             linearLayout.addView(subtitleTextView);
         }
@@ -2095,7 +2095,7 @@ public class Bulletin {
             };
             NotificationCenter.listenEmojiLoading(textView);
             textView.setSingleLine();
-            textView.setTypeface(AndroidUtilities.regular());
+            textView.setTypeface(Typeface.SANS_SERIF);
             textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
             textView.setEllipsize(TextUtils.TruncateAt.END);
             textView.setPadding(0, dp(8), 0, dp(8));

@@ -53,6 +53,7 @@ import com.exteragram.messenger.updater.UpdateLayout;
 import com.exteragram.messenger.updater.UpdaterUtils;
 import com.exteragram.messenger.utils.network.RemoteUtils;
 import com.exteragram.messenger.utils.system.AppProcess;
+import com.exteragram.messenger.utils.ui.FontUtils;
 import com.google.android.gms.common.ConnectionResult;
 import com.google.android.gms.common.GooglePlayServicesUtil;
 import com.google.firebase.analytics.FirebaseAnalytics;
@@ -207,6 +208,7 @@ public class ApplicationLoader extends Application implements Provider {
             e.printStackTrace();
         }
 
+        FontUtils.applyDefaultTypeface();
         IconManager.INSTANCE.initialize(false);
 
         try {

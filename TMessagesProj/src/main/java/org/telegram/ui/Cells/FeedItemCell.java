@@ -204,7 +204,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             host.onLinkLongPress(links, message, album, span);
         });
         body.setTextSize(TypedValue.COMPLEX_UNIT_DIP, bodyTextSize());
-        body.setTypeface(AndroidUtilities.regular());
         ThemeBind.textColor(body, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
         body.setLinkTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteLinkText, resourcesProvider));
         body.setIncludeFontPadding(false);
@@ -575,7 +574,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
     private TextView setupText(TextView view, int size, int color) {
         view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, size);
         ThemeBind.textColor(view, color, resourcesProvider);
-        view.setTypeface(AndroidUtilities.regular());
         view.setIncludeFontPadding(false);
         view.setElegantTextHeight(false);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) view.setFallbackLineSpacing(false);

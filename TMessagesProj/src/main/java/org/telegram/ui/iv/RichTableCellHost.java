@@ -115,6 +115,6 @@ public class RichTableCellHost extends FrameLayout {
         else if (cell.align_center) textGravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
         editText.setGravity(textGravity);
         // Highlighting applies a real bold span so the user can remove bold from any range.
-        editText.setTypeface(AndroidUtilities.regular());
+        editText.setTypeface(null);
     }
 }

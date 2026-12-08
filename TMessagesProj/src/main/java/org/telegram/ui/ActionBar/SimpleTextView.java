@@ -29,6 +29,7 @@ import android.text.Layout;
 import android.text.Spannable;
 import android.text.SpannableStringBuilder;
 import android.text.StaticLayout;
+import android.text.TextPaint;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -50,7 +51,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Stack;
 
-import com.exteragram.messenger.utils.ui.TextPaint;
 
 public class SimpleTextView extends View implements Drawable.Callback {
 

@@ -34,6 +34,7 @@ import com.exteragram.messenger.preferences.appearance.components.FilterTabsPrev
 import com.exteragram.messenger.utils.addIf
 import com.exteragram.messenger.utils.folders.FolderCounters
 import com.exteragram.messenger.utils.network.RemoteUtils
+import com.exteragram.messenger.utils.ui.FontUtils
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.LocaleController
 import org.telegram.messenger.LocaleController.getString
@@ -417,6 +418,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
 
     private fun handleUseSystemFontsClick() {
         AndroidUtilities.clearTypefaceCache()
+        FontUtils.applyDefaultTypeface()
         parentLayout.rebuildFragments(REBUILD_FLAG_REBUILD_LAST)
     }
 
