@@ -34,4 +34,7 @@ class HighlightSpan(val highlight: Highlight, val source: String) {
 
     var pressedColor = 0
         internal set
+
+    var pressedSegment = 0
+        internal set
 }

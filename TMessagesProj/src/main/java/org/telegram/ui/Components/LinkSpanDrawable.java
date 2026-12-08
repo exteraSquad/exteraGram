@@ -135,6 +135,14 @@ public class LinkSpanDrawable<S extends CharacterStyle> {
         return mSpan;
     }
 
+    public float getTouchX() {
+        return mTouchX;
+    }
+
+    public float getTouchY() {
+        return mTouchY;
+    }
+
     public boolean draw(Canvas canvas) {
         final int radius = isLite ? 0 : dp(CORNER_RADIUS_DP);
         boolean cornerRadiusUpdate = cornerRadius != radius;

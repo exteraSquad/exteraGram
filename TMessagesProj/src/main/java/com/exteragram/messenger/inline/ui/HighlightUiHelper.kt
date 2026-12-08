@@ -92,17 +92,18 @@ object HighlightUiHelper {
         val hint: HintView2,
         private var cell: ChatMessageCell,
         private var span: HighlightSpan,
+        private val segment: Int,
         private val below: Boolean
     ) {
         private val messageId = cell.messageObject.id
         private val dialogId = cell.messageObject.dialogId
-        private val occurrence = sameSource(cell.messageObject, span).indexOfFirst { it === span }
+        private val occurrence = sameSource(cell, span).indexOfFirst { it === span }
 
         fun update() {
             if (!hint.shown()) {
                 return
             }
-            val anchor = if (resolve()) anchor(fragment, cell, span) else null
+            val anchor = if (resolve()) anchor(fragment, cell, span, segment) else null
             if (anchor != null && anchor.fits(below)) {
                 hint.showAt(anchor.x, anchor.y(below), true)
             } else {
@@ -131,7 +132,7 @@ object HighlightUiHelper {
         }
 
         private fun resolve(cell: ChatMessageCell): Boolean {
-            val spans = sameSource(cell.messageObject, span)
+            val spans = sameSource(cell, span)
             if (spans.any { it === span }) {
                 return true
             }
@@ -196,6 +197,7 @@ object HighlightUiHelper {
         link.setColor(span.pressedColor)
         layout ?: return
         val chip = chips.getOrPut(layout) { measure(layout) }.firstOrNull { it.span === span } ?: return
+        span.pressedSegment = segment(chip.rects, link.touchX, link.touchY)
         link.reset()
         val path = link.obtainNewPath()
         path.setCurrentLayout(null, 0, 0f)
@@ -203,6 +205,21 @@ object HighlightUiHelper {
             val radius = radius(rect)
             path.addRoundRect(rect, radius, radius, Path.Direction.CW)
         }
+    }
+
+    private fun segment(rects: List<RectF>, x: Float, y: Float): Int {
+        var best = 0
+        var bestDistance = Float.MAX_VALUE
+        rects.forEachIndexed { index, rect ->
+            val dx = max(0f, max(rect.left - x, x - rect.right))
+            val dy = max(0f, max(rect.top - y, y - rect.bottom))
+            val distance = dx * dx + dy * dy
+            if (distance < bestDistance) {
+                best = index
+                bestDistance = distance
+            }
+        }
+        return best
     }
 
     private fun radius(rect: RectF): Float = min(dpf2(CHIP_RADIUS), rect.height() / 2f)
@@ -299,7 +316,8 @@ object HighlightUiHelper {
         val context = fragment.context ?: return
         val contentView = fragment.contentView ?: return
         val listView = fragment.chatListView ?: return
-        val anchor = anchor(fragment, cell, span) ?: return
+        val segment = span.pressedSegment
+        val anchor = anchor(fragment, cell, span, segment) ?: return
         val below = !anchor.fits(false)
         if (!anchor.fits(below)) {
             return
@@ -323,7 +341,7 @@ object HighlightUiHelper {
         hint.setPadding(dp(8f), 0, dp(8f), 0)
         hint.setGlass(fragment.glassHintFactory)
         hint.setText(text)
-        val tracker = HintTracker(fragment, hint, cell, span, below)
+        val tracker = HintTracker(fragment, hint, cell, span, segment, below)
         val touchListener = object : RecyclerView.OnItemTouchListener {
             override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
                 if (e.actionMasked == MotionEvent.ACTION_DOWN) {
@@ -357,11 +375,11 @@ object HighlightUiHelper {
         }
     }
 
-    private fun anchor(fragment: ChatActivity, cell: ChatMessageCell, span: HighlightSpan): Anchor? {
+    private fun anchor(fragment: ChatActivity, cell: ChatMessageCell, span: HighlightSpan, segment: Int): Anchor? {
         val contentView = fragment.contentView ?: return null
         val listView = fragment.chatListView ?: return null
         val rect = RectF()
-        if (!findSpan(cell, span, rect)) {
+        if (!findSpan(cell, span, segment, rect)) {
             return null
         }
         val location = IntArray(2)
@@ -375,6 +393,19 @@ object HighlightUiHelper {
         val clip = intArrayOf(0, listView.height)
         (listView as? StoriesListPlaceProvider.ClippedView)?.updateClip(clip)
         return Anchor(rect.centerX(), rect.top, rect.bottom, (listTop + clip[0]).toFloat(), (listTop + clip[1]).toFloat())
+    }
+
+    private fun sameSource(cell: ChatMessageCell, span: HighlightSpan): List<HighlightSpan> {
+        val own = sameSource(cell.messageObject, span)
+        if (own.any { it === span }) {
+            return own
+        }
+        val captionMessage = cell.currentMessagesGroup?.captionMessage
+        if (captionMessage == null || captionMessage === cell.messageObject) {
+            return own
+        }
+        val group = sameSource(captionMessage, span)
+        return if (own.isEmpty() || group.any { it === span }) group else own
     }
 
     private fun sameSource(message: MessageObject?, span: HighlightSpan): List<HighlightSpan> {
@@ -520,18 +551,23 @@ object HighlightUiHelper {
         else -> R.drawable.msg_ruler
     }
 
-    private fun findSpan(cell: ChatMessageCell, span: HighlightSpan, out: RectF): Boolean {
+    private fun findSpan(cell: ChatMessageCell, span: HighlightSpan, segment: Int, out: RectF): Boolean {
         val message = cell.messageObject ?: return false
         val caption = cell.captionLayout
-        return findSpan(cell, message.textLayoutBlocks, message.textXOffset, cell.textX.toFloat(), cell.textY.toFloat(), span, out) ||
-                caption != null && findSpan(cell, caption.textLayoutBlocks, caption.textXOffset, cell.captionX, cell.captionY, span, out) ||
-                findRichSpan(cell, message, span, out)
+        return findSpan(cell, message.textLayoutBlocks, message.textXOffset, cell.textX.toFloat(), cell.textY.toFloat(), span, segment, out) ||
+                caption != null && findSpan(cell, caption.textLayoutBlocks, caption.textXOffset, cell.captionX, cell.captionY, span, segment, out) ||
+                findRichSpan(cell, message, span, segment, out)
     }
 
-    private fun findRichSpan(cell: ChatMessageCell, message: MessageObject, span: HighlightSpan, out: RectF): Boolean {
+    private fun chipRect(layout: Layout, span: HighlightSpan, segment: Int): RectF? {
+        val rects = chips.getOrPut(layout) { measure(layout) }.firstOrNull { it.span === span }?.rects ?: return null
+        return rects.getOrNull(segment) ?: rects.firstOrNull()
+    }
+
+    private fun findRichSpan(cell: ChatMessageCell, message: MessageObject, span: HighlightSpan, segment: Int, out: RectF): Boolean {
         val found = message.richLayout?.findLink(span.click) ?: return false
         val layout = found.layout ?: return false
-        val rect = chips.getOrPut(layout) { measure(layout) }.firstOrNull { it.span === span }?.rects?.firstOrNull() ?: return false
+        val rect = chipRect(layout, span, segment) ?: return false
         out.set(rect)
         out.offset(cell.textX + found.x, cell.textY + found.y)
         return true
@@ -544,12 +580,13 @@ object HighlightUiHelper {
         textX: Float,
         textY: Float,
         span: HighlightSpan,
+        segment: Int,
         out: RectF
     ): Boolean {
         blocks ?: return false
         for (block in blocks) {
             val layout = block.textLayout ?: continue
-            val rect = chips.getOrPut(layout) { measure(layout) }.firstOrNull { it.span === span }?.rects?.firstOrNull() ?: continue
+            val rect = chipRect(layout, span, segment) ?: continue
             val left = textX - (if (block.isRtl) rtlOffset - (if (block.quote) dp(10f) else 0) else 0f)
             val top = textY + block.textYOffset(blocks, cell.transitionParams) + block.padTop
             out.set(rect)

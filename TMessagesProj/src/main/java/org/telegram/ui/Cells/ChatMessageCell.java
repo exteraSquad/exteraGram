@@ -23456,6 +23456,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         canvas.save();
         canvas.translate(captionX, captionY);
         drawSpokenWord(canvas, captionLayout);
+        if (selectionOnly) {
+            drawCaptionLinks(canvas, captionLayout);
+        }
 
 //        if (links.draw(canvas)) {
 //            invalidate();
@@ -23529,6 +23532,22 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         if (restore != Integer.MIN_VALUE) {
             canvas.restoreToCount(restore);
         }
+        canvas.restore();
+    }
+
+    private void drawCaptionLinks(Canvas canvas, MessageObject.TextLayoutBlocks captionLayout) {
+        final ArrayList<MessageObject.TextLayoutBlock> blocks = captionLayout.textLayoutBlocks;
+        if (blocks == null || linkBlockNum < 0 || linkBlockNum >= blocks.size()) {
+            return;
+        }
+        final MessageObject.TextLayoutBlock block = blocks.get(linkBlockNum);
+        final float blockRtl = block.isRtl() ? captionLayout.textXOffset - (block.quote ? dp(10) : 0) : 0;
+        canvas.save();
+        canvas.translate(-blockRtl, block.textYOffset(blocks, transitionParams) + transitionYOffsetForDrawables + block.padTop);
+        if (links.draw(canvas)) {
+            invalidate();
+        }
+        drawProgressLoadingLink(canvas, linkBlockNum);
         canvas.restore();
     }
 
