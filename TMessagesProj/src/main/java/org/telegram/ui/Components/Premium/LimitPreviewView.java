@@ -34,6 +34,7 @@ import android.widget.TextView;
 
 import androidx.annotation.Keep;
 import androidx.annotation.NonNull;
+import androidx.core.graphics.ColorUtils;
 import androidx.core.math.MathUtils;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -162,7 +163,7 @@ public class LimitPreviewView extends LinearLayout implements Theme.Colorable {
         premiumText.setTypeface(AndroidUtilities.bold());
         premiumText.setText(LocaleController.getString(R.string.LimitPremium));
         premiumText.setGravity(Gravity.CENTER_VERTICAL);
-        premiumText.setTextColor(Color.WHITE);
+        premiumText.setTextColor(getOnPremiumColor());
 
         premiumCount = new AnimatedTextView(context);
         premiumCount.setTextSize(dp(14));
@@ -331,6 +332,7 @@ public class LimitPreviewView extends LinearLayout implements Theme.Colorable {
 
     public void setDarkGradientProvider(DarkGradientProvider darkGradientProvider) {
         this.darkGradientProvider = darkGradientProvider;
+        updateOnPremiumColor();
     }
 
     private boolean hasDarkGradientProvider() {
@@ -361,7 +363,8 @@ public class LimitPreviewView extends LinearLayout implements Theme.Colorable {
         } else {
             emptyBgColor = Theme.getColor(Theme.key_windowBackgroundGray, resourcesProvider);
         }
-        return getTextColorForBackground(emptyBgColor);
+        final int background = ColorUtils.compositeColors(emptyBgColor, Theme.getColor(Theme.key_dialogBackground, resourcesProvider));
+        return AndroidUtilities.computePerceivedBrightness(background) > 0.721f ? Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider) : Color.WHITE;
     }
 
     private void updateProgressTextColors() {
@@ -1004,7 +1007,20 @@ public class LimitPreviewView extends LinearLayout implements Theme.Colorable {
 
     private void setPremiumCountColor(boolean white) {
         premiumCountThemed = !white;
-        premiumCount.setTextColor(white ? Color.WHITE : Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
+        premiumCount.setTextColor(white ? getOnPremiumColor() : Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
+    }
+
+    private int getOnPremiumColor() {
+        return hasDarkGradientProvider() || !Theme.isCurrentThemeMonet(resourcesProvider) ? Color.WHITE : Theme.getColor(Theme.key_featuredStickers_buttonText, resourcesProvider);
+    }
+
+    private void updateOnPremiumColor() {
+        if (premiumText != null) {
+            premiumText.setTextColor(getOnPremiumColor());
+        }
+        if (premiumCount != null && !premiumCountThemed) {
+            premiumCount.setTextColor(getOnPremiumColor());
+        }
     }
 
     private void setRatingPaintColorKey(int key) {
@@ -1032,6 +1048,7 @@ public class LimitPreviewView extends LinearLayout implements Theme.Colorable {
     @Override
     public void updateColors() {
         try {
+            updateOnPremiumColor();
             updateProgressTextColors();
             if (ratingPaintColorKey >= 0) {
                 ratingPaint.setColor(Theme.getColor(ratingPaintColorKey, resourcesProvider));

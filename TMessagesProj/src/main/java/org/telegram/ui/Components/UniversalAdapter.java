@@ -135,6 +135,7 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
     private final int classGuid;
     private final boolean dialog;
     private boolean applyBackground = true;
+    private int backgroundKey = -1;
     private boolean compactTextCells;
     protected Utilities.Callback2<ArrayList<UItem>, UniversalAdapter> fillItems;
     private final Theme.ResourcesProvider resourcesProvider;
@@ -177,6 +178,14 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
 
     public void setApplyBackground(boolean applyBackground) {
         this.applyBackground = applyBackground;
+    }
+
+    public void setBackgroundKey(int backgroundKey) {
+        this.backgroundKey = backgroundKey;
+    }
+
+    private int getBackgroundKey() {
+        return backgroundKey >= 0 ? backgroundKey : dialog ? Theme.key_dialogBackground : Theme.key_windowBackgroundWhite;
     }
 
     private static class Section {
@@ -314,7 +323,7 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
         for (int i = 0; i < whiteSections.size(); ++i) {
             Section section = whiteSections.get(i);
             if (section.end < 0) continue;
-            listView.drawSectionBackground(canvas, section.start, section.end, getThemedColor(dialog ? Theme.key_dialogBackground : Theme.key_windowBackgroundWhite));
+            listView.drawSectionBackground(canvas, section.start, section.end, getThemedColor(getBackgroundKey()));
         }
     }
 
@@ -425,7 +434,7 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
     @Override
     public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
         View view;
-        final int key_background = dialog ? Theme.key_dialogBackground : Theme.key_windowBackgroundWhite;
+        final int key_background = getBackgroundKey();
         if (viewType >= UItem.factoryViewTypeStartsWith) {
             UItem.UItemFactory<?> factory = UItem.findFactory(viewType);
             if (factory != null) {
@@ -1290,8 +1299,7 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                 final Object tag = holder.itemView.getTag(R.id.theme_generation);
                 final int generation = ThemeBind.generation();
                 if (!(tag instanceof Integer) || (Integer) tag != generation) {
-                    final int key_background = dialog ? Theme.key_dialogBackground : Theme.key_windowBackgroundWhite;
-                    holder.itemView.setBackgroundColor(getThemedColor(key_background));
+                    holder.itemView.setBackgroundColor(getThemedColor(getBackgroundKey()));
                     holder.itemView.setTag(R.id.theme_generation, generation);
                 }
             }

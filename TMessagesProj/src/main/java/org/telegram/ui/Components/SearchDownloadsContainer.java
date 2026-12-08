@@ -1,5 +1,6 @@
 package org.telegram.ui.Components;
 
+import com.exteragram.messenger.utils.ui.MonetUtils;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;
@@ -575,7 +576,7 @@ public class SearchDownloadsContainer extends FrameLayout implements Notificatio
                     boolean showReorder = uiCallback.actionModeShowing() && position >= downloadingFilesStartRow && position < downloadingFilesEndRow;
                     if (type == 1) {
                         Cell view = (Cell) holder.itemView;
-                        ThemeBind.backgroundColor(view, Theme.key_windowBackgroundWhite);
+                        ThemeBind.backgroundColor(view, MonetUtils.dialogsBackgroundKey());
                         int oldId = view.sharedDocumentCell.getMessage() == null ? 0 : view.sharedDocumentCell.getMessage().getId();
                         view.sharedDocumentCell.setDocument(messageObject, true);
                         messageHashIdTmp.set(view.sharedDocumentCell.getMessage().getId(), view.sharedDocumentCell.getMessage().getDialogId());

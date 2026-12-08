@@ -1,5 +1,7 @@
 package org.telegram.ui.Components;
 
+import com.exteragram.messenger.utils.ui.MonetSwatchDrawable;
+
 import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
@@ -61,8 +63,8 @@ public class ThemeSmallPreviewView extends FrameLayout implements NotificationCe
     public final static int TYPE_CHANNEL = 3;
     public final static int TYPE_GRID_CHANNEL = 4;
 
-    private final float STROKE_RADIUS = AndroidUtilities.dp(8);
-    private final float INNER_RADIUS = AndroidUtilities.dp(6);
+    private float STROKE_RADIUS = AndroidUtilities.dp(8);
+    private float INNER_RADIUS = AndroidUtilities.dp(6);
     private final float INNER_RECT_SPACE = AndroidUtilities.dp(4);
     private final float BUBBLE_HEIGHT = AndroidUtilities.dp(21);
     private final float BUBBLE_WIDTH = AndroidUtilities.dp(41);
@@ -116,6 +118,11 @@ public class ThemeSmallPreviewView extends FrameLayout implements NotificationCe
         outlineBackgroundPaint.setStrokeWidth(AndroidUtilities.dp(2));
         outlineBackgroundPaint.setStyle(Paint.Style.STROKE);
         outlineBackgroundPaint.setColor(0x20E3E3E3);
+    }
+
+    public void setCornerRadii(float strokeRadius, float innerRadius) {
+        STROKE_RADIUS = strokeRadius;
+        INNER_RADIUS = innerRadius;
     }
 
     @Override
@@ -246,7 +253,9 @@ public class ThemeSmallPreviewView extends FrameLayout implements NotificationCe
                 Emoji.preloadEmoji(item.chatTheme.getEmoticon());
                 thumb = Emoji.getEmojiDrawable(item.chatTheme.getEmoticon());
             }
-            backupImageView.setImage(ImageLocation.getForDocument(document), "50_50", thumb, null);
+            if (!item.chatTheme.monet) {
+                backupImageView.setImage(ImageLocation.getForDocument(document), "50_50", thumb, null);
+            }
             TLRPC.WallPaper wallPaper = item.chatTheme.wallpaper;
             if (wallPaper == null) {
                 wallPaper = fallbackWallpaper;
@@ -268,6 +277,9 @@ public class ThemeSmallPreviewView extends FrameLayout implements NotificationCe
             }
         }
         backupImageView.setVisibility(item.chatTheme.isAnyStub() && fallbackWallpaper != null ? View.GONE : View.VISIBLE);
+        if (item.chatTheme.monet && (itemChanged || darkModeChanged)) {
+            backupImageView.setImageDrawable(new MonetSwatchDrawable(item.themeIndex >= 2));
+        }
 
         if (itemChanged || darkModeChanged) {
             if (animated) {
@@ -486,6 +498,7 @@ public class ThemeSmallPreviewView extends FrameLayout implements NotificationCe
             themeDrawable.outBubblePaintSecond.setAlpha(255);
             getPreviewDrawable(iTheme, index);
         } else {
+            themeDrawable.outBubblePaintSecond.setShader(null);
             EmojiThemes.ThemeItem item = chatThemeItem.chatTheme.getThemeItem(chatThemeItem.themeIndex);
             getPreviewDrawable(item);
         }

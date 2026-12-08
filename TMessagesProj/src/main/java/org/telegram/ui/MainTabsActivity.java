@@ -41,6 +41,7 @@ import com.exteragram.messenger.drawer.MainMenuItem;
 import com.exteragram.messenger.utils.chats.ChatUtils;
 import com.exteragram.messenger.drawer.MainMenuHelper;
 import com.exteragram.messenger.utils.ui.AccountsUiHelper;
+import com.exteragram.messenger.utils.ui.MonetUtils;
 import com.exteragram.messenger.utils.ui.tabs.MainTabsUiHelper;
 import com.exteragram.messenger.utils.ui.tabs.TabsVisibilityAnimator;
 
@@ -222,7 +223,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         source.setupRenderer(new RenderNodeWithHash.Renderer() {
             @Override
             public void renderNodeCalculateHash(IBlur3Hash hash) {
-                hash.add(getThemedColor(Theme.key_windowBackgroundWhite));
+                hash.add(getThemedColor(MonetUtils.dialogsBackgroundKey()));
                 hash.add(SharedConfig.chatBlurEnabled());
 
                 for (int a = 0, N = fragmentsArr.size(); a < N; a++) {
@@ -255,7 +256,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 final int width = fragmentView.getMeasuredWidth();
                 final int height = fragmentView.getMeasuredHeight();
 
-                canvas.drawColor(getThemedColor(Theme.key_windowBackgroundWhite));
+                canvas.drawColor(getThemedColor(MonetUtils.dialogsBackgroundKey()));
 
                 for (int a = 0, N = fragmentsArr.size(); a < N; a++) {
                     final FragmentState state = fragmentsArr.valueAt(a);
@@ -317,8 +318,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private int getEstBackgroundColor() {
         return ColorUtils.blendARGB(
                 getThemedColor(Theme.key_windowBackgroundGray),
-                getThemedColor(Theme.key_windowBackgroundWhite),
-                viewPager != null ? viewPager.getPositionVisibility(getPositionChats()) : 1);
+                getThemedColor(MonetUtils.dialogsBackgroundKey()),
+                viewPager != null ? viewPager.getPositionVisibility(getPositionChats()) + (newsShown ? viewPager.getPositionVisibility(getPositionContacts()) : 0) : 1);
     }
 
     /** The fade over the content behind the tabs; a menu's item lifted out of the content passes under it too. */
@@ -548,7 +549,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         selectTab(viewPager.getCurrentPosition(), false);
 
-        iBlur3SourceColor.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
+        iBlur3SourceColor.setColor(getThemedColor(MonetUtils.dialogsBackgroundKey()));
 
 
         if (viewPositionWatcher != null) {

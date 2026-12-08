@@ -34,6 +34,7 @@ import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
 
 import com.exteragram.messenger.feed.ui.FeedPostActionsView;
+import com.exteragram.messenger.utils.ui.MonetUtils;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ChatObject;
@@ -1363,7 +1364,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         canvas.restore();
         canvas.save();
         canvas.translate(rtl ? -offset : offset, 0);
-        swipePaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
+        swipePaint.setColor(Theme.getColor(MonetUtils.dialogsBackgroundKey(), resourcesProvider));
         canvas.drawRect(0, 0, width, height, swipePaint);
         super.dispatchDraw(canvas);
         drawDivider(canvas);

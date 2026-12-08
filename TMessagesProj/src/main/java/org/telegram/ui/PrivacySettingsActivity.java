@@ -1443,13 +1443,16 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
     }
 
     private static SpannableString premiumStar;
+    private static Drawable premiumStarSource;
     public static CharSequence addPremiumStar(String text) {
 //        if (getUserConfig().isPremium()) {
 //            return text;
 //        }
-        if (premiumStar == null) {
+        PremiumGradient.getInstance().checkIconColors();
+        if (premiumStar == null || premiumStarSource != PremiumGradient.getInstance().premiumStarMenuDrawable) {
+            premiumStarSource = PremiumGradient.getInstance().premiumStarMenuDrawable;
             premiumStar = new SpannableString("★");
-            Drawable drawable = new AnimatedEmojiDrawable.WrapSizeDrawable(PremiumGradient.getInstance().premiumStarMenuDrawable, dp(16), dp(16));
+            Drawable drawable = new AnimatedEmojiDrawable.WrapSizeDrawable(premiumStarSource, dp(16), dp(16));
             drawable.setBounds(0, 0, dp(16), dp(16));
             premiumStar.setSpan(new ImageSpan(drawable, DynamicDrawableSpan.ALIGN_CENTER), 0, premiumStar.length(), Spanned.SPAN_INCLUSIVE_EXCLUSIVE);
         }

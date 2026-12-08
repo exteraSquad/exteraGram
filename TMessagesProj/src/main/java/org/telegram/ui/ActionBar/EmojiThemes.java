@@ -233,6 +233,29 @@ public class EmojiThemes {
         return themeItem;
     }
 
+    public boolean monet;
+
+    public static EmojiThemes createMonetPreview(int currentAccount) {
+        EmojiThemes themeItem = new EmojiThemes(currentAccount);
+        themeItem.monet = true;
+        themeItem.emoji = "monet";
+        themeItem.key = ThemeKey.ofEmoticon(themeItem.emoji);
+        themeItem.chatTheme = TLRPC.ChatTheme.ofEmoticon(themeItem.emoji);
+
+        SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("themeconfig", Activity.MODE_PRIVATE);
+        ThemeItem lightTheme = new ThemeItem();
+        lightTheme.themeInfo = Theme.getTheme("Monet Light");
+        themeItem.items.add(lightTheme);
+        themeItem.items.add(null);
+
+        ThemeItem darkTheme = new ThemeItem();
+        darkTheme.themeInfo = Theme.getTheme("Monet Black".equals(preferences.getString("lastDarkTheme", null)) ? "Monet Black" : "Monet Dark");
+        themeItem.items.add(darkTheme);
+        themeItem.items.add(null);
+
+        return themeItem;
+    }
+
     public static EmojiThemes createHomePreviewTheme(int currentAccount) {
         EmojiThemes themeItem = new EmojiThemes(currentAccount);
         themeItem.emoji = "\uD83C\uDFE0";

@@ -664,7 +664,7 @@ public class BoostDialogs {
             }
             EffectsTextView topTextView = new EffectsTextView(context);
             NotificationCenter.listenEmojiLoading(topTextView);
-            ThemeBind.textColor(topTextView, Theme.key_dialogTextBlack, resourcesProvider);
+            ThemeBind.textColor(topTextView, Theme.isCurrentThemeMonet(resourcesProvider) && Theme.isCurrentThemeDark() ? Theme.key_featuredStickers_buttonText : Theme.key_dialogTextBlack, resourcesProvider);
             topTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             topTextView.setGravity(Gravity.CENTER);
             topTextView.setText(str);

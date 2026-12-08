@@ -88,6 +88,7 @@ public class PremiumGradient {
     }
 
     public void checkIconColors() {
+        mainGradient.chekColors();
         if (Theme.getColor(Theme.key_chats_verifiedBackground) != lastStarColor) {
             lastStarColor = Theme.getColor(Theme.key_chats_verifiedBackground);
             premiumStarDrawableMini.setColorFilter(new PorterDuffColorFilter(lastStarColor, PorterDuff.Mode.MULTIPLY));

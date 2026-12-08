@@ -6,6 +6,8 @@ import static org.telegram.messenger.LocaleController.formatString;
 import static org.telegram.messenger.LocaleController.getString;
 import static org.telegram.ui.DialogsActivity.highlightFoundQuote;
 
+import com.exteragram.messenger.utils.ui.MonetUtils;
+
 import android.app.Activity;
 import android.content.Context;
 import android.os.Bundle;
@@ -81,6 +83,7 @@ public class PostsSearchContainer extends FrameLayout {
         this.currentAccount = fragment.getCurrentAccount();
 
         listView = new UniversalRecyclerView(context, currentAccount, 0, this::fillItems, this::onItemClick, null, null);
+        listView.adapter.setApplyBackground(false);
         listView.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override
             public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
@@ -180,7 +183,7 @@ public class PostsSearchContainer extends FrameLayout {
     }
 
     public void updateColors() {
-        emptyParentView.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+        emptyParentView.setBackgroundColor(Theme.getColor(MonetUtils.dialogsBackgroundKey()));
         emptyTitleView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
         emptyUnderButtonTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
         emptyTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));

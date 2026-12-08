@@ -892,14 +892,14 @@ public class StoriesUtilities {
             storiesGradientTools[i] = new GradientTools();
             storiesGradientTools[i].isDiagonal = true;
             storiesGradientTools[i].isRotate = true;
-            if (isDialogCell) {
-                storiesGradientTools[i].setColors(Theme.getColor(Theme.key_stories_circle_dialog1), Theme.getColor(Theme.key_stories_circle_dialog2));
-            } else {
-                storiesGradientTools[i].setColors(Theme.getColor(Theme.key_stories_circle1), Theme.getColor(Theme.key_stories_circle2));
-            }
             storiesGradientTools[i].paint.setStrokeWidth(AndroidUtilities.dpf2(2f));
             storiesGradientTools[i].paint.setStyle(Paint.Style.STROKE);
             storiesGradientTools[i].paint.setStrokeCap(Paint.Cap.ROUND);
+        }
+        if (isDialogCell) {
+            storiesGradientTools[i].setColors(Theme.getColor(Theme.key_stories_circle_dialog1), Theme.getColor(Theme.key_stories_circle_dialog2));
+        } else {
+            storiesGradientTools[i].setColors(Theme.getColor(Theme.key_stories_circle1), Theme.getColor(Theme.key_stories_circle2));
         }
     }
 
@@ -911,10 +911,10 @@ public class StoriesUtilities {
             liveGradientTools.setColors(Theme.getColor(Theme.key_stories_circle_live1), Theme.getColor(Theme.key_stories_circle_live2));
         }
         if (storiesGradientTools[0] != null) {
-            storiesGradientTools[0].setColors(Theme.getColor(Theme.key_stories_circle_dialog1), Theme.getColor(Theme.key_stories_circle_dialog2));
+            storiesGradientTools[0].setColors(Theme.getColor(Theme.key_stories_circle1), Theme.getColor(Theme.key_stories_circle2));
         }
         if (storiesGradientTools[1] != null) {
-            storiesGradientTools[1].setColors(Theme.getColor(Theme.key_stories_circle1), Theme.getColor(Theme.key_stories_circle2));
+            storiesGradientTools[1].setColors(Theme.getColor(Theme.key_stories_circle_dialog1), Theme.getColor(Theme.key_stories_circle_dialog2));
         }
         if (errorGradientTools != null) {
             int orange = Theme.getColor(Theme.key_color_orange);
@@ -929,11 +929,11 @@ public class StoriesUtilities {
             closeFriendsGradientTools = new GradientTools();
             closeFriendsGradientTools.isDiagonal = true;
             closeFriendsGradientTools.isRotate = true;
-            closeFriendsGradientTools.setColors(Theme.getColor(Theme.key_stories_circle_closeFriends1), Theme.getColor(Theme.key_stories_circle_closeFriends2));
             closeFriendsGradientTools.paint.setStrokeWidth(AndroidUtilities.dpf2(2f));
             closeFriendsGradientTools.paint.setStyle(Paint.Style.STROKE);
             closeFriendsGradientTools.paint.setStrokeCap(Paint.Cap.ROUND);
         }
+        closeFriendsGradientTools.setColors(Theme.getColor(Theme.key_stories_circle_closeFriends1), Theme.getColor(Theme.key_stories_circle_closeFriends2));
         closeFriendsGradientTools.setBounds(avatarImage.getImageX(), avatarImage.getImageY(), avatarImage.getImageX2(), avatarImage.getImageY2());
         return closeFriendsGradientTools.paint;
     }
@@ -943,11 +943,11 @@ public class StoriesUtilities {
             liveGradientTools = new GradientTools();
             liveGradientTools.isDiagonal = true;
             liveGradientTools.isRotate = true;
-            liveGradientTools.setColors(Theme.getColor(Theme.key_stories_circle_live1), Theme.getColor(Theme.key_stories_circle_live2));
             liveGradientTools.paint.setStrokeWidth(AndroidUtilities.dpf2(2f));
             liveGradientTools.paint.setStyle(Paint.Style.STROKE);
             liveGradientTools.paint.setStrokeCap(Paint.Cap.ROUND);
         }
+        liveGradientTools.setColors(Theme.getColor(Theme.key_stories_circle_live1), Theme.getColor(Theme.key_stories_circle_live2));
         liveGradientTools.setBounds(avatarImage.getImageX(), avatarImage.getImageY(), avatarImage.getImageX2(), avatarImage.getImageY2());
         return liveGradientTools.paint;
     }

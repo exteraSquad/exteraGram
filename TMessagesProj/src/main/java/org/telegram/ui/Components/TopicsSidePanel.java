@@ -33,6 +33,8 @@ import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+
+import com.exteragram.messenger.utils.ui.MonetUtils;
 import android.widget.ImageView;
 import android.widget.TextView;
 
@@ -1591,7 +1593,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
                 paint.setColor(getThemedColor(muted ? Theme.key_chats_unreadCounterMuted : Theme.key_chats_unreadCounter));
                 AndroidUtilities.rectTmp.set(right - w, dp(34), right, dp(34 + 23));
                 canvas.drawRoundRect(AndroidUtilities.rectTmp, dp(11.5f), dp(11.5f), paint);
-                counterPaint.setColor(getThemedColor(Theme.key_chats_unreadCounterText));
+                counterPaint.setColor(muted ? MonetUtils.mutedCounterTextColor(resourcesProvider) : getThemedColor(Theme.key_chats_unreadCounterText));
                 canvas.drawText(counter, AndroidUtilities.rectTmp.centerX() - counterPaint.measureText(counter) / 2f, AndroidUtilities.rectTmp.centerY() - (counterPaint.descent() + counterPaint.ascent()) / 2f, counterPaint);
             }
             if (divider && !selected) {

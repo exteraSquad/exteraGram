@@ -33,6 +33,8 @@ import android.view.animation.OvershootInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+
+import com.exteragram.messenger.utils.ui.MonetUtils;
 import android.widget.TextView;
 
 import androidx.annotation.DrawableRes;
@@ -1245,6 +1247,9 @@ public class TopicsTabsView extends FrameLayout implements NotificationCenter.No
                         canvas.scale(counterScale, counterScale, cx, cy);
                         AndroidUtilities.rectTmp.set(cx - w / 2f, cy - r, cx + w / 2f, cy + r);
                         canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, backgroundPaint.setByKey(counterBackgroundColorKey, counterAlpha));
+                        counterText.setTextColor(counterBackgroundColorKey == Theme.key_chats_unreadCounterMuted
+                            ? MonetUtils.mutedCounterTextColor(resourcesProvider)
+                            : Theme.getColor(Theme.key_chats_unreadCounterText, resourcesProvider));
                         counterText.setBounds(AndroidUtilities.rectTmp);
                         counterText.setAlpha((int) (0xFF * counterAlpha));
                         counterText.draw(canvas);
@@ -1778,7 +1783,11 @@ public class TopicsTabsView extends FrameLayout implements NotificationCenter.No
                         // canvas.translate(0, -dp(1));
                         counterText.setBounds(AndroidUtilities.rectTmp);
                         counterText.setAlpha((int) (0xFF * counterAlpha));
-                        counterText.setTextColor(Theme.getColor(Theme.key_chats_unreadCounterText, resourcesProvider));
+                        final int counterTextColor = Theme.getColor(Theme.key_chats_unreadCounterText, resourcesProvider);
+                        final int baseCounterTextColor = counterBackgroundColorKey == Theme.key_chats_unreadCounterMuted
+                            ? MonetUtils.mutedCounterTextColor(resourcesProvider)
+                            : counterTextColor;
+                        counterText.setTextColor(ColorUtils.blendARGB(baseCounterTextColor, counterTextColor, selectT));
                         counterText.draw(canvas);
                         canvas.restore();
                     }

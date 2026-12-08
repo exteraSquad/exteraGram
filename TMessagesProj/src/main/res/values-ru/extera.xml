@@ -14,6 +14,7 @@
 <resources>
     <string name="exteraAppName" translatable="false">exteraGram</string>
     <string name="Preferences">Настройки exteraGram</string>
+    <string name="PreferencesInfo">exterrifying featurezzz\nикйортсаН marGaretxe\nЭкстераординарные настройки\nЭкстерамальные настройки\nЭкстерасенсорные настройки\nЭкстерьер и интерьер\nэкстераКилограмм настроек\nНастройки настроек\nНайстройки\nНастроечки\nэскетраграм\nехтеяаГяам\nнстрйк\nТут водятся тогглы\nНе влезай — настроишь</string>
 
     <!-- Главное меню -->
     <string name="Links">Ссылки</string>
@@ -429,6 +430,7 @@
     <string name="NewProfileActionsStyle">Кнопки профиля</string>
     <string name="NewPlayerStyle">Плеер</string>
     <string name="NewAttachToolbarStyle">Меню вложений</string>
+    <string name="NewSettingsStyle">Экран настроек</string>
     <string name="TabletMode">Планшетный режим</string>
     <string name="RemoveMessageTail">Убрать хвост у сообщений</string>
     <string name="GooeyAvatarAnimation">\"Липкая\" анимация аватарок</string>

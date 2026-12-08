@@ -1336,6 +1336,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         private float vtR0, vtOpen, vtClose, vtSwap;
         private static final float VT_MORPH_MS = 240f;
         private RLottieDrawable vtBin;
+        private int vtBinColor;
         private final float[] vtOut = new float[3];
         static final float VT_TILT_DEG = 12f;
 
@@ -1344,15 +1345,10 @@ public class ChatActivityEnterView extends FrameLayout implements
                 vtBin = new RLottieDrawable(R.raw.chat_audio_record_delete_outline, dp(28), dp(28), false, null);
                 vtBin.setAllowDecodeSingleFrame(true);
                 vtBin.setInvalidateOnProgressSet(false); // keep the last frame while the next decodes (no blank)
-                final int grey = getThemedColor(Theme.key_chat_messagePanelVoiceDelete);
-                vtBin.beginApplyLayerColors();
-                vtBin.setLayerColor("Cup Grey", grey);
-                vtBin.setLayerColor("Box_Grey 2", grey);
-                vtBin.setLayerColor("Box Grey", grey);
-                vtBin.commitApplyLayerColors();
                 vtBin.setMasterParent(this);
                 vtBin.setProgress(0f);
             }
+            vtBinColor = applyBinColor(vtBin, vtBinColor);
             return vtBin;
         }
 
@@ -10926,6 +10922,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     private RLottieDrawable dictTrashBin;
+    private int dictTrashBinColor;
     private final float[] dictDotC = new float[2], dictEmojiC = new float[2];
     private final int[] dictLoc = new int[2];
 
@@ -10944,16 +10941,22 @@ public class ChatActivityEnterView extends FrameLayout implements
             dictTrashBin = new RLottieDrawable(R.raw.chat_audio_record_delete_outline, dp(28), dp(28), false, null);
             dictTrashBin.setAllowDecodeSingleFrame(true);
             dictTrashBin.setInvalidateOnProgressSet(false);
-            final int grey = getThemedColor(Theme.key_chat_messagePanelVoiceDelete);
-            dictTrashBin.beginApplyLayerColors();
-            dictTrashBin.setLayerColor("Cup Grey", grey);
-            dictTrashBin.setLayerColor("Box_Grey 2", grey);
-            dictTrashBin.setLayerColor("Box Grey", grey);
-            dictTrashBin.commitApplyLayerColors();
             dictTrashBin.setMasterParent(parent);
             dictTrashBin.setProgress(0f);
         }
+        dictTrashBinColor = applyBinColor(dictTrashBin, dictTrashBinColor);
         return dictTrashBin;
+    }
+
+    private int applyBinColor(RLottieDrawable bin, int applied) {
+        final int grey = getThemedColor(Theme.key_chat_messagePanelVoiceDelete);
+        if (applied == grey) return applied;
+        bin.beginApplyLayerColors();
+        bin.setLayerColor("Cup Grey", grey);
+        bin.setLayerColor("Box_Grey 2", grey);
+        bin.setLayerColor("Box Grey", grey);
+        bin.commitApplyLayerColors();
+        return grey;
     }
 
     private org.telegram.ui.Dictation.DictationController ensureDictation() {

@@ -31,6 +31,7 @@ import com.exteragram.messenger.pillstack.custom.ui.CustomPillEditorActivity;
 import com.exteragram.messenger.pillstack.ui.PillStackPreferencesActivity;
 import com.exteragram.messenger.pillstack.ui.pills.BasePill;
 import com.exteragram.messenger.pillstack.ui.pills.crypto.utils.ColoredBackground;
+import com.exteragram.messenger.utils.ui.MonetUtils;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.Emoji;
@@ -505,7 +506,7 @@ public class CustomPill extends BasePill implements NotificationCenter.Notificat
             background = Theme.createSimpleSelectorRoundRectDrawable(dp(14), Theme.multAlpha(textColor, 0.14f), Theme.multAlpha(textColor, 0.2f));
         } else {
             textColor = getThemedColor(Theme.key_windowBackgroundWhiteBlackText, 0.75f);
-            int backgroundColor = Theme.isCurrentThemeDark() ? getThemedColor(Theme.key_windowBackgroundWhite) : Theme.multAlpha(textColor, 0.09f);
+            int backgroundColor = Theme.isCurrentThemeDark() ? getThemedColor(MonetUtils.dialogsBackgroundKey()) : Theme.multAlpha(textColor, 0.09f);
             background = Theme.createSimpleSelectorRoundRectDrawable(dp(14), backgroundColor, Theme.multAlpha(textColor, 0.1f));
         }
         layout.setBackground(background);

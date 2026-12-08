@@ -22,6 +22,8 @@ import android.view.View;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
 
+import com.exteragram.messenger.utils.ui.MonetUtils;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.Emoji;
 import org.telegram.messenger.FileLoader;
@@ -536,7 +538,7 @@ public class FeedAdCell extends View implements ItemOptions.ScrimView {
         if (ad == null) return;
         float p = progress;
         int accent = color(Theme.key_windowBackgroundWhiteBlueText);
-        int white = color(Theme.key_windowBackgroundWhite);
+        int white = color(MonetUtils.dialogsBackgroundKey());
         int black = color(Theme.key_windowBackgroundWhiteBlackText);
 
         boolean card = style.design == NewsAds.DESIGN_CARD;

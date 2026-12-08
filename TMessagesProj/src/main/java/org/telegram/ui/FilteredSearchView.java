@@ -4,6 +4,8 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
 import static org.telegram.messenger.LocaleController.getString;
 
+import com.exteragram.messenger.utils.ui.MonetUtils;
+
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
@@ -293,7 +295,7 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
         super(fragment.getParentActivity());
         parentFragment = fragment;
         Context context = parentActivity = fragment.getParentActivity();
-        ThemeBind.backgroundColor(this, Theme.key_windowBackgroundWhite);
+        ThemeBind.backgroundColor(this, MonetUtils.dialogsBackgroundKey());
         recyclerListView = new RecyclerListView(context) {
 
             @Override

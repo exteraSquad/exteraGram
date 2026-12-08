@@ -58,6 +58,7 @@ import com.exteragram.messenger.appicons.AppIconController;
 import com.exteragram.messenger.appicons.AppIconPreviewDrawable;
 import com.exteragram.messenger.appicons.AppIconPreviewLoader;
 import com.exteragram.messenger.appicons.ui.AppIconsActivity;
+import com.exteragram.messenger.utils.ui.ThemePreviewUiHelper;
 
 import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.AndroidUtilities;
@@ -2493,6 +2494,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         }
                     };
                     themesHorizontalListCell.setDrawDivider(hasThemeAccents);
+                    ThemePreviewUiHelper.applySectionCorners(themesHorizontalListCell);
                     themesHorizontalListCell.setFocusable(false);
                     view = themesHorizontalListCell;
                     view.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(148)));

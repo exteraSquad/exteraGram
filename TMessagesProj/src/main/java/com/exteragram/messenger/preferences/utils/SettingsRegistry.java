@@ -79,6 +79,7 @@ public class SettingsRegistry {
             "eventType",
             "fonts",
             "Appearance-M3Styles-AttachToolbar",
+            "Appearance-M3Styles-Settings",
 
             // Chats
             "inlineHighlights",

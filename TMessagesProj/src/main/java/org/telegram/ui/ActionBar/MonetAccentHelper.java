@@ -222,23 +222,15 @@ public final class MonetAccentHelper {
         return null;
     }
 
-    private static void refreshPreviewColors(Theme.ThemeInfo themeInfo) {
+    static void refreshPreviewColors(Theme.ThemeInfo themeInfo) {
         if (!isSupported() || !themeInfo.isMonet()) {
             return;
         }
-        if ("Monet Light".equals(themeInfo.name)) {
-            themeInfo.setPreviewBackgroundColor(MonetUtils.getColor("n1_10"));
-            themeInfo.setPreviewInColor(MonetUtils.getColor("n1_50"));
-            themeInfo.setPreviewOutColor(MonetUtils.getColor("a1_600"));
-        } else if ("Monet Dark".equals(themeInfo.name)) {
-            themeInfo.setPreviewBackgroundColor(MonetUtils.getColor("n1_900"));
-            themeInfo.setPreviewInColor(MonetUtils.getColor("n1_800"));
-            themeInfo.setPreviewOutColor(MonetUtils.getColor("a1_200"));
-        } else if ("Monet Black".equals(themeInfo.name)) {
-            themeInfo.setPreviewBackgroundColor(MonetUtils.getColor("mBlack"));
-            themeInfo.setPreviewInColor(MonetUtils.getColor("n1_800"));
-            themeInfo.setPreviewOutColor(MonetUtils.getColor("a1_200"));
-        }
+        boolean dark = themeInfo.isDark();
+        boolean black = "Monet Black".equals(themeInfo.name);
+        themeInfo.setPreviewBackgroundColor(MonetUtils.getColor(black ? "mBlack" : "surfaceContainer", dark));
+        themeInfo.setPreviewInColor(MonetUtils.getColor(black ? "surfaceContainer" : "surfaceBright", dark));
+        themeInfo.setPreviewOutColor(MonetUtils.getColor(dark ? "a1_200" : "a1_600", dark));
     }
 
     private static Bitmap getFallbackPatternBitmap() {

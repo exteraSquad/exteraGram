@@ -29,6 +29,7 @@ import androidx.annotation.DrawableRes;
 import com.exteragram.messenger.pillstack.core.PillType;
 import com.exteragram.messenger.pillstack.ui.pills.BasePill;
 import com.exteragram.messenger.pillstack.core.PillStackConfig;
+import com.exteragram.messenger.utils.ui.MonetUtils;
 
 import org.telegram.messenger.Emoji;
 import org.telegram.messenger.LocaleController;
@@ -259,7 +260,7 @@ public class WeatherPill extends BasePill implements NotificationCenter.Notifica
     @Override
     public void updateColors() {
         int textColor = getThemedColor(Theme.key_windowBackgroundWhiteBlackText, 0.75f);
-        int backgroundColor = Theme.isCurrentThemeDark() ? getThemedColor(Theme.key_windowBackgroundWhite) : Theme.multAlpha(textColor, 0.09f);
+        int backgroundColor = Theme.isCurrentThemeDark() ? getThemedColor(MonetUtils.dialogsBackgroundKey()) : Theme.multAlpha(textColor, 0.09f);
         layout.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(14), backgroundColor, Theme.multAlpha(textColor, 0.1f)));
         textView.setTextColor(textColor);
         iconView.setColorFilter(new PorterDuffColorFilter(textColor, PorterDuff.Mode.MULTIPLY));

@@ -14,6 +14,7 @@
 <resources>
     <string name="exteraAppName" translatable="false">exteraGram</string>
     <string name="Preferences">exteraGram Preferences</string>
+    <string name="PreferencesInfo">exterrifying featurezzz\nsecnereferP marGaretxe\nexteraordinary measures\nexteramely important stuff\nexteraterrestrial technology\nexteracurricular activities\nexteraGram References\nexteraKilogram Preferences\nexteraGrandma Preferences\nextra extera\nPreferences Preferences\nsǝɔuǝɹǝɟǝɹԀ ɯɐɹ⅁ɐɹǝʇxǝ\nехтеяаГяам Пяеfеяеисеs\neggsteraGram\nprfrncs</string>
 
     <!-- Main Menu -->
     <string name="Links">Links</string>
@@ -501,6 +502,7 @@
     <string name="NewProfileActionsStyle">Profile Buttons</string>
     <string name="NewPlayerStyle">Player</string>
     <string name="NewAttachToolbarStyle">Attachment Menu</string>
+    <string name="NewSettingsStyle">Settings Screen</string>
     <string name="TabletMode">Tablet Mode</string>
     <string name="RemoveMessageTail">Remove Message Tail</string>
     <string name="GooeyAvatarAnimation">\"Gooey\" Avatar Animation</string>

@@ -108,7 +108,7 @@ import me.vkryl.android.animator.FactorAnimator;
 import me.vkryl.android.animator.ReplaceAnimator;
 
 @SuppressLint("ViewConstructor")
-public class DialogStoriesCell extends FrameLayout implements NotificationCenter.NotificationCenterDelegate, FactorAnimator.Target {
+public class DialogStoriesCell extends FrameLayout implements NotificationCenter.NotificationCenterDelegate, FactorAnimator.Target, Theme.Colorable {
 
     public final static int TYPE_DIALOGS = 0;
     public final static int TYPE_ARCHIVE= 1;
@@ -1156,6 +1156,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         layoutManager.scrollToPositionWithOffset(0, 0);
     }
 
+    @Override
     public void updateColors() {
         StoriesUtilities.updateColors();
         int color = getTextColor();

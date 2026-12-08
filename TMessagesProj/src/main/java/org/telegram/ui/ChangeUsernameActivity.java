@@ -33,6 +33,8 @@ import android.text.TextPaint;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.text.method.LinkMovementMethod;
+
+import com.exteragram.messenger.utils.ui.MonetUtils;
 import android.text.style.ClickableSpan;
 import android.text.style.ForegroundColorSpan;
 import android.util.TypedValue;
@@ -941,8 +943,9 @@ public class ChangeUsernameActivity extends BaseFragment {
                 ContextCompat.getDrawable(context, R.drawable.msg_link_2).mutate()
             };
             final int linkIconColor = Theme.isCurrentThemeMonet(resourcesProvider) ? Theme.getColor(Theme.key_chats_actionIcon, resourcesProvider) : Color.WHITE;
+            final int inactiveLinkIconColor = Theme.isCurrentThemeMonet(resourcesProvider) ? MonetUtils.mutedCounterTextColor(resourcesProvider) : Color.WHITE;
             linkDrawables[0].setColorFilter(new PorterDuffColorFilter(linkIconColor, PorterDuff.Mode.MULTIPLY));
-            linkDrawables[1].setColorFilter(new PorterDuffColorFilter(linkIconColor, PorterDuff.Mode.MULTIPLY));
+            linkDrawables[1].setColorFilter(new PorterDuffColorFilter(inactiveLinkIconColor, PorterDuff.Mode.MULTIPLY));
 
             linkBackgroundActive.setColor(Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider));
             linkBackgroundInactive.setColor(Theme.getColor(Theme.key_chats_unreadCounterMuted, resourcesProvider));

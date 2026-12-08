@@ -19,6 +19,8 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 
+import androidx.core.graphics.ColorUtils;
+
 import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.GlassOutlineStyle;
 
@@ -46,6 +48,15 @@ public final class GlassUiHelper {
     }
 
     private GlassUiHelper() {
+    }
+
+    public static int searchFieldOverlayColor(Theme.ResourcesProvider resourcesProvider) {
+        final boolean isDark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
+        return Theme.multAlpha(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider), isDark ? 0.07f : 0.05f);
+    }
+
+    public static int dialogsSearchFieldColor(Theme.ResourcesProvider resourcesProvider) {
+        return ColorUtils.compositeColors(searchFieldOverlayColor(resourcesProvider), Theme.getColor(MonetUtils.dialogsBackgroundKey(), resourcesProvider));
     }
 
     public static boolean drawOutline(Canvas c, Path shape, RectF r, float radius, float alpha) {

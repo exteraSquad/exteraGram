@@ -1065,7 +1065,7 @@ public class ReactionsLayoutInBubble {
                 if (paid) {
                     textColor = 0xFFE8AB02;
                     backgroundColor = 0x40E8AB02;
-                    serviceTextColor = 0xFFFFFFFF;
+                    serviceTextColor = Theme.isCurrentThemeMonet(resourcesProvider) ? Theme.getColor(Theme.key_chat_serviceText, resourcesProvider) : 0xFFFFFFFF;
                     serviceBackgroundColor = Color.TRANSPARENT;
                 } else {
                     textColor = Theme.getColor(isOutOwner() ? Theme.key_chat_outReactionButtonText : Theme.key_chat_inReactionButtonText, resourcesProvider);

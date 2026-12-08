@@ -33,6 +33,8 @@ import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
 import androidx.recyclerview.widget.DefaultItemAnimator;
 import androidx.recyclerview.widget.DiffUtil;
+
+import com.exteragram.messenger.utils.ui.MonetUtils;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -140,6 +142,7 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
     Drawable linkIcon;
     Drawable linkIconRevoked;
     Drawable linkIconRevenue;
+    private int linkIconColor;
 
     boolean hasMore;
     boolean deletingRevokedLinks;
@@ -682,7 +685,7 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
         linkIcon = ContextCompat.getDrawable(context, R.drawable.msg_link_1);
         linkIconRevoked = ContextCompat.getDrawable(context, R.drawable.msg_link_2);
         linkIconRevenue = ContextCompat.getDrawable(context, R.drawable.large_income);
-        linkIcon.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.MULTIPLY));
+        updateLinkIconColor();
         updateRows(true);
 
         timeDif = getConnectionsManager().getCurrentTime() - (System.currentTimeMillis() / 1000L);
@@ -1024,6 +1027,16 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
         }
     }
 
+    private void updateLinkIconColor() {
+        final int color = Theme.isCurrentThemeMonet() ? Theme.getColor(Theme.key_chat_attachIcon) : Color.WHITE;
+        if (linkIconColor == color && linkIconColor != 0) return;
+        linkIconColor = color;
+        final PorterDuffColorFilter filter = new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN);
+        linkIcon.setColorFilter(filter);
+        final int revokedColor = Theme.isCurrentThemeMonet() ? MonetUtils.mutedCounterTextColor() : Color.WHITE;
+        linkIconRevoked.setColorFilter(new PorterDuffColorFilter(revokedColor, PorterDuff.Mode.SRC_IN));
+    }
+
     private class LinkCell extends FrameLayout {
 
         private final static int LINK_STATE_BLUE = 0;
@@ -1288,6 +1301,7 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
                 lastDrawExpringProgress = timeProgress;
             }
 
+            updateLinkIconColor();
             if (invite.subscription_pricing != null) {
                 linkIconRevenue.setBounds(cX - dp(12), cY - dp(12), cX + dp(12), cY + dp(12));
                 linkIconRevenue.draw(canvas);

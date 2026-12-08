@@ -9,6 +9,8 @@ import androidx.core.math.MathUtils;
 
 import com.exteragram.messenger.utils.ui.ChatHeaderUiHelper;
 import com.exteragram.messenger.utils.ui.FabUiHelper;
+import com.exteragram.messenger.utils.ui.GlassUiHelper;
+import com.exteragram.messenger.utils.ui.MonetUtils;
 import com.exteragram.messenger.utils.ui.tabs.MainTabsUiHelper;
 
 import org.telegram.messenger.LiteMode;
@@ -26,7 +28,7 @@ public class BlurredBackgroundProviderImpl {
         var builder = new BlurredBackgroundProviderBuilder(resourcesProvider)
             .setBackgroundColor((r, isDark) -> {
                 final float alpha = LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.76f;
-                final int colorBg = Theme.getColor(Theme.key_windowBackgroundWhite, r);
+                final int colorBg = Theme.getColor(MonetUtils.dialogsBackgroundKey(), r);
                 final int colorTarget = Theme.getColor(Theme.key_glass_targetMainTabs, r);
                 return solveSrcColor(colorBg, colorTarget, alpha);
             })
@@ -75,9 +77,16 @@ public class BlurredBackgroundProviderImpl {
 
     /** topPanel with a tighter shadow, closer to the pill: the folder tabs of the chat list and News (designer 11-20) */
     public static BlurredBackgroundProvider topPanelTabs(Theme.ResourcesProvider resourcesProvider) {
+        return topPanelTabs(resourcesProvider, false);
+    }
+
+    public static BlurredBackgroundProvider topPanelTabs(Theme.ResourcesProvider resourcesProvider, boolean dialogsSearchColor) {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
             .setBackgroundColor((r, isDark) -> {
                 final float alpha = LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.76f;
+                if (dialogsSearchColor) {
+                    return solveSrcColor(Theme.getColor(MonetUtils.dialogsBackgroundKey(), r), GlassUiHelper.dialogsSearchFieldColor(r), alpha);
+                }
                 final int colorBg = Theme.getColor(Theme.key_windowBackgroundWhite, r);
                 final int colorTarget = Theme.getColor(Theme.key_glass_targetMainTopPanel, r);
                 return solveSrcColor(colorBg, colorTarget, alpha);
@@ -251,7 +260,7 @@ public class BlurredBackgroundProviderImpl {
             }
                 .setBackgroundColor((r, isDark) -> {
                     if (!checkBlurEnabled(resourcesProvider)) {
-                        return ColorUtils.setAlphaComponent(Theme.getColor(isDark ?
+                        return ColorUtils.setAlphaComponent(Theme.getColor(isDark && !Theme.isCurrentThemeMonet(r) ?
                             Theme.key_actionBarDefault : Theme.key_chat_topPanelBackground, r), 255);
                     }
 
@@ -309,7 +318,7 @@ public class BlurredBackgroundProviderImpl {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
             .setBackgroundColor((r, isDark) -> {
                 if (!checkBlurEnabled(resourcesProvider)) {
-                    return ColorUtils.setAlphaComponent(Theme.getColor(isDark ?
+                    return ColorUtils.setAlphaComponent(Theme.getColor(isDark && !Theme.isCurrentThemeMonet(r) ?
                             Theme.key_actionBarDefault : Theme.key_chat_topPanelBackground, r), 255);
                 }
 

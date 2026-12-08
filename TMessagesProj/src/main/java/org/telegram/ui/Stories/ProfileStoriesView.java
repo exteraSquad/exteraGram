@@ -55,7 +55,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-public class ProfileStoriesView extends View implements NotificationCenter.NotificationCenterDelegate {
+public class ProfileStoriesView extends View implements NotificationCenter.NotificationCenterDelegate, Theme.Colorable {
 
     private static final int CIRCLES_MAX = 3;
     public static final String FRAGMENT_TRANSITION_PROPERTY = "fragmentTransitionProgress";
@@ -70,6 +70,7 @@ public class ProfileStoriesView extends View implements NotificationCenter.Notif
     private final boolean isTopic;
     private final View avatarContainer;
     private final ProfileActivity.AvatarImageView avatarImage;
+    private final Theme.ResourcesProvider resourcesProvider;
 
     private final AnimatedTextView.AnimatedTextDrawable titleDrawable = new AnimatedTextView.AnimatedTextDrawable(false, true, true);
 
@@ -157,6 +158,7 @@ public class ProfileStoriesView extends View implements NotificationCenter.Notif
         this.isTopic = isTopic;
         this.avatarContainer = avatarContainer;
         this.avatarImage = avatarImage;
+        this.resourcesProvider = resourcesProvider;
         avatarImage.getImageReceiver().setVisibleInvalidate(this::invalidate);
         storiesController = MessagesController.getInstance(currentAccount).getStoriesController();
 
@@ -416,8 +418,11 @@ public class ProfileStoriesView extends View implements NotificationCenter.Notif
         invalidate();
     }
 
+    @Override
     public void updateColors() {
-
+        livePaint.setColor(Theme.getColor(Theme.key_stories_circle_live1, resourcesProvider));
+        whitePaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
+        invalidate();
     }
 
     private float expandProgress;

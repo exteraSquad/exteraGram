@@ -18,6 +18,7 @@ import android.graphics.Canvas;
 import android.graphics.RectF;
 import android.view.View;
 import android.widget.TextView;
+import com.exteragram.messenger.utils.ui.MonetUtils;
 import org.telegram.ui.ActionBar.Theme;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
@@ -78,7 +79,14 @@ final class DrawerUnreadBadge {
         rect.set(left, top, left + badgeWidth, top + dp(BADGE_HEIGHT_DP));
 
         canvas.drawRoundRect(rect, dp(BADGE_RADIUS_DP), dp(BADGE_RADIUS_DP), Theme.dialogs_countGrayPaint);
+        final boolean restoreCountColor = Theme.isCurrentThemeMonet();
+        if (restoreCountColor) {
+            Theme.dialogs_countTextPaint.setColor(MonetUtils.mutedCounterTextColor());
+        }
         canvas.drawText(text, rect.left + (rect.width() - textWidth) / 2f, top + dp(TEXT_BASELINE_DP), Theme.dialogs_countTextPaint);
+        if (restoreCountColor) {
+            Theme.dialogs_countTextPaint.setColor(Theme.getColor(Theme.key_chats_unreadCounterText));
+        }
     }
 
     private void rememberDefaultTextPadding(TextView textView) {

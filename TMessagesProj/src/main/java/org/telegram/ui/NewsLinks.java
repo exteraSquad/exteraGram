@@ -16,6 +16,8 @@ import android.text.style.CharacterStyle;
 import android.text.style.ClickableSpan;
 import android.text.style.URLSpan;
 
+import com.exteragram.messenger.utils.ui.MonetUtils;
+
 import org.telegram.PhoneFormat.PhoneFormat;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
@@ -257,7 +259,7 @@ public class NewsLinks {
 
     private void show(ScrimOptions dialog, ItemOptions options, LinkSpanDrawable.LinksTextView view, CharacterStyle span, CharSequence replaceText) {
         dialog.setItemOptions(options);
-        dialog.setScrim(view, span, replaceText, Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
+        dialog.setScrim(view, span, replaceText, Theme.getColor(MonetUtils.dialogsBackgroundKey(), resourcesProvider));
         fragment.showDialog(dialog);
     }
 

@@ -1,6 +1,8 @@
 package org.telegram.ui;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
+import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.utils.ui.MonetUtils;
 
 import com.exteragram.messenger.utils.ui.GlassUiHelper;
 
@@ -1045,12 +1047,13 @@ public class DataUsage2Activity extends BaseFragment {
             imageView = new ImageView(context);
             imageView.setScaleType(ImageView.ScaleType.CENTER);
 //            imageView.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.MULTIPLY));
-            addView(imageView, LayoutHelper.createFrame(28, 28, Gravity.CENTER_VERTICAL | (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT), 18, 0, 18, 0));
+            final boolean circle = ExteraConfig.getNewSettingsStyle();
+            addView(imageView, LayoutHelper.createFrame(circle ? 36 : 28, circle ? 36 : 28, Gravity.CENTER_VERTICAL | (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT), circle ? 14 : 18, 0, circle ? 14 : 18, 0));
 
             linearLayout = new LinearLayout(context);
             linearLayout.setOrientation(LinearLayout.HORIZONTAL);
             linearLayout.setWeightSum(2);
-            addView(linearLayout, LayoutHelper.createFrameRelatively(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL | (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT), 64, 0, 20, 0));
+            addView(linearLayout, LayoutHelper.createFrameRelatively(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL | (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT), circle ? 62 : 64, 0, 20, 0));
 
             linearLayout2 = new LinearLayout(context);
             linearLayout2.setOrientation(LinearLayout.HORIZONTAL);
@@ -1112,9 +1115,14 @@ public class DataUsage2Activity extends BaseFragment {
                 SettingsActivity.SettingCell.Background drawable = new SettingsActivity.SettingCell.Background();
                 drawable.setColor(imageColorTop, imageColorBottom, Theme.isCurrentThemeMonet());
                 drawable.setDrawBorder(border);
+                drawable.setCircle(ExteraConfig.getNewSettingsStyle());
                 imageView.setBackground(drawable);
-                imageView.setColorFilter(new PorterDuffColorFilter(Theme.isCurrentThemeMonet() ? Theme.getColor(Theme.key_chats_actionIcon) : Color.WHITE, PorterDuff.Mode.SRC_IN));
-                imageView.setImageResource(imageResId);
+                imageView.setColorFilter(new PorterDuffColorFilter(MonetUtils.iconForeground(imageColorTop, imageColorBottom), PorterDuff.Mode.SRC_IN));
+                if (drawable.isCircle()) {
+                    imageView.setImageDrawable(SettingsActivity.SettingCell.Background.glyph(getContext(), imageResId));
+                } else {
+                    imageView.setImageResource(imageResId);
+                }
             }
 
             textView.setText(title);
@@ -1145,7 +1153,7 @@ public class DataUsage2Activity extends BaseFragment {
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             super.onMeasure(
                 MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(48), MeasureSpec.EXACTLY)
+                MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(ExteraConfig.getNewSettingsStyle() ? 64 : 48), MeasureSpec.EXACTLY)
             );
         }
     }

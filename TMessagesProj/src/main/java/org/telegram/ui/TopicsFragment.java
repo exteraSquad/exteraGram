@@ -53,6 +53,7 @@ import org.telegram.ui.recyclerview.LinearSmoothScrollerCustom;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.utils.ui.MonetUtils;
 import com.exteragram.messenger.config.BottomNavigationBar;
 import com.exteragram.messenger.utils.ui.FabUiHelper;
 import com.exteragram.messenger.utils.ui.tabs.HideOnScrollTracker;
@@ -317,7 +318,7 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
         canShowProgress = !getUserConfig().getPreferences().getBoolean("topics_end_reached_" + chatId, false);
 
         iBlur3SourceColor = new GlassSourceColor();
-        iBlur3SourceColor.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
+        iBlur3SourceColor.setColor(getThemedColor(MonetUtils.dialogsBackgroundKey()));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             scrollableViewNoiseSuppressor = new DownscaleScrollableNoiseSuppressor();
             iBlur3SourceGlassFrosted = new GlassSourceRenderNode(null);
@@ -408,7 +409,7 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
 
     @Override
     public int getNavigationBarColor() {
-        return getThemedColor(Theme.key_windowBackgroundWhite);
+        return getThemedColor(MonetUtils.dialogsBackgroundKey());
     }
 
     @Override
@@ -611,13 +612,13 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
 
                 super.dispatchDraw(canvas);
                 if (isInPreviewMode()) {
-                    actionBarPaint.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
+                    actionBarPaint.setColor(getThemedColor(MonetUtils.dialogsBackgroundKey()));
                     actionBarPaint.setAlpha((int) (255 * searchAnimationProgress));
                     canvas.drawRect(0, 0, getWidth(), AndroidUtilities.statusBarHeight, actionBarPaint);
                     canvas.drawLine(0, 0, 0, getHeight(), Theme.forcedDividerPaint);
                 }
                 if (parentDialogsActivity == null) {
-                    AndroidUtilities.drawNavigationBarProtection(canvas, this, getThemedColor(Theme.key_windowBackgroundWhite), navigationBarHeight);
+                    AndroidUtilities.drawNavigationBarProtection(canvas, this, getThemedColor(MonetUtils.dialogsBackgroundKey()), navigationBarHeight);
                 }
             }
 
@@ -640,7 +641,7 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
             }
         };
 
-        ThemeBind.backgroundColor(contentView, Theme.key_windowBackgroundWhite, getResourceProvider());
+        ThemeBind.backgroundColor(contentView, MonetUtils.dialogsBackgroundKey(), getResourceProvider());
         actionBar.setAddToContainer(false);
         actionBar.setCastShadows(false);
         actionBar.setClipContent(true);
@@ -1422,7 +1423,7 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
         searchContainer.setVisibility(View.GONE);
         fullscreenView.addView(searchContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL, 0, 44, 0, 0));
 
-        ThemeBind.backgroundColor(searchContainer, Theme.key_windowBackgroundWhite, getResourceProvider());
+        ThemeBind.backgroundColor(searchContainer, MonetUtils.dialogsBackgroundKey(), getResourceProvider());
 
         actionBar.setDrawBlurBackground(contentView);
 
@@ -1487,7 +1488,7 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
             }
         };
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            blurredView.setForeground(new ColorDrawable(ColorUtils.setAlphaComponent(getThemedColor(Theme.key_windowBackgroundWhite), 100)));
+            blurredView.setForeground(new ColorDrawable(ColorUtils.setAlphaComponent(getThemedColor(MonetUtils.dialogsBackgroundKey()), 100)));
         }
         blurredView.setFocusable(false);
         blurredView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -1551,12 +1552,12 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
         }
         bottomOverlayProgress.setProgressColor(getThemedColor(Theme.key_chat_fieldOverlayText));
         floatingButton.updateColors();
-        bottomOverlayContainer.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
-        actionBar.setActionModeColor(getThemedColor(Theme.key_windowBackgroundWhite));
+        bottomOverlayContainer.setBackgroundColor(getThemedColor(MonetUtils.dialogsBackgroundKey()));
         if (!inPreviewMode) {
-            actionBar.setBackgroundColor(getThemedColor(Theme.key_actionBarDefault));
+            actionBar.setActionModeColor(getThemedColor(MonetUtils.dialogsBackgroundKey()));
+            actionBar.setBackgroundColor(getThemedColor(MonetUtils.dialogsActionBarKey()));
         }
-        searchContainer.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
+        searchContainer.setBackgroundColor(getThemedColor(MonetUtils.dialogsBackgroundKey()));
     }
 
     private void openProfile(boolean byAvatar) {
@@ -1713,7 +1714,7 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
             }
             super.dispatchDraw(canvas);
             if (drawMovingViewsOverlayed()) {
-                paint.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
+                paint.setColor(getThemedColor(MonetUtils.dialogsBackgroundKey()));
                 for (int i = 0; i < getChildCount(); i++) {
                     View view = getChildAt(i);
 
@@ -2140,7 +2141,7 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
         if (searchTabsView == null) {
             searchTabsView = searchContainer.createTabsView(false, 8);
             if (parentDialogsActivity != null) {
-                ThemeBind.backgroundColor(searchTabsView, Theme.key_windowBackgroundWhite, getResourceProvider());
+                ThemeBind.backgroundColor(searchTabsView, MonetUtils.dialogsBackgroundKey(), getResourceProvider());
             }
             fullscreenView.addView(searchTabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 44));
         }
@@ -2228,7 +2229,7 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
         actionBar.setItemsBackgroundColor(ColorUtils.blendARGB(color1, color2, searchAnimationProgress), false);
 
         if (!inPreviewMode) {
-            actionBar.setBackgroundColor(ColorUtils.blendARGB(getThemedColor(Theme.key_actionBarDefault), getThemedColor(Theme.key_windowBackgroundWhite), searchAnimationProgress));
+            actionBar.setBackgroundColor(ColorUtils.blendARGB(getThemedColor(MonetUtils.dialogsActionBarKey()), getThemedColor(MonetUtils.dialogsBackgroundKey()), searchAnimationProgress));
         }
     }
 
@@ -2498,6 +2499,8 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
         if (inPreviewMode) {
             actionMode.setBackgroundColor(Color.TRANSPARENT);
             actionMode.drawBlur = false;
+        } else {
+            actionBar.setActionModeColor(getThemedColor(MonetUtils.dialogsBackgroundKey()));
         }
         selectedDialogsCountTextView = new NumberTextView(actionMode.getContext());
         selectedDialogsCountTextView.setTextSize(18);
@@ -3223,7 +3226,7 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
             xOffset = inPreviewMode && checkBox != null ? checkBox.getProgress() * AndroidUtilities.dp(30) : 0;
             canvas.save();
             canvas.translate(xOffset, translateY = -AndroidUtilities.dp(4));
-            canvas.drawColor(getThemedColor(Theme.key_windowBackgroundWhite));
+            canvas.drawColor(getThemedColor(MonetUtils.dialogsBackgroundKey()));
             super.onDraw(canvas);
             canvas.restore();
             canvas.save();
@@ -3478,9 +3481,9 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
 
     @Override
     public boolean isLightStatusBar() {
-        int color = searching ? getThemedColor(Theme.key_windowBackgroundWhite) : getThemedColor(Theme.key_actionBarDefault);
+        int color = searching ? getThemedColor(MonetUtils.dialogsBackgroundKey()) : getThemedColor(MonetUtils.dialogsActionBarKey());
         if (actionBar.isActionModeShowed()) {
-            color = getThemedColor(Theme.key_actionBarActionModeDefault);
+            color = getThemedColor(MonetUtils.dialogsBackgroundKey());
         }
         return ColorUtils.calculateLuminance(color) > 0.7f;
     }
@@ -4363,7 +4366,7 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
     public void onThemeColorsChanged() {
         super.onThemeColorsChanged();
         if (iBlur3SourceColor != null) {
-            iBlur3SourceColor.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
+            iBlur3SourceColor.setColor(getThemedColor(MonetUtils.dialogsBackgroundKey()));
         }
         if (closeReportSpam != null) {
             final int rippleColor = Theme.AdaptiveRipple.calcRippleColor(getThemedColor(Theme.key_chat_topPanelClose)); // no allocation
@@ -4378,8 +4381,8 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
 
     private void updateThemeColorsExtra() {
         try {
-            if (actionBar != null) {
-                actionBar.setActionModeColor(getThemedColor(Theme.key_windowBackgroundWhite));
+            if (actionBar != null && !inPreviewMode) {
+                actionBar.setActionModeColor(getThemedColor(MonetUtils.dialogsBackgroundKey()));
             }
             if (pullForegroundDrawable != null) {
                 pullForegroundDrawable.updateColors();
@@ -4418,7 +4421,7 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
         }
         if (blurredView != null) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && blurredView.getForeground() instanceof ColorDrawable) {
-                ((ColorDrawable) blurredView.getForeground()).setColor(ColorUtils.setAlphaComponent(getThemedColor(Theme.key_windowBackgroundWhite), 100));
+                ((ColorDrawable) blurredView.getForeground()).setColor(ColorUtils.setAlphaComponent(getThemedColor(MonetUtils.dialogsBackgroundKey()), 100));
             }
         }
         updateColors();

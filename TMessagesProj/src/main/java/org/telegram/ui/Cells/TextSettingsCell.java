@@ -321,7 +321,7 @@ public class TextSettingsCell extends FrameLayout {
         if (drawLoading || drawLoadingProgress != 0) {
             if (paint == null) {
                 paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                paint.setColor(Theme.getColor(Theme.key_dialogSearchBackground, resourcesProvider));
+                paint.setColor(Theme.isCurrentThemeMonet() ? Theme.multAlpha(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider), 0.1f) : Theme.getColor(Theme.key_dialogSearchBackground, resourcesProvider));
             }
             //LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT;
             if (incrementLoadingProgress) {

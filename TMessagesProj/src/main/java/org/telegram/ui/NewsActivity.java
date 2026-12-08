@@ -6,6 +6,7 @@ import com.exteragram.messenger.feed.FeedPostComments;
 import com.exteragram.messenger.feed.FeedRecommendations;
 import com.exteragram.messenger.feed.ui.FeedChannelsActivity;
 import com.exteragram.messenger.feed.ui.FeedInterestsSheet;
+import com.exteragram.messenger.utils.ui.MonetUtils;
 import com.exteragram.messenger.utils.ui.tabs.HideOnScrollTracker;
 import com.exteragram.messenger.utils.ui.tabs.MainTabsUiHelper;
 import com.exteragram.messenger.utils.network.RemoteUtils;
@@ -138,7 +139,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         super.onThemeColorsChanged();
         try {
             if (saveInterestsBlurSource != null) {
-                saveInterestsBlurSource.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
+                saveInterestsBlurSource.setColor(getThemedColor(MonetUtils.dialogsBackgroundKey()));
             }
             if (searchField != null) searchField.updateColors();
             int pillColor = getThemedColor(Theme.key_windowBackgroundWhiteBlueText);
@@ -419,7 +420,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             });
             return WindowInsetsCompat.CONSUMED;
         });
-        ThemeBind.backgroundColor(root, Theme.key_windowBackgroundWhite, getResourceProvider());
+        ThemeBind.backgroundColor(root, MonetUtils.dialogsBackgroundKey(), getResourceProvider());
         fragmentView = root;
         if (LaunchActivity.instance != null) {
             LaunchActivity.instance.getRootAnimatedInsetsListener().subscribeToWindowInsetsAnimation(this);
@@ -516,7 +517,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             private final Paint fadePaint = new Paint();
             private int fadeColor, fadeHeight;
             @Override protected void onDraw(Canvas canvas) {
-                int color = getThemedColor(Theme.key_windowBackgroundWhite);
+                int color = getThemedColor(MonetUtils.dialogsBackgroundKey());
                 if (fadePaint.getShader() == null || fadeColor != color || fadeHeight != getHeight()) {
                     fadeColor = color;
                     fadeHeight = getHeight();
@@ -540,7 +541,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         tabs = createTabs(context);
         simpleActionBar.addView(tabs, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL));
         GlassSourceColor source = saveInterestsBlurSource = new GlassSourceColor();
-        source.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
+        source.setColor(getThemedColor(MonetUtils.dialogsBackgroundKey()));
         BlurredBackgroundDrawableViewFactory factory = new BlurredBackgroundDrawableViewFactory(source);
         saveInterestsPill = new ProfileActivity.Button2(context);
         BlurredBackgroundDrawable background = factory.create(saveInterestsPill,
@@ -657,6 +658,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             if (view.getParent() instanceof FeedList) ((FeedList) view.getParent()).holdGesture(menuTouch);
             return true;
         });
+        list.adapter.setBackgroundKey(MonetUtils.dialogsBackgroundKey());
         list.setClipToPadding(false);
         list.setPadding(0, getHeaderHeight(), 0, getListBottomPadding(page));
         list.addOnScrollListener(new RecyclerView.OnScrollListener() {
@@ -1793,7 +1795,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         scale = Math.max(.3f, scale);
         // [NEWS-ADS] The lifted card and its menu share the header menu's corners (22dp) and the menu glass's shadow.
         float radius = dp(22) / scale;
-        options.setScrimViewBackground(new CardBackground(getThemedColor(Theme.key_windowBackgroundWhite), radius, scale))
+        options.setScrimViewBackground(new CardBackground(getThemedColor(MonetUtils.dialogsBackgroundKey()), radius, scale))
             .setMenuGlassRadius(dp(22))
             .menuFollowsMovingScrim()
             .moveScrimNearPlace()
@@ -2254,7 +2256,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         // [NEWS-ADS] The lifted card has the header menu's corners (22dp); its menu a menu's own, as the preview's had.
         float radius = dp(22) / scale;
         haptic();
-        options.setScrimViewBackground(new CardBackground(getThemedColor(Theme.key_windowBackgroundWhite), radius, scale))
+        options.setScrimViewBackground(new CardBackground(getThemedColor(MonetUtils.dialogsBackgroundKey()), radius, scale))
             .menuFollowsMovingScrim()
             .moveScrimNearPlace()
             .setMenuGlassShadowAlpha(.5f)
@@ -2287,14 +2289,14 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                     if (fragmentView != null) fragmentView.invalidate();
                 }
             };
-            previewBlur.setForeground(new android.graphics.drawable.ColorDrawable(ColorUtils.setAlphaComponent(getThemedColor(Theme.key_windowBackgroundWhite), 100)));
+            previewBlur.setForeground(new android.graphics.drawable.ColorDrawable(ColorUtils.setAlphaComponent(getThemedColor(MonetUtils.dialogsBackgroundKey()), 100)));
             previewBlur.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             previewBlur.setOnClickListener(v -> finishPreviewFragment());
             ((FrameLayout) fragmentView).addView(previewBlur, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         }
         int w = (int) (fragmentView.getMeasuredWidth() / 9f), h = (int) (fragmentView.getMeasuredHeight() / 9f);
         android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
-        bitmap.eraseColor(getThemedColor(Theme.key_windowBackgroundWhite));
+        bitmap.eraseColor(getThemedColor(MonetUtils.dialogsBackgroundKey()));
         Canvas canvas = new Canvas(bitmap);
         canvas.scale(1f / 9f, 1f / 9f);
         previewBlur.setVisibility(View.GONE);

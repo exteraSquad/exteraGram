@@ -107,7 +107,9 @@ public class ReassignBoostBottomSheet extends BottomSheetWithRecyclerListView {
         ThemeBind.backgroundColor(buttonContainer, Theme.key_dialogBackground, resourcesProvider);
         actionButton = new GradientButtonWithCounterView(getContext(), true, resourcesProvider);
         actionButton.withCounterIcon();
-        actionButton.setCounterColor(0xFF9874fc);
+        if (!Theme.isCurrentThemeMonet(resourcesProvider)) {
+            actionButton.setCounterColor(0xFF9874fc);
+        }
         actionButton.setOnClickListener(view -> {
             if (selectedBoosts.isEmpty()) {
                 return;
@@ -569,6 +571,7 @@ public class ReassignBoostBottomSheet extends BottomSheetWithRecyclerListView {
             canvas.drawCircle(cx, cy, getMeasuredWidth() / 2f, paint);
             PremiumGradient.getInstance().updateMainGradientMatrix(0, 0, getMeasuredWidth(), getMeasuredHeight(), -AndroidUtilities.dp(10), 0);
             canvas.drawCircle(cx, cy, getMeasuredWidth() / 2f - AndroidUtilities.dp(2), PremiumGradient.getInstance().getMainGradientPaint());
+            boostDrawable.setColorFilter(Theme.isCurrentThemeMonet() ? new android.graphics.PorterDuffColorFilter(Theme.getColor(Theme.key_featuredStickers_buttonText), PorterDuff.Mode.SRC_IN) : null);
             float iconSizeHalf = AndroidUtilities.dp(18) / 2f;
             boostDrawable.setBounds(
                     (int) (cx - iconSizeHalf),

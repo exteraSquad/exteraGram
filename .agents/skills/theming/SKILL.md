@@ -105,6 +105,7 @@ Summary only; details live in `references/monet.md`.
 | Current theme check | Use `Theme.isCurrentThemeMonet()` |
 | Current accent check | Use `Theme.isCurrentAccentMonet()` |
 | Dynamic tokens | Use `MonetUtils.getColor("a1_600")` in code or `a1_600` in `.attheme` assets |
+| Semantic tokens | `MonetUtils.getColor("primary", isDark)` in code or `primary` in `.attheme` assets after a `monetScheme=` line |
 | System color refresh | `MonetUtils` listens for `android.intent.action.OVERLAY_CHANGED` and calls `Theme.refreshMonetColors()` |
 | Monet accent IDs | `91` primary, `90` secondary, `89` tertiary; do not reuse them |
 

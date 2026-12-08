@@ -94,7 +94,8 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
         NEW_FAB_STYLE,
         NEW_PROFILE_ACTIONS_STYLE,
         NEW_PLAYER_STYLE,
-        NEW_ATTACH_TOOLBAR_STYLE;
+        NEW_ATTACH_TOOLBAR_STYLE,
+        NEW_SETTINGS_STYLE;
 
         val id: Int = ordinal + 1
     }
@@ -128,6 +129,8 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
             add(AppearanceItem.NEW_PLAYER_STYLE, R.string.NewPlayerStyle, ::newPlayerStyle)
             add(AppearanceItem.NEW_ATTACH_TOOLBAR_STYLE, R.string.NewAttachToolbarStyle, ::newAttachToolbarStyle)
             markNew("Appearance-M3Styles-AttachToolbar")
+            add(AppearanceItem.NEW_SETTINGS_STYLE, R.string.NewSettingsStyle, ::newSettingsStyle)
+            markNew("Appearance-M3Styles-Settings")
         }
 
     override fun initializeOptionStrings() {
@@ -307,7 +310,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
             AppearanceItem.MD3_STYLES, AppearanceItem.NEW_LOADING_STYLE, AppearanceItem.NEW_SLIDER_STYLE, AppearanceItem.NEW_SWITCH_STYLE,
             AppearanceItem.NEW_CHAT_HEADER_STYLE, AppearanceItem.NEW_NAVIGATION_BAR_STYLE, AppearanceItem.NEW_FAB_STYLE,
             AppearanceItem.NEW_PROFILE_ACTIONS_STYLE, AppearanceItem.NEW_PLAYER_STYLE,
-            AppearanceItem.NEW_ATTACH_TOOLBAR_STYLE -> md3Styles.onClick(item)
+            AppearanceItem.NEW_ATTACH_TOOLBAR_STYLE, AppearanceItem.NEW_SETTINGS_STYLE -> md3Styles.onClick(item)
             AppearanceItem.GOOEY_AVATAR_ANIMATION -> toggleBooleanSettingAndRefresh(item) { gooeyAvatarAnimation = it }
             AppearanceItem.CUSTOM_THEMES -> toggleBooleanSettingAndRefresh(item) { customThemes = it }
             AppearanceItem.FORCE_SNOW -> {

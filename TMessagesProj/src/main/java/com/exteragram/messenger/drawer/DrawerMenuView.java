@@ -25,6 +25,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 
 import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.utils.ui.MonetUtils;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -40,8 +41,6 @@ public class DrawerMenuView extends ScrollView {
     private static final float DIVIDER_HEIGHT_DP = 1f / AndroidUtilities.density;
     private static final int DIVIDER_HORIZONTAL_MARGIN_DP = 12;
     private static final int DIVIDER_VERTICAL_MARGIN_DP = 8;
-
-    private static final int COLOR_KEY_BACKGROUND = Theme.key_windowBackgroundWhite;
 
     private final LinearLayout container;
     private Runnable onItemClick;
@@ -146,7 +145,7 @@ public class DrawerMenuView extends ScrollView {
     }
 
     private void updateGradient() {
-        int color = Theme.getColor(COLOR_KEY_BACKGROUND);
+        int color = Theme.getColor(MonetUtils.dialogsBackgroundKey());
         if (topGradient == null || color != lastGradientColor) {
             lastGradientColor = color;
             topGradient = new LinearGradient(0, 0, 0, dp(16), new int[]{color, 0x00ffffff & color}, null, Shader.TileMode.CLAMP);

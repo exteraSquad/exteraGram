@@ -3807,9 +3807,7 @@ public class Theme {
             themeInfo = new ThemeInfo();
             themeInfo.name = "Monet Light";
             themeInfo.assetName = "monet_light.attheme";
-            themeInfo.previewBackgroundColor = MonetUtils.getColor("n1_10");
-            themeInfo.previewInColor = MonetUtils.getColor("n1_50");
-            themeInfo.previewOutColor = MonetUtils.getColor("a1_600");
+            MonetAccentHelper.refreshPreviewColors(themeInfo);
             themeInfo.sortIndex = 6;
             themes.add(themeInfo);
             themesDict.put(themeInfo.name, themeInfo);
@@ -3817,9 +3815,7 @@ public class Theme {
             themeInfo = new ThemeInfo();
             themeInfo.name = "Monet Dark";
             themeInfo.assetName = "monet_dark.attheme";
-            themeInfo.previewBackgroundColor = MonetUtils.getColor("n1_900");
-            themeInfo.previewInColor = MonetUtils.getColor("n1_800");
-            themeInfo.previewOutColor = MonetUtils.getColor("a1_200");
+            MonetAccentHelper.refreshPreviewColors(themeInfo);
             themeInfo.sortIndex = 7;
             themes.add(themeInfo);
             themesDict.put(themeInfo.name, themeInfo);
@@ -3827,9 +3823,7 @@ public class Theme {
             themeInfo = new ThemeInfo();
             themeInfo.name = "Monet Black";
             themeInfo.assetName = "monet_black.attheme";
-            themeInfo.previewBackgroundColor = MonetUtils.getColor("mBlack");
-            themeInfo.previewInColor = MonetUtils.getColor("n1_800");
-            themeInfo.previewOutColor = MonetUtils.getColor("a1_200");
+            MonetAccentHelper.refreshPreviewColors(themeInfo);
             themeInfo.sortIndex = 8;
             themes.add(themeInfo);
             themesDict.put(themeInfo.name, themeInfo);
@@ -7468,6 +7462,8 @@ public class Theme {
             int idx;
             int read;
             boolean finished = false;
+            boolean monetDark = false;
+            HashMap<String, String> monetReferences = null;
             int wallpaperFileOffset = -1;
             while ((read = stream.read(bytes)) != -1) {
                 int previousPosition = currentPosition;
@@ -7484,12 +7480,14 @@ public class Theme {
                             wallpaperFileOffset = currentPosition + len;
                             finished = true;
                             break;
+                        } else if (line.startsWith(MonetUtils.SCHEME_KEY + "=")) {
+                            monetDark = MonetUtils.SCHEME_DARK.equals(line.substring(MonetUtils.SCHEME_KEY.length() + 1).trim());
                         } else {
                             if ((idx = line.indexOf('=')) != -1) {
                                 String key = line.substring(0, idx);
                                 String param = line.substring(idx + 1);
                                 int value;
-                                boolean harmonize = param.trim().endsWith("h");
+                                boolean harmonize = MonetUtils.isHarmonized(param);
                                 if (harmonize) {
                                     param = param.substring(0, param.length() - 1);
                                 }
@@ -7499,8 +7497,14 @@ public class Theme {
                                     } catch (Exception ignore) {
                                         value = Utilities.parseInt(param);
                                     }
-                                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && (param.startsWith("a") || param.startsWith("n") || param.startsWith("m"))) {
-                                    value = MonetUtils.getColor(param.trim());
+                                } else if (MonetUtils.isReference(param)) {
+                                    if (monetReferences == null) {
+                                        monetReferences = new HashMap<>();
+                                    }
+                                    monetReferences.put(key, param);
+                                    value = 0;
+                                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !param.isEmpty() && Character.isLetter(param.charAt(0))) {
+                                    value = MonetUtils.getColor(param.trim(), monetDark);
                                 } else {
                                     value = Utilities.parseInt(param);
                                 }
@@ -7524,6 +7528,9 @@ public class Theme {
                 if (finished) {
                     break;
                 }
+            }
+            if (monetReferences != null) {
+                MonetUtils.resolveReferences(stringMap, monetReferences);
             }
             stringMap.put(key_wallpaperFileOffset, wallpaperFileOffset);
         } catch (Throwable e) {

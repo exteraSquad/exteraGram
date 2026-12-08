@@ -4,6 +4,7 @@ import re
 
 THEME_COLORS_PATH = 'TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ThemeColors.java'
 ASSETS_PATH = 'TMessagesProj/src/main/assets'
+SCHEME_KEY = 'monetScheme'
 
 def get_project_root():
     return os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
@@ -45,7 +46,9 @@ def sync_theme(file_path, valid_keys):
         
         if '=' in stripped:
             key = stripped.split('=')[0].strip()
-            if key in valid_keys:
+            if key == SCHEME_KEY:
+                new_lines.append(line)
+            elif key in valid_keys:
                 new_lines.append(line)
                 current_keys.add(key)
             else:

@@ -179,7 +179,7 @@ public class NotificationsCheckCell extends FrameLayout {
         if (multiline) {
             multilineValueTextView.setVisibility(View.VISIBLE);
             valueTextView.setVisibility(View.GONE);
-            multilineValueTextView.setPadding(0, 0, 0, dp(8));
+            multilineValueTextView.setPadding(0, 0, 0, dp(13));
         } else {
             multilineValueTextView.setVisibility(View.GONE);
             valueTextView.setVisibility(View.VISIBLE);

@@ -9,6 +9,8 @@
 package org.telegram.ui.Cells;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
+import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.utils.ui.MonetUtils;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
@@ -53,7 +55,8 @@ public class PollCreateCheckCell extends FrameLayout {
         imageView = new ImageView(context);
         imageView.setFocusable(false);
         imageView.setScaleType(ImageView.ScaleType.CENTER);
-        addView(imageView, LayoutHelper.createFrame(28, 28, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, 18, 16, 18, 9));
+        final boolean circle = ExteraConfig.getNewSettingsStyle();
+        addView(imageView, LayoutHelper.createFrame(circle ? 36 : 28, circle ? 36 : 28, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | (circle ? Gravity.CENTER_VERTICAL : Gravity.TOP), circle ? 14 : 18, circle ? 11.5f : 16, circle ? 14 : 18, circle ? 11.5f : 9));
 
         textView = new TextView(context);
         ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
@@ -63,7 +66,7 @@ public class PollCreateCheckCell extends FrameLayout {
         textView.setSingleLine(true);
         textView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
         textView.setEllipsize(TextUtils.TruncateAt.END);
-        addView(textView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, LocaleController.isRTL ? 66 : 64, 8, LocaleController.isRTL ? 64 : 66, 0));
+        addView(textView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, LocaleController.isRTL ? 66 : circle ? 62 : 64, 8, LocaleController.isRTL ? circle ? 62 : 64 : 66, 0));
 
         multilineValueTextView = new TextView(context);
         ThemeBind.textColor(multilineValueTextView, Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider);
@@ -74,7 +77,7 @@ public class PollCreateCheckCell extends FrameLayout {
         multilineValueTextView.setSingleLine(false);
         multilineValueTextView.setEllipsize(null);
         multilineValueTextView.setLineSpacing(dp(1.66f), 1f);
-        addView(multilineValueTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, LocaleController.isRTL ? 66 : 64, 38 - 7, LocaleController.isRTL ? 64 : 66, 10));
+        addView(multilineValueTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, LocaleController.isRTL ? 66 : circle ? 62 : 64, 38 - 7, LocaleController.isRTL ? circle ? 62 : 64 : 66, 10));
 
         checkBox = new Switch(context, resourcesProvider);
         checkBox.setColors(Theme.key_switchTrack, Theme.key_switchTrackChecked, Theme.key_windowBackgroundWhite, Theme.key_windowBackgroundWhite);
@@ -95,9 +98,14 @@ public class PollCreateCheckCell extends FrameLayout {
         SettingsActivity.SettingCell.Background drawable = new SettingsActivity.SettingCell.Background();
         drawable.setColor(color.top, color.bottom);
         drawable.setDrawBorder(border);
+        drawable.setCircle(ExteraConfig.getNewSettingsStyle());
         imageView.setBackground(drawable);
-        imageView.setImageResource(iconResId);
-        imageView.setColorFilter(Theme.isCurrentThemeMonet() ? Theme.getColor(Theme.key_chats_actionIcon) : Color.WHITE, PorterDuff.Mode.SRC_IN);
+        if (drawable.isCircle()) {
+            imageView.setImageDrawable(SettingsActivity.SettingCell.Background.glyph(getContext(), iconResId));
+        } else {
+            imageView.setImageResource(iconResId);
+        }
+        imageView.setColorFilter(MonetUtils.iconForeground(color.top, color.bottom), PorterDuff.Mode.SRC_IN);
         checkBox.setChecked(checked, 0, animationsEnabled);
         multilineValueTextView.setText(value);
         checkBox.setContentDescription(text);

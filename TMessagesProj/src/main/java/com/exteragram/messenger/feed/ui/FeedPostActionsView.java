@@ -24,6 +24,8 @@ import android.view.ViewConfiguration;
 import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
 
+import com.exteragram.messenger.utils.ui.MonetUtils;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.ImageReceiver;
@@ -104,7 +106,7 @@ public class FeedPostActionsView extends View implements IMessageCell, RecyclerL
         touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
         textPaint.setTypeface(AndroidUtilities.regular());
         reactions = new ReactionsLayoutInBubble(this);
-        reactions.compactBackgroundKey = Theme.key_windowBackgroundWhite;
+        reactions.compactBackgroundKey = MonetUtils.dialogsBackgroundKey();
         for (int i = 0; i < avatars.length; i++) {
             avatars[i] = new ImageReceiver(this);
             avatars[i].setRoundRadius(dp(ROW) / 2);
@@ -326,7 +328,7 @@ public class FeedPostActionsView extends View implements IMessageCell, RecyclerL
         commentIcon.draw(canvas);
         float cx = x + size + dp(ICON_GAP);
         if (avatarsCount > 0) {
-            paint.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
+            paint.setColor(Theme.getColor(MonetUtils.dialogsBackgroundKey(), resourcesProvider));
             for (int i = avatarsCount - 1; i >= 0; i--) {
                 final float ax = cx + dp(AVATAR_STEP) * i;
                 if (i != avatarsCount - 1) {

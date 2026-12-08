@@ -64,6 +64,7 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.utils.ui.MonetUtils;
 import com.exteragram.messenger.GlassOutlineStyle;
 import com.exteragram.messenger.config.BottomNavigationBar;
 import com.exteragram.messenger.debug.DebugActivity;
@@ -98,6 +99,7 @@ import org.telegram.ui.Wallet.GramWallet;
 import org.telegram.ui.Wallet.WalletActivity;
 import org.telegram.utils.settings.SharedSettings;
 import org.telegram.messenger.UserConfig;
+import org.telegram.messenger.Utilities;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.ConnectionsManager;
@@ -277,7 +279,22 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         updateMainTabsVisibility();
         if (listView != null && listView.adapter != null) {
             listView.adapter.update(false);
+            if (newSettingsStyle != ExteraConfig.getNewSettingsStyle()) {
+                newSettingsStyle = ExteraConfig.getNewSettingsStyle();
+                listView.adapter.notifyDataSetChanged();
+            }
         }
+    }
+
+    private boolean newSettingsStyle = ExteraConfig.getNewSettingsStyle();
+    private String preferencesInfo;
+
+    private String getPreferencesInfo() {
+        if (preferencesInfo == null) {
+            final String[] variants = getString(R.string.PreferencesInfo).split("\n");
+            preferencesInfo = variants[Utilities.random.nextInt(variants.length)];
+        }
+        return preferencesInfo;
     }
 
     @Override
@@ -848,7 +865,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             items.add(UItem.asShadow(null));
         }
 
-        items.add(SettingCell.Factory.of(-1, 0xFFE83030, 0xFFE83030, Theme.isCurrentThemeMonet() ? R.drawable.ic_foreground_solid : R.drawable.ic_foreground, getString(R.string.Preferences)));
+        items.add(SettingCell.Factory.of(-1, 0xFFE83030, 0xFFE83030, Theme.isCurrentThemeMonet() ? R.drawable.ic_foreground_solid : R.drawable.ic_foreground, getString(R.string.Preferences), getPreferencesInfo()).accent());
 
         items.add(UItem.asShadow(null));
 
@@ -860,12 +877,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         items.add(SettingCell.Factory.of(1, IconBackgroundColors.BLUE.top, IconBackgroundColors.BLUE.bottom, R.drawable.settings_account, getString(R.string.SettingsAccount), getString(R.string.SettingsAccountInfo)));
         items.add(SettingCell.Factory.of(2, IconBackgroundColors.ORANGE.top, IconBackgroundColors.ORANGE.bottom, R.drawable.settings_chat, getString(R.string.SettingsChat), getString(R.string.SettingsChatInfo)));
-        items.add(SettingCell.Factory.of(3, IconBackgroundColors.GREEN.top, IconBackgroundColors.GREEN.bottom, R.drawable.settings_privacy, getString(R.string.SettingsPrivacySecurity), getString(R.string.SettingsPrivacySecurityInfo)));
+        items.add(SettingCell.Factory.withTone(SettingCell.Factory.of(3, IconBackgroundColors.GREEN.top, IconBackgroundColors.GREEN.bottom, R.drawable.settings_privacy, getString(R.string.SettingsPrivacySecurity), getString(R.string.SettingsPrivacySecurityInfo)), 7));
         items.add(SettingCell.Factory.of(5, IconBackgroundColors.RED.top, IconBackgroundColors.RED.bottom, R.drawable.settings_sounds, getString(R.string.SettingsNotifications), getString(R.string.SettingsNotificationsInfo)));
-        items.add(SettingCell.Factory.of(6, IconBackgroundColors.BLUE_DEEP.top, IconBackgroundColors.BLUE_DEEP.bottom, R.drawable.settings_data, getString(R.string.SettingsData), getString(R.string.SettingsDataInfo)));
+        items.add(SettingCell.Factory.withTone(SettingCell.Factory.of(6, IconBackgroundColors.BLUE_DEEP.top, IconBackgroundColors.BLUE_DEEP.bottom, R.drawable.settings_data, getString(R.string.SettingsData), getString(R.string.SettingsDataInfo)), 4));
         items.add(SettingCell.Factory.of(7, IconBackgroundColors.BLUE_ALT.top, IconBackgroundColors.BLUE_ALT.bottom, R.drawable.settings_folders, getString(R.string.SettingsFolders), getString(R.string.SettingsFoldersInfo)));
-        items.add(SettingCell.Factory.of(8, IconBackgroundColors.CYAN.top, IconBackgroundColors.CYAN.bottom, R.drawable.settings_devices, getString(R.string.SettingsDevices), getString(R.string.SettingsDevicesInfo), getDevicesCount()));
-        items.add(SettingCell.Factory.of(9, IconBackgroundColors.ORANGE_DEEP.top, IconBackgroundColors.ORANGE_DEEP.bottom, R.drawable.settings_power, getString(R.string.SettingsPowerSaving), getString(R.string.SettingsPowerSavingInfo)));
+        items.add(SettingCell.Factory.withTone(SettingCell.Factory.of(8, IconBackgroundColors.CYAN.top, IconBackgroundColors.CYAN.bottom, R.drawable.settings_devices, getString(R.string.SettingsDevices), getString(R.string.SettingsDevicesInfo), getDevicesCount()), 1));
+        items.add(SettingCell.Factory.withTone(SettingCell.Factory.of(9, IconBackgroundColors.ORANGE_DEEP.top, IconBackgroundColors.ORANGE_DEEP.bottom, R.drawable.settings_power, getString(R.string.SettingsPowerSaving), getString(R.string.SettingsPowerSavingInfo)), 5));
         items.add(SettingCell.Factory.of(10, IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom, R.drawable.settings_language, getString(R.string.SettingsLanguage), null, LocaleController.getCurrentLanguageName()));
 
         items.add(UItem.asShadow(null));
@@ -875,24 +892,24 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
 
         if (!getMessagesController().premiumFeaturesBlocked()) {
-            items.add(SettingCell.Factory.of(11, 0xFFB659FF, 0xFF617CFF, R.drawable.settings_premium, getString(R.string.TelegramPremium)));
+            items.add(SettingCell.Factory.of(11, 0xFFB659FF, 0xFF617CFF, R.drawable.settings_premium, getString(R.string.TelegramPremium)).accent());
         }
         if (getMessagesController().starsPurchaseAvailable()) {
             StarsController c = StarsController.getInstance(currentAccount);
             long balance = c.getBalance().amount;
-            items.add(SettingCell.Factory.of(12, 0xFFEFA612, 0xFFE77512, R.drawable.settings_stars, getString(R.string.TelegramStars), null, c.balanceAvailable() && balance > 0 ? StarsIntroActivity.formatStarsAmount(c.getBalance(), 0.85f, ' ') : ""));
+            items.add(SettingCell.Factory.of(12, 0xFFEFA612, 0xFFE77512, R.drawable.settings_stars, getString(R.string.TelegramStars), null, c.balanceAvailable() && balance > 0 ? StarsIntroActivity.formatStarsAmount(c.getBalance(), 0.85f, ' ') : "").accent());
         }
         final StarsController tonEarnings = StarsController.getTonInstance(currentAccount);
         final TL_stars.StarsAmount tonBalance = tonEarnings.getBalance();
         if (tonEarnings.balanceAvailable() && tonBalance.positive()) {
-            items.add(SettingCell.Factory.of(13, 0xFF1BA4ED, 0xFF1488E1, R.drawable.filled_gram_earnings, getString(R.string.GramEarnings), null, StarsIntroActivity.formatStarsAmount(tonBalance, 0.85f, ' ')));
+            items.add(SettingCell.Factory.of(13, 0xFF1BA4ED, 0xFF1488E1, R.drawable.filled_gram_earnings, getString(R.string.GramEarnings), null, StarsIntroActivity.formatStarsAmount(tonBalance, 0.85f, ' ')).accent());
         }
 
         if (!getMessagesController().premiumFeaturesBlocked()) {
-            items.add(SettingCell.Factory.of(15, 0xFFF45255, 0xFFDF3955, R.drawable.settings_business, getString(R.string.TelegramBusiness)));
+            items.add(SettingCell.Factory.of(15, 0xFFF45255, 0xFFDF3955, R.drawable.settings_business, getString(R.string.TelegramBusiness)).accent());
         }
         if (!getMessagesController().premiumPurchaseBlocked()) {
-            items.add(SettingCell.Factory.of(16, 0xFFF38B31, 0xFFE26314, R.drawable.settings_gift, getString(R.string.SendAGift)));
+            items.add(SettingCell.Factory.of(16, 0xFFF38B31, 0xFFE26314, R.drawable.settings_gift, getString(R.string.SendAGift)).accent());
         }
         if (items.get(items.size() - 1).viewType != UniversalAdapter.VIEW_TYPE_SHADOW)
             items.add(UItem.asShadow(null));
@@ -901,7 +918,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         items.add(SettingCell.Factory.of(17, IconBackgroundColors.ORANGE.top, IconBackgroundColors.ORANGE.bottom, R.drawable.settings_ask, getString(R.string.AskAQuestion)));
         items.add(SettingCell.Factory.of(18, IconBackgroundColors.BLUE_LIGHT.top, IconBackgroundColors.BLUE_LIGHT.bottom, R.drawable.settings_faq, getString(R.string.TelegramFAQ)));
         items.add(SettingCell.Factory.of(23, IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom, R.drawable.settings_features, getString(R.string.TelegramFeatures)));
-        items.add(SettingCell.Factory.of(19, IconBackgroundColors.GREEN.top, IconBackgroundColors.GREEN.bottom, R.drawable.settings_policy, getString(R.string.PrivacyPolicy)));
+        items.add(SettingCell.Factory.withTone(SettingCell.Factory.of(19, IconBackgroundColors.GREEN.top, IconBackgroundColors.GREEN.bottom, R.drawable.settings_policy, getString(R.string.PrivacyPolicy)), 7));
 
         if (SharedSettings.experimentalSettingsAllowed.get()) {
             items.add(UItem.asShadow(null));
@@ -914,9 +931,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         if (BuildVars.LOGS_ENABLED || BuildVars.DEBUG_PRIVATE_VERSION) {
             items.add(UItem.asShadow(null));
             items.add(UItem.asHeader(getString(R.string.SettingsDebug)));
-            items.add(SettingCell.Factory.of(20, 0xFF55CA47, 0xFF27B434, 0, getString(R.string.DebugSendLogs)));
-            items.add(SettingCell.Factory.of(21, 0xFF55CA47, 0xFF27B434, 0, getString(R.string.DebugSendLastLogs)));
-            items.add(SettingCell.Factory.of(22, 0xFFF45255, 0xFFDF3955, 0, getString(R.string.DebugClearLogs), null, FileLog.getLogDirSize()));
+            items.add(SettingCell.Factory.of(20, 0xFF55CA47, 0xFF27B434, R.drawable.msg_filled_data_files, getString(R.string.DebugSendLogs)));
+            items.add(SettingCell.Factory.of(21, 0xFF55CA47, 0xFF27B434, R.drawable.filled_share, getString(R.string.DebugSendLastLogs)));
+            items.add(SettingCell.Factory.of(22, 0xFFF45255, 0xFFDF3955, R.drawable.msg_delete_filled, getString(R.string.DebugClearLogs), null, FileLog.getLogDirSize()));
         }
 
         items.add(UItem.asCustomShadow(versionView));
@@ -933,7 +950,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             TextCell.applyNewSpanTimed(getString(R.string.WalletAttachMoney), 1790679020),
             null,
             wallet.getBalance() > 0 ? GramWallet.formatGrams(wallet.getBalance()) : null
-        ));
+        ).accent());
     }
 
     private void presentSettingFragment(BaseFragment fragment) {
@@ -1350,6 +1367,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         private final TextView valueView;
         private final boolean mini;
         private boolean hasBackground = true;
+        private int iconColorTop, iconColorBottom;
+        private static final int MONET_TONE_NONE = -1;
+        private static final int MONET_TONE_BRAND = -2;
+        private int monetTone = MONET_TONE_NONE;
 
         public SettingCell(Context context, Theme.ResourcesProvider resourcesProvider) {
             this(context, resourcesProvider, false);
@@ -1378,7 +1399,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
             subtitleView = new TextView(context);
             subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            textLayout.addView(subtitleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 4, 0, 0));
+            textLayout.addView(subtitleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 0));
 
             valueView = new TextView(context);
             valueView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
@@ -1402,13 +1423,43 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             iconBackground.setDrawBorder(hasBackground && (resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark()));
 
             var shouldApplyMonet = Theme.isCurrentThemeMonet();
+            final boolean showSubtitle = isLargeIcon() && !TextUtils.isEmpty(subtitleView.getText());
+            if (twoLines != showSubtitle) {
+                twoLines = showSubtitle;
+                requestLayout();
+            }
+            subtitleView.setVisibility(showSubtitle ? View.VISIBLE : View.GONE);
+            final int iconSize = dp(isLargeIcon() ? 36 : 28);
+            iconBackground.setCircle(isLargeIcon());
+            if (iconLayout.getLayoutParams() instanceof LinearLayout.LayoutParams iconParams && iconParams.width != iconSize) {
+                final int iconMargin = dp(isLargeIcon() ? 14 : mini ? 9 : 18);
+                final int textMargin = dp(isLargeIcon() || mini ? 12 : 18);
+                final LinearLayout.LayoutParams textParams = (LinearLayout.LayoutParams) textLayout.getLayoutParams();
+                iconParams.width = iconParams.height = iconSize;
+                if (LocaleController.isRTL) {
+                    iconParams.rightMargin = iconMargin;
+                    textParams.rightMargin = textMargin;
+                } else {
+                    iconParams.leftMargin = iconMargin;
+                    textParams.leftMargin = textMargin;
+                }
+                iconLayout.setLayoutParams(iconParams);
+                textLayout.setLayoutParams(textParams);
+            }
             var monetColor = Theme.getColor(Theme.key_chats_actionIcon);
-            if (hasBackground) {
+            if (hasBackground && shouldApplyMonet && isLargeIcon() && monetTone != MONET_TONE_NONE) {
+                final boolean dark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
+                final boolean brand = monetTone == MONET_TONE_BRAND;
+                final int toneColor = brand ? MonetUtils.brandIconBackground(iconColorTop, iconColorBottom, dark) : MonetUtils.settingsIconBackground(monetTone, dark);
+                iconBackground.setColor(toneColor, toneColor, false);
+                iconView.setColorFilter(brand ? MonetUtils.brandIconGlyph(iconColorTop, iconColorBottom) : MonetUtils.settingsIconGlyph(monetTone), PorterDuff.Mode.SRC_IN);
+            } else if (hasBackground) {
+                iconBackground.setColor(iconColorTop, iconColorBottom);
                 iconView.setColorFilter(shouldApplyMonet ? monetColor : Color.WHITE, PorterDuff.Mode.SRC_IN);
             } else {
                 iconView.clearColorFilter();
+                iconBackground.updateColors();
             }
-            iconBackground.updateColors();
         }
         @Override
         public void addColorKeys(HashSet<Integer> colors) {
@@ -1426,6 +1477,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             CharSequence value
         ) {
             hasBackground = iconColorTop != 0 || iconColorBottom != 0;
+            this.iconColorTop = iconColorTop;
+            this.iconColorBottom = iconColorBottom;
             iconLayout.setVisibility(icon != 0 ? View.VISIBLE : View.GONE);
             titleView.setTranslationX(icon == 0 ? dp(2) : 0);
             subtitleView.setTranslationX(icon == 0 ? dp(2) : 0);
@@ -1433,10 +1486,17 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             iconBackground.setColor(iconColorTop, iconColorBottom);
             iconView.setImageResource(icon);
             titleView.setText(title);
-            subtitleView.setVisibility((twoLines = !TextUtils.isEmpty(subtitle)) ? View.VISIBLE : View.GONE);
             subtitleView.setText(subtitle);
             setValue(value);
             updateColors();
+        }
+
+        private boolean isLargeIcon() {
+            return !mini && ExteraConfig.getNewSettingsStyle();
+        }
+
+        public void setMonetTone(int tone) {
+            monetTone = tone;
         }
 
         public void setValue(CharSequence value) {
@@ -1448,7 +1508,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             super.onMeasure(
                 MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(dp(mini ? 44 : twoLines ? 60 : 50), MeasureSpec.EXACTLY)
+                MeasureSpec.makeMeasureSpec(dp(mini ? 44 : isLargeIcon() ? 64 : twoLines ? 60 : 50), MeasureSpec.EXACTLY)
             );
         }
 
@@ -1472,7 +1532,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             public void setColor(int topColor, int bottomColor, boolean applyMonet) {
                 this.topColor = topColor;
                 this.bottomColor = bottomColor;
-                var monetColor = Theme.getColor(Theme.key_chats_actionBackground);
+                var monetColor = applyMonet && MonetUtils.useColorfulIcons() ? MonetUtils.iconBackground(topColor, bottomColor, Theme.isCurrentThemeDark()) : Theme.getColor(Theme.key_chats_actionBackground);
                 gradient = new LinearGradient(0, 0, 0, dp(28), new int[] { applyMonet ? monetColor : topColor, applyMonet ? monetColor : bottomColor }, new float[] { 0, 1 }, Shader.TileMode.CLAMP);
                 paint.setShader(gradient);
                 invalidateSelf();
@@ -1485,14 +1545,32 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             }
 
             private boolean border;
+            private boolean circle;
+            public boolean isCircle() {
+                return circle;
+            }
+            public static final int GLYPH_SIZE = 24;
+            public static Drawable glyph(Context context, int resId) {
+                return new AnimatedEmojiDrawable.WrapSizeDrawable(context.getResources().getDrawable(resId).mutate(), dp(GLYPH_SIZE), dp(GLYPH_SIZE));
+            }
+            public void setCircle(boolean circle) {
+                if (this.circle != circle) {
+                    this.circle = circle;
+                    invalidateSelf();
+                }
+            }
             public void setDrawBorder(boolean drawBorder) {
                 this.border = drawBorder && !Theme.isCurrentThemeMonet() && ExteraConfig.getGlassOutlineStyle() == GlassOutlineStyle.GLARE;
             }
 
             @Override
             public void draw(@NonNull Canvas canvas) {
-                final float r = dp(10);
                 AndroidUtilities.rectTmp.set(getBounds());
+                final float r = circle ? AndroidUtilities.rectTmp.width() / 2f : dp(10);
+                if (circle && gradient != null) {
+                    matrix.setScale(1f, AndroidUtilities.rectTmp.height() / dp(28));
+                    gradient.setLocalMatrix(matrix);
+                }
                 matrix.reset();
                 matrix.postTranslate(AndroidUtilities.rectTmp.left, AndroidUtilities.rectTmp.top);
                 canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, paint);
@@ -1530,6 +1608,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 int iconColorTop    = (int) item.longValue;
                 int iconColorBottom = (int) (item.longValue >>> 32);
                 var cell = (SettingCell) view;
+                cell.setMonetTone(item.accent ? MONET_TONE_BRAND : item.intValue > 0 ? item.intValue - 1 : MonetUtils.settingsIconTone(iconColorTop, iconColorBottom));
                 cell.set(
                     iconColorTop, iconColorBottom, item.iconResId,
                     item.text,
@@ -1537,6 +1616,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     item.textValue
                 );
                 cell.getIconView().setScaleType(item.id == -1 ? ImageView.ScaleType.CENTER_CROP : ImageView.ScaleType.CENTER);
+                final float iconScale = !cell.isLargeIcon() ? 1f : item.id == -1 ? 1.18f : Background.GLYPH_SIZE / 24f;
+                cell.getIconView().setScaleX(iconScale);
+                cell.getIconView().setScaleY(iconScale);
             }
 
             public static UItem of(int id, int iconColorTop, int iconColorBottom, int icon, CharSequence title) {
@@ -1550,9 +1632,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 item.id = id;
                 item.iconResId = icon;
                 item.text = title;
-//                item.subtext = subtitle; useless
+                item.subtext = subtitle;
                 item.textValue = value;
                 item.longValue = ((long) iconColorBottom << 32) | (iconColorTop & 0xFFFFFFFFL);
+                return item;
+            }
+
+            public static UItem withTone(UItem item, int tone) {
+                item.intValue = tone + 1;
                 return item;
             }
 

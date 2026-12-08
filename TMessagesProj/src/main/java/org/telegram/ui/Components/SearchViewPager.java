@@ -608,6 +608,9 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
         itemsEnterAnimator = new RecyclerItemsEnterAnimator(searchListView, true);
 
         postsAreNew = false; // MessagesController.getGlobalMainSettings().getInt("searchpostsnew", 0) < 3;
+        channelsSearchAdapter.setApplyBackground(false);
+        botsSearchAdapter.setApplyBackground(false);
+        hashtagSearchAdapter.setApplyBackground(false);
         postsSearchContainer = new PostsSearchContainer(context, fragment);
         postsSearchContainer.listView.setClipToPadding(false);
         postsSearchContainer.listView.addOnScrollListener(new RecyclerView.OnScrollListener() {

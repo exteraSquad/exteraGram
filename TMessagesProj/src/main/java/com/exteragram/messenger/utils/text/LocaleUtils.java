@@ -39,6 +39,7 @@ import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.inline.InlineHighlights;
 import com.exteragram.messenger.utils.network.RemoteUtils;
 import com.exteragram.messenger.utils.ui.ColorRectSpan;
+import com.exteragram.messenger.utils.ui.MonetUtils;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
@@ -326,7 +327,9 @@ public class LocaleUtils {
         span.setText(badge == null ? "" : badge.toString());
         span.setTypeface(AndroidUtilities.bold());
         span.setColor(Theme.getColor(backgroundColorKey));
-        span.setTextColor(Theme.getColor(textColorKey));
+        span.setTextColor(backgroundColorKey == Theme.key_chats_unreadCounterMuted && textColorKey == Theme.key_chats_unreadCounterText
+                ? MonetUtils.mutedCounterTextColor()
+                : Theme.getColor(textColorKey));
         spannableStringBuilder.setSpan(span, spannableStringBuilder.length() - 1, spannableStringBuilder.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return spannableStringBuilder;
     }

@@ -48,6 +48,7 @@ import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.badges.BadgesController;
 import com.exteragram.messenger.components.supporter.SupporterBadgeEditSheet;
 import com.exteragram.messenger.utils.AppUtils;
+import com.exteragram.messenger.utils.ui.MonetUtils;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.DialogObject;
@@ -93,8 +94,6 @@ public class DrawerContainer extends FrameLayout implements NotificationCenter.N
     private static final int MAX_ALPHA_DEFAULT = 0x66;
     private static final int MAX_ALPHA_IMMERSIVE = 0xa0;
     private static final String DRAWER_TAG = "drawer_container";
-
-    private static final int COLOR_KEY_DRAWER_BACKGROUND = Theme.key_windowBackgroundWhite;
 
     private final FrameLayout drawerPanel;
     private final FrameLayout bulletinContainer;
@@ -151,7 +150,7 @@ public class DrawerContainer extends FrameLayout implements NotificationCenter.N
         drawerWidth = calculateDrawerWidth();
 
         drawerPanel = new FrameLayout(context);
-        drawerPanel.setBackgroundColor(Theme.getColor(COLOR_KEY_DRAWER_BACKGROUND));
+        drawerPanel.setBackgroundColor(Theme.getColor(MonetUtils.dialogsBackgroundKey()));
         drawerPanel.setTranslationX(-drawerWidth);
         addView(drawerPanel, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.LEFT));
 
@@ -663,7 +662,7 @@ public class DrawerContainer extends FrameLayout implements NotificationCenter.N
 
         if (ExteraConfig.getImmersiveDrawerAnimation() && !AndroidUtilities.isTablet()) {
             alpha = (int) (MAX_ALPHA_IMMERSIVE * p);
-            int bgColor = Theme.getColor(COLOR_KEY_DRAWER_BACKGROUND);
+            int bgColor = Theme.getColor(MonetUtils.dialogsBackgroundKey());
             r = Color.red(bgColor);
             g = Color.green(bgColor);
             b = Color.blue(bgColor);
@@ -1354,7 +1353,7 @@ public class DrawerContainer extends FrameLayout implements NotificationCenter.N
     }
 
     private void updateColors() {
-        drawerPanel.setBackgroundColor(Theme.getColor(COLOR_KEY_DRAWER_BACKGROUND));
+        drawerPanel.setBackgroundColor(Theme.getColor(MonetUtils.dialogsBackgroundKey()));
         headerView.updateColors();
         accountPickerView.updateColors();
         menuView.updateColors();

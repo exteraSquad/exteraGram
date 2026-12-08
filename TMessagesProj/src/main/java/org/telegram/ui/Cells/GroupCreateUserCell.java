@@ -290,7 +290,10 @@ public class GroupCreateUserCell extends FrameLayout implements Theme.Colorable 
                 return PixelFormat.TRANSPARENT;
             }
         };
-        Drawable starDrawable = context.getResources().getDrawable(R.drawable.msg_settings_premium);
+        Drawable starDrawable = context.getResources().getDrawable(R.drawable.msg_settings_premium).mutate();
+        if (Theme.isCurrentThemeMonet()) {
+            starDrawable.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_featuredStickers_buttonText), PorterDuff.Mode.SRC_IN));
+        }
         CombinedDrawable drawable = new CombinedDrawable(backgroundDrawable, starDrawable, 0, 0);
         if (small) {
             drawable.setIconSize(dp(18), dp(18));
@@ -610,6 +613,7 @@ public class GroupCreateUserCell extends FrameLayout implements Theme.Colorable 
 
     private PremiumGradient.PremiumGradientTools premiumGradient;
     private Drawable lockDrawable;
+    private int lockDrawableColor;
     private Paint lockBackgroundPaint;
 
     @Override
@@ -669,7 +673,10 @@ public class GroupCreateUserCell extends FrameLayout implements Theme.Colorable 
             canvas.drawCircle(left, top, dp(10) * lockT, paint);
             if (lockDrawable == null) {
                 lockDrawable = getContext().getResources().getDrawable(R.drawable.msg_mini_lock2).mutate();
-                lockDrawable.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN));
+            }
+            final int lockColor = blockedOverridden == null && Theme.isCurrentThemeMonet(resourcesProvider) ? Theme.getColor(Theme.key_featuredStickers_buttonText, resourcesProvider) : Color.WHITE;
+            if (lockDrawableColor != lockColor) {
+                lockDrawable.setColorFilter(new PorterDuffColorFilter(lockDrawableColor = lockColor, PorterDuff.Mode.SRC_IN));
             }
             lockDrawable.setBounds(
                     (int) (left - lockDrawable.getIntrinsicWidth() / 2f * .875f * lockT),
