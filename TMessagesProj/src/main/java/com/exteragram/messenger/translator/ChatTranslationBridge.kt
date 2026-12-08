@@ -65,10 +65,11 @@ object ChatTranslationBridge {
         }
     }
 
-    private fun translate(
+    internal fun translate(
         dialogId: Long,
         sources: List<TLRPC.TL_textWithEntities>,
         toLang: String,
+        noticeKey: Long = dialogId,
         onDone: (List<TLRPC.TL_textWithEntities?>?, Boolean) -> Unit
     ) {
         val translator = TranslatorUtils.getCurrentTranslator() as? HttpTranslator
@@ -83,18 +84,18 @@ object ChatTranslationBridge {
             }
             onDone(translated, cancelled)
             if (error != null && !cancelled) {
-                notifyFailure(dialogId, error)
+                notifyFailure(noticeKey, error)
             }
         }
     }
 
-    private fun notifyFailure(dialogId: Long, error: TranslationError) {
+    private fun notifyFailure(noticeKey: Long, error: TranslationError) {
         val now = SystemClock.elapsedRealtime()
-        val last = lastFailureNotice[dialogId]
+        val last = lastFailureNotice[noticeKey]
         if (last != null && now - last < FAILURE_NOTICE_INTERVAL) {
             return
         }
-        lastFailureNotice[dialogId] = now
+        lastFailureNotice[noticeKey] = now
         NotificationCenter.getGlobalInstance().postNotificationName(
             NotificationCenter.showBulletin,
             Bulletin.TYPE_ERROR,

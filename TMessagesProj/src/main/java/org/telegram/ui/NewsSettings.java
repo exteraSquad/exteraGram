@@ -5,6 +5,8 @@ import android.os.Looper;
 import android.text.TextUtils;
 import android.util.Base64;
 
+import com.exteragram.messenger.translator.NewsTranslationBridge;
+
 import org.telegram.messenger.AccountInstance;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ChatObject;
@@ -119,17 +121,20 @@ public class NewsSettings {
         String to = settings.for_you_translate_to_lang;
         boolean enabled = !TextUtils.isEmpty(to);
         HashSet<String> skip = settings.for_you_do_not_translate_langs == null ? null : new HashSet<>(settings.for_you_do_not_translate_langs);
+        final boolean local = NewsTranslationBridge.keepsSettingsOnDevice(account);
         boolean changed = include != s.includeArchive || !filter.equals(s.folders) || settings.open_added != s.openAdded
-            || enabled != s.translateEnabled || enabled && !to.equals(s.translateTarget)
-            || (skip == null ? s.skipped != null : !skip.equals(s.skipped));
+            || !local && (enabled != s.translateEnabled || enabled && !to.equals(s.translateTarget)
+            || (skip == null ? s.skipped != null : !skip.equals(s.skipped)));
         if (!changed) return;
         s.includeArchive = include;
         s.folders.clear();
         s.folders.addAll(filter);
         s.openAdded = settings.open_added;
-        s.translateEnabled = enabled;
-        if (enabled) s.translateTarget = to;
-        s.skipped = skip;
+        if (!local) {
+            s.translateEnabled = enabled;
+            if (enabled) s.translateTarget = to;
+            s.skipped = skip;
+        }
         s.write(account);
         NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.newsSettingsUpdated);
     }
@@ -167,6 +172,10 @@ public class NewsSettings {
 
     /** Saves For you's translation as cached: the target while it is on, and the Don't translate list. */
     public static void saveForYou(int account, Utilities.Callback<Boolean> done) {
+        if (NewsTranslationBridge.keepsSettingsOnDevice(account)) {
+            if (done != null) done.run(true);
+            return;
+        }
         NewsSettings s = get(account);
         TL_feed.TL_feed_setForYouSettings req = new TL_feed.TL_feed_setForYouSettings();
         if (s.translateEnabled) req.translate_to_lang = NewsTranslator.target(account);

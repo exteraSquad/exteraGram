@@ -2,6 +2,8 @@ package org.telegram.ui;
 
 import android.text.TextUtils;
 
+import com.exteragram.messenger.translator.NewsTranslationBridge;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
@@ -19,6 +21,7 @@ import org.telegram.tgnet.tl.TL_feed;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -64,6 +67,7 @@ public class NewsTranslator {
         final String[] keys;
         final HashSet<String> live = new HashSet<>();
         int requestId;
+        Runnable cancel;
         boolean cancelled;
 
         Batch(ArrayList<TLRPC.Message> posts, String to) {
@@ -88,7 +92,7 @@ public class NewsTranslator {
     /** Whether For you is translated now: turned on, and the user has Premium. */
     public static boolean isActive(int account) {
         // nothing is assumed before the server's settings arrive
-        return NewsSettings.isTranslateEnabled(account) && UserConfig.getInstance(account).isPremium();
+        return NewsSettings.isTranslateEnabled(account) && NewsTranslationBridge.isAvailable(account);
     }
 
     /** The language posts are translated into: the one picked in News Settings, else the app's. */
@@ -312,6 +316,16 @@ public class NewsTranslator {
 
     private void send(ArrayList<TLRPC.Message> posts, String to) {
         final Batch batch = new Batch(posts, to);
+        if (NewsTranslationBridge.usesProvider()) {
+            translating.addAll(Arrays.asList(batch.keys));
+            sending.add(batch);
+            batch.cancel = NewsTranslationBridge.translate(posts, to, (result, cancelled) -> {
+                sending.remove(batch);
+                if (batch.cancelled) return;
+                received(batch, to, result, cancelled);
+            });
+            return;
+        }
         TL_feed.TL_feed_translatePosts req = new TL_feed.TL_feed_translatePosts();
         for (TLRPC.Message m : posts) {
             translating.add(cacheKey(m, to));
@@ -330,25 +344,29 @@ public class NewsTranslator {
                 FileLog.d("news translate: " + error.text);
                 if (error.text != null && (error.text.contains("QUOTA") || error.text.contains("PREMIUM") || error.text.contains("FLOOD"))) stopped = true;
             }
-            for (int i = 0; i < posts.size(); i++) {
-                final String ck = batch.keys[i];
-                // a post that left the list was let go: a later request may have it now
-                if (!batch.live.contains(ck)) continue;
-                TLRPC.Message m = posts.get(i);
-                translating.remove(ck);
-                // in the posts' order; an empty text for a post the server couldn't read
-                TLRPC.TL_textWithEntities text = result != null && i < result.size() ? result.get(i) : null;
-                if (text == null || TextUtils.isEmpty(text.text) || TextUtils.equals(text.text, m.message)) {
-                    // no translation, or the request failed: remembered, not asked again; the post shows as it is
-                    untranslatable.add(ck);
-                } else {
-                    m.translatedText = text;
-                    m.translatedToLanguage = to;
-                    Cache.get(account).put(ck, languages.get(key(m)), text);
-                }
-                onChanged.run(m);
-            }
+            received(batch, to, result, false);
         }));
+    }
+
+    private void received(Batch batch, String to, List<TLRPC.TL_textWithEntities> result, boolean retry) {
+        for (int i = 0; i < batch.posts.size(); i++) {
+            final String ck = batch.keys[i];
+            // a post that left the list was let go: a later request may have it now
+            if (!batch.live.contains(ck)) continue;
+            TLRPC.Message m = batch.posts.get(i);
+            translating.remove(ck);
+            // in the posts' order; an empty text for a post the server couldn't read
+            TLRPC.TL_textWithEntities text = result != null && i < result.size() ? result.get(i) : null;
+            if (text == null || TextUtils.isEmpty(text.text) || TextUtils.equals(text.text, m.message)) {
+                // no translation, or the request failed: remembered, not asked again; the post shows as it is
+                if (!retry) untranslatable.add(ck);
+            } else {
+                m.translatedText = text;
+                m.translatedToLanguage = to;
+                Cache.get(account).put(ck, languages.get(key(m)), text);
+            }
+            onChanged.run(m);
+        }
     }
 
     /**
@@ -383,7 +401,11 @@ public class NewsTranslator {
                 // every post of it is gone: the request itself goes
                 batch.cancelled = true;
                 sending.remove(b);
-                ConnectionsManager.getInstance(account).cancelRequest(batch.requestId, true);
+                if (batch.cancel != null) {
+                    batch.cancel.run();
+                } else {
+                    ConnectionsManager.getInstance(account).cancelRequest(batch.requestId, true);
+                }
             }
         }
     }

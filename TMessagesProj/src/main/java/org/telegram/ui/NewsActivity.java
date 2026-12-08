@@ -3,6 +3,7 @@ package org.telegram.ui;
 import com.exteragram.messenger.TabIconsMode;
 import com.exteragram.messenger.config.BottomNavigationBar;
 import com.exteragram.messenger.feed.FeedPostComments;
+import com.exteragram.messenger.translator.NewsTranslationBridge;
 import com.exteragram.messenger.utils.ui.MonetUtils;
 import com.exteragram.messenger.utils.ui.tabs.HideOnScrollTracker;
 import com.exteragram.messenger.utils.ui.tabs.MainTabsUiHelper;
@@ -1699,7 +1700,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     private FeedPromptCell.Prompt translatePrompt() {
         if (NewsHints.isTranslateAnswered(currentAccount) && !translateFolding) return null;
         // [NEWS-TRANSLATE] translation is Premium's
-        if (!translateFolding && !getUserConfig().isPremium()) return null;
+        if (!translateFolding && !NewsTranslationBridge.isAvailable(currentAccount)) return null;
         FeedPromptCell.Prompt prompt = new FeedPromptCell.Prompt("news_translate", translateStep == 0 ? "ask" : "languages");
         if (translateStep == 0) {
             String target = NewsTranslator.target(currentAccount);

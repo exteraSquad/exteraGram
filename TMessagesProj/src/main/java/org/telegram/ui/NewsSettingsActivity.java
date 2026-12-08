@@ -11,6 +11,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.feed.ui.FeedChannelsActivity;
+import com.exteragram.messenger.translator.NewsTranslationBridge;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.Emoji;
@@ -276,11 +277,11 @@ public class NewsSettingsActivity extends UniversalFragment implements Notificat
         items.add(UItem.asShadow(getString(R.string.FeedReadingStatsInfo)));
 
         // [NEWS-TRANSLATE] translating For you is Premium's: without it the island isn't shown
-        final boolean premium = getUserConfig().isPremium();
-        boolean translate = premium && NewsSettings.isTranslateEnabled(currentAccount);
-        if (premium) {
+        final boolean translatable = NewsTranslationBridge.isAvailable(currentAccount);
+        boolean translate = translatable && NewsSettings.isTranslateEnabled(currentAccount);
+        if (translatable) {
             // the island's header with the translate sheet's language selector
-            items.add(UItem.asCustom(ID_TRANSLATE_HEADER, translateHeader()));
+            items.add(ExteraConfig.getSectionsSeparatedHeaders() ? UItem.asCustomShadow(ID_TRANSLATE_HEADER, translateHeader()) : UItem.asCustom(ID_TRANSLATE_HEADER, translateHeader()));
             items.add(UItem.asCheck(ID_TRANSLATE, getString(R.string.NewsSettingsTranslatePosts)).setChecked(translate));
             items.add(UItem.asSpace(ID_GAP_TRANSLATE, AndroidUtilities.dp(ISLAND_GAP)));
         }
@@ -351,10 +352,13 @@ public class NewsSettingsActivity extends UniversalFragment implements Notificat
                 }
             };
             for (android.widget.TextView tv : new android.widget.TextView[] {translateHeader.text1View, translateHeader.text2View}) {
-                tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 15);
+                tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14);
                 tv.setTypeface(AndroidUtilities.bold());
             }
-            translateHeader.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(15), AndroidUtilities.dp(21), AndroidUtilities.dp(4));
+            final boolean separated = ExteraConfig.getSectionsSeparatedHeaders();
+            final int side = AndroidUtilities.dp(separated ? 24 : 18);
+            translateHeader.setPadding(side, AndroidUtilities.dp(6), side, AndroidUtilities.dp(separated ? 3 : 0));
+            translateHeader.setMinimumHeight(AndroidUtilities.dp(separated ? 43 : 40));
             translateHeader.setLayoutParams(new android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
         }
         String target = NewsTranslator.target(currentAccount);
