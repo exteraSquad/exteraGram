@@ -4284,6 +4284,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         scrollSlidingTextTabStrip.setDelegate(new ScrollSlidingTextTabStrip.ScrollSlidingTabStripDelegate() {
             @Override
             public void onPageSelected(int id, boolean forward) {
+                preferredTabPending = false;
                 if (mediaPages[0].selectedType == id) {
                     return;
                 }
@@ -5575,6 +5576,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         if (id < 0) {
             return false;
         }
+        preferredTabPending = false;
         if (searchItem != null && !canShowSearchItem()) {
             setSearchItemVisibility(isStoriesView() ? View.GONE : View.INVISIBLE);
             searchAlpha = 0;
@@ -6735,7 +6737,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             }
         }
         if (info != null && (stories_pinned_available != info.stories_pinned_available)) {
-            if (scrollSlidingTextTabStrip != null) {
+            if (scrollSlidingTextTabStrip != null && !keepsPreferredTab()) {
                 scrollSlidingTextTabStrip.setInitialTabId(isArchivedOnlyStoriesView() ? TAB_ARCHIVED_STORIES : TAB_STORIES);
             }
             updateTabs(true);
@@ -6746,10 +6748,21 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
     public void setUserInfo(TLRPC.UserFull userInfo) {
         boolean stories_pinned_available = this.userInfo != null && this.userInfo.stories_pinned_available;
         this.userInfo = userInfo;
+        if (userInfo != null && viewType == VIEW_TYPE_PROFILE_ACTIVITY && topicId == 0) {
+            hasMedia[6] = userInfo.common_chats_count;
+        }
         updateTabs(true);
-        if (userInfo != null && (stories_pinned_available != userInfo.stories_pinned_available)) {
+        if (userInfo != null && (stories_pinned_available != userInfo.stories_pinned_available) && !keepsPreferredTab()) {
             scrollToPage(TAB_STORIES);
         }
+    }
+
+    private boolean keepsPreferredTab() {
+        final int preferredTab = ProfileUiHelper.getPreferredTab();
+        if (preferredTab == -1 || scrollSlidingTextTabStrip == null) {
+            return false;
+        }
+        return scrollSlidingTextTabStrip.getCurrentTabId() == preferredTab || preferredTabPending && scrollSlidingTextTabStrip.hasTab(preferredTab);
     }
 
     public void setChatUsers(ArrayList<Integer> sortedUsers, TLRPC.ChatFull chatInfo) {
@@ -7102,13 +7115,16 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         }
         if (preferredTabPending) {
             final int preferredTab = ProfileUiHelper.getPreferredTab();
-            if (delegate.isFragmentOpened()) {
+            if (preferredTab == -1) {
                 preferredTabPending = false;
-            } else if (preferredTab != -1 && preferredTab != scrollSlidingTextTabStrip.getCurrentTabId() && scrollSlidingTextTabStrip.hasTab(preferredTab)) {
-                scrollSlidingTextTabStrip.setInitialTabId(preferredTab);
-                mediaPages[0].selectedType = preferredTab;
-                switchToCurrentSelectedMode(false);
-                onTabProgress(preferredTab);
+            } else if (scrollSlidingTextTabStrip.hasTab(preferredTab)) {
+                preferredTabPending = false;
+                if (preferredTab != scrollSlidingTextTabStrip.getCurrentTabId()) {
+                    scrollSlidingTextTabStrip.setInitialTabId(preferredTab);
+                    mediaPages[0].selectedType = preferredTab;
+                    switchToCurrentSelectedMode(false);
+                    onTabProgress(preferredTab);
+                }
             }
         }
         int id = getSelectedTab();
