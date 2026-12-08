@@ -87,8 +87,7 @@ public class SettingsRegistry {
 
             // Feed
             "feedTelegramNews",
-            "feedInterests",
-            "feedReadingStats"
+            "feedNewsSettings"
     );
 
     private boolean entriesFetched;

@@ -407,6 +407,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
             layout.setPadding(paddingLeft, paddingTop, paddingRight, paddingBottom);
             layout.setItemsSelectorOverride(-1, -1, 0);
             layout.setGapColorOverride(null);
+            layout.setEdgeRowsInset(0);
         }
     }
 
@@ -425,6 +426,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         layout.setBackground(null);
         layout.setBackgroundDrawable(null);
         layout.setPadding(0, 0, 0, 0);
+        layout.setEdgeRowsInset(0);
         layout.setItemsSelectorOverride(ITEM_PRESS_PILL_RADIUS, ITEM_PRESS_GAP, ITEM_EXTRA_HEIGHT);
     }
 

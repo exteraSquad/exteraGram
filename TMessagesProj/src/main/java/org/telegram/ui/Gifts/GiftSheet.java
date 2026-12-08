@@ -1635,6 +1635,19 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
 
         private Text title, subtitle;
         private final Rect cardBackgroundPadding = new Rect();
+
+        private boolean liftedOnGlass;
+
+        /** The menu draws its glass under the lifted card: the card's own fill goes. */
+        public void setLiftedOnGlass(boolean onGlass) {
+            liftedOnGlass = onGlass;
+        }
+
+        /** The card's shape in the cell drawn at the given size (its corner radius aside). */
+        public static void getCardRect(RectF rect, float width, float height) {
+            rect.set(0, 0, width, height);
+            rect.inset(dp(CardBackground.PADDING_HORIZONTAL_DP), dp(CardBackground.PADDING_VERTICAL_DP));
+        }
         public void customDraw(View view, Canvas canvas, float width, float height, float progress) {
             canvas.save();
             canvas.scale(getScaleX(), getScaleY(), width / 2.0f, height / 2.0f);
@@ -1643,7 +1656,10 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
             final float topPadding = gift != null ? dp(63) * progress : 0;
 
             cardBackground.setBounds(0, 0, (int) width, (int) height);
+            // lifted for the menu: on the menu's glass or background, as it goes up
+            cardBackground.setLifted(liftedOnGlass ? 0 : Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, Theme.getWindowsProvider(resourcesProvider)), progress);
             cardBackground.draw(canvas, progress);
+            cardBackground.setLifted(0, 0f);
             cardBackground.getPadding(cardBackgroundPadding);
 
             final float imageSize = lerp(dp(80), dp(120), progress);
@@ -3173,7 +3189,7 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
             });
             if (view.isAttachedToWindow()) pattern.attach();
             this.withShadow = withShadow;
-            paint.setColor(themedPaintColor = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
+            paint.setColor(themedPaintColor = Theme.getCardColor(resourcesProvider));
             checkShadow(withShadow);
             selectedPaint.setStyle(Paint.Style.STROKE);
             strokePaint.setStyle(Paint.Style.STROKE);
@@ -3211,10 +3227,36 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
 
         private int themedPaintColor;
 
+        private int liftedColor;
+        private float liftedProgress;
+
+        /**
+         * A card lifted for its menu (by progress): on the menu's glass (color 0) its fill goes, otherwise a see-through
+         * card colour becomes the menu's background colour.
+         */
+        public void setLifted(int color, float progress) {
+            liftedColor = color;
+            liftedProgress = progress;
+        }
+
+        private int getFillColor() {
+            final int color = Theme.getCardColor(resourcesProvider);
+            if (liftedProgress <= 0f) {
+                return color;
+            }
+            if (liftedColor == 0) {
+                return Theme.multAlpha(color, 1f - liftedProgress);
+            }
+            if (Color.alpha(color) == 0xFF) {
+                return color;
+            }
+            return ColorUtils.blendARGB(color, liftedColor, liftedProgress);
+        }
+
         public void draw(@NonNull Canvas canvas, float largerParticlesAlpha) {
             if (paint.getColor() == themedPaintColor) {
                 // follow theme changes while the fill still is the theme color set in the constructor
-                final int color = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
+                final int color = getFillColor();
                 if (color != themedPaintColor) {
                     paint.setColor(themedPaintColor = color);
                 }
@@ -3237,12 +3279,17 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
             }
 
             final int shadowColor = Theme.getColor(Theme.key_dialogCardShadow, resourcesProvider);
-            final int filledColor = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
+            final int filledColor = getFillColor();
             final boolean canUseShared = r == dp(11)
                 && shadowColor == Theme.getColor(Theme.key_dialogCardShadow)
                 && filledColor == Theme.getColor(Theme.key_windowBackgroundWhite);
 
             checkShadow(withShadow && !canUseShared);
+            // the backdrop is opaque whatever the fill's alpha (a see-through card colour)
+            final int fillColor = paint.getColor();
+            if (backdrop != null) {
+                paint.setAlpha(0xFF);
+            }
             if (canUseShared) {
                 if (staticSharedBackgroundDrawables == null) {
                     staticSharedBackgroundDrawables = new SharedBackgroundDrawables();
@@ -3269,6 +3316,7 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
             } else {
                 canvas.drawRoundRect(rect, r, r, paint);
             }
+            paint.setColor(fillColor);
 
             final boolean clip = strokeColors != null || backdrop != null && !pattern.isEmpty();
             if (clip) {

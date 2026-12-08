@@ -3653,13 +3653,32 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                     drawSectionBackground,
                     sectionTopPadding,
                     bitmapSectionsDrawBackground,
-                    bitmapSectionsDrawingMode
+                    bitmapSectionsDrawingMode,
+                    ownSectionsBackground
             );
             addItemDecoration(bitmapSectionsItemDecoration);
         } else {
             sectionsItemDecoration = new ListSectionsDecoration(this, isSectionView, sectionPadding, sectionTopPadding);
             addItemDecoration(sectionsItemDecoration);
         }
+    }
+
+    private boolean ownSectionsBackground;
+
+    /**
+     * The cards of the sections drawn by drawer, with their own rounded corners (canvas, rect, top radius, bottom radius,
+     * alpha): for a background that is not one colour, where the corners can't be cut out of the background colour.
+     * Null: the default white cards. After {@link #setSections}.
+     */
+    public void setSectionsBackgroundDrawer(@Nullable Utilities.Callback5<Canvas, RectF, Float, Float, Float> drawer) {
+        if (isSectionView == null) {
+            return;
+        }
+        ownSectionsBackground = drawer != null;
+        drawSectionBackground = drawer != null ? drawer : this::drawBackgroundRect;
+        installSectionsDecoration();
+        invalidateItemDecorations();
+        invalidate();
     }
 
     public void setSections() {
@@ -3746,6 +3765,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
             roundRadius, roundRadius
         };
         this.drawSectionBackground = drawSectionBackground;
+        this.ownSectionsBackground = false;
         installSectionsDecoration();
 //        if (getItemAnimator() != null) {
 //            getItemAnimator().listenToAnimationUpdates(this::invalidate);
@@ -4294,9 +4314,12 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
             if (!setSegmentedSectionRect(child, rect)) {
                 return null;
             }
-            final Path clipPath = new Path();
             float topRadius = getSegmentedSectionTopRadius(child, rect);
             float bottomRadius = getSegmentedSectionBottomRadius(child, rect);
+            if (ownSectionsBackground) {
+                return createOwnSectionBackgroundDrawable(child, rect, topRadius, bottomRadius);
+            }
+            final Path clipPath = new Path();
             radii[0] = radii[1] = radii[2] = radii[3] = topRadius;
             radii[4] = radii[5] = radii[6] = radii[7] = bottomRadius;
             clipPath.addRoundRect(rect, radii, Path.Direction.CW);
@@ -4324,7 +4347,13 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         if (prev && next && !forceRound) {
             prev = top(child) >= rect.top;
             next = bottom(child) <= rect.bottom;
-            if (prev && next) return Theme.createRoundRectDrawable(0, Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
+            if (prev && next && !ownSectionsBackground) return Theme.createRoundRectDrawable(0, Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
+        }
+        if (ownSectionsBackground) {
+            // the card as the list draws it (e.g. a picture under it, not one colour), with its corners
+            final float topRadius = !prev || forceRound ? sectionRadius : 0f;
+            final float bottomRadius = !next || forceRound ? sectionRadius : 0f;
+            return createOwnSectionBackgroundDrawable(child, rect, topRadius, bottomRadius);
         }
         final Path clipPath = new Path();
         if (!prev && !next || forceRound) {
@@ -4340,6 +4369,34 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         }
 
         return createClipBackgroundDrawable(child, rect, clipPath);
+    }
+
+    private Drawable createOwnSectionBackgroundDrawable(View child, RectF rect, float topRadius, float bottomRadius) {
+        final Utilities.Callback5<Canvas, RectF, Float, Float, Float> drawer = drawSectionBackground;
+        return new Drawable() {
+            private int alpha = 0xFF;
+
+            @Override
+            public void draw(@NonNull Canvas canvas) {
+                canvas.save();
+                canvas.translate(-child.getX(), -child.getY());
+                drawer.run(canvas, rect, topRadius, bottomRadius, alpha / 255f);
+                canvas.restore();
+            }
+
+            @Override
+            public void setAlpha(int alpha) {
+                this.alpha = alpha;
+            }
+
+            @Override
+            public void setColorFilter(@Nullable ColorFilter colorFilter) {}
+
+            @Override
+            public int getOpacity() {
+                return PixelFormat.TRANSLUCENT;
+            }
+        };
     }
 
     private Drawable createClipBackgroundDrawable(View child, RectF rect, Path clipPath) {

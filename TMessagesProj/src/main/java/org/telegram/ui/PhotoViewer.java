@@ -23607,7 +23607,6 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         return !textureViewSkipRender
             && !skipLastFrameDraw
             && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-            && SharedConfig.useNewBlur
             && SharedConfig.getDevicePerformanceClass() >= SharedConfig.PERFORMANCE_CLASS_HIGH
             && !AndroidUtilities.makingGlobalBlurBitmap;
     }

@@ -1424,6 +1424,7 @@
     <string name="HideFeedTab">Hide Feed Tab</string>
     <string name="FeedTelegramNews">Telegram News</string>
     <string name="FeedTelegramNewsInfo">Open Telegram\'s News instead of the feed in the bottom tab and the side menu.</string>
+    <string name="NewsSettingsFeedInfo">Bring back the feed of your channels instead of News, or set it up.</string>
     <string name="FeedReadingStats">Reading Statistics</string>
     <string name="FeedReadingStatsInfo">Tell Telegram which channel posts you view and for how long. News recommendations rely on it.</string>
     <string name="FeedMyChannels">My Channels</string>

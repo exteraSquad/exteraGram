@@ -21,9 +21,7 @@ import android.widget.EditText
 import com.exteragram.messenger.feed.FeedChannelActions
 import com.exteragram.messenger.feed.FeedConfig
 import com.exteragram.messenger.feed.FeedController
-import com.exteragram.messenger.feed.FeedRecommendations
 import com.exteragram.messenger.preferences.BasePreferencesActivity
-import com.exteragram.messenger.sendReadingStats
 import com.exteragram.messenger.showFeedTab
 import com.exteragram.messenger.showFeedUnreadCounter
 import com.exteragram.messenger.telegramNews
@@ -40,6 +38,8 @@ import org.telegram.ui.ChatActivity
 import org.telegram.ui.Components.ItemOptions
 import org.telegram.ui.Components.UItem
 import org.telegram.ui.Components.UniversalAdapter
+import org.telegram.ui.MainTabsActivity
+import org.telegram.ui.NewsSettingsActivity
 import java.util.ArrayList
 import java.util.Locale
 
@@ -52,8 +52,7 @@ class FeedChannelsActivity : BasePreferencesActivity(), NotificationCenter.Notif
         ARCHIVE,
         CREATE_CATEGORY,
         TELEGRAM_NEWS,
-        READING_STATS,
-        INTERESTS;
+        NEWS_SETTINGS;
 
         val id: Int = ordinal + 1000
     }
@@ -189,22 +188,16 @@ class FeedChannelsActivity : BasePreferencesActivity(), NotificationCenter.Notif
         val filtering = !TextUtils.isEmpty(currentQuery)
         if (!filtering) {
             items.add(UItem.asHeader(getString(R.string.General)))
-            val newsAvailable = messagesController.newsFeedAvailable()
             items.add(uCheck(SettingItem.FEED_TAB.id, getString(R.string.FeedBottomTab), showFeedTab, subtext = getString(R.string.FeedBottomTabInfo), linkAlias = "feedBottomTab"))
-            if (newsAvailable) {
-                items.add(uCheck(SettingItem.TELEGRAM_NEWS.id, getString(R.string.FeedTelegramNews), telegramNews, subtext = getString(R.string.FeedTelegramNewsInfo), linkAlias = "feedTelegramNews"))
-            }
             items.add(uCheck(SettingItem.WIDE_POSTS.id, getString(R.string.WidePostsInFeed), widePostsInFeed, linkAlias = "feedWidePosts"))
             items.add(uCheck(SettingItem.UNREAD_COUNTER.id, getString(R.string.FeedUnreadCounter), showFeedUnreadCounter, linkAlias = "feedUnreadCounter"))
             items.add(uCheck(SettingItem.ARCHIVE.id, getString(R.string.FeedIncludeArchived), config.isIncludeArchived(), linkAlias = "feedIncludeArchived"))
             items.add(UItem.asShadow(getString(R.string.FeedIncludeArchivedInfo)))
-            if (newsAvailable) {
-                items.add(UItem.asHeader(getString(R.string.FeedRecommendations)))
-                if (FeedRecommendations.getInstance(currentAccount).isAvailable) {
-                    items.add(uButton(SettingItem.INTERESTS.id, getString(R.string.FeedInterests), linkAlias = "feedInterests"))
-                }
-                items.add(uCheck(SettingItem.READING_STATS.id, getString(R.string.FeedReadingStats), sendReadingStats, linkAlias = "feedReadingStats"))
-                items.add(UItem.asShadow(getString(R.string.FeedReadingStatsInfo)))
+            if (messagesController.newsFeedAvailable()) {
+                items.add(UItem.asHeader(getString(R.string.NewsTitle)))
+                items.add(uCheck(SettingItem.TELEGRAM_NEWS.id, getString(R.string.FeedTelegramNews), telegramNews, subtext = getString(R.string.FeedTelegramNewsInfo), linkAlias = "feedTelegramNews"))
+                items.add(uButton(SettingItem.NEWS_SETTINGS.id, getString(R.string.NewsSettings), linkAlias = "feedNewsSettings"))
+                items.add(UItem.asShadow())
             }
             addCategoriesSection(items, adapter)
         }
@@ -283,7 +276,6 @@ class FeedChannelsActivity : BasePreferencesActivity(), NotificationCenter.Notif
                 toggleBooleanSettingAndRefresh(item) { telegramNews = it }
                 notificationCenter.postNotificationName(NotificationCenter.callTabsVisibleToggled)
             }
-            SettingItem.READING_STATS -> toggleBooleanSettingAndRefresh(item) { sendReadingStats = it }
             SettingItem.WIDE_POSTS -> {
                 toggleBooleanSettingAndRefresh(item) { widePostsInFeed = it }
                 parentLayout.rebuildFragments(if (AndroidUtilities.isTablet()) REBUILD_FLAG_REBUILD_LAST else 0)
@@ -298,7 +290,14 @@ class FeedChannelsActivity : BasePreferencesActivity(), NotificationCenter.Notif
                 reloadChannels()
             }
             SettingItem.CREATE_CATEGORY -> presentFragment(FeedCategoryEditActivity(0, false))
-            SettingItem.INTERESTS -> showDialog(FeedInterestsSheet(this, null))
+            SettingItem.NEWS_SETTINGS -> {
+                if (parentLayout?.backgroundFragment is NewsSettingsActivity) {
+                    finishFragment()
+                    return
+                }
+                val tabs = parentLayout?.fragmentStack?.firstOrNull { it is MainTabsActivity } as? MainTabsActivity
+                if (tabs != null) tabs.openNewsSettings() else presentFragment(NewsSettingsActivity(null))
+            }
         }
     }
 

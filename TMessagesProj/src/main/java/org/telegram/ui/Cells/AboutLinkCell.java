@@ -16,11 +16,14 @@ import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Point;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.PorterDuffXfermode;
+import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.ShapeDrawable;
 import android.net.Uri;
@@ -282,6 +285,10 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
     }
 
     private Paint backgroundPaint = new Paint();
+    private final Paint fadePaint = new Paint();
+    private LinearGradient moreFade;
+    private int moreFadeWidth;
+
     @Override
     public void draw(Canvas canvas) {
         super.draw(canvas);
@@ -289,15 +296,33 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
         View parent = (View) getParent();
         float alpha = parent == null ? 1f : (float) Math.pow(parent.getAlpha(), 2f);
 
+        // the collapsed text fades out by a mask, not by the background's colour over it: under the card there can be a
+        // picture (the profile's colours), not one colour
+        final float moreAlpha = shouldExpand && showMoreTextView.getVisibility() == View.VISIBLE ? showMoreTextBackgroundView.getAlpha() * alpha : 0f;
+        final int layer = moreAlpha > 0 ? canvas.saveLayer(0, 0, getWidth(), getHeight(), null) : -1;
         drawText(canvas);
-
-        float viewAlpha = showMoreTextBackgroundView.getAlpha();
-        if (viewAlpha > 0) {
+        if (moreAlpha > 0) {
+            // under "more": the text goes out over its padding, none under the label
+            final int left = showMoreTextBackgroundView.getLeft(), width = showMoreTextBackgroundView.getPaddingLeft();
+            if (moreFade == null || moreFadeWidth != width) {
+                moreFade = new LinearGradient(0, 0, width, 0, 0, 0xFF000000, Shader.TileMode.CLAMP);
+                moreFadeWidth = width;
+            }
             canvas.save();
-            canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (viewAlpha * 255), Canvas.ALL_SAVE_FLAG);
-            showMoreBackgroundDrawable.setAlpha((int) (alpha * 255));
-            canvas.translate(showMoreTextBackgroundView.getLeft(), showMoreTextBackgroundView.getTop());
-            showMoreTextBackgroundView.draw(canvas);
+            canvas.translate(left, 0);
+            fadePaint.setShader(moreFade);
+            fadePaint.setXfermode(DST_OUT);
+            fadePaint.setAlpha((int) (0xFF * moreAlpha));
+            canvas.drawRect(0, showMoreTextBackgroundView.getTop(), showMoreTextBackgroundView.getWidth(), showMoreTextBackgroundView.getBottom(), fadePaint);
+            canvas.restore();
+        }
+        if (layer >= 0) {
+            canvas.restoreToCount(layer);
+        }
+        if (moreAlpha > 0) {
+            canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (0xFF * moreAlpha), Canvas.ALL_SAVE_FLAG);
+            canvas.translate(showMoreTextBackgroundView.getLeft() + showMoreTextView.getLeft(), showMoreTextBackgroundView.getTop() + showMoreTextView.getTop());
+            showMoreTextView.draw(canvas);
             canvas.restore();
         }
 
@@ -307,6 +332,8 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
             canvas.drawLine(LocaleController.isRTL ? 0 : AndroidUtilities.dp(20), getMeasuredHeight() - 1, getMeasuredWidth() - (LocaleController.isRTL ? AndroidUtilities.dp(20) : 0), getMeasuredHeight() - 1, Theme.dividerPaint);
         }
     }
+
+    private static final PorterDuffXfermode DST_OUT = new PorterDuffXfermode(PorterDuff.Mode.DST_OUT);
 
     final float SPACE = dp(3f);
     private void drawText(Canvas canvas) {
@@ -318,9 +345,12 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
         }
         canvas.translate(0, textY = dp(8));
 
+        // the paint is shared, its color is the theme's: the text takes this cell's colors for its draw only
+        final int themeTextColor = Theme.profile_aboutTextPaint.getColor();
         try {
             Theme.profile_aboutTextPaint.setColor(processColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider)));
             Theme.profile_aboutTextPaint.linkColor = processColor(Theme.getColor(Theme.key_chat_messageLinkIn, resourcesProvider));
+            Theme.profile_aboutTextPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
             if (firstThreeLinesLayout == null || !shouldExpand) {
                 if (textLayout != null) {
                     textLayout.draw(canvas);
@@ -356,6 +386,8 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
             }
         } catch (Exception e) {
             FileLog.e(e);
+        } finally {
+            Theme.profile_aboutTextPaint.setColor(themeTextColor);
         }
         canvas.restore();
     }

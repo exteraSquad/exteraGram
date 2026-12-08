@@ -36,6 +36,7 @@ import com.exteragram.messenger.utils.addIf
 import com.exteragram.messenger.utils.folders.FolderCounters
 import com.exteragram.messenger.utils.network.RemoteUtils
 import org.telegram.messenger.AndroidUtilities
+import org.telegram.messenger.LiteMode
 import org.telegram.messenger.LocaleController
 import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.NotificationCenter
@@ -233,8 +234,8 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
 
         items.add(UItem.asHeader(getString(R.string.BlurOptions)))
         items.add(uButton(AppearanceItem.GLASS_OUTLINE_STYLE, getString(R.string.GlassOutlineStyle), value = glassOutlineStyles[glassOutlineStyle.ordinal], linkAlias = "glassOutlineStyle"))
-        items.add(uCheck(AppearanceItem.GLASS_MESSAGE_MENU, getString(R.string.GlassMessageMenu), glassMessageMenu, getString(R.string.GlassMessageMenuInfo), linkAlias = "glassMessageMenu"))
-        items.addIf(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S, uButton(AppearanceItem.HEADER_BLUR_STYLE, getString(R.string.HeaderBlurStyle), value = getHeaderBlurStyleName(currentHeaderBlurStyle()), linkAlias = "headerBlurStyle"))
+        items.addIf(LiteMode.isBlurSupported(), uCheck(AppearanceItem.GLASS_MESSAGE_MENU, getString(R.string.GlassMessageMenu), glassMessageMenu, getString(R.string.GlassMessageMenuInfo), linkAlias = "glassMessageMenu"))
+        items.addIf(LiteMode.isBlurSupported(), uButton(AppearanceItem.HEADER_BLUR_STYLE, getString(R.string.HeaderBlurStyle), value = getHeaderBlurStyleName(currentHeaderBlurStyle()), linkAlias = "headerBlurStyle"))
         items.add(UItem.asShadow())
     }
 
@@ -430,13 +431,12 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
     }
 
     private fun showBlurOffBulletin(@StringRes text: Int) {
-        if (SharedConfig.chatBlurEnabled()) return
+        if (SharedConfig.chatBlurEnabled() || !LiteMode.isBlurSupported()) return
         BulletinFactory.of(this).createSimpleBulletin(
             R.raw.info,
             getString(text),
-            getString(R.string.Enable),
-            SharedConfig::toggleChatBlur
-        ).show()
+            getString(R.string.Enable)
+        ) { LiteMode.toggleFlag(LiteMode.FLAG_CHAT_BLUR) }.show()
     }
 
     private fun handleUseSystemEmojiClick(item: UItem) {

@@ -624,7 +624,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     }
 
     /** [NEWS-SETTINGS] A long press on News opens its settings, through the feed when it is open (it follows a change). */
-    private void openNewsSettings() {
+    public void openNewsSettings() {
         for (int a = 0, N = fragmentsArr.size(); a < N; a++) {
             final BaseFragment fragment = fragmentsArr.valueAt(a).fragment;
             if (fragment instanceof NewsActivity) {

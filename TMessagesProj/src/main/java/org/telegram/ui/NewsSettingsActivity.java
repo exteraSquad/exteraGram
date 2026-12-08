@@ -6,6 +6,12 @@ import android.content.Context;
 import android.text.TextUtils;
 import android.view.View;
 
+import androidx.recyclerview.widget.DefaultItemAnimator;
+import androidx.recyclerview.widget.RecyclerView;
+
+import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.feed.ui.FeedChannelsActivity;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.Emoji;
 import org.telegram.messenger.LocaleController;
@@ -18,6 +24,7 @@ import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_feed;
 import org.telegram.ui.Cells.FeedPromptCell;
 import org.telegram.ui.Components.BulletinFactory;
+import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.TranslateAlert2;
 import org.telegram.ui.Components.UItem;
@@ -43,8 +50,12 @@ public class NewsSettingsActivity extends UniversalFragment implements Notificat
         default void onNewsSettingsSaved(boolean sources) {}
     }
 
-    private static final int ID_ARCHIVE = 1, ID_TRANSLATE = 2, ID_HIDDEN_PAGE = 3;
-    private static final int ID_INTEREST = 1000, ID_FOLDER = 2000, ID_LANGUAGE = 3000;
+    private static final int ID_ARCHIVE = 1, ID_TRANSLATE = 2, ID_HIDDEN_PAGE = 3, ID_FEED_SETTINGS = 4, ID_READING_STATS = 5;
+    /** every row needs its own id: the adapter's diff matches rows of a type by id (all spaces would be one row) */
+    private static final int ID_TRANSLATE_HEADER = 10, ID_GAP_TRANSLATE = 11, ID_GAP_LANGUAGES = 12, ID_TOP = 13;
+
+    /** how long rows wait for the rows sliding through their place: a moving row isn't seen through a fading one */
+    private static final long SLIDE_WAIT = 150;
 
 
     /** the gap between islands without a caption */
@@ -58,7 +69,6 @@ public class NewsSettingsActivity extends UniversalFragment implements Notificat
     private boolean categoriesLoaded;
     private final ArrayList<MessagesController.DialogFilter> folders = new ArrayList<>();
     private final HashSet<Integer> shownFolders = new HashSet<>();
-    private final ArrayList<String> languages = new ArrayList<>();
     private org.telegram.ui.Components.TranslateAlert3.Header translateHeader;
     private final HashSet<String> skipped = new HashSet<>();
     /** hidden channels: the server's count */
@@ -72,9 +82,9 @@ public class NewsSettingsActivity extends UniversalFragment implements Notificat
     public boolean onFragmentCreate() {
         folders.addAll(NewsSettings.foldersWithChannels(currentAccount));
         if (folders.isEmpty()) {
-            // no folder holds a channel yet: all folders are listed
+            // no folder holds a channel yet: all source folders are listed
             for (MessagesController.DialogFilter filter : getMessagesController().getDialogFilters()) {
-                if (filter != null && !filter.isDefault() && !filter.locked) folders.add(filter);
+                if (NewsSettings.isSourceFolder(filter)) folders.add(filter);
             }
         }
         // the server's filter_ids; none means every channel: every folder ticked
@@ -86,6 +96,9 @@ public class NewsSettingsActivity extends UniversalFragment implements Notificat
         if (skip != null) skipped.addAll(skip);
         else skipped.addAll(NewsSettings.defaultSkippedLanguages(currentAccount));
         loadHiddenCount();
+        // the cached interests show at once; the server's answer then updates them
+        TL_feed.TL_interestCategories cachedInterests = NewsSettings.getInterests(currentAccount);
+        if (cachedInterests != null) showInterests(cachedInterests);
         // opened without News too (the tab's long press): the server's settings replace the cached ones
         NewsSettings.load(currentAccount);
         loadCategories();
@@ -130,28 +143,35 @@ public class NewsSettingsActivity extends UniversalFragment implements Notificat
         getConnectionsManager().sendRequest(new TL_feed.TL_feed_getInterestCategories(), (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (!(response instanceof TL_feed.TL_interestCategories)) return;
             TL_feed.TL_interestCategories result = (TL_feed.TL_interestCategories) response;
-            ArrayList<TL_feed.InterestCategory> ordered = NewsSettings.orderInterests(result.categories);
-            HashSet<Integer> selected = new HashSet<>(result.selected);
-            boolean sameList = sameIds(ordered, categories);
-            boolean untouched = interests.equals(savedInterests);
-            if (sameList && categoriesLoaded && (!untouched || selected.equals(savedInterests))) return;
-            categories.clear();
-            categories.addAll(ordered);
-            if (untouched) {
-                interests.clear();
-                interests.addAll(selected);
-            }
-            savedInterests.clear();
-            savedInterests.addAll(selected);
-            categoriesLoaded = true;
-            if (listView != null) listView.adapter.update(true);
+            NewsSettings.setInterests(currentAccount, result);
+            if (showInterests(result) && listView != null) listView.adapter.update(true);
         }));
+    }
+
+    /** Takes the topics and the selection (cached or the server's), keeping a selection changed here; whether anything changed. */
+    private boolean showInterests(TL_feed.TL_interestCategories result) {
+        ArrayList<TL_feed.InterestCategory> ordered = NewsSettings.orderInterests(result.categories);
+        HashSet<Integer> selected = new HashSet<>(result.selected);
+        boolean sameList = sameIds(ordered, categories);
+        boolean untouched = interests.equals(savedInterests);
+        if (sameList && categoriesLoaded && (!untouched || selected.equals(savedInterests))) return false;
+        categories.clear();
+        categories.addAll(ordered);
+        if (untouched) {
+            interests.clear();
+            interests.addAll(selected);
+        }
+        savedInterests.clear();
+        savedInterests.addAll(selected);
+        categoriesLoaded = true;
+        return true;
     }
 
     private static boolean sameIds(ArrayList<TL_feed.InterestCategory> a, ArrayList<TL_feed.InterestCategory> b) {
         if (a.size() != b.size()) return false;
         for (int i = 0; i < a.size(); i++) {
-            if (a.get(i).id != b.get(i).id || !android.text.TextUtils.equals(a.get(i).title, b.get(i).title)) return false;
+            TL_feed.InterestCategory x = a.get(i), y = b.get(i);
+            if (x.id != y.id || !TextUtils.equals(x.title, y.title) || !TextUtils.equals(x.emoji, y.emoji) || x.emoji_document_id != y.emoji_document_id) return false;
         }
         return true;
     }
@@ -167,7 +187,51 @@ public class NewsSettingsActivity extends UniversalFragment implements Notificat
         fragmentView = super.createView(context);
         listView.setSections();
         listView.setSectionsDrawBackground(true);
+        listView.setItemAnimator(createItemAnimator());
         return fragmentView;
+    }
+
+    /**
+     * The list's animator, but added rows fade in once the rows below have slid past their place and rows below slide
+     * up once the removed rows faded out: the rows are transparent over the sections, so a row sliding through a fading
+     * one (the archive toggle through "Don't translate posts in") shows through it.
+     */
+    private DefaultItemAnimator createItemAnimator() {
+        DefaultItemAnimator animator = new DefaultItemAnimator() {
+            @Override
+            protected long getMoveAnimationDelay() {
+                return SLIDE_WAIT;
+            }
+            @Override
+            protected long getAddAnimationDelay(long removeDuration, long moveDuration, long changeDuration) {
+                return (removeDuration > 0 ? SLIDE_WAIT : 0) + (moveDuration > 0 || changeDuration > 0 ? SLIDE_WAIT : 0);
+            }
+            @Override
+            protected void onMoveAnimationUpdate(RecyclerView.ViewHolder holder) {
+                super.onMoveAnimationUpdate(holder);
+                if (listView != null) listView.invalidate();
+            }
+            @Override
+            protected void onRemoveAnimationUpdate(RecyclerView.ViewHolder holder) {
+                super.onRemoveAnimationUpdate(holder);
+                if (listView != null) listView.invalidate();
+            }
+            @Override
+            protected void onAddAnimationUpdate(RecyclerView.ViewHolder holder) {
+                super.onAddAnimationUpdate(holder);
+                if (listView != null) listView.invalidate();
+            }
+            @Override
+            protected void onChangeAnimationUpdate(RecyclerView.ViewHolder holder) {
+                super.onChangeAnimationUpdate(holder);
+                if (listView != null) listView.invalidate();
+            }
+        };
+        animator.setSupportsChangeAnimations(false);
+        animator.setDelayAnimations(true);
+        animator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        animator.setDurations(350);
+        return animator;
     }
 
     @Override
@@ -187,11 +251,12 @@ public class NewsSettingsActivity extends UniversalFragment implements Notificat
 
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
-        items.add(UItem.asHeader(getString(R.string.NewsSettingsInterests)));
-        if (!categoriesLoaded) {
-            // nothing cached yet: a placeholder of the chips' height
-            items.add(UItem.asSpace(AndroidUtilities.dp(12 + 34 * 2 + 28 + 13)));
-        } else {
+        // the list keeps its first row in place as rows are added above it: an empty first row makes the interests,
+        // added on top once loaded, slide in on screen instead of above it
+        items.add(UItem.asSpace(ID_TOP, 0));
+        // the interests island shows once they are known: cached, else once the server sent them
+        if (categoriesLoaded && !categories.isEmpty()) {
+            items.add(UItem.asHeader(getString(R.string.NewsSettingsInterests)));
             FeedPromptCell.Prompt block = chipBlock("interests");
             for (TL_feed.InterestCategory category : categories) {
                 FeedPromptCell.ChipSpec chip = new FeedPromptCell.ChipSpec(String.valueOf(category.id), category.title, category.emoji);
@@ -205,19 +270,19 @@ public class NewsSettingsActivity extends UniversalFragment implements Notificat
                 changed();
             };
             items.add(FeedPromptCell.Factory.of(block));
+            items.add(UItem.asShadow(getString(R.string.NewsSettingsInterestsInfo)));
         }
-        items.add(UItem.asShadow(getString(R.string.NewsSettingsInterestsInfo)));
+        items.add(UItem.asCheck(ID_READING_STATS, getString(R.string.FeedReadingStats)).setChecked(ExteraConfig.getSendReadingStats()));
+        items.add(UItem.asShadow(getString(R.string.FeedReadingStatsInfo)));
 
         // [NEWS-TRANSLATE] translating For you is Premium's: without it the island isn't shown
         final boolean premium = getUserConfig().isPremium();
         boolean translate = premium && NewsSettings.isTranslateEnabled(currentAccount);
-        languages.clear();
-        languages.addAll(NewsActivity.translateLanguages(currentAccount));
         if (premium) {
             // the island's header with the translate sheet's language selector
-            items.add(UItem.asCustom(translateHeader()));
+            items.add(UItem.asCustom(ID_TRANSLATE_HEADER, translateHeader()));
             items.add(UItem.asCheck(ID_TRANSLATE, getString(R.string.NewsSettingsTranslatePosts)).setChecked(translate));
-            items.add(UItem.asSpace(AndroidUtilities.dp(ISLAND_GAP)));
+            items.add(UItem.asSpace(ID_GAP_TRANSLATE, AndroidUtilities.dp(ISLAND_GAP)));
         }
         if (translate) {
             items.add(UItem.asHeader(getString(R.string.NewsTranslateSkip)));
@@ -241,7 +306,7 @@ public class NewsSettingsActivity extends UniversalFragment implements Notificat
                 changed();
             };
             items.add(FeedPromptCell.Factory.of(block));
-            items.add(UItem.asSpace(AndroidUtilities.dp(ISLAND_GAP)));
+            items.add(UItem.asSpace(ID_GAP_LANGUAGES, AndroidUtilities.dp(ISLAND_GAP)));
         }
 
         items.add(UItem.asCheck(ID_ARCHIVE, getString(R.string.NewsSettingsIncludeArchive)).setChecked(NewsSettings.includesArchive(currentAccount)));
@@ -271,6 +336,9 @@ public class NewsSettingsActivity extends UniversalFragment implements Notificat
             items.add(UItem.asSettingsCell(ID_HIDDEN_PAGE, getString(R.string.NewsSettingsHidden), String.valueOf(hiddenCount)));
             items.add(UItem.asShadow(getString(R.string.NewsSettingsHiddenInfo)));
         }
+
+        items.add(UItem.asButton(ID_FEED_SETTINGS, getString(R.string.FeedSettings)));
+        items.add(UItem.asShadow(getString(R.string.NewsSettingsFeedInfo)));
     }
 
     private View translateHeader() {
@@ -302,22 +370,6 @@ public class NewsSettingsActivity extends UniversalFragment implements Notificat
         NewsLanguageMenu.showSingle(this, translateHeader != null ? translateHeader.layout2 : anchor, NewsTranslator.target(currentAccount), this::setTarget);
     }
 
-    private void addLanguage(org.telegram.ui.Components.ItemOptions o, android.widget.LinearLayout list, boolean checked, CharSequence text, Runnable onClick) {
-        final int textColorKey = org.telegram.ui.ActionBar.Theme.key_actionBarDefaultSubmenuItem;
-        final int iconColorKey = org.telegram.ui.ActionBar.Theme.key_actionBarDefaultSubmenuItemIcon;
-        org.telegram.ui.ActionBar.ActionBarMenuSubItem subItem = new org.telegram.ui.ActionBar.ActionBarMenuSubItem(getContext(), true, false, false, getResourceProvider());
-        subItem.setPadding(AndroidUtilities.dp(18), 0, AndroidUtilities.dp(18), 0);
-        subItem.setText(text);
-        subItem.setChecked(checked);
-        subItem.setColors(org.telegram.ui.ActionBar.Theme.getColor(textColorKey, getResourceProvider()), org.telegram.ui.ActionBar.Theme.getColor(iconColorKey, getResourceProvider()));
-        subItem.setSelectorColor(org.telegram.ui.ActionBar.Theme.multAlpha(org.telegram.ui.ActionBar.Theme.getColor(textColorKey, getResourceProvider()), .12f));
-        subItem.setOnClickListener(view -> {
-            o.dismiss();
-            if (!checked && onClick != null) onClick.run();
-        });
-        list.addView(subItem, org.telegram.ui.Components.LayoutHelper.createLinear(org.telegram.ui.Components.LayoutHelper.MATCH_PARENT, org.telegram.ui.Components.LayoutHelper.WRAP_CONTENT));
-    }
-
     private void setTarget(String code) {
         NewsSettings.setTranslateTarget(currentAccount, code);
         forYouChanged = true;
@@ -346,6 +398,19 @@ public class NewsSettingsActivity extends UniversalFragment implements Notificat
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
         final int id = item.id;
+        if (id == ID_FEED_SETTINGS) {
+            if (getParentLayout() != null && getParentLayout().getBackgroundFragment() instanceof FeedChannelsActivity) {
+                finishFragment();
+            } else {
+                presentFragment(new FeedChannelsActivity());
+            }
+            return;
+        }
+        if (id == ID_READING_STATS) {
+            ExteraConfig.setSendReadingStats(!ExteraConfig.getSendReadingStats());
+            listView.adapter.update(true);
+            return;
+        }
         if (id == ID_HIDDEN_PAGE) {
             presentFragment(new NewsHiddenChannelsActivity(count -> {
                 changed = true;
@@ -366,19 +431,6 @@ public class NewsSettingsActivity extends UniversalFragment implements Notificat
             }
             NewsSettings.setTranslate(currentAccount, true, enable);
             forYouChanged = true;
-        } else if (id >= ID_LANGUAGE && id < ID_LANGUAGE + languages.size()) {
-            String code = languages.get(id - ID_LANGUAGE);
-            if (!skipped.remove(code)) skipped.add(code);
-            NewsSettings.setSkippedLanguages(currentAccount, skipped);
-            forYouChanged = true;
-        } else if (id >= ID_FOLDER && id < ID_FOLDER + folders.size()) {
-            int folderId = folders.get(id - ID_FOLDER).id;
-            if (shownFolders.contains(folderId) && shownFolders.size() == 1) return;
-            if (!shownFolders.remove(folderId)) shownFolders.add(folderId);
-            saveFolders();
-        } else if (id >= ID_INTEREST && id < ID_INTEREST + categories.size()) {
-            int categoryId = categories.get(id - ID_INTEREST).id;
-            if (!interests.remove(categoryId)) interests.add(categoryId);
         } else {
             return;
         }
@@ -428,7 +480,11 @@ public class NewsSettingsActivity extends UniversalFragment implements Notificat
             left[0]++;
             TL_feed.TL_feed_setInterestCategories req = new TL_feed.TL_feed_setInterestCategories();
             req.category_ids.addAll(interests);
-            ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> done.run(response instanceof TLRPC.TL_boolTrue)));
+            ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+                final boolean ok = response instanceof TLRPC.TL_boolTrue;
+                if (ok) NewsSettings.setSelectedInterests(account, req.category_ids);
+                done.run(ok);
+            }));
         }
         if (sources) {
             left[0]++;
