@@ -38,8 +38,6 @@ import org.telegram.ui.Components.TextStyleSpan
 import org.telegram.ui.Components.URLSpanMono
 import org.telegram.utils.code.highlight.CodeHighlighting
 
-import java.text.DecimalFormatSymbols
-import java.util.Locale
 
 object InlineHighlights {
 
@@ -77,7 +75,7 @@ object InlineHighlights {
             return cs
         }
         var spannable: Spannable? = null
-        for (highlight in Highlights.find(cs, options(locale()))) {
+        for (highlight in Highlights.find(cs, options())) {
             val start = highlight.start
             val end = highlight.end
             if (cs is Spanned && hasConflictingSpan(cs, start, end)) {
@@ -92,8 +90,7 @@ object InlineHighlights {
     }
 
     fun convert(highlight: Highlight): String? {
-        val locale = locale()
-        return Highlights.convert(highlight, options(locale), locale, !LocaleController.is24HourFormat)
+        return Highlights.convert(highlight, options(), InlineResults.appLocale(), !LocaleController.is24HourFormat, InlineResults.formatLocale())
     }
 
     fun needsRates(highlight: Highlight): Boolean {
@@ -108,10 +105,8 @@ object InlineHighlights {
         }
     }
 
-    private fun locale(): Locale = LocaleController.getInstance().currentLocale ?: Locale.getDefault()
 
-    private fun options(locale: Locale): MathOptions =
-        InlineResults.options(rates, DecimalFormatSymbols.getInstance(locale).decimalSeparator)
+    private fun options(): MathOptions = InlineResults.options(rates, InlineResults.decimalSeparator())
 
     private fun hasConflictingSpan(spanned: Spanned, start: Int, end: Int): Boolean {
         for (span in spanned.getSpans(start, end, CharacterStyle::class.java)) {

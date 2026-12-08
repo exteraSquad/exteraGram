@@ -441,6 +441,14 @@ object MathExpression {
                 return to
             }
             if (!call) {
+                if (rates != null && next > end && next < source.length && source[next].isLetter()) {
+                    val secondEnd = wordEnd(next)
+                    val unit = Currencies.qualified(word, source.substring(next, secondEnd), rates)
+                    if (unit != null) {
+                        tokens.add(Token(TYPE_UNIT, units = listOf(unit)))
+                        return secondEnd
+                    }
+                }
                 if (options.units) {
                     val compound = readCompound(word, end)
                     if (compound >= 0) {
@@ -606,7 +614,8 @@ object MathExpression {
                 return false
             }
             val word = source.substring(index, unitWordEnd(index))
-            return options.rates?.let { Currencies.word(word, it) } != null || options.units && Measures.word(word) != null
+            return options.rates?.let { Currencies.word(word, it) } != null || options.rates != null && Currencies.isQualifier(word) ||
+                    options.units && Measures.word(word) != null
         }
 
         private fun isDigitGroup(at: Int): Boolean =

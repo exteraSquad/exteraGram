@@ -155,6 +155,12 @@ enum class MeasureSystem(override val prefId: Int) : PrefEnum {
     IMPERIAL(2)
 }
 
+enum class NumberFormatStyle(override val prefId: Int) : PrefEnum {
+    AUTO(0),
+    SPACE_COMMA(1),
+    COMMA_DOT(2)
+}
+
 enum class DefaultProfileTab(override val prefId: Int) : PrefEnum {
     DEFAULT(0),
     MEDIA(1),
@@ -368,6 +374,7 @@ var inlineTimeZones by BooleanPref(false)
 var inlineTargetCurrency by StringPref("")
 var inlineAngleUnit by EnumPref(AngleUnit.DEGREES)
 var inlineMeasureSystem by EnumPref(MeasureSystem.AUTO)
+var inlineNumberFormat by EnumPref(NumberFormatStyle.AUTO)
 var inlineDigitGrouping by BooleanPref(true)
 var inlineHighlights by BooleanPref(true)
 var disableMarkdown by BooleanPref(false)

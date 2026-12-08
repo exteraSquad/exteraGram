@@ -70,6 +70,7 @@ private val usdRates = mapOf(
     "JPY" to 0.008,
     "TRY" to 0.025,
     "KZT" to 0.002,
+    "BYN" to 0.3,
     "VND" to 0.00004,
     "BTC" to 100000.0
 )
@@ -78,8 +79,8 @@ private val rates = FakeRates(usdRates, usdRates.keys + "GBP")
 private val offline = FakeRates(emptyMap(), usdRates.keys)
 
 private val fullRates = FakeRates(
-    mapOf("USD" to 1.0, "EUR" to 1.25, "RUB" to 0.0125, "GBP" to 1.5, "XTR" to 0.02, "GRAM" to 5.0),
-    setOf("USD", "EUR", "RUB", "GBP", "XTR", "GRAM")
+    mapOf("USD" to 1.0, "EUR" to 1.25, "RUB" to 0.0125, "GBP" to 1.5, "XTR" to 0.02, "GRAM" to 5.0, "BYN" to 0.3),
+    setOf("USD", "EUR", "RUB", "GBP", "XTR", "GRAM", "BYN")
 )
 private val moscow = ZoneId.of("Europe/Moscow")
 private val winter = ZonedDateTime.of(2026, 1, 15, 12, 0, 0, 0, moscow)
@@ -133,9 +134,10 @@ private fun converted(
     expected: String?,
     options: MathOptions = fullOptions(),
     locale: Locale = Locale.US,
-    twelveHour: Boolean = false
+    twelveHour: Boolean = false,
+    format: Locale? = null
 ) {
-    val value = Highlights.find(text, options).firstOrNull()?.let { Highlights.convert(it, options, locale, twelveHour) }
+    val value = Highlights.find(text, options).firstOrNull()?.let { Highlights.convert(it, options, locale, twelveHour, format) }
     check("converted(\"${escape(text)}\")", expected, value?.replace(MathFormat.NO_BREAK_SPACE, ' '))
 }
 
@@ -1008,7 +1010,7 @@ fun main() {
     highlights("A$100, US$100, 100USD, 100 USD/month", "US$100", "100USD", "100 USD")
     val dollars = MathOptions('.', FakeRates(mapOf("USD" to 1.0, "CAD" to 0.75, "RUB" to 0.0125), setOf("USD", "CAD", "RUB")), "RUB")
     highlights("C$5, CA$5, HK$5, abc$5, $5", "C$5", "CA$5", "$5", options = dollars)
-    converted("C$100", "RUB6,000", dollars)
+    converted("C$100", "₽6,000", dollars)
     highlights("Um 12:00 ist das, 10:30 est, 9:00 cet, 6 pm est, 12:00 IST", "6 pm est", "12:00 IST")
     highlights("$100 USD, 100 USD 200 EUR", "$100 USD", "100 USD", "200 EUR")
     highlights("100 $ 200, ID 100 USD", "100 $", "100 USD")
@@ -1103,7 +1105,7 @@ fun main() {
     highlights("10-15 miles, 5 ft - 6 ft, 10 miles - 5 ft, 20-10 miles", "10-15 miles", "5 ft - 6 ft", "10 miles", "5 ft", "10 miles")
     highlights("10:00-11:00 UTC, 6-8 pm EST, 6pm-8pm EST, 6:30 – 8 pm PST", "10:00-11:00 UTC", "6-8 pm EST", "6pm-8pm EST", "6:30 – 8 pm PST")
     highlights("10-11:00 UTC, 6pm EST - 8pm PST, 25:00-11:00 UTC", "11:00 UTC", "6pm EST", "8pm PST", "11:00 UTC")
-    converted("$5-10", "RUB400–800", MathOptions('.', fullRates, "RUB"))
+    converted("$5-10", "₽400–800", MathOptions('.', fullRates, "RUB"))
     converted("5-10 млн долларов", "€4,000,000–8,000,000", MathOptions('.', fullRates, "EUR"))
     converted("10-15 miles", "16.09–24.14 km")
     converted("10:00-11:00 UTC", "13:00 – 14:00")
@@ -1112,11 +1114,11 @@ fun main() {
 
     section("highlighted range separators")
     highlights("5–10€, 5—10 евро, 5−10 USD, 5 -10 USD, 5- 10 USD", "5–10€", "5—10 евро", "5−10 USD", "5 -10 USD", "5- 10 USD")
-    highlights("5  -  10 USD, 5-\n10 USD, 5..10 USD, 5/10 USD, от 5 до 10 USD", "10 USD", "10 USD", "10 USD", "10 USD")
+    highlights("5  -  10 USD, 5-\n10 USD, 5..10 USD, 5/10 USD, от 5 до 10 USD", "10 USD", "10 USD", "10 USD", "5 до 10 USD")
     highlights("1 000-2 000 USD, 10 000–20 000 $, $10 000–20 000", "1 000-2 000 USD", "10 000–20 000 $", "$10 000–20 000")
     highlights("$1,000-2,000, $1.5-2.5, $1,5-2,5 и $5-10.50", "$1,000-2,000", "$1.5-2.5", "$1,5-2,5", "$5-10.50")
-    converted("$1.5-2.5", "RUB120–200", MathOptions('.', fullRates, "RUB"))
-    converted("$5-10.50", "RUB400–840", MathOptions('.', fullRates, "RUB"))
+    converted("$1.5-2.5", "₽120–200", MathOptions('.', fullRates, "RUB"))
+    converted("$5-10.50", "₽400–840", MathOptions('.', fullRates, "RUB"))
 
     section("highlighted range boundaries")
     highlights("($5-10), $5-10. $5-10, ok $5-10/мес $5–10+", "$5-10", "$5-10", "$5-10", "$5-10", "$5–10")
@@ -1138,7 +1140,7 @@ fun main() {
     highlights("100-200 руб, 5-10 USD", "5-10 USD")
     converted("5–10 тыс. долларов", "€4,000–8,000", MathOptions('.', fullRates, "EUR"))
     converted("100-200 ⭐", "$2–4", MathOptions('.', fullRates, "USD"))
-    converted("5-10 €", "RUB500–1,000", MathOptions('.', fullRates, "RUB"))
+    converted("5-10 €", "₽500–1,000", MathOptions('.', fullRates, "RUB"))
 
     section("highlighted range units")
     highlights("5-6 ft, 5 ft-6 ft, 5ft-6ft, 10 miles-20 miles, 1-2 fl oz", "5-6 ft", "5 ft-6 ft", "5ft-6ft", "10 miles-20 miles", "1-2 fl oz")
@@ -1173,6 +1175,147 @@ fun main() {
     converted("10:00-11:00 по Токио", "04:00 – 05:00")
     converted("23:00 UTC", "02:00 (+1)")
     converted("01:00 JST", "19:00 (-1)")
+
+    section("highlighted word ranges")
+    highlights("от 100 до 200 долларов, ОТ 100 ДО 200 ДОЛЛАРОВ, От 5 До 10 USD", "100 до 200 долларов", "100 ДО 200 ДОЛЛАРОВ", "5 До 10 USD")
+    highlights("с 5 до 10 USD, со 5 до 10 USD, между 5 и 10 USD", "5 до 10 USD", "5 до 10 USD", "5 и 10 USD")
+    highlights("від 5 до 10 USD, з 5 до 10 USD, між 5 і 10 USD", "5 до 10 USD", "5 до 10 USD", "5 і 10 USD")
+    highlights("from 5 to 10 USD, From $5 To $10, between 5 and 10 USD, BETWEEN 5 AND 10 USD", "5 to 10 USD", "$5 To $10", "5 and 10 USD", "5 AND 10 USD")
+    highlights("от 100 до 200 рублей")
+    highlights("от 100 до 200 рублей", "100 до 200 рублей", options = MathOptions('.', fullRates, "USD"))
+    converted("от 100 до 200 долларов", "₽8,000–16,000", MathOptions('.', fullRates, "RUB"))
+    converted("от 100 до 400 рублей", "$1.25–5", MathOptions('.', fullRates, "USD"))
+    converted("between $1.5 and $2.5", "₽120–200", MathOptions('.', fullRates, "RUB"))
+
+    section("highlighted word range pairs")
+    highlights("от 5 to 10 USD, from 5 до 10 USD, между 5 до 10 USD, between 5 to 10 USD, от 5 и 10 USD", "10 USD", "10 USD", "10 USD", "10 USD", "10 USD")
+    highlights("5 до 10 USD, 5 to 10 USD, 5 and 10 USD, до 5 до 10 USD, по 5 до 10 USD", "10 USD", "10 USD", "10 USD", "10 USD", "10 USD")
+    highlights("от 5 до 10 до 15 USD, from 5 to 10 to 15 USD", "15 USD", "15 USD")
+    highlights("от 5 до 10 USD и от 20 до 30 USD", "5 до 10 USD", "20 до 30 USD")
+    highlights("от 5 до 10 и от 20 до 30 USD", "20 до 30 USD")
+    highlights("from 5 to 10, от 5 до 10, between 5 and 10")
+
+    section("highlighted word range boundaries")
+    highlights("кот 5 до 10 USD, от5 до 10 USD, 1от 5 до 10 USD, вот 5 до 10 USD", "10 USD", "10 USD", "10 USD", "10 USD")
+    highlights("(от 5 до 10 USD), Цена: от 5 до 10 USD. «от 5 до 10 USD»", "5 до 10 USD", "5 до 10 USD", "5 до 10 USD")
+    highlights("от  5 до 10 USD, от 5  до 10 USD, от 5 до  10 USD", "10 USD", "10 USD", "10 USD")
+    highlights("от 5 до10 USD, от 5 доо 10 USD, от 5 д 10 USD", "10 USD", "10 USD")
+    highlights("от\u00A05\u00A0до\u00A010 USD, от 5\u202Fдо 10 USD", "5\u00A0до\u00A010 USD", "5\u202Fдо 10 USD")
+    highlights("от 5 до\n10 USD, от\n5 до 10 USD, от 5\nдо 10 USD", "10 USD", "10 USD", "10 USD")
+    highlights("от 10 до 5 USD, от 5 до 5 USD, от 0 до 10 USD", "5 USD", "5 USD", "10 USD")
+    highlights("от 5 долларов до 1 доллара, от 5 USD до 10 EUR, от $5 до €10", "5 долларов", "1 доллара", "5 USD", "10 EUR", "$5", "€10")
+
+    section("highlighted word range currencies")
+    highlights("от $5 до $10, от $5 до 10, от 5 до $10, от 5$ до 10$", "$5 до $10", "$5 до 10", "$10", "5$ до 10$")
+    highlights("от 5 долларов до 10 долларов, from 5 USD to 10 USD, от €5 до €10", "5 долларов до 10 долларов", "5 USD to 10 USD", "€5 до €10")
+    highlights("от $5 до 10%, от $5 до 10k, от $5 до 10-15, от $5 до 10.", "$5", "$5", "$5", "$5 до 10")
+    highlights("от 5 до 10 тыс. долларов, от 5 до 10 млн долларов", "5 до 10 тыс. долларов", "5 до 10 млн долларов")
+    highlights("от 100 до 200 ⭐, от 100 до 200 звёзд, от 1 до 5 звёзд", "100 до 200 ⭐", "100 до 200 звёзд")
+    converted("от 5 до 10 млн долларов", "€4,000,000–8,000,000", MathOptions('.', fullRates, "EUR"))
+    converted("от $5 до 10", "₽400–800", MathOptions('.', fullRates, "RUB"))
+
+    section("highlighted word range units and times")
+    highlights("от 5 до 10 miles, from 5 to 6 ft, from 5 ft to 6 ft, от 10 до 15°F", "5 до 10 miles", "5 to 6 ft", "5 ft to 6 ft", "10 до 15°F")
+    highlights("от 5 miles до 10 km, from 10 to 5 miles", "5 miles", "5 miles")
+    highlights("с 10:00 до 12:00 UTC, from 10:00 to 11:00 UTC, between 9 and 5 pm EST, from 6 to 8 pm EST", "10:00 до 12:00 UTC", "10:00 to 11:00 UTC", "9 and 5 pm EST", "6 to 8 pm EST")
+    highlights("с 10:00 UTC до 12:00 UTC, с 10:00 UTC до 12:00 CET", "10:00 UTC до 12:00 UTC", "10:00 UTC", "12:00 CET")
+    highlights("с 10:00 до 12:00, с 10 до 12 UTC, до 10:00 до 12:00 UTC", "12:00 UTC")
+    converted("from 5 to 6 ft", "1.52–1.83 m")
+    converted("с 23:00 до 01:00 UTC", "02:00 (+1) – 04:00 (+1)")
+    converted("from 11pm to 1am EST", "07:00 (+1) – 09:00 (+1)")
+    converted("between 9 and 5 pm EST", "17:00 – 01:00 (+1)")
+
+    section("highlighted word range offsets")
+    val wordRange = Highlights.find("Цена от $5 до $10.", fullOptions()).first() as Highlight.Range
+    check("word range", "8-17 8-10 14-17", "${wordRange.start}-${wordRange.end} ${wordRange.from.start}-${wordRange.from.end} ${wordRange.to.start}-${wordRange.to.end}")
+    val wordTime = Highlights.find("с 10:00 до 11:00 UTC", fullOptions()).first() as Highlight.Range
+    check("word time range", "2-20 2-7", "${wordTime.start}-${wordTime.end} ${wordTime.from.start}-${wordTime.from.end}")
+
+    section("currency word forms")
+    money("100 долларами в рублях=", "8 000 ₽")
+    money("5 баксами в рублях=", "400 ₽")
+    money("1 иену в рублях=", "0.64 ₽")
+    money("5 лирами в рублях=", "10 ₽")
+    money("100 рублём в $=", "1.25 $")
+    money("100 рублями в долларах=", "1.25 $")
+    money("2 биткоинами в долларах=", "200 000 $")
+    money("100 доларів у рублях=", "8 000 ₽")
+    money("100 доларів в рублях=", "8 000 ₽")
+    money("100 доларами у рублях=", "8 000 ₽")
+    money("100 баксів у рублях=", "8 000 ₽")
+    money("100 євро у рублях=", "10 000 ₽")
+    money("1000 єн у рублях=", "640 ₽")
+    money("5 лір у рублях=", "10 ₽")
+    money("2 біткоїни у доларах=", "200 000 $")
+    money("100 рублів у доларах=", "1.25 $")
+    money("100 тенге у рублях=", "16 ₽")
+    money("100 $ у рублях=", "8 000 ₽")
+    money("100 $ У рублях=", "8 000 ₽")
+    money("у рублях=", null)
+    money("100 у рублях=", null)
+    highlights("100 доларів, 5 євро, 100 ДОЛАРІВ, 1 долару, 100 долларами", "100 доларів", "5 євро", "100 ДОЛАРІВ", "1 долару", "100 долларами")
+    highlights("50 зірок, 300 старсов, 50 звездами, 5 зірок, 4 старса", "50 зірок", "300 старсов", "50 звездами")
+    val central = MathOptions(
+        '.', FakeRates(mapOf("RUB" to 0.0125, "UZS" to 0.0001, "KGS" to 0.01, "AMD" to 0.0025), setOf("RUB", "UZS", "KGS", "AMD")), "RUB"
+    )
+    highlights("3 суми, 2 сома, 100 грамів, 5 драма, 2 сума, 10 сумів", "2 сума", "10 сумів", options = central)
+    money("5 драма в рублях=", "1 ₽", source = central.rates!!)
+    money("2 сома у рублях=", "1.60 ₽", source = central.rates!!)
+    highlights("від 100 до 200 доларів, між 5 і 10 євро", "100 до 200 доларів", "5 і 10 євро")
+
+    section("belarusian rubles")
+    money("100 бунов в рублях=", "2 400 ₽")
+    money("100 бун в долларах=", "30 $")
+    money("2 буна в рублях=", "48 ₽")
+    money("100 бунів у рублях=", "2 400 ₽")
+    money("100 белорусских рублей в долларах=", "30 $")
+    money("1 белорусский рубль в рублях=", "24 ₽")
+    money("5 белорусскими рублями в рублях=", "120 ₽")
+    money("100 Белорусских Рублей в долларах=", "30 $")
+    money("100 000 белорусских рублей в долларах=", "30 000 $")
+    money("100 білоруських рублів у доларах=", "30 $")
+    money("100 Belarusian rubles to USD=", "30 USD")
+    money("100 belarusian roubles in $=", "30 $")
+    money("2400 рублей в белорусских рублях=", "100 BYN")
+    money("2400 рублей в бунах=", "100 BYN")
+    money("100 белорусских долларов в рублях=", null)
+    money("100 белорусских в рублях=", null)
+    money("100 рублей в белорусских=", null)
+    highlights("100 белорусских рублей, 5 бунов, 100 рублей", "100 белорусских рублей", "5 бунов")
+    highlights("1 бун, 2 буна, 5 бунов, 10 бунах, 3 буни, 7 бунів", "1 бун", "2 буна", "5 бунов", "10 бунах", "3 буни", "7 бунів")
+    highlights("100 Белорусских Рублей и 20 білоруських рублів", "100 Белорусских Рублей", "20 білоруських рублів")
+    highlights("100 белорусских рублей.", "100 белорусских рублей")
+    highlights("от 100 до 200 белорусских рублей", "100 до 200 белорусских рублей")
+    highlights("100-200 бунов", "100-200 бунов")
+    highlights("100 белорусских, 5 белорусских котов, 100 белорусских рублейках, 100 белорусских долларов")
+    highlights("100 белорусских  рублей")
+    highlights("бун 100, буны")
+    highlights("100 белорусских рублей", options = fullOptions(currencies = false))
+    highlights("100 бунов, 100 белорусских рублей, 100 рублей", "100 рублей", options = MathOptions('.', fullRates, "BYN"))
+    converted("100 белорусских рублей", "₽2,400", MathOptions('.', fullRates, "RUB"))
+    converted("5-10 бунов", "₽120–240", MathOptions('.', fullRates, "RUB"))
+    converted("100 бунов", "30 $", MathOptions(',', fullRates, "USD"), Locale.US, format = Locale.forLanguageTag("ru-RU"))
+    converted("100 рублей", "4.17 BYN", MathOptions('.', fullRates, "BYN"))
+    converted("100000 рублей", "4,167 BYN", MathOptions('.', fullRates, "BYN"))
+    converted("100000 рублей", "4 167 BYN", MathOptions(',', fullRates, "BYN"), Locale.US, format = Locale.forLanguageTag("ru-RU"))
+
+    section("number format")
+    val ru = Locale.forLanguageTag("ru-RU")
+    val rub = MathOptions('.', fullRates, "RUB")
+    val rubComma = MathOptions(',', fullRates, "RUB", units = true)
+    converted("$5000", "₽400,000", rub)
+    converted("$5000", "₽400,000", rub, ru, format = Locale.US)
+    converted("$5000", "400 000 ₽", rubComma, Locale.US, format = ru)
+    converted("$5000", "400 000 ₽", rubComma, ru)
+    converted("$5-10", "400–800 ₽", rubComma, Locale.US, format = ru)
+    converted("$1.5", "120 ₽", rubComma, Locale.US, format = ru)
+    converted("5000 €", "$6,250", MathOptions('.', fullRates, "USD"), ru, format = Locale.US)
+    converted("5000 €", "6 250 $", MathOptions(',', fullRates, "USD"), Locale.US, format = ru)
+    converted("1000 miles", "1,609.34 km", fullOptions(), Locale.US, format = Locale.US)
+    converted("1000 miles", "1 609,34 km", rubComma, Locale.US, format = ru)
+    converted("1000 miles", "1 609,34 км", rubComma, ru, format = ru)
+    converted("1000 miles", "1,609.34 км", MathOptions('.', fullRates, "RUB", units = true), ru, format = Locale.US)
+    converted("10 miles", "16,09 km", rubComma, Locale.US, format = ru)
 
     section("highlight range offsets")
     val rangeOffsets = Highlights.find("a $5-10 b 10:00-11:00 UTC c 5-6 ft", fullOptions()).joinToString(" ") { "${it.start}-${it.end}" }

@@ -26,6 +26,8 @@ import com.exteragram.messenger.inline.time.TimeZoneOptions
 import com.exteragram.messenger.inline.time.TimeZones
 import com.exteragram.messenger.inline.units.Measures
 
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
 import java.text.NumberFormat
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -56,6 +58,7 @@ object Highlights {
     private const val DASHES = "-–—−"
     private const val VARIATION_SELECTOR = '\uFE0F'
 
+    private val digitGroup = Regex("(?<=\\d)\u00A0(?=\\d{3}(?!\\d))")
     private val number = Regex("(?<![\\d.,])((?!0)\\d{1,3}(?:[ \\u00A0\\u202F.,]\\d{3})+(?!\\d)|\\d+)(?:[.,](\\d{1,8})(?!\\d))?")
     private val offset = Regex("(?iu)(?:utc|gmt|msk|мск) ?[+\\-−] ?\\d{1,2}(?::?\\d{2})?(?!\\d)")
     private val meridiem = Regex("(?i)[ap](?:m|\\.m\\.)(?![\\p{L}\\d])")
@@ -65,6 +68,10 @@ object Highlights {
     private val capitalOnlyCodes = setOf("GBP", "AMD", "KGS", Currencies.GRAM)
     private val skippedKinds = setOf(UnitKind.DURATION, UnitKind.DATA)
     private val looseZones = setOf("utc", "gmt", "msk", "мск")
+    private val rangeWords = mapOf(
+        "от" to "до", "с" to "до", "со" to "до", "від" to "до", "з" to "до", "між" to "і", "между" to "и",
+        "from" to "to", "between" to "and"
+    )
     private val dollarPrefixes = mapOf(
         "US" to "USD", "A" to "AUD", "AU" to "AUD", "C" to "CAD", "CA" to "CAD", "HK" to "HKD", "NZ" to "NZD",
         "S" to "SGD", "R" to "BRL", "MX" to "MXN", "NT" to "TWD"
@@ -125,7 +132,7 @@ object Highlights {
         }
         val value = parse(match) ?: return null
         val numberEnd = match.range.last + 1
-        val after = dashEnd(text, numberEnd) ?: return null
+        val after = separatorEnd(text, numberEnd, start) ?: return null
         val next = number.matchAt(text, after) ?: return null
         val second = amount(text, next, after, options) ?: return null
         val raw = parse(next) ?: return null
@@ -140,7 +147,7 @@ object Highlights {
     }
 
     private fun unitRange(text: CharSequence, match: MatchResult, first: Highlight, options: MathOptions, now: ZonedDateTime?): Highlight.Range? {
-        val after = dashEnd(text, first.end) ?: return null
+        val after = separatorEnd(text, first.end, first.start) ?: return null
         var digit = after
         while (digit < text.length && digit - after < MAX_RANGE_SIGN && !text[digit].isDigit() && !text[digit].isLowerCase() &&
             text[digit] !in DASHES && text[digit] != '\n'
@@ -173,7 +180,7 @@ object Highlights {
 
     private fun timeRange(text: CharSequence, start: Int, options: TimeZoneOptions, now: ZonedDateTime): Highlight.Range? {
         val first = clock(text, start) ?: return null
-        val after = dashEnd(text, first.end) ?: return null
+        val after = separatorEnd(text, first.end, start) ?: return null
         val second = clock(text, after) ?: return null
         val to = time(text, after, options, now) ?: return null
         var meridiem = first.meridiem
@@ -193,6 +200,27 @@ object Highlights {
         return Highlight.Range(start, to.end, from, to)
     }
 
+    private fun separatorEnd(text: CharSequence, from: Int, start: Int): Int? {
+        dashEnd(text, from)?.let { return it }
+        if (start < 2 || !isSpace(text[start - 1]) || from >= text.length || !isSpace(text[from])) {
+            return null
+        }
+        var openerStart = start - 1
+        while (openerStart > 0 && text[openerStart - 1].isLetter()) {
+            openerStart--
+        }
+        if (openerStart == start - 1 || openerStart > 0 && text[openerStart - 1].isDigit()) {
+            return null
+        }
+        val closing = rangeWords[text.substring(openerStart, start - 1).lowercase(Locale.ROOT)] ?: return null
+        val wordStart = from + 1
+        val end = wordEnd(text, wordStart)
+        if (!text.substring(wordStart, end).equals(closing, ignoreCase = true) || end + 1 >= text.length || !isSpace(text[end])) {
+            return null
+        }
+        return end + 1
+    }
+
     private fun dashEnd(text: CharSequence, from: Int): Int? {
         var index = from
         if (index < text.length && isSpace(text[index])) {
@@ -208,23 +236,23 @@ object Highlights {
         return if (index < text.length) index else null
     }
 
-    fun convert(highlight: Highlight, options: MathOptions, locale: Locale, twelveHour: Boolean): String? = when (highlight) {
+    fun convert(highlight: Highlight, options: MathOptions, locale: Locale, twelveHour: Boolean, format: Locale? = null): String? = when (highlight) {
         is Highlight.Range -> {
-            val from = convert(highlight.from, options, locale, twelveHour)
+            val from = convert(highlight.from, options, locale, twelveHour, format)
             val start = highlight.from
             val end = highlight.to
             val to = if (start is Highlight.Time && end is Highlight.Time && end.hour * 60 + end.minute < start.hour * 60 + start.minute) {
                 time(end, options, twelveHour, 1)
             } else {
-                convert(end, options, locale, twelveHour)
+                convert(end, options, locale, twelveHour, format)
             }
             if (from == null || to == null) null else join(highlight, from, to)
         }
         is Highlight.Time -> time(highlight, options, twelveHour, 0)
         is Highlight.Amount -> if (highlight.unit.kind == UnitKind.CURRENCY) {
-            money(highlight, options, locale)
+            money(highlight, options, format ?: locale)
         } else {
-            measure(highlight, options, locale)
+            measure(highlight, options, locale, format)
         }
     }
 
@@ -254,21 +282,34 @@ object Highlights {
         val currency = try {
             Currency.getInstance(target)
         } catch (e: IllegalArgumentException) {
-            return MathExpression.format(MathResult(value, false, options.decimalSeparator, Currencies.unit(target), grouping = options.grouping))
+            null
+        }
+        val sign = Currencies.sign(target)
+        if (currency == null || sign == null && currency.getSymbol(locale) == target) {
+            val shown = if (currency != null && value >= WHOLE_UNITS_FROM) Math.round(value).toDouble() else value
+            val text = MathExpression.format(MathResult(shown, false, options.decimalSeparator, Currencies.unit(target), grouping = options.grouping))
+            return text?.replace(digitGroup, DecimalFormatSymbols.getInstance(locale).groupingSeparator.toString())
         }
         val format = NumberFormat.getCurrencyInstance(locale)
         format.currency = currency
         format.isGroupingUsed = options.grouping
         format.minimumFractionDigits = 0
         format.maximumFractionDigits = if (value >= WHOLE_UNITS_FROM) 0 else currency.defaultFractionDigits.coerceAtLeast(0)
+        if (format is DecimalFormat && sign != null && currency.getSymbol(locale) == target) {
+            format.decimalFormatSymbols = format.decimalFormatSymbols.apply { currencySymbol = sign }
+        }
         return format.format(value)
     }
 
-    private fun measure(amount: Highlight.Amount, options: MathOptions, locale: Locale): String? {
+    private fun measure(amount: Highlight.Amount, options: MathOptions, locale: Locale, format: Locale?): String? {
         val target = Measures.implicitTarget(amount.unit, amount.value, options.imperial) ?: return null
         val russian = locale.language == "ru" || locale.language == "be"
         val value = target.fromBase(amount.unit.toBase(amount.value))
-        return MathExpression.format(MathResult(value, true, options.decimalSeparator, target, russian, grouping = options.grouping))
+        val text = MathExpression.format(MathResult(value, true, options.decimalSeparator, target, russian, grouping = options.grouping))
+        if (format == null) {
+            return text
+        }
+        return text?.replace(digitGroup, DecimalFormatSymbols.getInstance(format).groupingSeparator.toString())
     }
 
     private class Clock(val hour: Int, val minute: Int, val meridiem: Char, val end: Int)
@@ -460,9 +501,16 @@ object Highlights {
             val c = text[tokenStart]
             if (c.isLetter()) {
                 val tokenEnd = wordEnd(text, tokenStart)
-                code = wordCode(text.substring(tokenStart, tokenEnd), false, rates)
+                val word = text.substring(tokenStart, tokenEnd)
+                code = wordCode(word, false, rates)
                 if (code != null) {
                     end = tokenEnd
+                } else if (tokenEnd + 1 < text.length && isSpace(text[tokenEnd]) && text[tokenEnd + 1].isLetter()) {
+                    val secondEnd = wordEnd(text, tokenEnd + 1)
+                    code = Currencies.qualified(word, text.substring(tokenEnd + 1, secondEnd), rates)?.code
+                    if (code != null) {
+                        end = secondEnd
+                    }
                 }
             } else if (tokenStart + 1 == text.length || !text[tokenStart + 1].isDigit()) {
                 code = signCode(c, rates)

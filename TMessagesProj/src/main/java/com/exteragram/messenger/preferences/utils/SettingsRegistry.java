@@ -82,6 +82,7 @@ public class SettingsRegistry {
 
             // Chats
             "inlineHighlights",
+            "inlineNumberFormat",
 
             // Feed
             "feedTelegramNews",
