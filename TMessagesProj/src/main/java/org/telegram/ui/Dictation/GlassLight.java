@@ -12,6 +12,9 @@ import android.os.SystemClock;
 
 import androidx.core.graphics.ColorUtils;
 
+import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.GlassOutlineStyle;
+
 import org.telegram.messenger.AndroidUtilities;
 
 final class GlassLight {
@@ -30,6 +33,10 @@ final class GlassLight {
     }
 
     private GlassLight() {}
+
+    static boolean glare() {
+        return ExteraConfig.getGlassOutlineStyle() == GlassOutlineStyle.GLARE;
+    }
 
     private static final int STEPS = 48;
     private static int lightA = 0xFF00A9B4, lightB = 0xFF1E8EE6;
@@ -63,7 +70,7 @@ final class GlassLight {
 
     /** Lower part of the shape (towards the field) picks up the border colour, brighter while a speech wave passes. */
     static void drawReflection(Canvas c, float l, float t, float rr, float b, float radius, boolean dark, float alpha, float boost) {
-        if (alpha <= 0.01f) return;
+        if (alpha <= 0.01f || !glare()) return;
         reflect.setColorFilter(filter(dark));
         m.setScale(1, (b - t) * .65f);
         m.postTranslate(0, t + (b - t) * .35f);
@@ -74,7 +81,7 @@ final class GlassLight {
     }
 
     static void drawSpecularRim(Canvas c, float l, float t, float rr, float b, float radius, float alpha) {
-        if (alpha <= 0.01f) return;
+        if (alpha <= 0.01f || !glare()) return;
         m.setScale(1, b - t);
         m.postTranslate(0, t);
         rimG.setLocalMatrix(m);

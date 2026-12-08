@@ -564,6 +564,10 @@ public class RecordedAudioPlayerView extends View {
         return Theme.getColor(Theme.key_chat_messagePanelSend, resourcesProvider); // [VOICE-ONE-ACCENT] = the send button
     }
 
+    private int contentColor() {
+        return Theme.isCurrentThemeMonet(resourcesProvider) ? Theme.getColor(Theme.key_chats_actionIcon, resourcesProvider) | 0xFF000000 : 0xFFFFFFFF;
+    }
+
     private float currentProgressFraction() {
         if (progressPressed) return holdProgress;
         if (player == null || player.getDuration() <= 0) return left;
@@ -713,8 +717,9 @@ public class RecordedAudioPlayerView extends View {
             return;
         }
         final int accent = accentColor();
-        final int handleColor = handleColorFor(accent);
-        final int barColor = androidx.core.graphics.ColorUtils.blendARGB(accent, 0xFFFFFFFF, 0.46f);
+        final int fg = contentColor();
+        final int handleColor = fg != 0xFFFFFFFF ? androidx.core.graphics.ColorUtils.blendARGB(accent, fg, 0.14f) : handleColorFor(accent);
+        final int barColor = androidx.core.graphics.ColorUtils.blendARGB(accent, fg, 0.46f);
         trimT.set(trimming);
         final float press = playPressT.set(playPressed);
         final float handlePress = handlePressT.set(trimming);
@@ -813,7 +818,7 @@ public class RecordedAudioPlayerView extends View {
             if (t >= 1f) continue;
             final float h = lerp(minH, maxH, barNorm[i]);
             final float x = waveA + i * pitch + (pitch - barW) / 2f;
-            final int baseColor = fc <= played && !(fc < left) ? androidx.core.graphics.ColorUtils.blendARGB(barColor, 0xFFFFFFFF, playedVisible) : barColor;
+            final int baseColor = fc <= played && !(fc < left) ? androidx.core.graphics.ColorUtils.blendARGB(barColor, fg, playedVisible) : barColor;
             float hs, a;
             int color;
             if (target > 0) {
@@ -946,7 +951,7 @@ public class RecordedAudioPlayerView extends View {
             canvas.drawPath(handlePath, capPaint);
             final boolean active = trimming && activeHandle == k;
             final float gh = dp(10) * (active ? lerp(1f, 1.2f, handlePress) : 1f);
-            capPaint.setColor(Theme.multAlpha(0xFFFFFFFF, 0.8f * contentAlpha));
+            capPaint.setColor(Theme.multAlpha(fg, 0.8f * contentAlpha));
             tmpRect.set((hl + hr) / 2f - dp(0.8f), cy - gh / 2f, (hl + hr) / 2f + dp(0.8f), cy + gh / 2f);
             canvas.drawRoundRect(tmpRect, dp(1), dp(1), capPaint);
         }
@@ -973,7 +978,7 @@ public class RecordedAudioPlayerView extends View {
         final int sz = dp(12);
         canvas.save();
         canvas.translate(lerp(pillRect.centerX() - sz / 2f, pillRect.left + dp(7), durationShown), cy);
-        playPauseDrawable.setColor(0xFFFFFFFF);
+        playPauseDrawable.setColor(fg);
         playPauseDrawable.setBounds(0, -sz / 2, sz, sz / 2);
         playPauseDrawable.setAlpha((int) (0xFF * chipA));
         if (playPauseDrawable.getProgress() <= 0f && !isPlaying()) {
@@ -988,7 +993,7 @@ public class RecordedAudioPlayerView extends View {
                 playShape.close();
                 playShapePaint.setPathEffect(new android.graphics.CornerPathEffect(dpf(1.6f)));
             }
-            playShapePaint.setColor(0xFFFFFFFF);
+            playShapePaint.setColor(fg);
             playShapePaint.setAlpha((int) (0xFF * chipA));
             canvas.drawPath(playShape, playShapePaint);
         } else {
@@ -996,7 +1001,7 @@ public class RecordedAudioPlayerView extends View {
         }
         canvas.restore();
         if (durationShown > 0) {
-            text.setTextColor(0xFFFFFFFF);
+            text.setTextColor(fg);
             text.setAlpha((int) (0xFF * chipA * durationShown));
             canvas.save();
             canvas.translate(pillRect.left + dp(8 + 12 + 4), cy - dp(1));

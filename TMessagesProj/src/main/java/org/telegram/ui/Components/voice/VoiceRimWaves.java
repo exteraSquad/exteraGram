@@ -11,12 +11,16 @@ package org.telegram.ui.Components.voice;
 
 import android.graphics.BlendMode;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.RuntimeShader;
 import android.os.Build;
 
+import androidx.core.graphics.ColorUtils;
+
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.ui.Dictation.DictationGlow;
 
 public final class VoiceRimWaves {
 
@@ -76,6 +80,9 @@ public final class VoiceRimWaves {
 
     /** blue, cyan, mid blue (the record gem's Night mesh palette, VoiceGem.MESH_NIGHT[0..2] in Anim; inlined: no gem here) */
     private static final int[] PAL = {0xFF2F6BFF, 0xFF33C2FF, 0xFF4A9BFF};
+    private final int[] pal = PAL.clone();
+    private int palAccent;
+    private boolean palMonet;
 
     private Object shader; // RuntimeShader
     private final Paint paint = new Paint();
@@ -86,16 +93,36 @@ public final class VoiceRimWaves {
         if (Build.VERSION.SDK_INT >= 33) {
             try {
                 final RuntimeShader s = new RuntimeShader(SHADER);
-                for (int i = 0; i < 3; i++) {
-                    final int c = PAL[i];
-                    s.setFloatUniform("uC" + i, ((c >> 16) & 0xFF) / 255f, ((c >> 8) & 0xFF) / 255f, (c & 0xFF) / 255f);
-                }
                 shader = s;
+                uploadPalette();
                 paint.setShader(s);
                 paint.setBlendMode(BlendMode.PLUS);
             } catch (Throwable e) {
                 shader = null;
             }
+        }
+    }
+
+    public void setAccent(int accent, boolean monet) {
+        accent |= 0xFF000000;
+        if (accent == palAccent && monet == palMonet) return;
+        palAccent = accent;
+        palMonet = monet;
+        final float[] hsv = new float[3];
+        Color.colorToHSV(accent, hsv);
+        final boolean own = monet && (hsv[1] < .25f || hsv[2] < .25f);
+        for (int i = 0; i < pal.length; i++) {
+            pal[i] = own ? (i == 1 ? ColorUtils.blendARGB(accent, 0xFFFFFFFF, .3f) : accent) : DictationGlow.hueTo(PAL[i], accent);
+        }
+        uploadPalette();
+    }
+
+    private void uploadPalette() {
+        if (shader == null || Build.VERSION.SDK_INT < 33) return;
+        final RuntimeShader s = (RuntimeShader) shader;
+        for (int i = 0; i < 3; i++) {
+            final int c = pal[i];
+            s.setFloatUniform("uC" + i, ((c >> 16) & 0xFF) / 255f, ((c >> 8) & 0xFF) / 255f, (c & 0xFF) / 255f);
         }
     }
 
@@ -263,7 +290,7 @@ public final class VoiceRimWaves {
         for (int c = 0; c < CB; c++) for (int ab = 0; ab < AB; ab++) for (int sb = 0; sb < SB; sb++) {
             final int bi = (c * AB + ab) * SB + sb, n = bucketN[bi];
             if (n == 0) continue;
-            grainPaint.setColor(PAL[c]);
+            grainPaint.setColor(pal[c]);
             grainPaint.setAlpha((int) (255 * k * (ab == 2 ? .85f : ab == 1 ? .5f : .22f)));
             grainPaint.setStrokeWidth((sb == 1 ? 1.8f : .8f) * dp);
             canvas.drawPoints(bucket[bi], 0, n * 2, grainPaint);

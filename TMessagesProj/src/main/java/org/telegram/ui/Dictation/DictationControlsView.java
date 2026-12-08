@@ -115,7 +115,7 @@ public class DictationControlsView extends View {
         if (grad == null || gemDark != dark) {
             gemDark = dark;
             // 3 closely related hues, wide soft transitions (Day: blue → sea-glass → teal; Night: blue → cyan → violet)
-            final int c = dark ? DictationGlow.nightTint(0xFF2FB8FF) : 0xFF1592B8; // [DICT-NIGHT-HUE]
+            final int c = gemMid != 0 ? gemMid : dark ? DictationGlow.nightTint(0xFF2FB8FF) : 0xFF1592B8; // [DICT-NIGHT-HUE]
             grad = new android.graphics.LinearGradient(-1, 0, 1, 0, new int[]{gradB, c, gradA}, null, android.graphics.Shader.TileMode.MIRROR);
             gradPaint.setShader(grad);
             gemSheen = new android.graphics.RadialGradient(0, 0, 1, new int[]{0x2EFFFFFF, 0x1FFFFFFF, 0x0DFFFFFF, 0x00FFFFFF}, new float[]{0f, .35f, .7f, 1f}, android.graphics.Shader.TileMode.CLAMP);
@@ -134,6 +134,7 @@ public class DictationControlsView extends View {
         grad.setLocalMatrix(gemMatrix);
         gradPaint.setAlpha((int) (255 * a));
         canvas.drawCircle(cx, cy, r, gradPaint);
+        if (!GlassLight.glare()) return;
         // broad soft sheen: a wide, flat ellipse over the upper ~45 % (peak ≈18 % white, long falloff, no hot spot),
         // drifting very slightly with the colour flow
         final float drift = r * .06f * (float) Math.sin((now % 5000L) / 5000f * Math.PI * 2);
@@ -199,7 +200,7 @@ public class DictationControlsView extends View {
             if (micDrawable == null) {
                 micDrawable = getResources().getDrawable(R.drawable.input_mic_pressed).mutate();
             }
-            micDrawable.setColorFilter(new PorterDuffColorFilter(0xFFFFFFFF, PorterDuff.Mode.SRC_IN));
+            micDrawable.setColorFilter(new PorterDuffColorFilter(micColor, PorterDuff.Mode.SRC_IN));
         }
     }
 
@@ -210,7 +211,7 @@ public class DictationControlsView extends View {
         exitStart = SystemClock.uptimeMillis();
         if (micDrawable == null) {
             micDrawable = getResources().getDrawable(R.drawable.input_mic_pressed).mutate();
-            micDrawable.setColorFilter(new PorterDuffColorFilter(0xFFFFFFFF, PorterDuff.Mode.SRC_IN));
+            micDrawable.setColorFilter(new PorterDuffColorFilter(micColor, PorterDuff.Mode.SRC_IN));
         }
         invalidate();
     }
@@ -369,8 +370,18 @@ public class DictationControlsView extends View {
         setVisibility(GONE);
     }
 
+    private int glyphColor = 0xFFFFFFFF, micColor = 0xFFFFFFFF;
+
     public void setSendIconColor(int color) {
+        glyphColor = color | 0xFF000000;
         sendDrawable.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
+        whitePaint.setColor(glyphColor);
+        invalidate();
+    }
+
+    public void setMicIconColor(int color) {
+        micColor = color | 0xFF000000;
+        if (micDrawable != null) micDrawable.setColorFilter(new PorterDuffColorFilter(micColor, PorterDuff.Mode.SRC_IN));
     }
 
     private BubbleProvider bubbleProvider;
@@ -416,10 +427,34 @@ public class DictationControlsView extends View {
         }
     }
 
+    private int gemAccent, gemMid;
+    private boolean gemFromAccent;
+
+    public void setAccent(int accent, boolean monet) {
+        gemAccent = accent | 0xFF000000;
+        final float[] hsv = new float[3];
+        android.graphics.Color.colorToHSV(gemAccent, hsv);
+        gemFromAccent = monet || hsv[1] < .25f || hsv[2] < .25f;
+    }
+
+    private static int shiftHue(int color, float deg) {
+        final float[] hsv = new float[3];
+        android.graphics.Color.colorToHSV(color, hsv);
+        hsv[0] = ((hsv[0] + deg) % 360f + 360f) % 360f;
+        return android.graphics.Color.HSVToColor(android.graphics.Color.alpha(color), hsv);
+    }
+
     public void setPalette(boolean dark, int icon) {
         this.dark = dark;
-        gradA = dark ? DictationGlow.nightTint(0xFF2F7BFF) : dayA; // [DICT-NIGHT-HUE]
-        gradB = dark ? DictationGlow.nightTint(0xFF8E5BFF) : dayB;
+        if (dark && gemFromAccent) {
+            gradA = shiftHue(gemAccent, -14f);
+            gradB = shiftHue(gemAccent, 18f);
+            gemMid = gemAccent;
+        } else {
+            gradA = dark ? DictationGlow.nightTint(0xFF2F7BFF) : dayA; // [DICT-NIGHT-HUE]
+            gradB = dark ? DictationGlow.nightTint(0xFF8E5BFF) : dayB;
+            gemMid = 0;
+        }
         grad = null; // the gem's shaders are rebuilt for the new palette
         islandFill.setColor(dark ? 0x66303640 : 0xA6FFFFFF); // light translucent tint over the blur
         islandRim.setStyle(Paint.Style.STROKE);
@@ -809,7 +844,7 @@ public class DictationControlsView extends View {
                 spinPaint.setStyle(Paint.Style.STROKE);
                 spinPaint.setStrokeCap(Paint.Cap.ROUND);
                 spinPaint.setStrokeWidth(dpf2(2f));
-                spinPaint.setColor(0xFFFFFFFF);
+                spinPaint.setColor(glyphColor);
                 spinPaint.setAlpha((int) (255 * busyV * alpha));
                 final float sr = dpf2(8.5f) * lerp(.7f, 1f, busyV);
                 spinRect.set(cx - sr, cy - sr, cx + sr, cy + sr);
@@ -967,7 +1002,7 @@ public class DictationControlsView extends View {
         // glass glints, not a contour: a stronger specular arc at the top and a softer one at the bottom, each fading toward
         // the sides (gradient strokes); calm = crisp white, while the border glows they tint toward the border colour at
         // that point, weighted by the field glow's current intensity (same curves as the border)
-        final float lit = Math.max(0f, Math.min(1f, reflectK));
+        final float lit = GlassLight.glare() ? Math.max(0f, Math.min(1f, reflectK)) : 0f;
         int topC = 0xFFFFFFFF, botC = 0xFFFFFFFF;
         if (lit > .01f && borderColorSource != null) {
             getLocationInWindow(myLoc);
@@ -976,8 +1011,13 @@ public class DictationControlsView extends View {
             if (ct != 0) topC = androidx.core.graphics.ColorUtils.blendARGB(0xFFFFFFFF, lightBorderTone(ct), lit * (.8f + .2f * reflectBoost));
             if (cb != 0) botC = androidx.core.graphics.ColorUtils.blendARGB(0xFFFFFFFF, lightBorderTone(cb), lit * (.8f + .2f * reflectBoost));
         }
-        drawGlint(canvas, cx, cy, r - dpf2(.6f), -90f, topC, a * (dark ? .85f : .95f));
-        drawGlint(canvas, cx, cy, r - dpf2(.6f), 90f, botC, a * (dark ? .35f : .45f));
+        if (GlassLight.glare()) {
+            drawGlint(canvas, cx, cy, r - dpf2(.6f), -90f, topC, a * (dark ? .85f : .95f));
+            drawGlint(canvas, cx, cy, r - dpf2(.6f), 90f, botC, a * (dark ? .35f : .45f));
+        } else {
+            tmp.set(cx - r, cy - r, cx + r, cy + r);
+            com.exteragram.messenger.utils.ui.GlassUiHelper.drawOutline(canvas, null, tmp, r, a);
+        }
         } // Night: the glass drop with its glints (unchanged)
         // ■ in the hold-state grey: scales + fades in during the second half of the flight
         // [DICT-STOP-OUT] on the way out the ■ is gone within the first ~40 % of the fold (it lingered as a dark spot)

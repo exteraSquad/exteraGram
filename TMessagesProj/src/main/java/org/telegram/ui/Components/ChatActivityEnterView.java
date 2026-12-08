@@ -3826,7 +3826,9 @@ public class ChatActivityEnterView extends FrameLayout implements
             if (rimStartMs == 0 || now - rimFrameMs > 300) { // a new recording (or the circle was away): fresh enter
                 rimStartMs = now;
                 rimDictK = 1f;
-                ensureRimDrawer(c).reset(now);
+                final org.telegram.ui.Components.voice.VoiceRimWaves rim = ensureRimDrawer(c);
+                rim.setAccent(getThemedColor(Theme.key_chat_messagePanelSend), Theme.isCurrentThemeMonet(resourcesProvider));
+                rim.reset(now);
             }
             final float dtR = Math.min(50f, Math.max(0f, now - rimFrameMs));
             if (dictation != null && dictation.isActive() && !dictExit) rimDictK = Math.max(0f, rimDictK - dtR / 150f); // never with the dictation glow

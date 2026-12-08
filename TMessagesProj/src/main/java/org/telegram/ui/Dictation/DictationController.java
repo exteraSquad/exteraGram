@@ -285,7 +285,9 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         resolveDayPalette();
         if (controls != null) {
             controls.setColors(Theme.getColor(Theme.key_glass_defaultIcon, rp), Theme.getColor(Theme.key_chat_messagePanelSend, rp));
+            controls.setAccent(Theme.getColor(Theme.key_chat_messagePanelSend, rp), Theme.isCurrentThemeMonet(rp));
             controls.setPalette(dark, Theme.getColor(Theme.key_glass_defaultIcon, rp));
+            controls.setMicIconColor(Theme.getColor(Theme.key_chat_messagePanelVoicePressed, rp));
             controls.setSendIconColor(Theme.isCurrentThemeMonet(rp) ? Theme.getColor(Theme.key_chats_actionIcon, rp) : 0xFFFFFFFF); // = the native icon's tint
         }
         if (textAnimator != null) {
