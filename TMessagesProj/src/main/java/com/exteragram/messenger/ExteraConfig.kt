@@ -138,6 +138,12 @@ enum class HeaderBlurStyle(override val prefId: Int) : PrefEnum {
     FADE(2)
 }
 
+enum class MessageMenuStyle(override val prefId: Int) : PrefEnum {
+    DEFAULT(0),
+    FROSTED(1),
+    GLASS(2)
+}
+
 enum class TransitionAnimation(override val prefId: Int) : PrefEnum {
     DEFAULT(0),
     AOSP(1),
@@ -350,7 +356,9 @@ val springSwipeback get() = transitionAnimation != TransitionAnimation.DEFAULT
 
 // Blur Preferences
 var glassOutlineStyle by EnumPref(GlassOutlineStyle.GLARE)
-var glassMessageMenu by BooleanPref(true)
+var messageMenuStyle by EnumPref(MessageMenuStyle.FROSTED)
+val glassMessageMenu get() = messageMenuStyle != MessageMenuStyle.DEFAULT
+val roundedGlassMessageMenu get() = messageMenuStyle == MessageMenuStyle.GLASS
 var headerBlurStyle by EnumPref(HeaderBlurStyle.PROGRESSIVE)
 
 // Event icon style
@@ -578,6 +586,16 @@ private fun migrateHideKeyboardOnScroll() {
     editor.remove("hideKeyboardOnScroll").apply()
 }
 
+private fun migrateGlassMessageMenu() {
+    if (!preferences.contains("glassMessageMenu")) return
+    messageMenuStyle = if (preferences.getBoolean("glassMessageMenu", true)) {
+        MessageMenuStyle.FROSTED
+    } else {
+        MessageMenuStyle.DEFAULT
+    }
+    editor.remove("glassMessageMenu").apply()
+}
+
 private fun deleteVoskModels() {
     Utilities.globalQueue.postRunnable {
         val context = ApplicationLoader.applicationContext
@@ -621,6 +639,7 @@ fun loadConfig() {
         migrateTabCounterMode()
         migrateFontMode()
         migrateHideKeyboardOnScroll()
+        migrateGlassMessageMenu()
         migrateCameraType()
         migrateInlineCurrencyRates()
         migrateInlineResults()

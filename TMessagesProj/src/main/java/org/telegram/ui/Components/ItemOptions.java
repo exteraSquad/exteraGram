@@ -184,7 +184,8 @@ public class ItemOptions {
     private BlurredBackgroundColorProvider menuGlassColors;
 
     private static void addMenuGlassPadding(ActionBarPopupWindow.ActionBarPopupWindowLayout layout) {
-        layout.setEdgeRowsInset(dp(5));
+        layout.setEdgeRowsInset(0);
+        layout.setItemsSelectorOverride(100, 4, 4);
     }
 
     /**
@@ -1682,7 +1683,7 @@ public class ItemOptions {
     public void setupSelectors() {
         if (layout == null) return;
         // [NEWS-ADS] The first and last items' ripples round as the menu does (its glass radius when one is set).
-        final int r = menuGlassRadius > 0 ? Math.round(menuGlassRadius / AndroidUtilities.density) : 12;
+        final int r = menuGlassRadius > 0 ? Math.round(menuGlassRadius / AndroidUtilities.density) : (menuGlassColors != null ? 26 : 12);
 
         for (int j = 0; j < layout.getChildCount(); ++j) {
             View child = j == layout.getChildCount() - 1 ? lastLayout : layout.getChildAt(j);
@@ -1692,6 +1693,14 @@ public class ItemOptions {
                     continue;
                 final View first = popupLayout.getItemAt(0);
                 final View last = popupLayout.getItemAt(popupLayout.getItemsCount() - 1);
+                if (r != 12) {
+                    for (int i = 1; i < popupLayout.getItemsCount() - 1; ++i) {
+                        final View mid = popupLayout.getItemAt(i);
+                        if (mid instanceof ActionBarMenuSubItem) {
+                            ((ActionBarMenuSubItem) mid).updateSelectorBackground(false, false, r);
+                        }
+                    }
+                }
                 if (first instanceof ActionBarMenuSubItem) {
                     ((ActionBarMenuSubItem) first).updateSelectorBackground(true, first == last, r);
                 } else if (first instanceof MessagePreviewView.ToggleButton || first instanceof FrameLayout) {
@@ -2060,7 +2069,7 @@ public class ItemOptions {
             setGapBackgroundColor(Theme.multAlpha(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, resourcesProvider), 0.06f));
             bindGapBackgroundColor(ThemeBind.multAlpha(Theme.key_actionBarDefaultSubmenuItem, 0.06f));
             final BlurredBackgroundColorProvider glassColors = menuGlassColors != null ? menuGlassColors : BlurredBackgroundProviderImpl.scrimMenuBackground(resourcesProvider);
-            final int glassRadius = menuGlassRadius > 0 ? menuGlassRadius : dp(menuGlassColors != null ? 22 : 12);
+            final int glassRadius = menuGlassRadius > 0 ? menuGlassRadius : dp(menuGlassColors != null ? 26 : 12);
             BlurredBackgroundDrawable bg = new BlurredBackgroundDrawableViewFactory(scrimBlur3SourceBitmap)
                 .create(layout, true)
                 .setColorProvider(glassColors)
@@ -2091,6 +2100,9 @@ public class ItemOptions {
                 }
             } else {
                 layout.setBackground(bg);
+            }
+            if (lastLayout != null && lastLayout.getSwipeBack() != null) {
+                lastLayout.getSwipeBack().setCornerRadius(glassRadius);
             }
         }
 

@@ -85,6 +85,7 @@ public class SettingsRegistry {
             // Appearance
             "eventType",
             "fonts",
+            "glassMessageMenu",
             "Appearance-M3Styles-AttachToolbar",
             "Appearance-M3Styles-Settings",
 

@@ -373,7 +373,7 @@ public class ReactedUsersListView extends FrameLayout {
             if (count == 0) {
                 count = predictiveCount;
             }
-            int measuredHeight = AndroidUtilities.dp(ITEM_HEIGHT_DP * count);
+            int measuredHeight = AndroidUtilities.dp(ITEM_HEIGHT_DP * count) + listView.getPaddingBottom();
             if (messageContainsEmojiButton != null) {
                 measuredHeight += messageContainsEmojiButton.getMeasuredHeight() + AndroidUtilities.dp(8);
             }
@@ -402,6 +402,12 @@ public class ReactedUsersListView extends FrameLayout {
 
     public ReactedUsersListView setOnHeightChangedListener(OnHeightChangedListener onHeightChangedListener) {
         this.onHeightChangedListener = onHeightChangedListener;
+        return this;
+    }
+
+    public ReactedUsersListView setBottomPadding(int padding) {
+        listView.setPadding(listView.getPaddingLeft(), listView.getPaddingTop(), listView.getPaddingRight(), padding);
+        listView.setClipToPadding(padding == 0);
         return this;
     }
 

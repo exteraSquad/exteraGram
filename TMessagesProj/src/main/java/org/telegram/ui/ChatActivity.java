@@ -5108,7 +5108,7 @@ public class ChatActivity extends BaseFragment implements
                     new ActionRow.ActionItem(R.drawable.msg_log, true, v1 -> onAdminShortcutsClick(recent_actions))
             );
             ActionRow actionRow = new ActionRow(getContext(), themeDelegate, actionItems);
-            headerItem.lazilyAddView(actionRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 56));
+            headerItem.lazilyAddView(actionRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 60));
         }
         menu.setVisibility(inMenuMode ? View.GONE : View.VISIBLE);
 
@@ -34690,13 +34690,14 @@ public class ChatActivity extends BaseFragment implements
                 flags |= ActionBarPopupWindow.ActionBarPopupWindowLayout.FLAG_USE_SWIPEBACK;
             }
 
+            final boolean glassMenu = GlassMenuHelper.isEnabled(currentAccount, themeDelegate);
+            final boolean roundedGlassMenu = GlassMenuHelper.isRoundedGlass(currentAccount, themeDelegate);
             ActionBarPopupWindow.ActionBarPopupWindowLayout popupLayout = new ActionBarPopupWindow.ActionBarPopupWindowLayout(getParentActivity(), R.drawable.popup_fixed_alert4, themeDelegate, flags);
             popupLayout.setMinimumWidth(AndroidUtilities.dp(200));
-            popupLayout.setCascadeEnabled(true);
+            popupLayout.setCascadeEnabled(!roundedGlassMenu);
             Rect backgroundPaddings = new Rect();
             Drawable shadowDrawable = getParentActivity().getResources().getDrawable(R.drawable.popup_fixed_alert4).mutate();
             shadowDrawable.getPadding(backgroundPaddings);
-            final boolean glassMenu = GlassMenuHelper.isEnabled(currentAccount, themeDelegate);
             final int menuSeparatorColor = GlassMenuHelper.separatorColor(glassMenu, themeDelegate);
             if (glassMenu) {
                 GlassMenuHelper.applyToPopup(scrimBlur3Factory, themeDelegate, popupLayout);
@@ -34737,6 +34738,9 @@ public class ChatActivity extends BaseFragment implements
                     if (canDeleteReactions) {
                         tapAndHoldView = createMenuTextOption(getContext(), themeDelegate, getString(R.string.TapAndHoldToDeleteReaction));
                         tapAndHoldView.setMinimumHeight(dp(32));
+                        if (roundedGlassMenu) {
+                            tapAndHoldView.setPadding(dp(14), dp(4), dp(14), dp(12));
+                        }
                     } else {
                         tapAndHoldView = null;
                     }
@@ -34803,7 +34807,7 @@ public class ChatActivity extends BaseFragment implements
 
                         linearLayout.addView(new ActionBarPopupWindow.GapView(contentView.getContext(), themeDelegate), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 8));
 
-                        int head = AndroidUtilities.dp(44 * 2) + 1;
+                        int head = AndroidUtilities.dp(44 * 2 + 8);
                         SparseArray<ReactedUsersListView> cachedViews = new SparseArray<>();
                         SparseIntArray cachedHeights = new SparseIntArray();
                         for (int i = 0; i < counters.size() + 1; i++) {
@@ -34837,6 +34841,7 @@ public class ChatActivity extends BaseFragment implements
                                     reactionCount = counters.get(index);
                                 }
                                 ReactedUsersListView v = new ReactedUsersListView(container.getContext(), themeDelegate, currentAccount, message, reactionCount, false, true)
+                                        .setBottomPadding(roundedGlassMenu ? AndroidUtilities.dp(8) : 0)
                                         .setSeenUsers(reactedView.getSeenUsers())
                                         .setOnCustomEmojiSelectedListener((reactedUsersListView1, customEmojiStickerSets) -> {
                                             if (getParentActivity() == null || getContext() == null) return;
@@ -34927,6 +34932,7 @@ public class ChatActivity extends BaseFragment implements
                         linearLayout.addView(new ActionBarPopupWindow.GapView(contentView.getContext(), themeDelegate), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 8));
 
                         reactedUsersListView = new ReactedUsersListView(contentView.getContext(), themeDelegate, currentAccount, primaryMessage, null, false, true)
+                                .setBottomPadding(roundedGlassMenu && tapAndHoldView == null ? AndroidUtilities.dp(8) : 0)
                                 .setSeenUsers(reactedView.getSeenUsers())
                                 .setOnCustomEmojiSelectedListener((reactedUsersListView1, customEmojiStickerSets) -> {
                                     if (getParentActivity() == null || getContext() == null) return;
@@ -35962,9 +35968,9 @@ public class ChatActivity extends BaseFragment implements
                     shadowDrawable2.setColorFilter(new PorterDuffColorFilter(getThemedColor(Theme.key_actionBarDefaultSubmenuBackground), PorterDuff.Mode.MULTIPLY));
 
                     FrameLayout fl = new FrameLayout(contentView.getContext());
-                    fl.setBackground(glassMenu ? GlassMenuHelper.createPanelBackground(scrimBlur3Factory, themeDelegate, fl) : shadowDrawable2);
+                    fl.setBackground(glassMenu ? GlassMenuHelper.createPillPanelBackground(scrimBlur3Factory, themeDelegate, fl, 60) : shadowDrawable2);
                     fl.setTag(R.id.fit_width_tag, 1);
-                    fl.addView(actionRow, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 56, 0));
+                    fl.addView(actionRow, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, roundedGlassMenu ? 60 : 56, 0));
                     scrimPopupContainerLayout.addView(fl, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT, isReactionsAvailable ? 16 : 0, -8, isReactionsAvailable ? 36 : 0, 0));
                     scrimPopupContainerLayout.applyViewBottom(fl);
                 }
@@ -35999,7 +36005,7 @@ public class ChatActivity extends BaseFragment implements
 
                     FrameLayout fl = new FrameLayout(contentView.getContext());
                     if (glassMenu) {
-                        fl.setBackground(GlassMenuHelper.createPanelBackground(scrimBlur3Factory, themeDelegate, fl));
+                        fl.setBackground(GlassMenuHelper.createCompactPanelBackground(scrimBlur3Factory, themeDelegate, fl));
                     } else {
                         fl.setBackground(shadowDrawable2);
                         ThemeBind.drawableColorFilter(fl, shadowDrawable2, Theme.key_actionBarDefaultSubmenuBackground, getResourceProvider(), PorterDuff.Mode.MULTIPLY);
@@ -36027,7 +36033,7 @@ public class ChatActivity extends BaseFragment implements
 
                     FrameLayout fl = new FrameLayout(contentView.getContext());
                     if (glassMenu) {
-                        fl.setBackground(GlassMenuHelper.createPanelBackground(scrimBlur3Factory, themeDelegate, fl));
+                        fl.setBackground(GlassMenuHelper.createCompactPanelBackground(scrimBlur3Factory, themeDelegate, fl));
                     } else {
                         fl.setBackground(shadowDrawable2);
                         ThemeBind.drawableColorFilter(fl, shadowDrawable2, Theme.key_actionBarDefaultSubmenuBackground, getResourceProvider(), PorterDuff.Mode.MULTIPLY);
@@ -36134,11 +36140,12 @@ public class ChatActivity extends BaseFragment implements
                     }
                 }
             };
+            final boolean glassEnter = roundedGlassMenu && optionsView == null;
             scrimPopupWindow.setPauseNotifications(true);
             scrimPopupWindow.setDismissAnimationDuration(220);
             scrimPopupWindow.setOutsideTouchable(true);
             scrimPopupWindow.setClippingEnabled(true);
-            if (!isReactionsAvailable || reactionsLayout == null || !ReactionsContainerLayout.allowSmoothEnterTransition()) {
+            if (!glassEnter && (!isReactionsAvailable || reactionsLayout == null || !ReactionsContainerLayout.allowSmoothEnterTransition())) {
                 scrimPopupWindow.setAnimationStyle(R.style.PopupContextAnimation);
             } else {
                 scrimPopupWindow.setAnimationStyle(0);
@@ -36197,7 +36204,12 @@ public class ChatActivity extends BaseFragment implements
                 }
                 scrimPopupWindow.showAtLocation(chatListView, Gravity.LEFT | Gravity.TOP, finalPopupX, finalPopupY);
                 keepScrimPopupAboveKeyboard(scrimPopupWindow);
-                if (isReactionsAvailableFinal && finalReactionsLayout != null) {
+                if (glassEnter) {
+                    if (isReactionsAvailableFinal && finalReactionsLayout != null) {
+                        finalReactionsLayout.startEnterAnimation(false);
+                    }
+                    scrimPopupContainerLayout.startGlassEnterAnimation();
+                } else if (isReactionsAvailableFinal && finalReactionsLayout != null) {
                     finalReactionsLayout.startEnterAnimation(true);
                 }
                 AndroidUtilities.runOnUIThread(() -> {

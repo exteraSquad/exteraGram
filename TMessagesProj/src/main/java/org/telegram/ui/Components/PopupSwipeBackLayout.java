@@ -131,6 +131,15 @@ public class PopupSwipeBackLayout extends FrameLayout {
         onSwipeBackProgressListeners.add(onSwipeBackProgressListener);
     }
 
+    private int cornerRadius = -1;
+
+    public void setCornerRadius(int radius) {
+        if (cornerRadius != radius) {
+            cornerRadius = radius;
+            invalidate();
+        }
+    }
+
     /**
      * On glass (a menu bubble) the pages have no background: the main page fades out and the nested one fades
      * in instead of covering it with the menu's color.
@@ -485,7 +494,7 @@ public class PopupSwipeBackLayout extends FrameLayout {
 
         int s = canvas.save();
         mPath.rewind();
-        int rad = AndroidUtilities.dp(12);
+        int rad = cornerRadius >= 0 ? cornerRadius : AndroidUtilities.dp(12);
         if (stickToRight) {
             mRect.set(getWidth() - w, y, getWidth(), y + h);
         } else if (stickToCenterHorizontal) {

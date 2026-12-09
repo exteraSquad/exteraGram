@@ -573,6 +573,9 @@
     <string name="GlassMessageMenu">Стеклянное меню сообщения</string>
     <string name="GlassMessageMenuInfo">Меню сообщения и панель реакций становятся матовым стеклом.</string>
     <string name="GlassMessageMenuBlurOff">Стеклянным меню нужно размытие, а оно сейчас выключено.</string>
+    <string name="MessageMenuStyle">Стиль меню сообщения</string>
+    <string name="MessageMenuStyleFrosted">Матовое</string>
+    <string name="MessageMenuStyleGlass">Стекло</string>
     <string name="AddCommaAfterMention">Запятая после упоминания</string>
     <string name="InlineMathResult">Результаты вычислений</string>
     <string name="InlineMathResultInfo">Калькулятор, валюты, единицы и часовые пояса</string>

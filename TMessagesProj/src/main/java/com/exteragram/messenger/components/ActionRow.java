@@ -40,9 +40,8 @@ import java.util.List;
 @SuppressLint("ViewConstructor")
 public class ActionRow extends FrameLayout {
 
-    private final int HORIZONTAL_PADDING_DP = 10;
-    private final int ITEM_SIZE_DP = 40;
-    private final int GAP_DP = 8;
+    private final int HORIZONTAL_PADDING_DP = 8;
+    private final int ITEM_SIZE_DP = 44;
 
     private final FrameLayout buttonsView;
     private final List<ActionItem> currentItems = new ArrayList<>();
@@ -86,11 +85,19 @@ public class ActionRow extends FrameLayout {
         buttonsView = new FrameLayout(context) {
             @Override
             protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
-                for (int i = 0; i < getChildCount(); i++) {
-                    int dist = ((right - left) - dp(HORIZONTAL_PADDING_DP * 2 + ITEM_SIZE_DP * getChildCount())) / (getChildCount() - 1 > 0 ? getChildCount() - 1 : 1);
-                    int l = dp(HORIZONTAL_PADDING_DP + ITEM_SIZE_DP * i) + dist * i;
-                    int t = dp(GAP_DP);
-                    View child = getChildAt(i);
+                final int count = getChildCount();
+                if (count == 0) {
+                    return;
+                }
+                final int w = right - left;
+                final int h = bottom - top;
+                final float pad = dp(HORIZONTAL_PADDING_DP);
+                final float itemSize = dp(ITEM_SIZE_DP);
+                final float step = count > 1 ? (w - pad * 2f - itemSize) / (count - 1) : 0f;
+                for (int i = 0; i < count; i++) {
+                    final View child = getChildAt(i);
+                    final int l = count > 1 ? Math.round(pad + step * i) : (w - child.getMeasuredWidth()) / 2;
+                    final int t = (h - child.getMeasuredHeight()) / 2;
                     child.layout(l, t, l + child.getMeasuredWidth(), t + child.getMeasuredHeight());
                 }
             }
@@ -146,8 +153,7 @@ public class ActionRow extends FrameLayout {
         ));
         button.setBackground(Theme.createSelectorDrawable(
                 Theme.getColor(Theme.key_dialogButtonSelector, resourcesProvider),
-                1,
-                dp(ITEM_SIZE_DP / 2f)
+                Theme.RIPPLE_MASK_CIRCLE_TO_BOUND_EDGE
         ));
         button.setOnClickListener(item.action);
         if (item.longAction != null) {

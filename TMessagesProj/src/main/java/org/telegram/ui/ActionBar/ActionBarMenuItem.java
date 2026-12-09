@@ -1163,7 +1163,7 @@ public class ActionBarMenuItem extends FrameLayout {
             }
             if (topView instanceof ActionBarMenuSubItem || topView instanceof LinearLayout) {
                 if (popupLayout.getGlassBackgroundFactory() != null) {
-                    frameLayout.setBackground(GlassMenuHelper.createPanelBackground(popupLayout.getGlassBackgroundFactory(), resourcesProvider, frameLayout));
+                    frameLayout.setBackground(GlassMenuHelper.createCompactPanelBackground(popupLayout.getGlassBackgroundFactory(), resourcesProvider, frameLayout));
                 } else {
                     Drawable drawable = ContextCompat.getDrawable(getContext(), R.drawable.popup_fixed_alert2).mutate();
                     drawable.setColorFilter(new PorterDuffColorFilter(popupLayout.getBackgroundColor(), PorterDuff.Mode.MULTIPLY));

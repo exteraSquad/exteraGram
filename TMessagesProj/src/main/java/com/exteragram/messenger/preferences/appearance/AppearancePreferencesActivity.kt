@@ -106,6 +106,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
     private lateinit var tabCounterModes: Array<CharSequence>
     private lateinit var dividerStyles: Array<CharSequence>
     private lateinit var glassOutlineStyles: Array<CharSequence>
+    private lateinit var messageMenuStyles: Array<CharSequence>
     private val headerBlurStyles = HeaderBlurStyle.entries.filter { it != HeaderBlurStyle.PROGRESSIVE || Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU }
 
     private var avatarCornersPreviewCell: AvatarCornersPreviewCell? = null
@@ -160,6 +161,11 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
             getString(R.string.GlassOutlineGlare),
             getString(R.string.GlassOutlineSolid),
             getString(R.string.GlassOutlineHidden)
+        )
+        messageMenuStyles = arrayOf(
+            getString(R.string.Default),
+            getString(R.string.MessageMenuStyleFrosted),
+            getString(R.string.MessageMenuStyleGlass)
         )
     }
 
@@ -234,7 +240,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
 
         items.add(UItem.asHeader(getString(R.string.BlurOptions)))
         items.add(uButton(AppearanceItem.GLASS_OUTLINE_STYLE, getString(R.string.GlassOutlineStyle), value = glassOutlineStyles[glassOutlineStyle.ordinal], linkAlias = "glassOutlineStyle"))
-        items.addIf(LiteMode.isBlurSupported(), uCheck(AppearanceItem.GLASS_MESSAGE_MENU, getString(R.string.GlassMessageMenu), glassMessageMenu, getString(R.string.GlassMessageMenuInfo), linkAlias = "glassMessageMenu"))
+        items.addIf(LiteMode.isBlurSupported(), uButton(AppearanceItem.GLASS_MESSAGE_MENU, getString(R.string.MessageMenuStyle), value = messageMenuStyles[messageMenuStyle.ordinal], linkAlias = "glassMessageMenu"))
         items.addIf(LiteMode.isBlurSupported(), uButton(AppearanceItem.HEADER_BLUR_STYLE, getString(R.string.HeaderBlurStyle), value = getHeaderBlurStyleName(currentHeaderBlurStyle()), linkAlias = "headerBlurStyle"))
         items.add(UItem.asShadow())
     }
@@ -330,10 +336,11 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
                     parentLayout.rebuildFragments(0)
                     showBlurOffBulletin(R.string.HeaderBlurStyleBlurOff)
                 }
-            AppearanceItem.GLASS_MESSAGE_MENU -> {
-                toggleBooleanSettingAndRefresh(item) { glassMessageMenu = it }
-                handleGlassMessageMenuChange()
-            }
+            AppearanceItem.GLASS_MESSAGE_MENU ->
+                showListDialog(item, messageMenuStyles, getString(R.string.MessageMenuStyle), messageMenuStyle.ordinal) { i ->
+                    messageMenuStyle = MessageMenuStyle.entries[i]
+                    handleGlassMessageMenuChange()
+                }
             else -> {}
         }
     }

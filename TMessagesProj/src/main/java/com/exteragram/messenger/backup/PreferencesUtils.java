@@ -92,6 +92,7 @@ public class PreferencesUtils {
             BackupItem.ofBoolean("tabCounter"),
             BackupItem.ofBoolean("useSystemFonts"),
             BackupItem.ofBoolean("hideKeyboardOnScroll"),
+            BackupItem.ofBoolean("glassMessageMenu"),
             BackupItem.ofBoolean("springAnimations"),
             BackupItem.ofBoolean("aospTransitions"),
     };

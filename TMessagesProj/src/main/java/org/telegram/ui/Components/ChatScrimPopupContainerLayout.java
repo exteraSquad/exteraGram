@@ -7,6 +7,9 @@ import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 
+import com.exteragram.messenger.utils.chats.GlassMenuHelper;
+
+import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 
@@ -206,6 +209,10 @@ public class ChatScrimPopupContainerLayout extends LinearLayout {
                 && reactionsLayout.getVisibility() == View.VISIBLE;
 
         float baseAlpha = hasReactions ? lastReactionsTransitionProgress : 1f;
+        final GlassMenuHelper.EnterAnimation glassEnter = popupWindowLayout != null ? popupWindowLayout.getGlassEnterAnimation() : null;
+        if (glassEnter != null && glassEnter.isRunning()) {
+            baseAlpha *= glassEnter.getBottomViewAlpha();
+        }
 
         for (View bottomView : bottomViews) {
             if (bottomView != null) {
@@ -258,6 +265,27 @@ public class ChatScrimPopupContainerLayout extends LinearLayout {
     }
 
     private void updateBottomViewPosition() {
+        final GlassMenuHelper.EnterAnimation glassEnter = popupWindowLayout != null ? popupWindowLayout.getGlassEnterAnimation() : null;
+        if (glassEnter != null && (glassEnter.isRunning() || !glassEnter.isOpened())) {
+            final float bottomDeltaY = glassEnter.getBottomDeltaY(popupWindowLayout.getMeasuredHeight());
+            final float bottomAlpha = glassEnter.getBottomViewAlpha();
+            final float bottomScale = glassEnter.getBottomViewScale();
+            for (View bottomView : bottomViews) {
+                if (bottomView != null) {
+                    bottomView.setPivotX(LocaleController.isRTL ? 0 : bottomView.getMeasuredWidth());
+                    bottomView.setPivotY(0);
+                    bottomView.setScaleX(bottomScale);
+                    bottomView.setScaleY(bottomScale);
+                    bottomView.setAlpha(bottomAlpha * (1f - progressToSwipeBack) * currentPopupAlpha);
+                    bottomView.setTranslationY(bottomViewYOffset + expandSize + bottomDeltaY);
+                }
+            }
+            if (!glassEnter.isOpened() && reactionsLayout != null) {
+                reactionsLayout.setAlpha(glassEnter.getReactionsCloseAlpha());
+            }
+            return;
+        }
+
         boolean hasReactions = reactionsLayout != null
                 && reactionsLayout.getItemsCount() > 0
                 && reactionsLayout.getVisibility() == View.VISIBLE;
@@ -266,6 +294,10 @@ public class ChatScrimPopupContainerLayout extends LinearLayout {
 
         for (View bottomView : bottomViews) {
             if (bottomView != null) {
+                if (glassEnter != null) {
+                    bottomView.setScaleX(1f);
+                    bottomView.setScaleY(1f);
+                }
                 if (effectiveProgress < 1f && bottomView.getMeasuredHeight() > 0) {
                     bottomViewReactionsOffset = -bottomView.getMeasuredHeight() * (1f - effectiveProgress);
                 } else {
@@ -287,6 +319,14 @@ public class ChatScrimPopupContainerLayout extends LinearLayout {
                 bottomView.setAlpha(finalAlpha);
                 bottomView.setTranslationY(bottomViewYOffset + expandSize + bottomViewReactionsOffset);
             }
+        }
+    }
+
+    public void startGlassEnterAnimation() {
+        if (popupWindowLayout != null) {
+            setClipToPadding(false);
+            setClipChildren(false);
+            popupWindowLayout.startGlassEnterAnimation(this::updateBottomViewPosition);
         }
     }
 

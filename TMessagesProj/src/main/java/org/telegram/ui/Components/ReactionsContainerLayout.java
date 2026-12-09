@@ -200,6 +200,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
     private BlurredBackgroundDrawable glassBackgroundBubbleSmall;
     private BlurredBackgroundDrawableViewFactory glassBackgroundFactory;
     private BlurredBackgroundProvider glassBackgroundColorProvider;
+    private BlurredBackgroundProvider glassBackgroundSearchColorProvider;
     private final boolean animationEnabled;
 
     private List<String> triggeredReactions = new ArrayList<>();
@@ -516,11 +517,14 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         }
         reactionsWindow = new CustomEmojiReactionsWindow(type, fragment, allReactionsList, selectedReactions, this, resourcesProvider, forceAttachToParent);
         if (glassBackgroundFactory != null) {
+            final BlurredBackgroundProvider searchColorProvider = glassBackgroundSearchColorProvider != null
+                    ? glassBackgroundSearchColorProvider
+                    : glassBackgroundColorProvider;
             reactionsWindow.setGlassBackground(
                 glassBackgroundFactory.create(reactionsWindow.containerView, true)
                     .setColorProvider(glassBackgroundColorProvider),
                 glassBackgroundFactory.create(reactionsWindow.containerView, true)
-                    .setColorProvider(glassBackgroundColorProvider));
+                    .setColorProvider(searchColorProvider));
         }
         reactionsWindow.setLongPressEnabled(delegate == null || delegate.allowLongPress());
         invalidateLoopViews();
@@ -883,8 +887,13 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
     }
 
     public void setGlassBackground(BlurredBackgroundDrawableViewFactory factory, BlurredBackgroundProvider colorProvider) {
+        setGlassBackground(factory, colorProvider, colorProvider);
+    }
+
+    public void setGlassBackground(BlurredBackgroundDrawableViewFactory factory, BlurredBackgroundProvider colorProvider, BlurredBackgroundProvider searchColorProvider) {
         glassBackgroundFactory = factory;
         glassBackgroundColorProvider = colorProvider;
+        glassBackgroundSearchColorProvider = searchColorProvider;
         glassBackground = factory.create(this, true).setColorProvider(colorProvider);
         glassBackgroundBubbleBig = factory.create(this, true).setColorProvider(colorProvider);
         glassBackgroundBubbleSmall = factory.create(this, true).setColorProvider(colorProvider);

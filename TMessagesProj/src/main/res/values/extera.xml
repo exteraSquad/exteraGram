@@ -705,6 +705,9 @@
     <string name="GlassMessageMenu">Glass Message Menu</string>
     <string name="GlassMessageMenuInfo">The message menu, the header menu and the reactions bar become frosted glass.</string>
     <string name="GlassMessageMenuBlurOff">Glass menus need blur, which is currently off.</string>
+    <string name="MessageMenuStyle">Message Menu Style</string>
+    <string name="MessageMenuStyleFrosted">Frosted</string>
+    <string name="MessageMenuStyleGlass">Glass</string>
     <string name="AddCommaAfterMention">Add Comma after Mention</string>
     <string name="InlineMathResult">Inline Results</string>
     <string name="InlineMathResultInfo">Calculator, Currencies, Units, and Time Zones</string>
