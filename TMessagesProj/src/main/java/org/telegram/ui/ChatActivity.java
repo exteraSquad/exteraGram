@@ -7470,7 +7470,7 @@ public class ChatActivity extends BaseFragment implements
         chatActivityFadeView = new ChatActivityFadeView(context);
         chatActivityFadeView.setResourcesProvider(themeDelegate);
         chatActivityFadeView.setup(navbarContentDrawableFactory);
-        ChatHeaderUiHelper.setupChatTopFade(chatActivityFadeView, actionBar, getThemedColor(ChatHeaderUiHelper.getChatFadeColorKey()), 0);
+        ChatHeaderUiHelper.setupChatTopFade(chatActivityFadeView, actionBar, ChatHeaderUiHelper.getChatTopFadeColor(themeDelegate.getWallpaperDrawable(), themeDelegate), 0);
         chatActivityFadeView.setFadeHeightBottom(dp(48));
         contentView.addView(chatActivityFadeView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
@@ -48651,7 +48651,7 @@ public class ChatActivity extends BaseFragment implements
             return !Theme.isCurrentThemeDark();
         }
         if (ChatHeaderUiHelper.isMaterial3ChatHeaderStyle()) {
-            return ChatHeaderUiHelper.isLightChatStatusBar(actionBar, getThemedColor(ChatHeaderUiHelper.getChatFadeColorKey()));
+            return ChatHeaderUiHelper.isLightChatStatusBar(actionBar, ChatHeaderUiHelper.getChatTopFadeColor(themeDelegate.getWallpaperDrawable(), themeDelegate));
         }
         return !shouldHaveLightStatusBarIcons;
     }
@@ -51199,7 +51199,7 @@ public class ChatActivity extends BaseFragment implements
         }
         fadeHeight += ChatHeaderUiHelper.getFinalTopPanelHeight(dp(36 + 7) * getHashtagTabsShownT(), getHashtagTabsShownT());
 
-        ChatHeaderUiHelper.setupChatTopFade(chatActivityFadeView, actionBar, getThemedColor(ChatHeaderUiHelper.getChatFadeColorKey()), (int) fadeHeight);
+        ChatHeaderUiHelper.setupChatTopFade(chatActivityFadeView, actionBar, ChatHeaderUiHelper.getChatTopFadeColor(themeDelegate.getWallpaperDrawable(), themeDelegate), (int) fadeHeight);
     }
 
     private void checkUi_messagesSearchListPadding() {
