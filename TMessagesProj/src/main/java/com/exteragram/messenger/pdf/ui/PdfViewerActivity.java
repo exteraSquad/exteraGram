@@ -246,7 +246,7 @@ public class PdfViewerActivity extends BaseFragment {
         iBlur3SourceColor.setColor(getThemedColor(Theme.key_windowBackgroundGray));
         final BlurredBackgroundDrawableViewFactory glassFactory;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && iBlur3SourceGlass != null) {
-            glassFactory = new BlurredBackgroundDrawableViewFactory(iBlur3SourceGlass);
+            glassFactory = new BlurredBackgroundDrawableViewFactory(iBlur3SourceGlass, iBlur3SourceGlass, iBlur3SourceColor);
             glassFactory.setLiquidGlassEffectAllowed(LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS));
         } else {
             glassFactory = new BlurredBackgroundDrawableViewFactory(iBlur3SourceColor);
