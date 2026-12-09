@@ -13596,6 +13596,25 @@ public class ChatActivity extends BaseFragment implements
         return true;
     }
 
+    private void saveSelectedMessage(boolean noQuote) {
+        ArrayList<MessageObject> messages = new ArrayList<>();
+        if (selectedObjectGroup != null) {
+            for (int i = 0; i < selectedObjectGroup.messages.size(); i++) {
+                addForwardingMessageObject(messages, selectedObjectGroup.messages.get(i));
+            }
+        } else {
+            addForwardingMessageObject(messages, selectedObject);
+        }
+        forwardMessages(messages, noQuote, false, true, 0, getUserConfig().getClientUserId(), 0);
+        createUndoView();
+        if (undoView == null) {
+            return;
+        }
+        if (!BulletinFactory.of(ChatActivity.this).showForwardedBulletinWithTag(getUserConfig().getClientUserId(), messages.size())) {
+            undoView.showWithAction(getUserConfig().getClientUserId(), UndoView.ACTION_FWD_MESSAGES, messages.size());
+        }
+    }
+
     private void openForward(boolean fromActionBar) {
         if (isPeerNoForwards() || hasSelectedNoforwardsMessage()) {
             // We should update text if user changed locale without re-opening chat activity
@@ -37153,22 +37172,7 @@ public class ChatActivity extends BaseFragment implements
                 break;
             }
             case OPTION_SAVE_MESSAGE: {
-                ArrayList<MessageObject> messages = new ArrayList<>();
-                if (selectedObjectGroup != null) {
-                    for (int i = 0; i < selectedObjectGroup.messages.size(); i++) {
-                        addForwardingMessageObject(messages, selectedObjectGroup.messages.get(i));
-                    }
-                } else {
-                    addForwardingMessageObject(messages, selectedObject);
-                }
-                forwardMessages(messages, false, false, true, 0, getUserConfig().getClientUserId(), 0);
-                createUndoView();
-                if (undoView == null) {
-                    return;
-                }
-                if (!BulletinFactory.of(ChatActivity.this).showForwardedBulletinWithTag(getUserConfig().getClientUserId(), messages.size())) {
-                    undoView.showWithAction(getUserConfig().getClientUserId(), UndoView.ACTION_FWD_MESSAGES, messages.size());
-                }
+                saveSelectedMessage(false);
                 break;
             }
             case OPTION_REPEAT: {
@@ -38324,6 +38328,10 @@ public class ChatActivity extends BaseFragment implements
             }
             case OPTION_FORWARD: {
                 return startContextForward(true);
+            }
+            case OPTION_SAVE_MESSAGE: {
+                saveSelectedMessage(true);
+                return true;
             }
             case OPTION_COPY_LINK: {
                 final String privateMessageLink = getMessageLinkToCopy(selectedObject);
