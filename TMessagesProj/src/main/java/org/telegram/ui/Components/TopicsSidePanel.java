@@ -1415,6 +1415,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
             iconView.setRoundRadius(0);
             final int gray = getThemedColor(Theme.key_windowBackgroundWhiteGrayText);
             iconView.setColorFilter(null);
+            iconView.setEmojiColorFilter(null);
             TLRPC.Message top;
             CharSequence title;
             int unread = 0;
@@ -1479,7 +1480,8 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
                     iconView.setImageResource(R.drawable.msg_filled_general);
                     iconView.setColorFilter(new PorterDuffColorFilter(gray, PorterDuff.Mode.SRC_IN));
                 } else if (topic.icon_emoji_id != 0) {
-                    iconView.setAnimatedEmojiDrawable(AnimatedEmojiDrawable.make(UserConfig.selectedAccount, AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW, topic.icon_emoji_id));
+                    iconView.setAnimatedEmojiDrawable(AnimatedEmojiDrawable.make(currentAccount, AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW, topic.icon_emoji_id));
+                    iconView.setEmojiColorFilter(new PorterDuffColorFilter(getThemedColor(Theme.key_windowBackgroundWhiteBlackText), PorterDuff.Mode.SRC_IN));
                 } else {
                     iconView.setImageDrawable(ForumUtilities.createTopicDrawable(topic, false));
                 }
