@@ -148,7 +148,7 @@ public class CircularProgressDrawable extends Drawable implements Drawable.Callb
     @Override
     public void invalidateSelf() {
         super.invalidateSelf();
-        if (!updatingM3Visibility && getCallback() == null && SystemClock.elapsedRealtime() - lastDrawTime > ORPHANED_DRAWABLE_STOP_DELAY_MS) {
+        if (!updatingM3Visibility && SystemClock.elapsedRealtime() - lastDrawTime > ORPHANED_DRAWABLE_STOP_DELAY_MS) {
             stopM3Drawables();
         }
     }
@@ -199,6 +199,9 @@ public class CircularProgressDrawable extends Drawable implements Drawable.Callb
 
     @Override
     public void draw(@NonNull Canvas canvas) {
+        if (paint.getAlpha() == 0) {
+            return;
+        }
         if (currentStyle == STYLE_MATERIAL3_LOADING && m3Drawable != null) {
             lastDrawTime = SystemClock.elapsedRealtime();
             ensureManualDrawVisible();
@@ -305,6 +308,9 @@ public class CircularProgressDrawable extends Drawable implements Drawable.Callb
         }
         if (circularIndicatorDrawable != null) {
             circularIndicatorDrawable.setAlpha(alpha);
+        }
+        if (alpha == 0) {
+            stopM3Drawables();
         }
     }
 

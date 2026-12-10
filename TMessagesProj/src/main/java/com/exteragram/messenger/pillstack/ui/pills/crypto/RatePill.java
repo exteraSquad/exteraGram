@@ -46,6 +46,7 @@ import org.telegram.ui.Components.ScaleStateListAnimator;
 import org.telegram.ui.Components.AnimatedTextView;
 import org.telegram.ui.LaunchActivity;
 
+import java.lang.ref.WeakReference;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Arrays;
@@ -245,34 +246,42 @@ public abstract class RatePill extends BasePill implements NotificationCenter.No
             ExchangeRates.clearCache();
         }
 
+        final WeakReference<RatePill> selfRef = new WeakReference<>(this);
         ExchangeRates.fetch(state -> {
-            requestInFlight = false;
+            RatePill self = selfRef.get();
+            if (self == null) {
+                return;
+            }
+            self.requestInFlight = false;
+            if (!self.isAttachedToWindow()) {
+                return;
+            }
             if (state == null) {
-                String cached = cache.cachedPrice.get();
+                String cached = self.cache.cachedPrice.get();
                 if (cached != null) {
-                    setData(cached, true);
+                    self.setData(cached, true);
                 } else {
-                    setErrorState(true);
+                    self.setErrorState(true);
                 }
                 return;
             }
 
-            BigDecimal rate = state.getRate(baseCurrency, targetCurrency);
+            BigDecimal rate = state.getRate(self.baseCurrency, targetCurrency);
             if (rate == null) {
-                String cached = cache.cachedPrice.get();
+                String cached = self.cache.cachedPrice.get();
                 if (cached != null) {
-                    setData(cached, true);
+                    self.setData(cached, true);
                 } else {
-                    setErrorState(true);
+                    self.setErrorState(true);
                 }
                 return;
             }
 
-            String formattedPrice = formatPrice(rate, targetCurrency);
-            cache.cachedPrice.set(formattedPrice);
-            cache.cachedCurrency.set(targetCurrency);
-            setData(formattedPrice, true);
-            markDataUpdated();
+            String formattedPrice = self.formatPrice(rate, targetCurrency);
+            self.cache.cachedPrice.set(formattedPrice);
+            self.cache.cachedCurrency.set(targetCurrency);
+            self.setData(formattedPrice, true);
+            self.markDataUpdated();
         });
     }
 

@@ -327,16 +327,6 @@ public class CameraXSession {
         } catch (Exception e) {
             FileLog.e(e);
         } finally {
-            try {
-                if (previewUseCase != null) {
-                    previewUseCase.setSurfaceProvider(null);
-                }
-                if (previewUseCaseBack != null) {
-                    previewUseCaseBack.setSurfaceProvider(null);
-                }
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
             lifecycle.stop();
             isInitiated = false;
             clearCameraReferences();
@@ -344,9 +334,33 @@ public class CameraXSession {
     }
 
     private void clearCameraReferences() {
+        try {
+            if (previewUseCase != null) {
+                previewUseCase.setSurfaceProvider(null);
+            }
+            if (previewUseCaseBack != null) {
+                previewUseCaseBack.setSurfaceProvider(null);
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
         camera = cameraFront = cameraBack = null;
         cameraControl = cameraControlFront = cameraControlBack = null;
         previewUseCase = previewUseCaseBack = null;
+    }
+
+    private void replacePreviewUseCase(Preview next) {
+        if (previewUseCase != null && previewUseCase != next) {
+            try {
+                previewUseCase.setSurfaceProvider(null);
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+        }
+        previewUseCase = next;
+        if (previewUseCase != null) {
+            previewUseCase.setSurfaceProvider(surfaceProviderPrimary);
+        }
     }
 
     public boolean isFlashAvailable() {
@@ -572,19 +586,16 @@ public class CameraXSession {
             boolean extendedFps = ExteraConfig.getExtendedFramesPerSecond();
             boolean stabilizationEnabled = ExteraConfig.getCameraStabilization() &&
                     isPreviewStabilizationSupported(cameraSelector);
-            previewUseCase = buildPreview(cameraSelector, stabilizationEnabled, null, extendedFps);
-            previewUseCase.setSurfaceProvider(surfaceProviderPrimary);
+            replacePreviewUseCase(buildPreview(cameraSelector, stabilizationEnabled, null, extendedFps));
 
             if (extendedFps) {
                 camera = tryBindSingleAtExtendedFrameRate();
                 if (camera == null && stabilizationEnabled) {
-                    previewUseCase = buildPreview(cameraSelector, false, null, true);
-                    previewUseCase.setSurfaceProvider(surfaceProviderPrimary);
+                    replacePreviewUseCase(buildPreview(cameraSelector, false, null, true));
                     camera = tryBindSingleAtExtendedFrameRate();
                 }
                 if (camera == null) {
-                    previewUseCase = buildPreview(cameraSelector, stabilizationEnabled, null, false);
-                    previewUseCase.setSurfaceProvider(surfaceProviderPrimary);
+                    replacePreviewUseCase(buildPreview(cameraSelector, stabilizationEnabled, null, false));
                     camera = tryBindSingleAtFrameRate(FPS_30_RANGE);
                 }
             } else {
@@ -598,8 +609,7 @@ public class CameraXSession {
                 }
             }
             if (camera == null && stabilizationEnabled) {
-                previewUseCase = buildPreview(cameraSelector, false, null, false);
-                previewUseCase.setSurfaceProvider(surfaceProviderPrimary);
+                replacePreviewUseCase(buildPreview(cameraSelector, false, null, false));
                 camera = provider.bindToLifecycle(lifecycle, cameraSelector, previewUseCase);
             }
             if (camera == null) {

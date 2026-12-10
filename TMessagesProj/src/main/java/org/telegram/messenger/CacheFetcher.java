@@ -175,15 +175,13 @@ public abstract class CacheFetcher<Args, R> {
             if (callbacks == null) {
                 return;
             }
-            for (Utilities.Callback<R> callback: callbacks) {
-                callback.run(result);
-            }
+            final ArrayList<Utilities.Callback<R>> toRun = new ArrayList<>(callbacks);
             if (remove) {
                 callbacks.clear();
-            }
-
-            if (remove) {
                 loadingCallbacks.remove(key);
+            }
+            for (Utilities.Callback<R> callback: toRun) {
+                callback.run(result);
             }
         });
     }

@@ -455,6 +455,12 @@ public class MotionBackgroundDrawable extends Drawable {
         invalidateParent();
     }
 
+    public void clearGiftView(View view) {
+        if (giftView == view) {
+            setGiftView(null);
+        }
+    }
+
     /** Where the gift is, for the current bounds: the gift's own rectangle mapped to the canvas of draw(). */
     public static final class GiftPlacement {
         /** Center of the gift. */
