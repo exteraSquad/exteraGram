@@ -28,6 +28,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.exteragram.messenger.getSectionRadiusDp
+import com.exteragram.messenger.plugins.PluginIcon
 import com.exteragram.messenger.plugins.catalog.CatalogPlugin
 import com.exteragram.messenger.utils.text.LocaleUtils
 import org.telegram.messenger.AndroidUtilities
@@ -38,6 +39,7 @@ import org.telegram.messenger.R
 import org.telegram.messenger.utils.ViewOutlineProviderImpl
 import org.telegram.tgnet.TLRPC
 import org.telegram.ui.ActionBar.Theme
+import org.telegram.ui.Components.AnimatedEmojiDrawable
 import org.telegram.ui.Components.BackupImageView
 import org.telegram.ui.Components.LayoutHelper
 import org.telegram.ui.Components.LinkSpanDrawable
@@ -168,7 +170,7 @@ class CatalogPluginCell(
     ) {
         updateIconRadius()
         val metadata = plugin.metadata?.takeIf { it.error == null }
-        val icon = metadata?.icon?.takeIf { ICON_PATTERN.matches(it) }
+        val icon = PluginIcon.parse(metadata?.icon)
         if (icon != null) {
             loadIcon(icon)
         } else {
@@ -243,15 +245,22 @@ class CatalogPluginCell(
         placeholderView.background = Theme.createRoundRectDrawable(radius, Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider))
     }
 
-    private fun loadIcon(icon: String) {
+    private fun loadIcon(icon: PluginIcon) {
         iconView.visibility = VISIBLE
         placeholderView.visibility = GONE
-        val separator = icon.lastIndexOf('/')
-        val setName = icon.substring(0, separator)
-        val index = icon.substring(separator + 1).toInt()
-        val mediaDataController = MediaDataController.getInstance(currentAccount)
-        mediaDataController.setPlaceholderImageByIndex(iconView, setName, index, "100_100", resourcesProvider)
+        PluginIcon.load(iconView, icon, currentAccount, "100_100", resourcesProvider)
         val tag = iconView.tag
+        if (icon.isEmoji) {
+            AnimatedEmojiDrawable.getDocumentFetcher(currentAccount).fetchDocument(icon.emojiId) { document ->
+                if (iconView.tag == tag && (document == null || document is TLRPC.TL_documentEmpty)) {
+                    showPlaceholder()
+                }
+            }
+            return
+        }
+        val setName = icon.pack
+        val index = icon.index
+        val mediaDataController = MediaDataController.getInstance(currentAccount)
         val inputStickerSet = TLRPC.TL_inputStickerSetShortName().apply { short_name = setName }
         mediaDataController.getStickerSet(inputStickerSet, 0, false) { set ->
             if (iconView.tag == tag && set?.documents?.getOrNull(index) == null) {
@@ -262,6 +271,8 @@ class CatalogPluginCell(
 
     private fun showPlaceholder() {
         iconView.tag = null
+        iconView.setAnimatedEmojiDrawable(null)
+        iconView.setEmojiColorFilter(null)
         iconView.setImageDrawable(null)
         iconView.visibility = GONE
         placeholderView.visibility = VISIBLE
@@ -425,7 +436,6 @@ class CatalogPluginCell(
         const val PADDING = 12f
         const val ICON_SIZE = 44f
         const val TEXT_START = PADDING + ICON_SIZE + PADDING
-        private val ICON_PATTERN = Regex("^[a-zA-Z][a-zA-Z0-9_]*/\\d{1,9}$")
 
         fun getIconRadius(): Float = max(getSectionRadiusDp() - PADDING, 8f)
     }

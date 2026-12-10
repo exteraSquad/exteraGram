@@ -522,6 +522,12 @@ class ElyxPlugin:
             new.update(result)
             result = new
 
+        icon = result.get("icon")
+        if isinstance(icon, int) and not isinstance(icon, bool):
+            result["icon"] = str(icon)
+        elif icon is not None and not isinstance(icon, str):
+            result.pop("icon", None)
+
         reqs = result.get("requirements", "")
         result["requirements"] = [r.strip() for r in re.split(",(?!\s*[<>=!~(])", reqs) if r.strip()] if reqs else []
         if not result["requirements"]:

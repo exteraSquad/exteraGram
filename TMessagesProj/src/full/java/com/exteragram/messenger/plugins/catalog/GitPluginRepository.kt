@@ -171,7 +171,7 @@ object GitPluginRepository {
             size = size,
             description = json.stringOrNull("description"),
             author = json.stringOrNull("author"),
-            icon = json.stringOrNull("icon"),
+            icon = json.iconOrNull("icon"),
             appVersion = json.stringOrNull("app_version"),
             sdkVersion = json.stringOrNull("sdk_version"),
             requirements = json.stringOrList("requirements", Int.MAX_VALUE, ", "),
@@ -268,6 +268,12 @@ object GitPluginRepository {
 
     private fun JSONObject.stringOrNull(key: String): String? =
         (opt(key) as? String)?.trim()?.takeIf { it.isNotEmpty() }
+
+    private fun JSONObject.iconOrNull(key: String): String? = when (val value = opt(key)) {
+        is String -> value.trim().takeIf { it.isNotEmpty() }
+        is Int, is Long -> value.toString()
+        else -> null
+    }
 
     private fun JSONObject.stringOrList(key: String, limit: Int, separator: String): String? {
         val values = when (val value = opt(key)) {

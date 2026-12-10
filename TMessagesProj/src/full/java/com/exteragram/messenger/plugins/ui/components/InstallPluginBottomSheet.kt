@@ -45,6 +45,7 @@ import com.exteragram.messenger.components.CheckBoxRow
 import com.exteragram.messenger.editor
 import com.exteragram.messenger.getSectionRadiusDp
 import com.exteragram.messenger.plugins.Plugin
+import com.exteragram.messenger.plugins.PluginIcon
 import com.exteragram.messenger.plugins.PluginsConstants
 import com.exteragram.messenger.plugins.PluginsController
 import com.exteragram.messenger.plugins.analyzer.AnalyzerReport
@@ -79,6 +80,7 @@ import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.ActionBar.BottomSheet
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Cells.HeaderCell
+import org.telegram.ui.Components.AnimatedEmojiDrawable
 import org.telegram.ui.Components.BackupImageView
 import org.telegram.ui.Components.BottomSheetWithRecyclerListView
 import org.telegram.ui.Components.BulletinFactory
@@ -591,7 +593,7 @@ class InstallPluginBottomSheet(
         }
 
         val customIcon = params.iconDrawable
-        if (customIcon != null || (plugin.getPack() != null && plugin.getIndex() >= 0)) {
+        if (customIcon != null || plugin.hasIcon()) {
             val imageContainer = FrameLayout(activity).apply {
                 clipChildren = false
                 clipToPadding = false
@@ -638,14 +640,7 @@ class InstallPluginBottomSheet(
             if (customIcon != null) {
                 imageView.setImageDrawable(customIcon)
             } else {
-                MediaDataController.getInstance(UserConfig.selectedAccount)
-                    .setPlaceholderImageByIndex(
-                        imageView,
-                        plugin.getPack(),
-                        plugin.getIndex(),
-                        "150_150",
-                        resourcesProvider
-                    )
+                PluginIcon.load(imageView, plugin.getIcon(), UserConfig.selectedAccount, "150_150", resourcesProvider)
             }
         } else {
             val imageView = ImageView(activity).apply {
@@ -1317,66 +1312,68 @@ class InstallPluginBottomSheet(
 
     private fun showSuccessBulletin(fragment: BaseFragment, plugin: Plugin) {
         val bf = BulletinFactory.of(fragment)
-        val name = plugin.getName()
+        if (!plugin.hasIcon()) {
+            showSimpleSuccessBulletin(plugin, bf)
+            return
+        }
 
-        if (plugin.getPack() != null && plugin.getIndex() >= 0) {
+        val bulletinHasBeenShown = AtomicBoolean(false)
+        val fallbackRunnable = Runnable {
+            if (!bulletinHasBeenShown.getAndSet(true)) {
+                showSimpleSuccessBulletin(plugin, bf)
+            }
+        }
+        val showDocumentBulletin: (TLRPC.Document?) -> Unit = { document ->
+            AndroidUtilities.runOnUIThread {
+                if (bulletinHasBeenShown.get()) {
+                    return@runOnUIThread
+                }
+                if (document == null || document is TLRPC.TL_documentEmpty) {
+                    AndroidUtilities.cancelRunOnUIThread(fallbackRunnable)
+                    fallbackRunnable.run()
+                    return@runOnUIThread
+                }
+                if (!bulletinHasBeenShown.getAndSet(true)) {
+                    AndroidUtilities.cancelRunOnUIThread(fallbackRunnable)
+                    val text = AndroidUtilities.replaceTags(
+                        LocaleController.formatString(
+                            if (isUpdate) R.string.PluginUpdated else R.string.PluginInstalled,
+                            plugin.getName()
+                        )
+                    )
+                    val installedPlugin =
+                        PluginsController.getInstance().plugins[plugin.getId()]
+                    val bulletin =
+                        if (installedPlugin != null && PluginsController.getInstance()
+                                .hasPluginSettings(plugin.getId()) && installedPlugin.isEnabled()
+                        ) {
+                            bf.createEmojiBulletin(
+                                document,
+                                text,
+                                LocaleController.getString(R.string.Settings),
+                            ) { PluginsController.openPluginSettings(plugin.getId()) }
+                        } else {
+                            bf.createEmojiBulletin(document, text)
+                        }
+                    bulletin.show()
+                }
+            }
+        }
+
+        AndroidUtilities.runOnUIThread(fallbackRunnable, 300)
+
+        val emojiId = plugin.getEmojiId()
+        if (emojiId != 0L) {
+            AnimatedEmojiDrawable.getDocumentFetcher(UserConfig.selectedAccount)
+                .fetchDocument(emojiId) { document -> showDocumentBulletin(document) }
+        } else {
             val inputStickerSet = TLRPC.TL_inputStickerSetShortName().apply {
                 short_name = plugin.getPack()
             }
-
-            val bulletinHasBeenShown = AtomicBoolean(false)
-
-            val fallbackRunnable = Runnable {
-                if (!bulletinHasBeenShown.getAndSet(true)) {
-                    showSimpleSuccessBulletin(plugin, bf)
-                }
-            }
-
-            AndroidUtilities.runOnUIThread(fallbackRunnable, 300)
-
             MediaDataController.getInstance(UserConfig.selectedAccount)
                 .getStickerSet(inputStickerSet, 0, true) { set ->
-                    AndroidUtilities.runOnUIThread {
-                        if (bulletinHasBeenShown.get()) {
-                            return@runOnUIThread
-                        }
-
-                        var document: TLRPC.Document? = null
-                        if (set?.documents != null && set.documents.isNotEmpty()) {
-                            val index = plugin.getIndex()
-                            if (index >= 0 && index < set.documents.size) {
-                                document = set.documents[index]
-                            }
-                        }
-
-                        if (document != null && !bulletinHasBeenShown.getAndSet(true)) {
-                            AndroidUtilities.cancelRunOnUIThread(fallbackRunnable)
-                            val text = AndroidUtilities.replaceTags(
-                                LocaleController.formatString(
-                                    if (isUpdate) R.string.PluginUpdated else R.string.PluginInstalled,
-                                    name
-                                )
-                            )
-                            val installedPlugin =
-                                PluginsController.getInstance().plugins[plugin.getId()]
-                            val bulletin =
-                                if (installedPlugin != null && PluginsController.getInstance()
-                                        .hasPluginSettings(plugin.getId()) && installedPlugin.isEnabled()
-                                ) {
-                                    bf.createEmojiBulletin(
-                                        document,
-                                        text,
-                                        LocaleController.getString(R.string.Settings),
-                                    ) { PluginsController.openPluginSettings(plugin.getId()) }
-                                } else {
-                                    bf.createSimpleBulletin(document, text)
-                                }
-                            bulletin.show()
-                        }
-                    }
+                    showDocumentBulletin(set?.documents?.getOrNull(plugin.getIndex()))
                 }
-        } else {
-            showSimpleSuccessBulletin(plugin, bf)
         }
     }
 
