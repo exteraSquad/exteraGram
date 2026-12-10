@@ -809,7 +809,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 } else if (resumeNotificationPending) {
                     resumeNotificationPending = false;
                     NotificationCenter.getInstance(currentAccount).postNotificationName(
-                            NotificationCenter.recordResumed
+                            NotificationCenter.recordResumed,
+                            recordingGuid
                     );
                 }
             } else {

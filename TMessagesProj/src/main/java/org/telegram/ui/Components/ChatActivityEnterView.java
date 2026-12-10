@@ -18987,6 +18987,9 @@ public class ChatActivityEnterView extends FrameLayout implements
                 recordDot.enterAnimation = false;
             }
         } else if (id == NotificationCenter.recordPaused) {
+            if (args.length > 0 && (Integer) args[0] != recordingGuid) {
+                return;
+            }
             recordingAudioVideo = false;
             audioToSend = null;
             videoToSendMessageObject = null;
@@ -18998,6 +19001,9 @@ public class ChatActivityEnterView extends FrameLayout implements
                 }, wait + 16);
             }
         } else if (id == NotificationCenter.recordResumed) {
+            if (args.length > 0 && (Integer) args[0] != recordingGuid) {
+                return;
+            }
             pausePreviewPendingUntil = 0; // [VOICE-PAUSE-FLICKER]
             audioToSend = null;
             videoToSendMessageObject = null;

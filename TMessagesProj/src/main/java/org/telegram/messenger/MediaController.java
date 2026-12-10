@@ -4794,7 +4794,8 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
             public void onRecordingResumed() {
                 requestRecordAudioFocus(true);
                 NotificationCenter.getInstance(recordingCurrentAccount).postNotificationName(
-                        NotificationCenter.recordResumed
+                        NotificationCenter.recordResumed,
+                        recordingGuid
                 );
             }
 
@@ -4826,7 +4827,8 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                         )
                 );
                 NotificationCenter.getInstance(recordingCurrentAccount).postNotificationName(
-                        NotificationCenter.recordPaused
+                        NotificationCenter.recordPaused,
+                        recordingGuid
                 );
                 NotificationCenter.getInstance(recordingCurrentAccount).postNotificationName(
                         NotificationCenter.audioDidSent,
@@ -5106,7 +5108,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         recordSendMessageChatArguments = sendMessageChatArguments;
         recordMonoForumPeerId = monoForumPeerId;
         recordMonoForumSuggestionParams = suggestionParams;
-        NotificationCenter.getInstance(recordingCurrentAccount).postNotificationName(NotificationCenter.recordPaused);
+        NotificationCenter.getInstance(recordingCurrentAccount).postNotificationName(NotificationCenter.recordPaused, recordingGuid);
         NotificationCenter.getInstance(recordingCurrentAccount).postNotificationName(NotificationCenter.audioDidSent, recordingGuid, recordingAudio, recordingAudioFile.getAbsolutePath(), true, draft.left, draft.right);
         return true;
     }
@@ -5205,7 +5207,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                 attributeAudio.duration = recordTimeCount / 1000.0;
                 audioToSend.attributes.clear();
                 audioToSend.attributes.add(attributeAudio);
-                NotificationCenter.getInstance(recordingCurrentAccount).postNotificationName(NotificationCenter.recordPaused);
+                NotificationCenter.getInstance(recordingCurrentAccount).postNotificationName(NotificationCenter.recordPaused, recordingGuid);
                 NotificationCenter.getInstance(recordingCurrentAccount).postNotificationName(NotificationCenter.audioDidSent, recordingGuid, audioToSend, recordingAudioFileToSend.getAbsolutePath(), true, draft.left, draft.right);
             });
         });
@@ -5343,7 +5345,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                         attributeAudio.duration = recordTimeCount / 1000.0;
                         audioToSend.attributes.clear();
                         audioToSend.attributes.add(attributeAudio);
-                        NotificationCenter.getInstance(recordingCurrentAccount).postNotificationName(NotificationCenter.recordPaused);
+                        NotificationCenter.getInstance(recordingCurrentAccount).postNotificationName(NotificationCenter.recordPaused, recordingGuid);
                         NotificationCenter.getInstance(recordingCurrentAccount).postNotificationName(NotificationCenter.audioDidSent, recordingGuid, audioToSend, recordingAudioFileToSend.getAbsolutePath());
                         requestRecordAudioFocus(false);
                     });
@@ -5384,7 +5386,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                         audioRecorder.startRecording();
                         recordQueue.postRunnable(recordRunnable);
 
-                        NotificationCenter.getInstance(recordingCurrentAccount).postNotificationName(NotificationCenter.recordResumed);
+                        NotificationCenter.getInstance(recordingCurrentAccount).postNotificationName(NotificationCenter.recordResumed, recordingGuid);
                     });
                 });
             }
