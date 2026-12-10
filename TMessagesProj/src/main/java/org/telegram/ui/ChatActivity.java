@@ -1681,6 +1681,10 @@ public class ChatActivity extends BaseFragment implements
         return isTopic || chatMode == MODE_SAVED || chatMode == MODE_QUICK_REPLIES || chatMode == MODE_SUGGESTIONS ? threadMessageId : 0L;
     }
 
+    public TLRPC.TL_forumTopic getCurrentTopic() {
+        return forumTopic;
+    }
+
     public SendMessageChatArguments getMessageChatSendParams() {
         final SendMessageChatArguments.Builder builder = new SendMessageChatArguments.Builder();
         if (chatMode == MODE_WELCOME_MESSAGES) {

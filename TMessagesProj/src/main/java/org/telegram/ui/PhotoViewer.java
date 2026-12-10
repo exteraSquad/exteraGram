@@ -16238,8 +16238,11 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     if (animated) {
                         actionBar.beginDelayedTransition();
                     }
-                    final CharSequence customSub = placeProvider != null ? placeProvider.getSubtitleFor(switchingToIndex) : null;
-                    actionBarContainer.setSubtitle(customSub != null ? customSub : "");
+                    CharSequence customSub = placeProvider != null ? placeProvider.getSubtitleFor(switchingToIndex) : null;
+                    if (customSub == null) {
+                        customSub = getSendTopicSubtitle();
+                    }
+                    actionBarContainer.setSubtitle(customSub != null ? customSub : "", animated);
                 }
                 if (object instanceof MediaController.PhotoEntry) {
                     MediaController.PhotoEntry photoEntry = ((MediaController.PhotoEntry) object);
@@ -16430,6 +16433,44 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             }
         }
         setCurrentCaption(newMessageObject, caption, captionTranslating, animateCaption);
+    }
+
+    private CharSequence getSendTopicSubtitle() {
+        if (parentChatActivity == null || actionBarContainer == null || actionBarContainer.subtitleTextView == null || parentChatActivity.getChatMode() != ChatActivity.MODE_DEFAULT) {
+            return null;
+        }
+        TLRPC.TL_forumTopic topic = null;
+        if (parentChatActivity.isTopic) {
+            long topicId = parentChatActivity.getTopicId();
+            if (topicId != 0) {
+                topic = parentChatActivity.getMessagesController().getTopicsController().findTopic(-parentChatActivity.getDialogId(), topicId);
+            }
+            if (topic == null) {
+                topic = parentChatActivity.getCurrentTopic();
+            }
+        } else if (ChatObject.isForum(parentChatActivity.getCurrentChat())) {
+            MessageObject replyMessage = parentChatActivity.getReplyMessage();
+            if (replyMessage != null) {
+                if (replyMessage.replyToForumTopic != null) {
+                    topic = replyMessage.replyToForumTopic;
+                } else {
+                    long replyTopicId = MessageObject.getTopicId(currentAccount, replyMessage.messageOwner, true);
+                    if (replyTopicId != 0) {
+                        topic = parentChatActivity.getMessagesController().getTopicsController().findTopic(parentChatActivity.getCurrentChat().id, replyTopicId);
+                    }
+                }
+            } else {
+                TLRPC.TL_forumTopic general = parentChatActivity.getMessagesController().getTopicsController().findTopic(parentChatActivity.getCurrentChat().id, 1);
+                if (general != null && !general.hidden) {
+                    topic = general;
+                }
+            }
+        }
+        if (topic == null || TextUtils.isEmpty(topic.title)) {
+            return null;
+        }
+        Paint paint = actionBarContainer.subtitleTextView.getPaint();
+        return Emoji.replaceEmoji(ForumUtilities.getTopicSpannedName(topic, paint, false), paint.getFontMetricsInt(), false);
     }
 
     private void checkActionBarStyle() {
@@ -22860,7 +22901,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             return;
         }
         if (compressionsCount == 0) {
-            actionBarContainer.setSubtitle(null);
+            actionBarContainer.setSubtitle(getSendTopicSubtitle());
             return;
         }
         if (!centerImageIsLivePhoto) {
