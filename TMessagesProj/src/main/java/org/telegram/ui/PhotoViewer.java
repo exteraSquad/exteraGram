@@ -150,7 +150,6 @@ import androidx.recyclerview.widget.RecyclerView;
 import androidx.media3.common.C;
 import androidx.media3.common.Format;
 import androidx.media3.common.VideoSize;
-import androidx.media3.common.text.Cue;
 import androidx.media3.common.text.CueGroup;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.analytics.AnalyticsListener;
@@ -1295,10 +1294,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private boolean usedSurfaceView;
     private FirstFrameView firstFrameView;
     private VideoPlayer videoPlayer;
-    private TextView videoSubtitlesView;
     private VideoSubtitlesHelper.SubtitleState currentSubtitleState;
     private int currentTextTrackSelection = VideoPlayer.TEXT_TRACK_DEFAULT;
-    private CueGroup lastSubtitleCueGroup;
     private boolean manuallyPaused;
     private Runnable videoPlayRunnable;
     private boolean previousHasTransform;
@@ -2497,7 +2494,11 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             FileLog.d("Dictation: captions: player video " + (source != null ? "heard from " + scheme : "can't be heard (" + (uri == null ? "no single file" : scheme) + ")"));
         }
         if (source == null && playerCaptions == null) return;
-        getPlayerCaptions().setVideo(currentAccount, source);
+        final org.telegram.ui.Components.VideoPlayerCaptions captions = getPlayerCaptions();
+        if (currentSubtitleState != null && currentTextTrackSelection != VideoPlayer.TEXT_TRACK_OFF) {
+            captions.setExternalActive(true);
+        }
+        captions.setVideo(currentAccount, source);
     }
 
     private void updateLiveCaptionsItem(boolean animated) {
@@ -6148,6 +6149,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     updateCaptionTranslated();
                 } else if (id == gallery_menu_live_captions) {
                     if (playerCaptions != null) {
+                        if (!playerCaptions.isActive() && playerCaptions.isExternalActive()) {
+                            selectTextTrack(null);
+                        }
                         playerCaptions.toggle();
                     }
                 } else if (id == gallery_menu_loop) {
@@ -10091,7 +10095,6 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             AndroidUtilities.removeFromParent(textureView);
             textureView.setVisibility(View.INVISIBLE);
             aspectRatioFrameLayout.addView(textureView);
-            bringVideoOverlayViewsToFront();
         }
 
         if (ApplicationLoader.mainInterfacePaused) {
@@ -11122,67 +11125,37 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             if (chooseSubtitlesLayout != null) {
                 chooseSubtitlesLayout.update(tracks);
             }
+            if (selectedTrack != null && containerView != null) {
+                getPlayerCaptions().setExternalActive(true);
+            } else if (playerCaptions != null) {
+                playerCaptions.setExternalActive(false);
+            }
         } else {
             subtitlesItem.setVisibility(View.GONE);
+            if (playerCaptions != null) {
+                playerCaptions.setExternalActive(false);
+            }
         }
     }
 
-    private void clearVideoSubtitlesView() {
-        lastSubtitleCueGroup = null;
-        if (videoSubtitlesView == null) {
-            return;
+    private void clearVideoSubtitles() {
+        if (playerCaptions != null) {
+            playerCaptions.setExternalText(null, false);
         }
-        videoSubtitlesView.setText(null);
-        videoSubtitlesView.setVisibility(View.GONE);
     }
 
     private void updateVideoSubtitles(CueGroup cueGroup) {
-        if (videoSubtitlesView == null) {
-            return;
-        }
-        if (cueGroup == null || cueGroup.cues == null || cueGroup.cues.isEmpty()) {
-            clearVideoSubtitlesView();
-            return;
-        }
-        var builder = new SpannableStringBuilder();
-        for (int i = 0; i < cueGroup.cues.size(); i++) {
-            Cue cue = cueGroup.cues.get(i);
-            if (TextUtils.isEmpty(cue.text)) {
-                continue;
+        final CharSequence text = VideoSubtitlesHelper.formatCues(cueGroup);
+        if (text == null) {
+            if (playerCaptions != null) {
+                playerCaptions.setExternalText(null, true);
             }
-            if (builder.length() > 0) {
-                builder.append('\n');
-            }
-            builder.append(cue.text);
-        }
-        if (builder.length() == 0) {
-            clearVideoSubtitlesView();
             return;
         }
-        lastSubtitleCueGroup = cueGroup;
-        videoSubtitlesView.setText(builder);
-        videoSubtitlesView.setVisibility(View.VISIBLE);
-    }
-
-    private void updateVideoSubtitlesMaxWidth(int containerWidth) {
-        if (videoSubtitlesView == null) {
+        if (containerView == null) {
             return;
         }
-        int width = containerWidth > 0 ? containerWidth : AndroidUtilities.displaySize.x;
-        width = Math.max(dp(160), width - dp(32));
-        videoSubtitlesView.setMaxWidth((int) (width * 0.78f));
-    }
-
-    private void bringVideoOverlayViewsToFront() {
-        if (firstFrameView != null) {
-            firstFrameView.bringToFront();
-        }
-        if (videoSubtitlesView != null) {
-            videoSubtitlesView.bringToFront();
-        }
-        if (flashView != null) {
-            flashView.bringToFront();
-        }
+        getPlayerCaptions().setExternalText(text, true);
     }
 
     private void clearCurrentExternalSubtitle(boolean updateMenu) {
@@ -11192,7 +11165,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             videoPlayer.setExternalSubtitle(null);
             videoPlayer.setTextTrackSelection(currentTextTrackSelection);
         }
-        clearVideoSubtitlesView();
+        if (playerCaptions != null) {
+            playerCaptions.setExternalActive(false);
+        }
+        clearVideoSubtitles();
         if (updateMenu) {
             updateExternalSubtitlesMenuItem();
         }
@@ -11210,7 +11186,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         }
         currentSubtitleState = VideoSubtitlesHelper.restore(subtitleKey);
         currentTextTrackSelection = VideoSubtitlesHelper.restoreTextTrack(subtitleKey);
-        clearVideoSubtitlesView();
+        clearVideoSubtitles();
         if (videoPlayer != null) {
             videoPlayer.setExternalSubtitle(currentSubtitleState != null ? currentSubtitleState.toExternalSubtitle() : null);
             videoPlayer.setTextTrackSelection(currentTextTrackSelection);
@@ -11254,6 +11230,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             VideoSubtitlesHelper.save(subtitleKey, subtitle);
             VideoSubtitlesHelper.saveTextTrack(subtitleKey, currentTextTrackSelection);
         }
+        if (containerView != null) {
+            getPlayerCaptions().setExternalActive(true);
+        }
         if (videoPlayer != null) {
             videoPlayer.setTextTrackSelection(currentTextTrackSelection);
         }
@@ -11269,7 +11248,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         }
         currentTextTrackSelection = selection;
         VideoSubtitlesHelper.saveTextTrack(VideoSubtitlesHelper.buildVideoKey(currentMessageObject, currentPathObject, currentPlayingVideoFile, currentPageBlock), selection);
-        clearVideoSubtitlesView();
+        clearVideoSubtitles();
+        if (playerCaptions != null) {
+            playerCaptions.setExternalActive(selection != VideoPlayer.TEXT_TRACK_OFF);
+        }
         if (videoPlayer != null) {
             videoPlayer.setTextTrackSelection(selection);
         }
@@ -11839,7 +11821,6 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     }
                     firstFrameView.setPivotX(0);
                 }
-                updateVideoSubtitlesMaxWidth(getMeasuredWidth());
                 checkFullscreenButton();
             }
 
@@ -11901,28 +11882,24 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         firstFrameView.setScaleType(ImageView.ScaleType.FIT_XY);
         aspectRatioFrameLayout.addView(firstFrameView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER));
 
-        videoSubtitlesView = VideoSubtitlesHelper.createSubtitlesView(parentActivity);
-        aspectRatioFrameLayout.addView(videoSubtitlesView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 16, 0, 16, 16));
-        updateVideoSubtitlesMaxWidth(0);
-
         if (sendPhotoType == SELECT_TYPE_AVATAR) {
             flashView = new View(parentActivity);
             flashView.setBackgroundColor(0xffffffff);
             flashView.setAlpha(0.0f);
             aspectRatioFrameLayout.addView(flashView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER));
         }
-        bringVideoOverlayViewsToFront();
     }
 
     private void releasePlayer(boolean onClose) {
         playerCaptionsQualityUri = null;
         AndroidUtilities.cancelRunOnUIThread(retryPlayerCaptionsVideo);
         if (playerCaptions != null) {
+            playerCaptions.setExternalActive(false);
+            playerCaptions.setExternalText(null, false);
             playerCaptions.setVideo(currentAccount, null);
         }
         hidePipFrame();
         usedSurfaceView = false;
-        clearVideoSubtitlesView();
         releasePipSession();
         if (videoPlayer != null) {
             cancelVideoPlayRunnable();
@@ -11987,7 +11964,6 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         }
         cancelFlashAnimations();
         flashView = null;
-        videoSubtitlesView = null;
         if (videoTextureView != null) {
             if (videoTextureView instanceof VideoEditTextureView) {
                 ((VideoEditTextureView) videoTextureView).release();

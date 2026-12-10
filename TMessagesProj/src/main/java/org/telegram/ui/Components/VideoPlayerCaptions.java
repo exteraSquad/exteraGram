@@ -72,11 +72,15 @@ public class VideoPlayerCaptions {
     private EditTextOutline textView;
     private ArrayList<StoryCaptions.Segment> segments;
     private StoryCaptions.Segment current;
+    private CharSequence externalText;
+    private CharSequence currentExternalText;
+    private boolean externalActive;
     private boolean shown;
     private final Runnable tick = new Runnable() {
         @Override
         public void run() {
-            if (!active || textView == null || !textView.isAttachedToWindow()) return;
+            if (textView == null || !textView.isAttachedToWindow()) return;
+            if (!active && externalText == null && textView.getAlpha() == 0f) return;
             update();
             textView.postOnAnimation(this);
         }
@@ -108,10 +112,10 @@ public class VideoPlayerCaptions {
             self[0] = captions = new StoryCaptions(source, 0, 0, () -> {
                 if (captions != self[0]) return;
                 // its language has a model: offered; started by itself only when wanted and with nothing to download
-                if (isWanted() && captions.isModelReady()) start();
+                if (isWanted() && !externalActive && captions.isModelReady()) start();
                 host.onCaptionsStateChanged();
             });
-            if (captions.isAvailable() && isWanted() && captions.isModelReady()) start(); // heard before
+            if (captions.isAvailable() && isWanted() && !externalActive && captions.isModelReady()) start(); // heard before
         }
         host.onCaptionsStateChanged();
     }
@@ -124,6 +128,44 @@ public class VideoPlayerCaptions {
     /** Captions are being made and shown. */
     public boolean isActive() {
         return active;
+    }
+
+    public boolean isExternalActive() {
+        return externalActive;
+    }
+
+    public void setExternalActive(boolean active) {
+        if (externalActive == active) return;
+        externalActive = active;
+        if (active && this.active) {
+            stop();
+            host.onCaptionsStateChanged();
+        }
+    }
+
+    public void setExternalText(CharSequence text, boolean animated) {
+        if (TextUtils.isEmpty(text)) text = null;
+        if (externalText == null && text == null) {
+            if (!animated && !active && textView != null) {
+                hideViewImmediate();
+            }
+            return;
+        }
+        externalText = text;
+        if (text != null) {
+            createView();
+            if (textView == null) return;
+            update();
+            textView.removeCallbacks(tick);
+            textView.postOnAnimation(tick);
+        } else if (textView != null) {
+            currentExternalText = null;
+            if (!animated && !active) {
+                hideViewImmediate();
+            } else {
+                update();
+            }
+        }
     }
 
     /** The menu item was pressed: on (the model downloading if it isn't here) or off, for this and the next videos. */
@@ -141,8 +183,9 @@ public class VideoPlayerCaptions {
 
     private void start() {
         if (active || captions == null || !captions.isAvailable()) return;
-        active = true;
         createView();
+        if (textView == null) return;
+        active = true;
         final StoryCaptions engine = captions;
         engine.setPosition(host::getVideoPosition);
         engine.setLookahead(LOOKAHEAD_CHUNKS);
@@ -185,6 +228,14 @@ public class VideoPlayerCaptions {
         active = false;
         segments = null;
         current = null;
+        if (externalText == null) {
+            hideViewImmediate();
+        } else if (textView != null) {
+            update();
+        }
+    }
+
+    private void hideViewImmediate() {
         if (textView != null) {
             textView.removeCallbacks(tick);
             textView.animate().cancel();
@@ -195,6 +246,9 @@ public class VideoPlayerCaptions {
 
     /** The viewer is closed. */
     public void destroy() {
+        externalText = null;
+        currentExternalText = null;
+        externalActive = false;
         setVideoNull();
         if (textView != null) {
             AndroidUtilities.removeFromParent(textView);
@@ -212,15 +266,22 @@ public class VideoPlayerCaptions {
     }
 
     private void createView() {
+        final FrameLayout container = host.getContainer();
+        if (container == null) return;
         if (textView != null) {
-            if (textView.getParent() == null) host.getContainer().addView(textView, host.getCaptionsViewIndex(), LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 16, 0, 16, 0));
+            if (textView.getParent() == null) container.addView(textView, host.getCaptionsViewIndex(), LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 16, 0, 16, 0));
             return;
         }
         // a story's captions' own text view: its frame behind the lines, the word being said highlighted
-        textView = new EditTextOutline(host.getContainer().getContext()) {
+        textView = new EditTextOutline(container.getContext()) {
             @Override
             public boolean dispatchTouchEvent(MotionEvent event) {
                 return false; // only shown
+            }
+            @Override
+            protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+                super.onSizeChanged(w, h, oldw, oldh);
+                if (h != oldh) updatePosition();
             }
         };
         textView.setEnabled(false);
@@ -240,38 +301,58 @@ public class VideoPlayerCaptions {
         textView.setTallFrame(true);
         textView.setAlpha(0f);
         textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        host.getContainer().addView(textView, host.getCaptionsViewIndex(), LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 16, 0, 16, 0));
+        container.addView(textView, host.getCaptionsViewIndex(), LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 16, 0, 16, 0));
+    }
+
+    private void updatePosition() {
+        if (textView == null) return;
+        final float y = host.getCaptionsBottom() - dp(8) - textView.getHeight();
+        if (textView.getTranslationY() != y) textView.setTranslationY(y);
     }
 
     /** The caption of the video's moment (asking for it to be made, if it isn't yet), in its place. */
     private void update() {
-        final long ms = host.getVideoPosition();
-        if (captions != null) captions.isPendingAt(ms); // made where the video is first
-        StoryCaptions.Segment now = null;
-        if (segments != null) {
-            for (int i = 0; i < segments.size(); ++i) {
-                final StoryCaptions.Segment s = segments.get(i);
-                if (ms >= s.start && ms < s.end) {
-                    now = s;
-                    break;
+        if (textView == null) return;
+        final boolean show;
+        if (externalText != null) {
+            show = true;
+            if (externalText != currentExternalText) {
+                currentExternalText = externalText;
+                current = null;
+                textView.setText(externalText);
+                textView.setSpokenWords(null);
+            }
+        } else if (active) {
+            final long ms = host.getVideoPosition();
+            if (captions != null) captions.isPendingAt(ms); // made where the video is first
+            StoryCaptions.Segment now = null;
+            if (segments != null) {
+                for (int i = 0; i < segments.size(); ++i) {
+                    final StoryCaptions.Segment s = segments.get(i);
+                    if (ms >= s.start && ms < s.end) {
+                        now = s;
+                        break;
+                    }
                 }
             }
-        }
-        final boolean show = now != null && !TextUtils.isEmpty(now.text);
-        if (show) {
-            if (now != current || !TextUtils.equals(now.text, textView.getText())) {
-                current = now;
-                textView.setText(now.text);
+            show = now != null && !TextUtils.isEmpty(now.text);
+            if (show) {
+                if (now != current || !TextUtils.equals(now.text, textView.getText())) {
+                    current = now;
+                    currentExternalText = null;
+                    textView.setText(now.text);
+                }
+                textView.setSpokenWords(now.words);
+                textView.setSpokenTime(ms);
             }
-            textView.setSpokenWords(now.words);
-            textView.setSpokenTime(ms);
+        } else {
+            show = false;
         }
         if (show != shown) {
             shown = show;
             textView.animate().cancel();
             textView.animate().alpha(show ? 1f : 0f).setDuration(show ? 120 : 180).start();
         }
-        final float y = host.getCaptionsBottom() - dp(8) - textView.getHeight();
-        if (textView.getTranslationY() != y) textView.setTranslationY(y);
+        updatePosition();
     }
 }

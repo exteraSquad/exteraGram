@@ -14,23 +14,20 @@
 
 package com.exteragram.messenger.utils.media;
 
-import static org.telegram.messenger.AndroidUtilities.dp;
-
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.graphics.Color;
 import android.net.Uri;
+import android.text.SpannableStringBuilder;
 import android.text.TextUtils;
-import android.util.TypedValue;
-import android.view.Gravity;
-import android.widget.TextView;
 
 import androidx.annotation.Nullable;
 
 import androidx.media3.common.C;
 import androidx.media3.common.MimeTypes;
+import androidx.media3.common.text.Cue;
+import androidx.media3.common.text.CueGroup;
 
 import com.exteragram.messenger.translator.TranslatorUtils;
 
@@ -42,7 +39,6 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.tl.TL_iv;
-import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.VideoPlayer;
 
 import java.io.File;
@@ -116,17 +112,34 @@ public final class VideoSubtitlesHelper {
         return LocaleController.formatString(R.string.SubtitlesTrack, track.index() + 1);
     }
 
-    public static TextView createSubtitlesView(Context context) {
-        var textView = new TextView(context);
-        textView.setGravity(Gravity.CENTER);
-        textView.setTextColor(Color.WHITE);
-        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, AndroidUtilities.isTablet() ? 20 : 16);
-        textView.setMaxLines(3);
-        textView.setPadding(dp(18), dp(8), dp(18), dp(8));
-        textView.setBackground(Theme.createRoundRectDrawable(dp(8), 0xCC000000));
-        textView.setShadowLayer(dp(2), 0, dp(1), 0x99000000);
-        textView.setVisibility(TextView.GONE);
-        return textView;
+    @Nullable
+    public static CharSequence formatCues(@Nullable CueGroup cueGroup) {
+        if (cueGroup == null || cueGroup.cues == null || cueGroup.cues.isEmpty()) {
+            return null;
+        }
+        SpannableStringBuilder builder = new SpannableStringBuilder();
+        for (int i = 0; i < cueGroup.cues.size(); i++) {
+            Cue cue = cueGroup.cues.get(i);
+            if (TextUtils.isEmpty(cue.text)) {
+                continue;
+            }
+            if (builder.length() > 0) {
+                builder.append('\n');
+            }
+            builder.append(cue.text);
+        }
+        int start = 0;
+        int end = builder.length();
+        while (start < end && Character.isWhitespace(builder.charAt(start))) {
+            start++;
+        }
+        while (end > start && Character.isWhitespace(builder.charAt(end - 1))) {
+            end--;
+        }
+        if (start >= end) {
+            return null;
+        }
+        return start == 0 && end == builder.length() ? builder : builder.subSequence(start, end);
     }
 
     @Nullable
