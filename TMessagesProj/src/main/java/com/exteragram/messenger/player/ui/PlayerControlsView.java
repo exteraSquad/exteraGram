@@ -72,6 +72,8 @@ public class PlayerControlsView extends View {
     private static final float PLAY_WIDTH_DP = 96f;
     private static final float PLAY_HEIGHT_DP = 72f;
     private static final float GAP_DP = 8f;
+    private static final float BASE_WIDTH_DP = SKIP_SIZE_DP * 2f + PLAY_WIDTH_DP + GAP_DP * 2f;
+    private static final float MIN_SCALE = 0.5f;
     private static final float PRESS_GROWTH = 0.15f;
     private static final float SKIP_PRESSED_RADIUS_DP = 12f;
     private static final float PLAY_RADIUS_DP = 24f;
@@ -112,6 +114,7 @@ public class PlayerControlsView extends View {
     private boolean holding;
     private boolean touchInside;
     private boolean sizesInitialized;
+    private float scale = 1f;
 
     private final Runnable holdRunnable = () -> {
         if (pressed == BUTTON_PREV || pressed == BUTTON_NEXT) {
@@ -212,16 +215,37 @@ public class PlayerControlsView extends View {
         return (int) PLAY_HEIGHT_DP;
     }
 
+    public static float getScale(int availableWidth, int maxHeight) {
+        float scale = 1f;
+        final float baseWidth = dpf2(BASE_WIDTH_DP);
+        if (availableWidth > 0 && availableWidth < baseWidth) {
+            scale = Math.min(scale, availableWidth / baseWidth);
+        }
+        final float baseHeight = dpf2(PLAY_HEIGHT_DP);
+        if (maxHeight > 0 && maxHeight < baseHeight) {
+            scale = Math.min(scale, maxHeight / baseHeight);
+        }
+        return Math.max(MIN_SCALE, scale);
+    }
+
+    public static int getHeightPx(float scale) {
+        return (int) Math.ceil(dpf2(PLAY_HEIGHT_DP) * scale);
+    }
+
     private float getPlayWidth() {
-        return dpf2(PLAY_WIDTH_DP);
+        return dpf2(PLAY_WIDTH_DP) * scale;
     }
 
     private float getPlayHeight() {
-        return dpf2(PLAY_HEIGHT_DP);
+        return dpf2(PLAY_HEIGHT_DP) * scale;
     }
 
     private float getSkipSize() {
-        return dpf2(SKIP_SIZE_DP);
+        return dpf2(SKIP_SIZE_DP) * scale;
+    }
+
+    private float getGap() {
+        return dpf2(GAP_DP) * scale;
     }
 
     private void updateTargets(boolean animated) {
@@ -242,9 +266,9 @@ public class PlayerControlsView extends View {
             wPlay = play - skip * PRESS_GROWTH;
         }
         final float rSkip = skip / 2f;
-        final float rPrev = pressed == BUTTON_PREV ? dpf2(SKIP_PRESSED_RADIUS_DP) : rSkip;
-        final float rNext = pressed == BUTTON_NEXT ? dpf2(SKIP_PRESSED_RADIUS_DP) : rSkip;
-        final float rPlay = pressed == BUTTON_PLAY ? dpf2(PLAY_PRESSED_RADIUS_DP) : playing ? dpf2(PLAY_RADIUS_DP) : getPlayHeight() / 2f;
+        final float rPrev = pressed == BUTTON_PREV ? dpf2(SKIP_PRESSED_RADIUS_DP) * scale : rSkip;
+        final float rNext = pressed == BUTTON_NEXT ? dpf2(SKIP_PRESSED_RADIUS_DP) * scale : rSkip;
+        final float rPlay = pressed == BUTTON_PLAY ? dpf2(PLAY_PRESSED_RADIUS_DP) * scale : playing ? dpf2(PLAY_RADIUS_DP) * scale : getPlayHeight() / 2f;
         final float[] w = {wPrev, wPlay, wNext};
         final float[] r = {rPrev, rPlay, rNext};
         for (int i = 0; i < 3; i++) {
@@ -265,14 +289,18 @@ public class PlayerControlsView extends View {
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         final int width = MeasureSpec.getSize(widthMeasureSpec);
-        final int height = (int) Math.ceil(getPlayHeight());
+        final int heightMode = MeasureSpec.getMode(heightMeasureSpec);
+        final int maxHeight = heightMode == MeasureSpec.UNSPECIFIED ? 0 : MeasureSpec.getSize(heightMeasureSpec);
+        scale = getScale(width, maxHeight);
+        final int height = heightMode == MeasureSpec.EXACTLY ? maxHeight : getHeightPx(scale);
         setMeasuredDimension(width, height);
     }
 
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
-        if (w != oldw) {
+        scale = getScale(w, h);
+        if (w != oldw || h != oldh) {
             updateTargets(false);
         }
     }
@@ -280,7 +308,7 @@ public class PlayerControlsView extends View {
     private void computeRects() {
         final float cx = getWidth() / 2f;
         final float cy = getHeight() / 2f;
-        final float gap = dpf2(GAP_DP);
+        final float gap = getGap();
         final float total = widths[0] + widths[1] + widths[2] + gap * 2;
         final float gx = cx - total / 2f;
         final float skip = getSkipSize();
@@ -307,7 +335,7 @@ public class PlayerControlsView extends View {
         containerPaint.setColor(tonalColor);
         final float rad = Math.min(radius, Math.min(r.width(), r.height()) / 2f);
         canvas.drawRoundRect(r, rad, rad, containerPaint);
-        final int size = dp(SKIP_ICON_DP);
+        final int size = Math.round(dpf2(SKIP_ICON_DP) * scale);
         final int left = (int) (r.centerX() - size / 2f);
         final int top = (int) (r.centerY() - size / 2f);
         drawable.setBounds(left, top, left + size, top + size);
@@ -326,17 +354,25 @@ public class PlayerControlsView extends View {
         }
         final float rad = Math.min(radius, Math.min(r.width(), r.height()) / 2f);
         canvas.drawRoundRect(r, rad, rad, containerPaint);
+        final boolean scaled = scale < 1f;
+        if (scaled) {
+            canvas.save();
+            canvas.scale(scale, scale, r.centerX(), r.centerY());
+        }
         if (loading) {
             final int half = dp(LOADING_SIZE_DP) / 2;
             loadingDrawable.setBounds((int) r.centerX() - half, (int) r.centerY() - half, (int) r.centerX() + half, (int) r.centerY() + half);
             loadingDrawable.draw(canvas);
-            return;
+        } else {
+            final int size = dp(PLAY_ICON_DP);
+            iconBounds.set((int) (r.centerX() - size / 2f), (int) (r.centerY() - size / 2f), (int) (r.centerX() + size / 2f), (int) (r.centerY() + size / 2f));
+            playPauseDrawable.setBounds(iconBounds);
+            playPauseDrawable.setAlpha(playEnabled ? 0xFF : 0x99);
+            playPauseDrawable.draw(canvas);
         }
-        final int size = dp(PLAY_ICON_DP);
-        iconBounds.set((int) (r.centerX() - size / 2f), (int) (r.centerY() - size / 2f), (int) (r.centerX() + size / 2f), (int) (r.centerY() + size / 2f));
-        playPauseDrawable.setBounds(iconBounds);
-        playPauseDrawable.setAlpha(playEnabled ? 0xFF : 0x99);
-        playPauseDrawable.draw(canvas);
+        if (scaled) {
+            canvas.restore();
+        }
     }
 
     @Override

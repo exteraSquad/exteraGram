@@ -354,7 +354,7 @@ public class PlayerQueueView extends FrameLayout {
         this.colors = colors;
         selectorColor = ColorUtils.setAlphaComponent(colors.text, 0x14);
         fieldBackground.setCornerRadius(dp(HEADER_HEIGHT_DP / 2f));
-        fieldBackground.setColor(colors.surfaceContainer);
+        fieldBackground.setColor(colors.surfaceOverlay);
         if (searchField.getBackground() != fieldBackground) {
             searchField.setBackground(fieldBackground);
         }

@@ -140,6 +140,7 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
     private String currentDataQuery;
 
     private static SpannableStringBuilder[] arrowSpan = new SpannableStringBuilder[3];
+    private static float arrowSpanDensity;
 
     private int photoViewerClassGuid;
 
@@ -492,6 +493,10 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
                 return getString(R.string.SponsoredMessage2);
             }
         }
+        if (arrowSpanDensity != AndroidUtilities.density) {
+            arrowSpan[0] = arrowSpan[1] = arrowSpan[2] = null;
+            arrowSpanDensity = AndroidUtilities.density;
+        }
         if (arrowSpan[arrowType] == null) {
             arrowSpan[arrowType] = new SpannableStringBuilder(">");
             int resId;
@@ -506,7 +511,7 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
             }
             Drawable arrowDrawable = ContextCompat.getDrawable(ApplicationLoader.applicationContext, resId).mutate();
             ColoredImageSpan span = new ColoredImageSpan(arrowDrawable, arrowType == 0 ? ColoredImageSpan.ALIGN_CENTER : ColoredImageSpan.ALIGN_BASELINE);
-//            arrowDrawable.setBounds(0, 0, AndroidUtilities.dp(13), AndroidUtilities.dp(13));
+            span.setSize(AndroidUtilities.dp(arrowType == 0 ? 14 : 16));
             if (arrowType == 1 || arrowType == 2) {
                 span.setScale(.85f);
             }

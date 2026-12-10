@@ -15,6 +15,7 @@
 package com.exteragram.messenger.player;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
+import static org.telegram.messenger.AndroidUtilities.dpf2;
 import static org.telegram.messenger.AndroidUtilities.lerp;
 import static org.telegram.messenger.LocaleController.formatString;
 import static org.telegram.messenger.LocaleController.getString;
@@ -184,6 +185,28 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
     private static final float TOOLBAR_LIFT_FRACTION = 0.25f;
     private static final int MAX_TOOLBAR_LIFT_DP = 12;
     private static final float LANDSCAPE_STAGE_FRACTION = 0.5f;
+    private static final int LANDSCAPE_MIN_WIDTH_DP = 560;
+    private static final int LANDSCAPE_MIN_PANE_DP = 348;
+    private static final int LANDSCAPE_MIN_STAGE_DP = 200;
+    private static final int PORTRAIT_MIN_COVER_DP = 112;
+    private static final int COMPACT_HEADER_HEIGHT_DP = 48;
+    private static final int COMPACT_TOOLBAR_HEIGHT_DP = 52;
+    private static final int COMPACT_TOOLBAR_MIN_HEIGHT_DP = 48;
+    private static final int COMPACT_TOOLBAR_SHORT_HEIGHT_DP = 330;
+    private static final int COMPACT_COVER_MAX_DP = 104;
+    private static final float COMPACT_COVER_WIDTH_FRACTION = 0.27f;
+    private static final int COMPACT_HERO_GAP_DP = 14;
+    private static final int COMPACT_HERO_VERTICAL_PAD_DP = 16;
+    private static final int COMPACT_MIN_HERO_VERTICAL_PAD_DP = 12;
+    private static final int COMPACT_STAGE_TOP_GAP_DP = 4;
+    private static final int COMPACT_STAGE_BOTTOM_GAP_DP = 8;
+    private static final int COMPACT_TOOLBAR_GAP_DP = 6;
+    private static final int COMPACT_TRANSPORT_GAP_DP = 8;
+    private static final int COMPACT_TIMES_GAP_DP = 12;
+    private static final int COMPACT_CONTROLS_MIN_HEIGHT_DP = 44;
+    private static final int COMPACT_MODE_SEGMENT_WIDTH_DP = 52;
+    private static final int COMPACT_SPEED_BUTTON_WIDTH_DP = 54;
+    private static final int TOOLBAR_COMPACT_THRESHOLD_DP = 216;
     private static final int SEEK_TOUCH_HALF_DP = 24;
     private static final int SEEK_PLATE_SHIFT_DP = 15;
     private static final int SEEK_PLATE_GAP_DP = 8;
@@ -804,7 +827,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
     private static void applyModeSegment(ImageView view, ExpressiveStateDrawable background, PlayerColors c) {
         final int content = ColorUtils.blendARGB(c.icon, c.onAccent, background.getSelectProgress());
         setIconTint(view, background, content);
-        background.setColors(content, c.surfaceContainer).setSelectedContainerColor(c.accent);
+        background.setColors(content, c.surfaceOverlay).setSelectedContainerColor(c.accent);
     }
 
     private ImageView createIconButton(Context context, int iconRes, ExpressiveStateDrawable background) {
@@ -1036,7 +1059,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         hint.setBgColor(colors.text);
         hint.setTextColor(colors.background);
         hint.setPadding(dp(SIDE_DP), 0, dp(SIDE_DP), 0);
-        hint.setJointPx(0f, dp(SPEED_BUTTON_WIDTH_DP) / 2f);
+        hint.setJointPx(0f, speedButton.getWidth() / 2f);
         hint.setDuration(3500);
         hint.setOnHiddenListener(() -> {
             AndroidUtilities.removeFromParent(hint);
@@ -1611,7 +1634,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
     }
 
     private boolean isCanvasRole(int role) {
-        if (playerLayout.landscape) {
+        if (playerLayout.landscape || playerLayout.compact) {
             return false;
         }
         if (canvasBackground.hasFrame(role)) {
@@ -1955,7 +1978,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         profileButton.setContentDescription(getString(inProfile ? R.string.AudioRemoveFromProfile : R.string.AudioAddToProfile));
         profileButton.setEnabled(!actions.isProfileIdsLoading());
         final boolean visible = messageObject != null && !noforwards && messageObject.getDocument() != null && !PlayerActions.isServiceTrack(messageObject);
-        profileButton.setVisibility(visible ? View.VISIBLE : View.GONE);
+        profileButton.setVisibility(visible ? (profileButton.getAlpha() < 0.01f ? View.INVISIBLE : View.VISIBLE) : View.GONE);
         updateToggleColors();
     }
 
@@ -2214,12 +2237,12 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         final float c = 1f - (1f - m) * (1f - canvasTitleProgress);
         final float compactLeft = layout.paneLeft + dp(SIDE_DP);
         final float compactSize = layout.compactCoverSize;
-        final float hide = layout.keyboardLayout ? m : 0f;
-        final float coverLeft = lerp(layout.coverLeft, compactLeft, m);
-        final float coverTop = lerp(layout.coverTop, layout.titleTop, m);
-        final float coverSize = lerp(layout.coverSize, compactSize, m);
-        final float coverRadius = lerp(dp(COVER_RADIUS_DP), dp(COMPACT_COVER_RADIUS_DP), m);
-        coverView.setCoverRect(coverLeft, coverTop, coverSize, coverRadius, m);
+        final float hide = layout.keyboardLayout || layout.compact ? m : 0f;
+        final float coverLeft = layout.compact ? layout.coverLeft : lerp(layout.coverLeft, compactLeft, m);
+        final float coverTop = layout.compact ? layout.coverTop : lerp(layout.coverTop, layout.titleTop, m);
+        final float coverSize = layout.compact ? layout.coverSize : lerp(layout.coverSize, compactSize, m);
+        final float coverRadius = layout.compact ? layout.coverRadius : lerp(layout.coverRadius, dpf2(COMPACT_COVER_RADIUS_DP), m);
+        coverView.setCoverRect(coverLeft, coverTop, coverSize, coverRadius, layout.compact ? 1f : m);
         final float immersiveShift = getImmersiveShift();
         canvasBackground.setScrimShift(immersiveShift);
         final float hidden = 1f - Utilities.clamp01(immersiveProgress);
@@ -2230,7 +2253,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         coverView.setHideProgress(hide);
 
         final float textAlpha = 1f - hide;
-        final float shift = (compactSize + dp(COMPACT_TEXT_GAP_DP)) * c;
+        final float shift = layout.compact ? layout.coverSize + dp(COMPACT_HERO_GAP_DP) : (compactSize + dp(COMPACT_TEXT_GAP_DP)) * c;
         final int shiftPx = Math.round(shift);
         setWidth(titleView, layout.textWidth - shiftPx);
         titleView.setTranslationX(shift);
@@ -2242,33 +2265,28 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         artistView.setTranslationY(immersiveShift);
         artistView.setAlpha(textAlpha);
         artistView.setVisibility(textAlpha < 0.01f ? View.INVISIBLE : View.VISIBLE);
-        profileButton.setTranslationY(immersiveShift);
-        profileButton.setAlpha(textAlpha);
+        setPanel(profileButton, textAlpha, immersiveShift);
 
         final float stageShift = dp(16);
         setPanel(lyricsView, lyricsAlpha * smooth(m), (1f - lyricsAlpha) * stageShift);
         setPanel(queueView, queueAlpha * smooth(m), (1f - queueAlpha) * stageShift);
 
-        setPanel(shuffleButton, hidden, hiddenShift);
-        setPanel(repeatButton, hidden, hiddenShift);
         final float toolbarAlpha = layout.keyboardLayout ? 0f : hidden;
         setPanel(speedButton, toolbarAlpha, hiddenShift);
         setPanel(lyricsButton, toolbarAlpha, hiddenShift);
         setPanel(queueButton, toolbarAlpha, hiddenShift);
-        final float bottomAlpha = layout.keyboardLayout ? 0f : 1f;
+        final float bottomAlpha = layout.keyboardLayout ? 0f : (layout.compact ? 1f - m : 1f);
+        setPanel(shuffleButton, bottomAlpha * hidden, hiddenShift);
+        setPanel(repeatButton, bottomAlpha * hidden, hiddenShift);
         setPanel(seekBar, bottomAlpha, immersiveShift);
         setPanel(timeView, bottomAlpha * hidden, immersiveShift);
         setPanel(durationView, bottomAlpha * hidden, immersiveShift);
         setPanel(controlsView, bottomAlpha * hidden, hiddenShift);
-        if (layout.keyboardLayout) {
-            setPanel(shuffleButton, 0f, 0);
-            setPanel(repeatButton, 0f, 0);
-        }
         layout.invalidate();
     }
 
     private boolean canBeImmersive() {
-        return canvasShown && mode == MODE_COVER && !playerLayout.landscape && !playerLayout.keyboardLayout;
+        return canvasShown && mode == MODE_COVER && !playerLayout.landscape && !playerLayout.compact && !playerLayout.keyboardLayout;
     }
 
     private void setImmersive(boolean value, boolean animated) {
@@ -2289,7 +2307,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
 
     private float getImmersiveShift() {
         final PlayerLayout layout = playerLayout;
-        final float target = layout.toolbarTop + dp(TOOLBAR_HEIGHT_DP) / 2f;
+        final float target = layout.toolbarTop + layout.toolbarHeight / 2f;
         return Math.max(0f, target - layout.lineCenter) * immersiveProgress;
     }
 
@@ -2505,9 +2523,12 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         int stageLeft;
         int stageWidth;
         boolean landscape;
+        boolean compact;
         float coverLeft;
         float coverTop;
         float coverSize;
+        float coverRadius;
+        int headerHeight;
         int headerBottom;
         int compactCoverSize;
         int textWidth;
@@ -2517,7 +2538,11 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         int lineCenter;
         int timesTop;
         int transportTop;
+        int controlsHeight;
         int toolbarTop;
+        int toolbarHeight;
+        int speedButtonWidth;
+        int modeSegmentWidth;
         int modeTop;
         boolean fullscreen;
         boolean keyboardLayout;
@@ -2603,11 +2628,12 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
             final boolean imeVisible = isImeVisible();
             keyboardLayout = imeVisible && mode == MODE_QUEUE;
             final boolean wasLandscape = landscape;
-            landscape = fullscreen && contentWidth > height;
-            if (wasLandscape != landscape) {
+            final boolean wasCompact = compact;
+            landscape = fullscreen && contentWidth > height && contentWidth >= dp(LANDSCAPE_MIN_WIDTH_DP);
+            computeGeometry(height - (imeVisible ? 0 : getNavigationBottomInset()));
+            if (wasLandscape != landscape || wasCompact != compact) {
                 post(MusicPlayerSheet.this::syncCanvas);
             }
-            computeGeometry(height - (imeVisible ? 0 : getNavigationBottomInset()));
             final int W = contentWidth;
             final int P = paneWidth;
             final int icon = dp(ICON_BUTTON_DP);
@@ -2628,10 +2654,10 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
             measureExact(durationView, dp(120), dp(TIMES_HEIGHT_DP));
             measureExact(shuffleButton, icon, icon);
             measureExact(repeatButton, icon, icon);
-            measureExact(controlsView, P - dp(SIDE_DP + ICON_BUTTON_DP + ICON_GAP_DP) * 2, dp(PlayerControlsView.getHeightDp()));
-            measureExact(speedButton, dp(SPEED_BUTTON_WIDTH_DP), dp(ACTION_BUTTON_DP));
-            measureExact(lyricsButton, dp(MODE_SEGMENT_WIDTH_DP), dp(MODE_SEGMENT_HEIGHT_DP));
-            measureExact(queueButton, dp(MODE_SEGMENT_WIDTH_DP), dp(MODE_SEGMENT_HEIGHT_DP));
+            measureExact(controlsView, P - dp(SIDE_DP + ICON_BUTTON_DP + ICON_GAP_DP) * 2, controlsHeight);
+            measureExact(speedButton, speedButtonWidth, dp(ACTION_BUTTON_DP));
+            measureExact(lyricsButton, modeSegmentWidth, dp(MODE_SEGMENT_HEIGHT_DP));
+            measureExact(queueButton, modeSegmentWidth, dp(MODE_SEGMENT_HEIGHT_DP));
             final int stageHeight = Math.max(dp(64), stageBottom - stageTop);
             measureExact(lyricsView, stageWidth, stageHeight);
             measureExact(queueView, stageWidth, stageHeight);
@@ -2640,7 +2666,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
             for (int i = 0, n = getChildCount(); i < n; i++) {
                 final View child = getChildAt(i);
                 if (child == speedHintView) {
-                    measureExact(child, paneWidth, toolbarTop + dp((TOOLBAR_HEIGHT_DP - SPEED_OUTLINE_HEIGHT_DP) / 2 - SPEED_HINT_GAP_DP));
+                    measureExact(child, paneWidth, toolbarTop + (toolbarHeight - dp(SPEED_OUTLINE_HEIGHT_DP)) / 2 - dp(SPEED_HINT_GAP_DP));
                 } else if (child.getVisibility() != GONE && !ownViews.contains(child)) {
                     measureChildWithMargins(child, foreignWidthSpec, 0, foreignHeightSpec, 0);
                 }
@@ -2670,25 +2696,44 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
             view.measure(MeasureSpec.makeMeasureSpec(Math.max(0, width), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(Math.max(0, height), MeasureSpec.EXACTLY));
         }
 
+        private void updateToolbarMetrics() {
+            final boolean narrow = paneWidth - dp(SIDE_DP) * 2 < dp(TOOLBAR_COMPACT_THRESHOLD_DP);
+            speedButtonWidth = dp(narrow ? COMPACT_SPEED_BUTTON_WIDTH_DP : SPEED_BUTTON_WIDTH_DP);
+            modeSegmentWidth = dp(narrow ? COMPACT_MODE_SEGMENT_WIDTH_DP : MODE_SEGMENT_WIDTH_DP);
+        }
+
         private void computeGeometry(int height) {
             if (landscape) {
+                compact = false;
                 computeLandscapeGeometry(height);
                 return;
             }
             paneLeft = stageLeft = contentLeft;
             paneWidth = stageWidth = contentWidth;
+            updateToolbarMetrics();
             final int W = contentWidth;
-            final int controlsHeight = dp(PlayerControlsView.getHeightDp());
-            headerBottom = contentTop + dp(HEADER_HEIGHT_DP);
-            stageTop = headerBottom + dp(COMPACT_GAP_DP);
-            final int fullCover = W - dp(SIDE_DP) * 2;
+            final int controlsAvailWidth = paneWidth - dp(SIDE_DP + ICON_BUTTON_DP + ICON_GAP_DP) * 2;
+            final float widthScale = PlayerControlsView.getScale(controlsAvailWidth, 0);
+            headerHeight = dp(HEADER_HEIGHT_DP);
+            toolbarHeight = dp(TOOLBAR_HEIGHT_DP);
+            controlsHeight = PlayerControlsView.getHeightPx(widthScale);
+            headerBottom = contentTop + headerHeight;
             final int coverTopMin = headerBottom + dp(COVER_GAP_DP);
             final int belowCover = controlsHeight + dp(TITLE_GAP_DP + TITLE_BLOCK_DP + SEEK_GAP_DP + SEEK_HANDLE_HALF_DP + TIMES_GAP_DP + TIMES_HEIGHT_DP + TRANSPORT_GAP_DP + TOOLBAR_GAP_DP);
-            final int toolbarBottom = height - dp(BOTTOM_PADDING_DP + TOOLBAR_HEIGHT_DP);
+            final int toolbarBottom = height - dp(BOTTOM_PADDING_DP) - toolbarHeight;
+            if (toolbarBottom - belowCover - coverTopMin < dp(PORTRAIT_MIN_COVER_DP)) {
+                compact = true;
+                computeCompactGeometry(height, controlsAvailWidth);
+                return;
+            }
+            compact = false;
+            stageTop = headerBottom + dp(COMPACT_GAP_DP);
+            final int fullCover = W - dp(SIDE_DP) * 2;
             final float slack = Math.max(0, toolbarBottom - coverTopMin - belowCover - fullCover);
             toolbarTop = Math.round(toolbarBottom - Math.min(slack * TOOLBAR_LIFT_FRACTION, dp(MAX_TOOLBAR_LIFT_DP)));
             coverSize = Math.max(0, Math.min(fullCover, toolbarTop - belowCover - coverTopMin));
             coverLeft = contentLeft + (W - coverSize) / 2f;
+            coverRadius = dpf2(COVER_RADIUS_DP);
             int extra = Math.max(0, toolbarTop - Math.round(coverTopMin + coverSize) - belowCover);
             final int transportExtra = Math.min(extra, dp(TRANSPORT_GAP_EXTRA_DP));
             extra -= transportExtra;
@@ -2702,21 +2747,65 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
             stageBottom = keyboardLayout ? height - dp(STAGE_BOTTOM_GAP_DP) : titleTop - dp(STAGE_BOTTOM_GAP_DP);
         }
 
+        private void computeCompactGeometry(int height, int controlsAvailWidth) {
+            headerHeight = dp(COMPACT_HEADER_HEIGHT_DP);
+            headerBottom = contentTop + headerHeight;
+            final int bottom = height - dp(BOTTOM_PADDING_DP);
+            toolbarHeight = height - contentTop < dp(COMPACT_TOOLBAR_SHORT_HEIGHT_DP) ? dp(COMPACT_TOOLBAR_MIN_HEIGHT_DP) : dp(COMPACT_TOOLBAR_HEIGHT_DP);
+            toolbarTop = bottom - toolbarHeight;
+            final int fixedGaps = dp(COMPACT_TOOLBAR_GAP_DP + COMPACT_TRANSPORT_GAP_DP + TIMES_HEIGHT_DP + COMPACT_TIMES_GAP_DP + SEEK_HANDLE_HALF_DP);
+            final int minHero = dp(TITLE_BLOCK_DP + COMPACT_MIN_HERO_VERTICAL_PAD_DP);
+            final int maxControlsHeight = Math.max(dp(COMPACT_CONTROLS_MIN_HEIGHT_DP), toolbarTop - headerBottom - fixedGaps - minHero);
+            controlsHeight = PlayerControlsView.getHeightPx(PlayerControlsView.getScale(controlsAvailWidth, maxControlsHeight));
+            transportTop = toolbarTop - dp(COMPACT_TOOLBAR_GAP_DP) - controlsHeight;
+            timesTop = transportTop - dp(COMPACT_TRANSPORT_GAP_DP) - dp(TIMES_HEIGHT_DP);
+            lineCenter = timesTop - dp(COMPACT_TIMES_GAP_DP);
+            final int seekTop = lineCenter - dp(SEEK_HANDLE_HALF_DP);
+            final int heroSpace = Math.max(dp(TITLE_BLOCK_DP), seekTop - headerBottom);
+            final int coverAvail = heroSpace - dp(COMPACT_HERO_VERTICAL_PAD_DP);
+            final int maxCoverByWidth = Math.round(contentWidth * COMPACT_COVER_WIDTH_FRACTION);
+            coverSize = Utilities.clamp(Math.min(coverAvail, maxCoverByWidth), dp(COMPACT_COVER_MAX_DP), dp(TITLE_BLOCK_DP));
+            coverLeft = contentLeft + dp(SIDE_DP);
+            coverTop = headerBottom + (heroSpace - coverSize) / 2f;
+            coverRadius = Math.min(dpf2(COVER_RADIUS_DP), Math.max(dpf2(COMPACT_COVER_RADIUS_DP), coverSize * 0.2f));
+            titleTop = Math.round(coverTop + (coverSize - dp(TITLE_BLOCK_DP)) / 2f);
+            compactCoverSize = dp(TITLE_BLOCK_DP);
+            stageTop = headerBottom + dp(COMPACT_STAGE_TOP_GAP_DP);
+            stageBottom = keyboardLayout ? height - dp(STAGE_BOTTOM_GAP_DP) : toolbarTop - dp(COMPACT_STAGE_BOTTOM_GAP_DP);
+        }
+
         private void computeLandscapeGeometry(int height) {
-            final int stagePaneWidth = Math.round(contentWidth * LANDSCAPE_STAGE_FRACTION);
+            final int stagePaneWidth = Math.max(dp(LANDSCAPE_MIN_STAGE_DP), Math.min(Math.round(contentWidth * LANDSCAPE_STAGE_FRACTION), contentWidth - dp(LANDSCAPE_MIN_PANE_DP)));
             paneLeft = contentLeft + stagePaneWidth;
             paneWidth = contentWidth - stagePaneWidth;
             stageLeft = contentLeft;
             stageWidth = keyboardLayout ? contentWidth : stagePaneWidth;
-            final int controlsHeight = dp(PlayerControlsView.getHeightDp());
-            headerBottom = contentTop + dp(HEADER_HEIGHT_DP);
-            stageTop = headerBottom + dp(COMPACT_GAP_DP);
+            updateToolbarMetrics();
+            final int controlsAvailWidth = paneWidth - dp(SIDE_DP + ICON_BUTTON_DP + ICON_GAP_DP) * 2;
+            final int defaultControlsHeight = PlayerControlsView.getHeightPx(PlayerControlsView.getScale(controlsAvailWidth, 0));
+            final int defaultTotal = dp(HEADER_HEIGHT_DP + TITLE_BLOCK_DP + SEEK_GAP_DP + SEEK_HANDLE_HALF_DP + TIMES_GAP_DP + TIMES_HEIGHT_DP + TRANSPORT_GAP_DP + TOOLBAR_GAP_DP + TOOLBAR_HEIGHT_DP + BOTTOM_PADDING_DP) + defaultControlsHeight;
+            final boolean tight = height - contentTop < defaultTotal;
+            headerHeight = dp(tight ? COMPACT_HEADER_HEIGHT_DP : HEADER_HEIGHT_DP);
+            toolbarHeight = dp(tight ? COMPACT_TOOLBAR_MIN_HEIGHT_DP : TOOLBAR_HEIGHT_DP);
+            final int seekGap = dp(tight ? COMPACT_TIMES_GAP_DP : SEEK_GAP_DP);
+            final int timesGap = dp(tight ? COMPACT_TIMES_GAP_DP : TIMES_GAP_DP);
+            final int transportGap = dp(tight ? COMPACT_TRANSPORT_GAP_DP : TRANSPORT_GAP_DP);
+            final int toolbarGap = dp(tight ? COMPACT_TOOLBAR_GAP_DP : TOOLBAR_GAP_DP);
+            headerBottom = contentTop + headerHeight;
+            stageTop = headerBottom + dp(tight ? COMPACT_STAGE_TOP_GAP_DP : COMPACT_GAP_DP);
             final int bottom = height - dp(BOTTOM_PADDING_DP);
-            toolbarTop = bottom - dp(TOOLBAR_HEIGHT_DP);
-            transportTop = toolbarTop - dp(TOOLBAR_GAP_DP) - controlsHeight;
-            timesTop = transportTop - dp(TRANSPORT_GAP_DP) - dp(TIMES_HEIGHT_DP);
-            lineCenter = timesTop - dp(TIMES_GAP_DP);
-            titleTop = lineCenter - dp(SEEK_HANDLE_HALF_DP + SEEK_GAP_DP + TITLE_BLOCK_DP);
+            toolbarTop = bottom - toolbarHeight;
+            if (tight) {
+                final int fixedRight = dp(TITLE_BLOCK_DP + SEEK_HANDLE_HALF_DP + TIMES_HEIGHT_DP) + seekGap + timesGap + transportGap + toolbarGap;
+                final int maxControlsHeight = Math.max(dp(COMPACT_CONTROLS_MIN_HEIGHT_DP), toolbarTop - headerBottom - fixedRight);
+                controlsHeight = PlayerControlsView.getHeightPx(PlayerControlsView.getScale(controlsAvailWidth, maxControlsHeight));
+            } else {
+                controlsHeight = defaultControlsHeight;
+            }
+            transportTop = toolbarTop - toolbarGap - controlsHeight;
+            timesTop = transportTop - transportGap - dp(TIMES_HEIGHT_DP);
+            lineCenter = timesTop - timesGap;
+            titleTop = lineCenter - dp(SEEK_HANDLE_HALF_DP) - seekGap - dp(TITLE_BLOCK_DP);
             final int lift = Math.max(0, (titleTop - headerBottom) / 2);
             titleTop -= lift;
             lineCenter -= lift;
@@ -2727,6 +2816,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
             coverSize = Math.max(0, Math.min(stagePaneWidth - dp(SIDE_DP) * 2, coverArea - dp(COVER_GAP_DP)));
             coverLeft = contentLeft + (stagePaneWidth - coverSize) / 2f;
             coverTop = headerBottom + (coverArea - coverSize) / 2f;
+            coverRadius = dpf2(COVER_RADIUS_DP);
             compactCoverSize = dp(TITLE_BLOCK_DP);
             stageBottom = height - dp(STAGE_BOTTOM_GAP_DP);
         }
@@ -2739,15 +2829,15 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
             final int left = paneLeft + dp(SIDE_DP);
             final int right = paneLeft + paneWidth - dp(SIDE_DP);
             final int icon = dp(ICON_BUTTON_DP);
-            final int headerButtonTop = contentTop + (dp(HEADER_HEIGHT_DP) - icon) / 2;
+            final int headerButtonTop = contentTop + (headerHeight - icon) / 2;
             place(collapseButton, headerLeft, headerButtonTop);
             place(moreButton, headerRight - icon, headerButtonTop);
             final int textLeft = headerLeft + icon + dp(ICON_GAP_DP);
             if (headerSubtitle.getVisibility() == GONE) {
-                place(headerTitle, textLeft, contentTop + (dp(HEADER_HEIGHT_DP) - headerTitle.getMeasuredHeight()) / 2);
+                place(headerTitle, textLeft, contentTop + (headerHeight - headerTitle.getMeasuredHeight()) / 2);
             } else {
                 final int block = headerTitle.getMeasuredHeight() + headerSubtitle.getMeasuredHeight();
-                final int textTop = contentTop + (dp(HEADER_HEIGHT_DP) - block) / 2;
+                final int textTop = contentTop + (headerHeight - block) / 2;
                 place(headerTitle, textLeft, textTop);
                 place(headerSubtitle, textLeft, textTop + headerTitle.getMeasuredHeight());
             }
@@ -2762,10 +2852,10 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
             place(shuffleButton, left, sideTop);
             place(repeatButton, right - icon, sideTop);
             place(controlsView, left + icon + dp(ICON_GAP_DP), transportTop);
-            modeTop = toolbarTop + (dp(TOOLBAR_HEIGHT_DP) - dp(MODE_SEGMENT_HEIGHT_DP)) / 2;
+            modeTop = toolbarTop + (toolbarHeight - dp(MODE_SEGMENT_HEIGHT_DP)) / 2;
             layoutModeSegments();
             final int action = dp(ACTION_BUTTON_DP);
-            final int actionTop = toolbarTop + (dp(TOOLBAR_HEIGHT_DP) - action) / 2;
+            final int actionTop = toolbarTop + (toolbarHeight - action) / 2;
             place(speedButton, left, actionTop);
             if (speedHintView != null) {
                 place(speedHintView, paneLeft, 0);
@@ -2778,8 +2868,8 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         void layoutModeSegments() {
             final int right = paneLeft + paneWidth - dp(SIDE_DP);
             final int height = dp(MODE_SEGMENT_HEIGHT_DP);
-            final int lyricsWidth = dp(MODE_SEGMENT_WIDTH_DP) + Math.round(dp(MODE_PRESS_GROWTH_DP) * Math.max(0, lyricsBackground.getPressProgress()));
-            final int queueWidth = dp(MODE_SEGMENT_WIDTH_DP) + Math.round(dp(MODE_PRESS_GROWTH_DP) * Math.max(0, queueBackground.getPressProgress()));
+            final int lyricsWidth = modeSegmentWidth + Math.round(dp(MODE_PRESS_GROWTH_DP) * Math.max(0, lyricsBackground.getPressProgress()));
+            final int queueWidth = modeSegmentWidth + Math.round(dp(MODE_PRESS_GROWTH_DP) * Math.max(0, queueBackground.getPressProgress()));
             queueButton.layout(right - queueWidth, modeTop, right, modeTop + height);
             final int lyricsRight = right - queueWidth - dp(MODE_SEGMENT_GAP_DP);
             lyricsButton.layout(lyricsRight - lyricsWidth, modeTop, lyricsRight, modeTop + height);

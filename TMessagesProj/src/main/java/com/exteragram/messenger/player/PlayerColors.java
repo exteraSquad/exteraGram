@@ -55,6 +55,7 @@ public final class PlayerColors {
 
     public int background;
     public int surfaceContainer;
+    public int surfaceOverlay;
     public int text;
     public int textSecondary;
     public int icon;
@@ -79,6 +80,7 @@ public final class PlayerColors {
     public void set(PlayerColors o) {
         background = o.background;
         surfaceContainer = o.surfaceContainer;
+        surfaceOverlay = o.surfaceOverlay;
         text = o.text;
         textSecondary = o.textSecondary;
         icon = o.icon;
@@ -98,6 +100,7 @@ public final class PlayerColors {
     public void blend(PlayerColors from, PlayerColors to, float t) {
         background = ColorUtils.blendARGB(from.background, to.background, t);
         surfaceContainer = ColorUtils.blendARGB(from.surfaceContainer, to.surfaceContainer, t);
+        surfaceOverlay = ColorUtils.blendARGB(from.surfaceOverlay, to.surfaceOverlay, t);
         text = ColorUtils.blendARGB(from.text, to.text, t);
         textSecondary = ColorUtils.blendARGB(from.textSecondary, to.textSecondary, t);
         icon = ColorUtils.blendARGB(from.icon, to.icon, t);
@@ -117,7 +120,7 @@ public final class PlayerColors {
     }
 
     public boolean equalsTo(PlayerColors o) {
-        return o != null && background == o.background && surfaceContainer == o.surfaceContainer && text == o.text
+        return o != null && background == o.background && surfaceContainer == o.surfaceContainer && surfaceOverlay == o.surfaceOverlay && text == o.text
                 && textSecondary == o.textSecondary && icon == o.icon && accent == o.accent && onAccent == o.onAccent
                 && tonal == o.tonal && onTonal == o.onTonal && wave == o.wave && track == o.track && buffer == o.buffer
                 && divider == o.divider && Arrays.equals(glow, o.glow) && dark == o.dark;
@@ -144,6 +147,7 @@ public final class PlayerColors {
         c.track = Theme.getColor(Theme.key_player_progressBackground, resourcesProvider);
         c.buffer = ColorUtils.blendARGB(c.track, c.wave, 0.35f);
         c.surfaceContainer = withTone(c.background, c.dark ? 16f : 94f, 8.0);
+        c.surfaceOverlay = ColorUtils.setAlphaComponent(c.text, c.dark ? 0x18 : 0x12);
         c.divider = ColorUtils.setAlphaComponent(c.textSecondary, 0x24);
         c.setGlow(c.accent);
         return c;
@@ -157,6 +161,7 @@ public final class PlayerColors {
         c.background = withTone(seed, dark ? 10f : 98f, 6.0);
         c.surfaceContainer = withTone(seed, dark ? 17f : 93f, 8.0);
         c.text = withTone(seed, dark ? 93f : 10f, 4.0);
+        c.surfaceOverlay = ColorUtils.setAlphaComponent(c.text, dark ? 0x18 : 0x12);
         c.textSecondary = withTone(seed, dark ? 70f : 44f, 10.0);
         c.icon = withTone(seed, dark ? 90f : 14f, 8.0);
         c.accent = roles.getAccent();
