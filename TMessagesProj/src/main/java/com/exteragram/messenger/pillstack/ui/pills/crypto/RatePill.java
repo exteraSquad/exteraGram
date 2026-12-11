@@ -55,7 +55,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 @SuppressLint("ViewConstructor")
-public abstract class RatePill extends BasePill implements NotificationCenter.NotificationCenterDelegate {
+public abstract class RatePill extends BasePill {
 
     public static final class RateCache {
         private final AtomicReference<String> cachedPrice = new AtomicReference<>();
@@ -106,6 +106,14 @@ public abstract class RatePill extends BasePill implements NotificationCenter.No
         if (price != null) {
             setData(price, false);
         }
+
+        NotificationCenter.getGlobalInstance().listen(this, NotificationCenter.pillStackSettingsChanged, args -> {
+            if (!PillStackConfig.shouldUpdatePill(args, getPillId()) || !getTargetSelection().equals(PillStackCurrencies.TARGET_AUTO)) {
+                return;
+            }
+            PillStackConfig.checkAndClearPendingUpdate(getPillId());
+            onUpdateData(true);
+        });
     }
 
     @Override
@@ -115,29 +123,6 @@ public abstract class RatePill extends BasePill implements NotificationCenter.No
             return;
         }
         onPillLongClicked();
-    }
-
-    @Override
-    protected void onAttachedToWindow() {
-        super.onAttachedToWindow();
-        NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.pillStackSettingsChanged);
-    }
-
-    @Override
-    protected void onDetachedFromWindow() {
-        super.onDetachedFromWindow();
-        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.pillStackSettingsChanged);
-    }
-
-    @Override
-    public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == NotificationCenter.pillStackSettingsChanged) {
-            if (!PillStackConfig.shouldUpdatePill(args, getPillId()) || !getTargetSelection().equals(PillStackCurrencies.TARGET_AUTO)) {
-                return;
-            }
-            PillStackConfig.checkAndClearPendingUpdate(getPillId());
-            onUpdateData(true);
-        }
     }
 
     @Override

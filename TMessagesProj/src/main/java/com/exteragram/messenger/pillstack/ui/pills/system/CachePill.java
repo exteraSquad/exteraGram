@@ -60,7 +60,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.telegram.messenger.NotificationCenter;
 
 @SuppressLint("ViewConstructor")
-public class CachePill extends BasePill implements NotificationCenter.NotificationCenterDelegate {
+public class CachePill extends BasePill {
 
     private final ImageView iconView;
     private final AnimatedTextView textView;
@@ -104,6 +104,14 @@ public class CachePill extends BasePill implements NotificationCenter.Notificati
             iconView.setVisibility(GONE);
             textView.setVisibility(GONE);
         }
+
+        NotificationCenter.getGlobalInstance().listen(this, NotificationCenter.pillStackSettingsChanged, args -> {
+            if (!PillStackConfig.shouldUpdatePill(args, getPillId())) {
+                return;
+            }
+            PillStackConfig.checkAndClearPendingUpdate(getPillId());
+            onUpdateData(true);
+        });
     }
 
     @Override
@@ -160,29 +168,6 @@ public class CachePill extends BasePill implements NotificationCenter.Notificati
         iconView.setVisibility(VISIBLE);
         textView.setVisibility(VISIBLE);
         markDataUpdated();
-    }
-
-    @Override
-    protected void onAttachedToWindow() {
-        super.onAttachedToWindow();
-        NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.pillStackSettingsChanged);
-    }
-
-    @Override
-    protected void onDetachedFromWindow() {
-        super.onDetachedFromWindow();
-        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.pillStackSettingsChanged);
-    }
-
-    @Override
-    public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == NotificationCenter.pillStackSettingsChanged) {
-            if (!PillStackConfig.shouldUpdatePill(args, getPillId())) {
-                return;
-            }
-            PillStackConfig.checkAndClearPendingUpdate(getPillId());
-            onUpdateData(true);
-        }
     }
 
     @Override

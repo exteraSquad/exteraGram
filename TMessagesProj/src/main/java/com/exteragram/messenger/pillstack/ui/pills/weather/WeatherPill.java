@@ -46,7 +46,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.ui.Stories.recorder.Weather;
 
 @SuppressLint("ViewConstructor")
-public class WeatherPill extends BasePill implements NotificationCenter.NotificationCenterDelegate {
+public class WeatherPill extends BasePill {
 
     private final ImageView iconView;
     private final AnimatedTextView textView;
@@ -83,6 +83,14 @@ public class WeatherPill extends BasePill implements NotificationCenter.Notifica
         if (cached != null) {
             setData(cached, false);
         }
+
+        NotificationCenter.getGlobalInstance().listen(this, NotificationCenter.pillStackSettingsChanged, args -> {
+            if (!PillStackConfig.shouldUpdatePill(args, getPillId())) {
+                return;
+            }
+            PillStackConfig.checkAndClearPendingUpdate(getPillId());
+            onUpdateData(true);
+        });
     }
 
     @Override
@@ -147,29 +155,6 @@ public class WeatherPill extends BasePill implements NotificationCenter.Notifica
                 postDelayed(() -> setErrorState(true), 300);
             }
         });
-    }
-
-    @Override
-    protected void onAttachedToWindow() {
-        super.onAttachedToWindow();
-        NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.pillStackSettingsChanged);
-    }
-
-    @Override
-    protected void onDetachedFromWindow() {
-        super.onDetachedFromWindow();
-        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.pillStackSettingsChanged);
-    }
-
-    @Override
-    public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == NotificationCenter.pillStackSettingsChanged) {
-            if (!PillStackConfig.shouldUpdatePill(args, getPillId())) {
-                return;
-            }
-            PillStackConfig.checkAndClearPendingUpdate(getPillId());
-            onUpdateData(true);
-        }
     }
 
     private void setLocationState(int textResId, boolean animate) {
