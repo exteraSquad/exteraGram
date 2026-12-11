@@ -247,22 +247,20 @@ public class CameraXSession {
         this.isFrontface = isInitialFrontface;
         ListenableFuture<ProcessCameraProvider> providerFtr = ProcessCameraProvider.getInstance(context);
         providerFtr.addListener(() -> {
+            if (lifecycle.getLifecycle().getCurrentState() == Lifecycle.State.DESTROYED) {
+                return;
+            }
             try {
                 provider = providerFtr.get();
-
-                if (lifecycle.getLifecycle().getCurrentState() == Lifecycle.State.DESTROYED) {
-                    return;
-                }
-
                 isDualMode = isDualModeEnabled && supportsConcurrentFrontBackPair();
                 rebindCamera();
                 lifecycle.start();
-                if (onPreInit != null) {
-                    onPreInit.run();
-                }
             } catch (Exception e) {
                 FileLog.e(e);
                 isInitiated = false;
+            }
+            if (onPreInit != null && lifecycle.getLifecycle().getCurrentState() != Lifecycle.State.DESTROYED) {
+                onPreInit.run();
             }
         }, ContextCompat.getMainExecutor(context));
     }

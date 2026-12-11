@@ -311,6 +311,7 @@ final class RoundVideoCameraXController extends RoundVideoCamera {
         if (cameraXSession != session || !active) return;
         opening = false;
         if (!session.isReady()) {
+            closeCamera();
             reportError(new IllegalStateException("Unable to bind CameraX camera"));
             return;
         }
