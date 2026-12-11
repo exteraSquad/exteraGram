@@ -6154,7 +6154,10 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             long savedDialogId = message.getSavedDialogId();
             if (savedDialogId == selfId) {
                 return null;
-            } else if (savedDialogId != UserObject.ANONYMOUS) {
+            } else if (savedDialogId == UserObject.ANONYMOUS) {
+                String forwardedName = message.getForwardedName();
+                return !TextUtils.isEmpty(forwardedName) ? AndroidUtilities.escape(forwardedName.replace("\n", "")) : null;
+            } else {
                 if (message.messageOwner != null && message.messageOwner.fwd_from != null) {
                     long fwdId = DialogObject.getPeerDialogId(message.messageOwner.fwd_from.saved_from_id);
                     if (fwdId == 0) {
@@ -6182,8 +6185,6 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         if (currentDialogId == selfId) {
             if (fromUser != null) {
                 return AndroidUtilities.escape(UserObject.getFirstName(fromUser).replace("\n", ""));
-            } else if (!TextUtils.isEmpty(message.getForwardedName())) {
-                return AndroidUtilities.escape(message.getForwardedName().replace("\n", ""));
             } else if (fromChat != null) {
                 return AndroidUtilities.escape(fromChat.title.replace("\n", ""));
             }
