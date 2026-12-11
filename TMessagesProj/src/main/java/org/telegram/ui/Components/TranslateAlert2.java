@@ -1126,7 +1126,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
         return false;
     }
 
-    private class LoadingTextView extends TextView {
+    public static class LoadingTextView extends TextView {
 
         private final LinkPath path = new LinkPath(true);
         private final LoadingDrawable loadingDrawable = new LoadingDrawable();
