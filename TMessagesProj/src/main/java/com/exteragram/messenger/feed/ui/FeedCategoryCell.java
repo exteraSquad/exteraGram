@@ -20,14 +20,10 @@ import static org.telegram.messenger.LocaleController.getString;
 import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
-import android.graphics.PorterDuff;
-import android.graphics.PorterDuffColorFilter;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.LayerDrawable;
 import android.view.View;
 import android.widget.ImageView;
-
-import androidx.core.content.ContextCompat;
 
 import com.exteragram.messenger.feed.FeedConfig;
 
@@ -67,23 +63,17 @@ public class FeedCategoryCell extends TextCell {
         this.resourcesProvider = resourcesProvider;
         iconDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(imageView, dp(24));
         iconDrawable.setCurrentAccount(currentAccount);
-        placeholderDrawable = tinted(context, R.drawable.msg_folders);
-        reorderDrawable = tinted(context, R.drawable.list_reorder);
+        placeholderDrawable = Theme.getThemedDrawableByKey(context, R.drawable.msg_folders, Theme.key_windowBackgroundWhiteGrayIcon, resourcesProvider);
+        reorderDrawable = Theme.getThemedDrawableByKey(context, R.drawable.list_reorder, Theme.key_windowBackgroundWhiteGrayIcon, resourcesProvider);
 
-        shownDrawable = tinted(context, R.drawable.msg_view_file);
-        hiddenDrawable = tinted(context, R.drawable.menu_hide_gift);
+        shownDrawable = Theme.getThemedDrawableByKey(context, R.drawable.msg_view_file, Theme.key_windowBackgroundWhiteGrayIcon, resourcesProvider);
+        hiddenDrawable = Theme.getThemedDrawableByKey(context, R.drawable.menu_hide_gift, Theme.key_windowBackgroundWhiteGrayIcon, resourcesProvider);
         visibilityView = new ImageView(context);
         visibilityView.setScaleType(ImageView.ScaleType.CENTER);
         visibilityView.setImageDrawable(new LayerDrawable(new Drawable[]{shownDrawable, hiddenDrawable}));
         setHiddenProgress(0f);
         visibilityView.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector, resourcesProvider), Theme.RIPPLE_MASK_CIRCLE_20DP));
         addView(visibilityView);
-    }
-
-    private Drawable tinted(Context context, int resId) {
-        Drawable drawable = ContextCompat.getDrawable(context, resId).mutate();
-        drawable.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon, resourcesProvider), PorterDuff.Mode.MULTIPLY));
-        return drawable;
     }
 
     public void set(FeedConfig.Category category, boolean divider, View.OnClickListener onVisibilityClick) {
