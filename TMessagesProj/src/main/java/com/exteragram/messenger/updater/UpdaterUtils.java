@@ -66,8 +66,6 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 
 public class UpdaterUtils {
 
@@ -83,12 +81,12 @@ public class UpdaterUtils {
 
             TLRPC.TL_help_appUpdate update = parseUpdateResponse(res);
 
-            if (update.id > 0) {
+            if (update.id > 0 && update.document != null) {
                 callback.run(update, null);
             } else {
                 var error = new TLRPC.TL_error();
                 error.text = "NO_UPDATE_METADATA";
-                callback.run(update, error);
+                callback.run(null, error);
             }
         });
     }
@@ -99,7 +97,7 @@ public class UpdaterUtils {
         int documentId = -1, stickerId = -1, textId = -1;
 
         for (TLRPC.Message msg : res.messages) {
-            if (!(msg instanceof TLRPC.TL_message)) {
+            if (!(msg instanceof TLRPC.TL_message) || msg.message == null) {
                 continue;
             }
             if (msg.message.startsWith("update_test") && BadgesController.INSTANCE.isDeveloper()
@@ -123,9 +121,9 @@ public class UpdaterUtils {
                             case "can_not_skip" ->
                                     update.can_not_skip = Boolean.parseBoolean(value);
                             case "version" -> update.version = value;
-                            case "document" -> documentId = Integer.parseInt(value);
-                            case "sticker" -> stickerId = Integer.parseInt(value);
-                            case "text" -> textId = Integer.parseInt(value);
+                            case "document" -> documentId = Utilities.parseInt(value);
+                            case "sticker" -> stickerId = Utilities.parseInt(value);
+                            case "text" -> textId = Utilities.parseInt(value);
                         }
                     }
                 }
@@ -145,10 +143,16 @@ public class UpdaterUtils {
             }
             if (msg.media != null) {
                 TLRPC.Document document = msg.media.getDocument();
-                if (msg.id == documentId && !document.attributes.isEmpty() && document.attributes.get(0).file_name.endsWith(".apk")) {
-                    update.document = document;
-                    update.flags |= 2;
+                if (document == null) {
                     continue;
+                }
+                if (msg.id == documentId) {
+                    String fileName = FileLoader.getDocumentFileName(document);
+                    if (fileName != null && fileName.endsWith(".apk")) {
+                        update.document = document;
+                        update.flags |= 2;
+                        continue;
+                    }
                 }
                 if (msg.id == stickerId && MessageObject.isStickerDocument(document)) {
                     update.sticker = document;
@@ -176,18 +180,25 @@ public class UpdaterUtils {
         }
         showInstallDialog(context);
         Utilities.globalQueue.postRunnable(() -> {
-            var receiver = register(context, () -> {
-                if (dialog != null) {
-                    dialog.dismiss();
-                    dialog = null;
-                }
-            });
-            installApk(context, apk);
-            Intent intent = receiver.waitIntent();
-            if (intent != null) {
-                context.startActivity(intent);
+            var receiver = new InstallReceiver(context, ApplicationLoader.getApplicationId(), () -> AndroidUtilities.runOnUIThread(UpdaterUtils::dismissDialog));
+            try {
+                installApk(context, apk, receiver);
+            } catch (IOException | RuntimeException e) {
+                FileLog.e(e);
+                receiver.unregister();
+                handleInstallError(context, apk, e);
             }
         });
+    }
+
+    private static void dismissDialog() {
+        if (dialog != null) {
+            try {
+                dialog.dismiss();
+            } catch (Exception ignore) {
+            }
+            dialog = null;
+        }
     }
 
     private static void showInstallDialog(Activity context) {
@@ -227,7 +238,7 @@ public class UpdaterUtils {
         dialog.show();
     }
 
-    private static void installApk(Activity context, File apk) {
+    private static void installApk(Activity context, File apk, InstallReceiver receiver) throws IOException {
         var flag = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE;
         var action = UpdaterUtils.class.getName();
         var intent = new Intent(action).setPackage(context.getPackageName());
@@ -238,27 +249,35 @@ public class UpdaterUtils {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
         }
-        try (PackageInstaller.Session session = installer.openSession(installer.createSession(params))) {
+        int sessionId = installer.createSession(params);
+        try (PackageInstaller.Session session = installer.openSession(sessionId)) {
             try (OutputStream out = session.openWrite(apk.getName(), 0, apk.length());
                  FileInputStream in = new FileInputStream(apk)) {
                 transfer(in, out);
+                session.fsync(out);
             }
+            ContextCompat.registerReceiver(context, receiver, new IntentFilter(action), ContextCompat.RECEIVER_NOT_EXPORTED);
+            receiver.markRegistered();
             session.commit(pending.getIntentSender());
-        } catch (IOException e) {
-            FileLog.e(e);
-            handleInstallError(context, apk, e);
+        } catch (IOException | RuntimeException e) {
+            receiver.unregister();
+            try {
+                installer.abandonSession(sessionId);
+            } catch (Exception ignore) {
+            }
+            throw e;
         }
     }
 
-    private static void handleInstallError(Activity context, File apk, IOException e) {
+    private static void handleInstallError(Activity context, File apk, Exception e) {
         AndroidUtilities.runOnUIThread(() -> {
-            if (dialog != null) {
-                dialog.dismiss();
-                dialog = null;
+            dismissDialog();
+            if (context.isFinishing() || context.isDestroyed()) {
+                return;
             }
+            AlertsCreator.createSimpleAlert(context, LocaleController.getString(R.string.ErrorOccurred) + "\n" + e.getLocalizedMessage()).show();
+            AndroidUtilities.openForView(apk, "install.apk", "application/vnd.android.package-archive", context, null, false);
         });
-        AlertsCreator.createSimpleAlert(context, LocaleController.getString(R.string.ErrorOccurred) + "\n" + e.getLocalizedMessage()).show();
-        AndroidUtilities.openForView(apk, "install.apk", "application/vnd.android.package-archive", context, null, false);
     }
 
     private static void transfer(InputStream in, OutputStream out) throws IOException {
@@ -270,34 +289,48 @@ public class UpdaterUtils {
         }
     }
 
-    private static InstallReceiver register(Context context, Runnable onSuccess) {
-        var receiver = new InstallReceiver(context, ApplicationLoader.getApplicationId(), onSuccess);
-        ContextCompat.registerReceiver(context, receiver, new IntentFilter(UpdaterUtils.class.getName()), ContextCompat.RECEIVER_NOT_EXPORTED);
-        return receiver;
-    }
-
     private static class InstallReceiver extends BroadcastReceiver {
-        private final Context context;
+        private final Activity context;
         private final String packageName;
-        private final Runnable onSuccess;
-        private final CountDownLatch latch = new CountDownLatch(1);
-        private Intent intent = null;
+        private final Runnable onComplete;
+        private boolean registered;
 
-        private InstallReceiver(Context context, String packageName, Runnable onSuccess) {
+        private InstallReceiver(Activity context, String packageName, Runnable onComplete) {
             this.context = context;
             this.packageName = packageName;
-            this.onSuccess = onSuccess;
+            this.onComplete = onComplete;
+        }
+
+        private synchronized void markRegistered() {
+            registered = true;
+        }
+
+        private synchronized void unregister() {
+            if (!registered) {
+                return;
+            }
+            registered = false;
+            try {
+                context.unregisterReceiver(this);
+            } catch (IllegalArgumentException ignore) {
+            }
+        }
+
+        private void finish() {
+            unregister();
+            if (onComplete != null) {
+                onComplete.run();
+            }
         }
 
         @Override
         public void onReceive(Context c, Intent i) {
             if (Intent.ACTION_PACKAGE_ADDED.equals(i.getAction())) {
                 Uri data = i.getData();
-                if (data == null || onSuccess == null) return;
+                if (data == null) return;
                 String pkg = data.getSchemeSpecificPart();
-                if (pkg.equals(packageName)) {
-                    onSuccess.run();
-                    context.unregisterReceiver(this);
+                if (packageName.equals(pkg)) {
+                    finish();
                 }
                 return;
             }
@@ -309,7 +342,17 @@ public class UpdaterUtils {
             int status = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE_INVALID);
             switch (status) {
                 case PackageInstaller.STATUS_PENDING_USER_ACTION:
-                    intent = IntentCompat.getParcelableExtra(i, Intent.EXTRA_INTENT, Intent.class);
+                    Intent confirmIntent = IntentCompat.getParcelableExtra(i, Intent.EXTRA_INTENT, Intent.class);
+                    if (confirmIntent != null && !context.isFinishing() && !context.isDestroyed()) {
+                        try {
+                            context.startActivity(confirmIntent);
+                        } catch (Exception e) {
+                            FileLog.e(e);
+                            finish();
+                        }
+                    } else {
+                        finish();
+                    }
                     break;
                 case PackageInstaller.STATUS_FAILURE:
                 case PackageInstaller.STATUS_FAILURE_BLOCKED:
@@ -321,10 +364,8 @@ public class UpdaterUtils {
                 case PackageInstaller.STATUS_FAILURE_ABORTED:
                 case PackageInstaller.STATUS_SUCCESS:
                 default:
-                    if (onSuccess != null) onSuccess.run();
-                    context.unregisterReceiver(this);
+                    finish();
             }
-            latch.countDown();
         }
 
         private void handleFailure(Intent i) {
@@ -339,14 +380,6 @@ public class UpdaterUtils {
             if (context instanceof LaunchActivity) {
                 ((LaunchActivity) context).showBulletin(factory -> factory.createErrorBulletin(LocaleController.formatString(R.string.UpdateFailedToInstall, i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE))));
             }
-        }
-
-        public Intent waitIntent() {
-            try {
-                latch.await(5, TimeUnit.SECONDS);
-            } catch (Exception ignored) {
-            }
-            return intent;
         }
     }
 
