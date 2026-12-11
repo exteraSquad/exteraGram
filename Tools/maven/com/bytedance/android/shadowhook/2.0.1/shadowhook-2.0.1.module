@@ -26,11 +26,11 @@
         {
           "name": "shadowhook-2.0.1.aar",
           "url": "shadowhook-2.0.1.aar",
-          "size": 473153,
-          "sha512": "dca6fa28aaed5feadb269c2e53c8e12926f2ca1e1a1ec882eda280ffaba4716178bc12346cebb43ea46d97c2664e647e62cbc8f3011efad26d1591886eb18919",
-          "sha256": "76ebb3a1a10152f5468dab9e2df0c02c3a790c7ce3a9f625b69d7d5b0ea49137",
-          "sha1": "44002980dd988b0a1714926dc180d3f5fb8cece4",
-          "md5": "c17bf398de7efd70eb2f2aff46e9477d"
+          "size": 473222,
+          "sha512": "520161e0b2b14de0473c593846c71671a53a62fbcb87a9bfe0daf9ecacac3d465d95a094c2592acbc8de7fc93ba8575be010bfb57c6b00b226700fb6f26b12a9",
+          "sha256": "35fda51f9ce4bc0984e40b3b923fa26c79e7a3a217a3367e19848e86fc1d2cca",
+          "sha1": "69c3c5623ad109f5ef9dfc26cf2697f56d74d501",
+          "md5": "1f5040ec3589e2b0caaeb52c2b6182fd"
         }
       ]
     },
@@ -46,11 +46,11 @@
         {
           "name": "shadowhook-2.0.1.aar",
           "url": "shadowhook-2.0.1.aar",
-          "size": 473153,
-          "sha512": "dca6fa28aaed5feadb269c2e53c8e12926f2ca1e1a1ec882eda280ffaba4716178bc12346cebb43ea46d97c2664e647e62cbc8f3011efad26d1591886eb18919",
-          "sha256": "76ebb3a1a10152f5468dab9e2df0c02c3a790c7ce3a9f625b69d7d5b0ea49137",
-          "sha1": "44002980dd988b0a1714926dc180d3f5fb8cece4",
-          "md5": "c17bf398de7efd70eb2f2aff46e9477d"
+          "size": 473222,
+          "sha512": "520161e0b2b14de0473c593846c71671a53a62fbcb87a9bfe0daf9ecacac3d465d95a094c2592acbc8de7fc93ba8575be010bfb57c6b00b226700fb6f26b12a9",
+          "sha256": "35fda51f9ce4bc0984e40b3b923fa26c79e7a3a217a3367e19848e86fc1d2cca",
+          "sha1": "69c3c5623ad109f5ef9dfc26cf2697f56d74d501",
+          "md5": "1f5040ec3589e2b0caaeb52c2b6182fd"
         }
       ]
     },

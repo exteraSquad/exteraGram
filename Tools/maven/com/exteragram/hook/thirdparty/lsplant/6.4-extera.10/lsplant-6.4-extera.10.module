@@ -1,0 +1,98 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "com.exteragram.hook.thirdparty",
+    "module": "lsplant",
+    "version": "6.4-extera.10",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "8.14.2"
+    }
+  },
+  "variants": [
+    {
+      "name": "releaseVariantReleaseApiPublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api"
+      },
+      "files": [
+        {
+          "name": "lsplant-6.4-extera.10.aar",
+          "url": "lsplant-6.4-extera.10.aar",
+          "size": 11635170,
+          "sha512": "cdfe21f3c631669b154c397659e597255bd4f950c02465cfe8d9fd492372302d9ed9668fe51151e6c0571cd4094805f1e99f44c3dbe77f3581ab8ba7c458c06e",
+          "sha256": "25de3fd2da7b3603684df846de5b2bb1c6e3877fa0275bfa1298859cd672d295",
+          "sha1": "63d96f4eb31c60ca2537d2a9b6057933174b7c05",
+          "md5": "94f3bd7e4ed902179753fa7d1a845c56"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseRuntimePublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "lsplant-6.4-extera.10.aar",
+          "url": "lsplant-6.4-extera.10.aar",
+          "size": 11635170,
+          "sha512": "cdfe21f3c631669b154c397659e597255bd4f950c02465cfe8d9fd492372302d9ed9668fe51151e6c0571cd4094805f1e99f44c3dbe77f3581ab8ba7c458c06e",
+          "sha256": "25de3fd2da7b3603684df846de5b2bb1c6e3877fa0275bfa1298859cd672d295",
+          "sha1": "63d96f4eb31c60ca2537d2a9b6057933174b7c05",
+          "md5": "94f3bd7e4ed902179753fa7d1a845c56"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseSourcePublication",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "lsplant-6.4-extera.10-sources.jar",
+          "url": "lsplant-6.4-extera.10-sources.jar",
+          "size": 498176,
+          "sha512": "7001625e1a2879b36e0ff81858788ed28a9daed4dd01e0d32d34c92762ae6c8eb920832551bdd7cef7e3de8cebd3cc3544458c90c1ad18d00b9f71723c630977",
+          "sha256": "20124006f2d212c00d8faf916d35fecdfd089013069ae911deb913a7349f3720",
+          "sha1": "37e85868805449b7dc754cf1d3811669648bfef7",
+          "md5": "6a88de0437e0cbc70cb76e0d83610005"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseJavaDocPublication",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "javadoc",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "lsplant-6.4-extera.10-javadoc.jar",
+          "url": "lsplant-6.4-extera.10-javadoc.jar",
+          "size": 261,
+          "sha512": "1487e5a20c9e4d74f298e07c42e96a61be11b7a768c3fbc199ee138cd68e1fc2267d1cfe3f11f288acc05df755315344d052cc5f6f751f126ab4fe1caa5125ea",
+          "sha256": "c6deada2fac53b8ea6523dbda77597b128006674616f140f04df23264c6d1aa3",
+          "sha1": "2ad14aed781c4a73ed4dbb421966d408a0a06686",
+          "md5": "f43436d6bec321290f6af228ad602604"
+        }
+      ]
+    }
+  ]
+}
