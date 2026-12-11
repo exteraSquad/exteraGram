@@ -257,6 +257,9 @@ final class HtmlContext {
     }
 
     static String formatText(List<ExportData.TextPart> data, String internalLinksDomain, String relativeLinkBase) {
+        if (ExportParser.hasOverlaps(data)) {
+            return formatOverlappingText(data, internalLinksDomain, relativeLinkBase);
+        }
         StringBuilder result = new StringBuilder();
         for (ExportData.TextPart part : data) {
             String text = serializeString(part.text);
@@ -284,6 +287,153 @@ final class HtmlContext {
             });
         }
         return result.toString();
+    }
+
+    private static String formatOverlappingText(List<ExportData.TextPart> data, String internalLinksDomain, String relativeLinkBase) {
+        String fullText = ExportParser.plainText(data);
+        int textLength = fullText.length();
+        if (textLength == 0) {
+            return "";
+        }
+        ArrayList<ExportData.TextPart> styled = new ArrayList<>();
+        ArrayList<Integer> boundaries = new ArrayList<>();
+        boundaries.add(0);
+        boundaries.add(textLength);
+        for (ExportData.TextPart part : data) {
+            if (part.length <= 0 || part.offset < 0 || part.offset + part.length > textLength) {
+                continue;
+            }
+            if (!openTag(part, internalLinksDomain, relativeLinkBase).isEmpty()) {
+                styled.add(part);
+                boundaries.add(part.offset);
+                boundaries.add(part.offset + part.length);
+            }
+        }
+        if (styled.isEmpty()) {
+            return serializeString(fullText);
+        }
+        styled.sort((a, b) -> {
+            int c = Integer.compare(a.offset, b.offset);
+            if (c != 0) return c;
+            c = Integer.compare(b.length, a.length);
+            if (c != 0) return c;
+            return Integer.compare(nestingRank(a.type), nestingRank(b.type));
+        });
+        boundaries.sort(Integer::compareTo);
+        StringBuilder result = new StringBuilder();
+        ArrayList<ExportData.TextPart> openStack = new ArrayList<>();
+        int prevBoundary = 0;
+        for (int b = 1; b < boundaries.size(); b++) {
+            int segEnd = boundaries.get(b);
+            if (segEnd == prevBoundary) {
+                continue;
+            }
+            int segStart = prevBoundary;
+            prevBoundary = segEnd;
+            ArrayList<ExportData.TextPart> active = new ArrayList<>();
+            int anchorIndex = -1;
+            for (ExportData.TextPart part : styled) {
+                if (part.offset <= segStart && part.offset + part.length >= segEnd) {
+                    if (isAnchorType(part.type)) {
+                        if (anchorIndex >= 0) {
+                            active.set(anchorIndex, part);
+                        } else {
+                            anchorIndex = active.size();
+                            active.add(part);
+                        }
+                    } else {
+                        active.add(part);
+                    }
+                }
+            }
+            int common = 0;
+            while (common < openStack.size() && common < active.size() && openStack.get(common) == active.get(common)) {
+                common++;
+            }
+            for (int i = openStack.size() - 1; i >= common; i--) {
+                result.append(closeTag(openStack.get(i).type));
+            }
+            for (int i = common; i < active.size(); i++) {
+                result.append(openTag(active.get(i), internalLinksDomain, relativeLinkBase));
+            }
+            openStack = active;
+            result.append(serializeString(fullText.substring(segStart, segEnd)));
+        }
+        for (int i = openStack.size() - 1; i >= 0; i--) {
+            result.append(closeTag(openStack.get(i).type));
+        }
+        return result.toString();
+    }
+
+    private static int nestingRank(ExportData.TextPart.Type type) {
+        return switch (type) {
+            case Blockquote, Pre -> 0;
+            case Spoiler -> 1;
+            case Bold, Italic, Underline, Strike, Code -> 2;
+            default -> 3;
+        };
+    }
+
+    private static boolean isAnchorType(ExportData.TextPart.Type type) {
+        return switch (type) {
+            case Mention, Hashtag, BotCommand, Url, Email, TextUrl, MentionName, Phone, Cashtag, CustomEmoji -> true;
+            default -> false;
+        };
+    }
+
+    private static String openTag(ExportData.TextPart part, String internalLinksDomain, String relativeLinkBase) {
+        String text = serializeString(part.text);
+        String tail = text.length() > 1 ? text.substring(1) : "";
+        return switch (part.type) {
+            case Text, Unknown, BankCard -> "";
+            case Mention -> "<a href=\"" + internalLinksDomain + tail + "\">";
+            case Hashtag -> "<a href=\"\" onclick=\"return ShowHashtag(" + serializeString("\"" + tail + "\"") + ")\">";
+            case BotCommand -> "<a href=\"\" onclick=\"return ShowBotCommand(" + serializeString("\"" + tail + "\"") + ")\">";
+            case Url -> {
+                String href = safeHref(part.text);
+                yield href != null ? "<a href=\"" + serializeString(href) + "\">" : "";
+            }
+            case Email -> "<a href=\"mailto:" + text + "\">";
+            case Bold -> "<strong>";
+            case Italic -> "<em>";
+            case Code -> "<code>";
+            case Pre -> "<pre>";
+            case TextUrl -> {
+                String href = safeHref(part.additional);
+                yield href != null ? "<a href=\"" + serializeString(href) + "\">" : "";
+            }
+            case MentionName -> "<a href=\"\" onclick=\"return ShowMentionName()\">";
+            case Phone -> "<a href=\"tel:" + text + "\">";
+            case Cashtag -> "<a href=\"\" onclick=\"return ShowCashtag(" + serializeString("\"" + tail + "\"") + ")\">";
+            case Underline -> "<u>";
+            case Strike -> "<s>";
+            case Blockquote -> "<blockquote>";
+            case Spoiler -> "<span class=\"spoiler hidden\" onclick=\"ShowSpoiler(this)\"><span aria-hidden=\"true\">";
+            case CustomEmoji -> {
+                if (part.additional.isEmpty()) {
+                    yield "<a href=\"\" onclick=\"return ShowNotLoadedEmoji();\">";
+                } else if (part.additional.equals(ExportData.TextPart.UNAVAILABLE_EMOJI)) {
+                    yield "<a href=\"\" onclick=\"return ShowNotAvailableEmoji();\">";
+                } else {
+                    yield "<a href=\"" + serializeString(relativeLinkBase + part.additional) + "\">";
+                }
+            }
+        };
+    }
+
+    private static String closeTag(ExportData.TextPart.Type type) {
+        return switch (type) {
+            case Text, Unknown, BankCard -> "";
+            case Bold -> "</strong>";
+            case Italic -> "</em>";
+            case Code -> "</code>";
+            case Pre -> "</pre>";
+            case Underline -> "</u>";
+            case Strike -> "</s>";
+            case Blockquote -> "</blockquote>";
+            case Spoiler -> "</span></span>";
+            default -> "</a>";
+        };
     }
 
     static String noFileDescription(ExportData.File.SkipReason reason) {

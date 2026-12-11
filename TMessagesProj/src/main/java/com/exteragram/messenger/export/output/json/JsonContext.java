@@ -16,10 +16,12 @@ package com.exteragram.messenger.export.output.json;
 
 import com.exteragram.messenger.export.ExportFormat;
 import com.exteragram.messenger.export.api.ExportData;
+import com.exteragram.messenger.export.api.ExportParser;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
 public class JsonContext {
 
@@ -168,9 +170,12 @@ public class JsonContext {
         if (data.isEmpty()) {
             return serializeToObjects ? "[]" : serializeString("");
         }
+        List<ExportData.TextPart> parts = (!serializeToObjects && ExportParser.hasOverlaps(data))
+                ? flattenOverlappingParts(data)
+                : data;
         push(ARRAY);
-        ArrayList<String> text = new ArrayList<>(data.size());
-        for (ExportData.TextPart part : data) {
+        ArrayList<String> text = new ArrayList<>(parts.size());
+        for (ExportData.TextPart part : parts) {
             if (part.type == ExportData.TextPart.Type.Text && !serializeToObjects) {
                 text.add(serializeString(part.text));
                 continue;
@@ -209,9 +214,78 @@ public class JsonContext {
                     new Item(additionalName, additionalValue)));
         }
         pop();
-        if (!serializeToObjects && data.size() == 1 && data.get(0).type == ExportData.TextPart.Type.Text) {
+        if (!serializeToObjects && parts.size() == 1 && parts.get(0).type == ExportData.TextPart.Type.Text) {
             return text.get(0);
         }
         return serializeArray(text);
+    }
+
+    private static List<ExportData.TextPart> flattenOverlappingParts(List<ExportData.TextPart> data) {
+        String fullText = ExportParser.plainText(data);
+        int textLength = fullText.length();
+        if (textLength == 0) {
+            return List.of();
+        }
+        ArrayList<ExportData.TextPart> ranged = new ArrayList<>();
+        ArrayList<Integer> boundaries = new ArrayList<>();
+        boundaries.add(0);
+        boundaries.add(textLength);
+        for (ExportData.TextPart part : data) {
+            if (part.length > 0 && part.offset >= 0 && part.offset + part.length <= textLength) {
+                ranged.add(part);
+                boundaries.add(part.offset);
+                boundaries.add(part.offset + part.length);
+            }
+        }
+        boundaries.sort(Integer::compareTo);
+        ArrayList<ExportData.TextPart> flat = new ArrayList<>();
+        int prevBoundary = 0;
+        for (int b = 1; b < boundaries.size(); b++) {
+            int segEnd = boundaries.get(b);
+            if (segEnd == prevBoundary) {
+                continue;
+            }
+            int segStart = prevBoundary;
+            prevBoundary = segEnd;
+            ExportData.TextPart chosen = null;
+            int chosenPriority = -1;
+            for (ExportData.TextPart part : ranged) {
+                if (part.offset <= segStart && part.offset + part.length >= segEnd) {
+                    int priority = flatPartPriority(part.type);
+                    if (chosen == null || priority > chosenPriority
+                            || (priority == chosenPriority && part.length <= chosen.length)) {
+                        chosen = part;
+                        chosenPriority = priority;
+                    }
+                }
+            }
+            ExportData.TextPart seg = new ExportData.TextPart();
+            seg.offset = segStart;
+            seg.length = segEnd - segStart;
+            seg.text = fullText.substring(segStart, segEnd);
+            if (chosen != null) {
+                seg.type = chosen.type;
+                seg.additional = chosen.additional;
+            }
+            if (!flat.isEmpty()) {
+                ExportData.TextPart prev = flat.get(flat.size() - 1);
+                if (prev.type == seg.type && Objects.equals(prev.additional, seg.additional)) {
+                    prev.text += seg.text;
+                    prev.length += seg.length;
+                    continue;
+                }
+            }
+            flat.add(seg);
+        }
+        return flat;
+    }
+
+    private static int flatPartPriority(ExportData.TextPart.Type type) {
+        return switch (type) {
+            case TextUrl, Url, CustomEmoji, MentionName, Mention, Hashtag, BotCommand, Email, Phone, Cashtag -> 3;
+            case Pre, Code -> 2;
+            case Bold, Italic, Underline, Strike, Spoiler, Blockquote -> 1;
+            default -> 0;
+        };
     }
 }

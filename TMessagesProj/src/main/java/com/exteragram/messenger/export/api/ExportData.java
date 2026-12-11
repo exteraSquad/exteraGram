@@ -214,6 +214,8 @@ public final class ExportData {
         public Type type = Type.Text;
         public String text = "";
         public String additional = "";
+        public int offset;
+        public int length;
     }
 
     public static class InlineButton {

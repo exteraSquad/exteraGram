@@ -84,42 +84,53 @@ public final class ExportParser {
         data = nonNull(data);
         ArrayList<ExportData.TextPart> result = new ArrayList<>();
         int size = data.length();
-        int offset = 0;
+        ArrayList<TLRPC.MessageEntity> valid = new ArrayList<>();
         if (entities != null) {
             for (TLRPC.MessageEntity entity : entities) {
-                int start = entity.offset;
-                int length = entity.length;
-                if (start < offset || length <= 0 || start + length > size) {
-                    continue;
+                if (entity != null && entity.offset >= 0 && entity.length > 0 && entity.offset + entity.length <= size) {
+                    valid.add(entity);
                 }
-                if (start > offset) {
-                    ExportData.TextPart plain = new ExportData.TextPart();
-                    plain.text = data.substring(offset, start);
-                    result.add(plain);
-                }
-                ExportData.TextPart part = new ExportData.TextPart();
-                part.type = textPartType(entity);
-                part.text = data.substring(start, start + length);
-                if (entity instanceof TLRPC.TL_messageEntityPre) {
-                    part.additional = nonNull(entity.language);
-                } else if (entity instanceof TLRPC.TL_messageEntityTextUrl) {
-                    part.additional = nonNull(entity.url);
-                } else if (entity instanceof TLRPC.TL_messageEntityMentionName mention) {
-                    part.additional = String.valueOf(mention.user_id);
-                } else if (entity instanceof TLRPC.TL_inputMessageEntityMentionName mention && mention.user_id != null) {
-                    part.additional = String.valueOf(mention.user_id.user_id);
-                } else if (entity instanceof TLRPC.TL_messageEntityCustomEmoji emoji) {
-                    part.additional = String.valueOf(emoji.document_id);
-                } else if (entity instanceof TLRPC.TL_messageEntityBlockquote) {
-                    part.additional = entity.collapsed ? "1" : "";
-                }
-                result.add(part);
-                offset = start + length;
             }
         }
-        if (size > offset) {
+        valid.sort(Comparator.comparingInt((TLRPC.MessageEntity e) -> e.offset)
+                .thenComparing((a, b) -> Integer.compare(b.length, a.length)));
+        int maxEnd = 0;
+        for (TLRPC.MessageEntity entity : valid) {
+            int start = entity.offset;
+            int length = entity.length;
+            if (start > maxEnd) {
+                ExportData.TextPart plain = new ExportData.TextPart();
+                plain.text = data.substring(maxEnd, start);
+                plain.offset = maxEnd;
+                plain.length = start - maxEnd;
+                result.add(plain);
+            }
+            ExportData.TextPart part = new ExportData.TextPart();
+            part.type = textPartType(entity);
+            part.text = data.substring(start, start + length);
+            part.offset = start;
+            part.length = length;
+            if (entity instanceof TLRPC.TL_messageEntityPre) {
+                part.additional = nonNull(entity.language);
+            } else if (entity instanceof TLRPC.TL_messageEntityTextUrl) {
+                part.additional = nonNull(entity.url);
+            } else if (entity instanceof TLRPC.TL_messageEntityMentionName mention) {
+                part.additional = String.valueOf(mention.user_id);
+            } else if (entity instanceof TLRPC.TL_inputMessageEntityMentionName mention && mention.user_id != null) {
+                part.additional = String.valueOf(mention.user_id.user_id);
+            } else if (entity instanceof TLRPC.TL_messageEntityCustomEmoji emoji) {
+                part.additional = String.valueOf(emoji.document_id);
+            } else if (entity instanceof TLRPC.TL_messageEntityBlockquote) {
+                part.additional = entity.collapsed ? "1" : "";
+            }
+            result.add(part);
+            maxEnd = Math.max(maxEnd, start + length);
+        }
+        if (size > maxEnd) {
             ExportData.TextPart plain = new ExportData.TextPart();
-            plain.text = data.substring(offset);
+            plain.text = data.substring(maxEnd);
+            plain.offset = maxEnd;
+            plain.length = size - maxEnd;
             result.add(plain);
         }
         return result;
@@ -172,12 +183,42 @@ public final class ExportParser {
         return text != null ? parseText(text.text, text.entities) : new ArrayList<>();
     }
 
-    public static String plainText(ArrayList<ExportData.TextPart> parts) {
+    public static String plainText(List<ExportData.TextPart> parts) {
+        if (parts == null || parts.isEmpty()) {
+            return "";
+        }
         StringBuilder result = new StringBuilder();
+        int pos = 0;
+        boolean hasRanges = false;
         for (ExportData.TextPart part : parts) {
-            result.append(part.text);
+            if (part.length > 0) {
+                hasRanges = true;
+                int end = part.offset + part.length;
+                if (end > pos) {
+                    int from = Math.max(0, pos - part.offset);
+                    if (from < part.text.length()) {
+                        result.append(part.text, from, part.text.length());
+                    }
+                    pos = end;
+                }
+            } else if (!hasRanges) {
+                result.append(part.text);
+            }
         }
         return result.toString();
+    }
+
+    public static boolean hasOverlaps(List<ExportData.TextPart> parts) {
+        int maxEnd = 0;
+        for (ExportData.TextPart part : parts) {
+            if (part.length > 0) {
+                if (part.offset < maxEnd) {
+                    return true;
+                }
+                maxEnd = Math.max(maxEnd, part.offset + part.length);
+            }
+        }
+        return false;
     }
 
     public static ExportData.ContactInfo parseContactInfo(TLRPC.User data) {
