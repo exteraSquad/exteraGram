@@ -160,10 +160,21 @@ public class SystemUtils {
     }
 
     public static File getFileFromBitmap(Bitmap bitmap) throws IOException {
-        File file = new File(AndroidUtilities.getCacheDir(), "temp.jpeg");
-        file.createNewFile();
+        File cacheDir = AndroidUtilities.getCacheDir();
+        if (cacheDir == null || (!cacheDir.exists() && !cacheDir.mkdirs())) {
+            throw new IOException("Cache directory unavailable");
+        }
+        File file = File.createTempFile("frame_", ".jpeg", cacheDir);
+        boolean ok = false;
         try (FileOutputStream fos = new FileOutputStream(file)) {
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 100, fos);
+            ok = bitmap.compress(Bitmap.CompressFormat.JPEG, 100, fos);
+        } finally {
+            if (!ok) {
+                file.delete();
+            }
+        }
+        if (!ok) {
+            throw new IOException("Failed to compress bitmap");
         }
         return file;
     }
