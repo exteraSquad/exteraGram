@@ -57,6 +57,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.ui.ActionBar.ActionBarLayout;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.DrawerLayoutContainer;
 import org.telegram.ui.ActionBar.INavigationLayout;
@@ -1149,30 +1150,7 @@ public class DrawerContainer extends FrameLayout implements NotificationCenter.N
         if (!rect.contains((int) ev.getX(), (int) ev.getY())) {
             return false;
         }
-        return findScrollingChild(navView, ev.getX() - rect.left, ev.getY() - rect.top) == null;
-    }
-
-    private View findScrollingChild(ViewGroup parent, float x, float y) {
-        var count = parent.getChildCount();
-        for (int i = 0; i < count; i++) {
-            var child = parent.getChildAt(i);
-            if (child.getVisibility() != VISIBLE) {
-                continue;
-            }
-            child.getHitRect(rect);
-            if (!rect.contains((int) x, (int) y)) {
-                continue;
-            }
-            if (child.canScrollHorizontally(-1)) {
-                return child;
-            } else if (child instanceof ViewGroup childGroup) {
-                var scrolling = findScrollingChild(childGroup, x - rect.left, y - rect.top);
-                if (scrolling != null) {
-                    return scrolling;
-                }
-            }
-        }
-        return null;
+        return ActionBarLayout.findScrollingChild(navView, ev.getX() - rect.left, ev.getY() - rect.top) == null;
     }
 
     private BaseFragment getLastFragment() {
