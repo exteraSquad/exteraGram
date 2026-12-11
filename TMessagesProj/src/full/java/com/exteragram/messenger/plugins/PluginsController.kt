@@ -253,15 +253,21 @@ class PluginsController private constructor() : PluginsHooks {
 
         runOnPluginsQueue {
             for (engine in engines) {
+                val completed = AtomicBoolean(false)
+                val engineCallback = Runnable {
+                    if (completed.compareAndSet(false, true)) {
+                        callback.run()
+                    }
+                }
                 if (lifecycleGeneration.get() != generation || stopping) {
-                    callback.run()
+                    engineCallback.run()
                     continue
                 }
                 try {
-                    engine.init(callback)
+                    engine.init(engineCallback)
                 } catch (t: Throwable) {
                     FileLog.e("Failed to initialize plugin engine", t)
-                    callback.run()
+                    engineCallback.run()
                 }
             }
         }
