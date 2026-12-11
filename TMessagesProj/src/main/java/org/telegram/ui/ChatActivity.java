@@ -2364,7 +2364,7 @@ public class ChatActivity extends BaseFragment implements
         if (messageObject.canDeleteMessage(chatMode == MODE_SCHEDULED, currentChat) && (threadMessageObjects == null || !threadMessageObjects.contains(messageObject)) && !(messageObject.messageOwner != null && messageObject.messageOwner.action instanceof TLRPC.TL_messageActionTopicCreate)) {
             actions |= 1L << DoubleTapUtils.ACTION_DELETE;
         }
-        if (!protectedContent && !messageObject.isAnimatedEmoji() && !messageObject.isDice() && ChatUtils.getInstance().getMessageText(messageObject, messageGroup) != null) {
+        if (!protectedContent && !messageObject.isAnimatedEmoji() && !messageObject.isDice() && messageObject.getMessageTextToTranslate(messageGroup, null) != null) {
             actions |= 1L << DoubleTapUtils.ACTION_TRANSLATE;
         }
         return actions;
@@ -51067,7 +51067,7 @@ public class ChatActivity extends BaseFragment implements
                 options.add(OPTION_CLEAR_FROM_CACHE);
                 icons.add(R.drawable.msg_clear);
             }
-            if (AiController.canUseAI() && ExteraConfig.getShowGenerateButton() && (!TextUtils.isEmpty(ChatUtils.getInstance().getMessageText(selectedObject, selectedObjectGroup)) || AiController.canSendImage(selectedObject)) && selectedObject.messageOwner != null && selectedObject.messageOwner.action == null && selectedObject.isSent()) {
+            if (AiController.canUseAI() && ExteraConfig.getShowGenerateButton() && (!TextUtils.isEmpty(selectedObject.getMessageTextToTranslate(selectedObjectGroup, null)) || AiController.canSendImage(selectedObject)) && selectedObject.messageOwner != null && selectedObject.messageOwner.action == null && selectedObject.isSent()) {
                 items.add(LocaleController.getString(R.string.Generate));
                 options.add(OPTION_GENERATE);
                 icons.add(R.drawable.ai_chat);

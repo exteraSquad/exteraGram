@@ -64,7 +64,7 @@ public class GenerateFromMessageBottomSheet extends BottomSheet {
     private boolean includeImage;
 
     public GenerateFromMessageBottomSheet(MessageObject messageObject, MessageObject.GroupedMessages groupedMessages, BaseFragment parentFragment, Context context, Utilities.Callback<GenerationData> onDonePress) {
-        this(Objects.toString(ChatUtils.getInstance().getMessageText(messageObject, groupedMessages), ""), ChatUtils.getInstance().getPathToMessage(messageObject), parentFragment, context, onDonePress);
+        this(Objects.toString(messageObject != null ? messageObject.getMessageTextToTranslate(groupedMessages, null) : null, ""), ChatUtils.getInstance().getPathToMessage(messageObject), parentFragment, context, onDonePress);
     }
 
     public GenerateFromMessageBottomSheet(BaseFragment parentFragment, Context context, Utilities.Callback<GenerationData> onDonePress, boolean canOverrideHistory) {

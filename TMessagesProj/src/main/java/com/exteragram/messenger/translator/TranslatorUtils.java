@@ -25,7 +25,6 @@ import com.exteragram.messenger.translator.core.TranslationError;
 import com.exteragram.messenger.translator.core.HttpTranslator;
 import com.exteragram.messenger.translator.providers.GoogleTranslator;
 import com.exteragram.messenger.translator.providers.TelegramTranslator;
-import com.exteragram.messenger.utils.chats.ChatUtils;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LanguageDetector;
@@ -488,7 +487,7 @@ public class TranslatorUtils {
             }
             return;
         }
-        CharSequence text = ChatUtils.getInstance().getMessageText(message, group);
+        CharSequence text = message.getMessageTextToTranslate(group, null);
         if (TextUtils.isEmpty(text) || !LanguageDetector.hasSupport()) {
             if (done != null) {
                 done.run(null);
@@ -510,7 +509,22 @@ public class TranslatorUtils {
     }
 
     private static String detectedLanguageKey(MessageObject message) {
-        return message.getDialogId() + ":" + message.getId();
+        int editDate = 0;
+        int textHash = 0;
+        if (message.messageOwner != null) {
+            editDate = message.messageOwner.edit_date;
+            if (message.messageOwner.message != null) {
+                textHash = message.messageOwner.message.hashCode();
+            } else if (message.messageText != null) {
+                textHash = message.messageText.toString().hashCode();
+            }
+            if (message.isVoiceTranscriptionOpen() && message.messageOwner.voiceTranscription != null) {
+                textHash = 31 * textHash + message.messageOwner.voiceTranscription.hashCode();
+            }
+        } else if (message.messageText != null) {
+            textHash = message.messageText.toString().hashCode();
+        }
+        return message.currentAccount + ":" + message.getDialogId() + ":" + message.getId() + ":" + editDate + ":" + textHash;
     }
 
     public static void translateWithAlert(MessageObject selectedObject, MessageObject.GroupedMessages selectedObjectGroup, TLRPC.InputPeer peer, int msgId, BaseFragment fragment) {
@@ -528,7 +542,7 @@ public class TranslatorUtils {
         };
 
         ArrayList<TLRPC.MessageEntity> entities = selectedObject.messageOwner != null ? selectedObject.messageOwner.entities : null;
-        CharSequence text = ChatUtils.getInstance().getMessageText(selectedObject, selectedObjectGroup);
+        CharSequence text = selectedObject.getMessageTextToTranslate(selectedObjectGroup, null);
         detectMessageLanguage(selectedObject, selectedObjectGroup, lang -> {
             if (fragment.getContext() == null) {
                 return;
