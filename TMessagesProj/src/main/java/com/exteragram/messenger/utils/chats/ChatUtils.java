@@ -958,6 +958,31 @@ public class ChatUtils {
         });
     }
 
+    public void resolveChannelInputPeer(long channelId, String username, Utilities.Callback<TLRPC.InputPeer> callback) {
+        TLRPC.InputPeer peer = getMessagesController().getInputPeer(-channelId);
+        if (isUsableChannelPeer(peer, channelId)) {
+            callback.run(peer);
+            return;
+        }
+        resolveChannel(username, chat -> {
+            if (chat != null && chat.id == channelId && ChatObject.isChannel(chat)) {
+                TLRPC.InputPeer resolved = getMessagesController().getInputPeer(-chat.id);
+                if (isUsableChannelPeer(resolved, channelId)) {
+                    callback.run(resolved);
+                    return;
+                }
+            }
+            callback.run(null);
+        });
+    }
+
+    private static boolean isUsableChannelPeer(TLRPC.InputPeer peer, long channelId) {
+        if (peer instanceof TLRPC.TL_inputPeerChannelFromMessage) {
+            return peer.channel_id == channelId;
+        }
+        return peer instanceof TLRPC.TL_inputPeerChannel && peer.channel_id == channelId && peer.access_hash != 0L;
+    }
+
     public boolean hasArchivedChats() {
         return getMessagesController().hasArchivedChatsActual();
     }

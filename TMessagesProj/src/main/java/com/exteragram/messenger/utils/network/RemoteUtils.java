@@ -264,7 +264,8 @@ public class RemoteUtils {
             return;
         }
 
-        AccountInstance accountInstance = AccountInstance.getInstance(UserConfig.selectedAccount);
+        int account = UserConfig.selectedAccount;
+        AccountInstance accountInstance = AccountInstance.getInstance(account);
         TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
         req.offset_id = 0;
         req.limit = 100;
@@ -279,26 +280,17 @@ public class RemoteUtils {
             });
         };
 
-        AndroidUtilities.runOnUIThread(() -> {
-            req.peer = accountInstance.getMessagesController().getInputPeer(-CHANNEL_ID);
-            if (req.peer.access_hash != 0L) {
+        AndroidUtilities.runOnUIThread(() -> ChatUtils.getInstance(account).resolveChannelInputPeer(CHANNEL_ID, CHANNEL_USERNAME, peer -> {
+            if (peer != null) {
+                req.peer = peer;
                 sendReq.run();
-                return;
+            } else {
+                TLRPC.TL_error error = new TLRPC.TL_error();
+                error.code = 400;
+                error.text = "CHANNEL_RESOLVE_FAILED";
+                deliverMessagesResult(generation, null, error);
             }
-            ChatUtils.getInstance().resolveChannel(CHANNEL_USERNAME, arg -> {
-                if (arg != null && arg.id == CHANNEL_ID) {
-                    req.peer = new TLRPC.TL_inputPeerChannel();
-                    req.peer.channel_id = arg.id;
-                    req.peer.access_hash = arg.access_hash;
-                    sendReq.run();
-                } else {
-                    TLRPC.TL_error error = new TLRPC.TL_error();
-                    error.code = 400;
-                    error.text = "CHANNEL_RESOLVE_FAILED";
-                    deliverMessagesResult(generation, null, error);
-                }
-            });
-        });
+        }));
     }
 
     private static void deliverMessagesResult(int generation, TLRPC.messages_Messages res, TLRPC.TL_error error) {
@@ -388,30 +380,18 @@ public class RemoteUtils {
             }
         });
 
-        AndroidUtilities.runOnUIThread(() -> {
-            req.peer = accountInstance.getMessagesController().getInputPeer(-CHANNEL_ID);
-            if (req.peer.access_hash != 0L) {
+        AndroidUtilities.runOnUIThread(() -> ChatUtils.getInstance(account).resolveChannelInputPeer(CHANNEL_ID, CHANNEL_USERNAME, peer -> {
+            if (peer != null) {
+                req.peer = peer;
                 sendReq.run();
                 AndroidUtilities.runOnUIThread(checkReq.get(), timeout);
-                return;
+            } else if (completed.compareAndSet(false, true)) {
+                TLRPC.TL_error error = new TLRPC.TL_error();
+                error.code = 400;
+                error.text = "CHANNEL_RESOLVE_FAILED";
+                callback.run(null, error);
             }
-            ChatUtils.getInstance(account).resolveChannel(CHANNEL_USERNAME, arg -> {
-                if (arg != null && arg.id == CHANNEL_ID) {
-                    req.peer = new TLRPC.TL_inputPeerChannel();
-                    req.peer.channel_id = arg.id;
-                    req.peer.access_hash = arg.access_hash;
-                    sendReq.run();
-                    AndroidUtilities.runOnUIThread(checkReq.get(), timeout);
-                } else {
-                    if (completed.compareAndSet(false, true)) {
-                        TLRPC.TL_error error = new TLRPC.TL_error();
-                        error.code = 400;
-                        error.text = "CHANNEL_RESOLVE_FAILED";
-                        callback.run(null, error);
-                    }
-                }
-            });
-        });
+        }));
     }
 
     public static Integer getIntConfigValue(String key, int defaultValue) {
