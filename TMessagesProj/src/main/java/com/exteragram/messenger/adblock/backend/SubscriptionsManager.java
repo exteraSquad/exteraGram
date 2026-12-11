@@ -262,13 +262,22 @@ public class SubscriptionsManager {
     }
 
     private int countRules(String content) {
-        var count = 0;
-        var lines = content.split("\n");
-        for (var line : lines) {
-            line = line.trim();
-            if (!line.isEmpty() && !line.startsWith("!")) {
+        int count = 0;
+        int len = content.length();
+        int i = 0;
+        while (i < len) {
+            int lineEnd = content.indexOf('\n', i);
+            if (lineEnd == -1) {
+                lineEnd = len;
+            }
+            int start = i;
+            while (start < lineEnd && content.charAt(start) <= ' ') {
+                start++;
+            }
+            if (start < lineEnd && content.charAt(start) != '!') {
                 count++;
             }
+            i = lineEnd + 1;
         }
         return count;
     }

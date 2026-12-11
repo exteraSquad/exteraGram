@@ -25,6 +25,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.DispatchQueue;
 
 import java.util.ArrayList;
+import java.util.List;
 
 public class AdBlockManager {
 
@@ -113,18 +114,19 @@ public class AdBlockManager {
         }
 
         var subscriptions = SubscriptionsManager.getInstance();
-        if (subscriptions.hasFilters()) {
-            build();
+        var filterPaths = subscriptions.getSubscriptionFilePaths();
+        if (!filterPaths.isEmpty()) {
+            build(filterPaths);
             subscriptions.update(FILTERS, null);
         } else {
-            subscriptions.update(FILTERS, () -> getQueue().postRunnable(AdBlockManager::build));
+            subscriptions.update(FILTERS, () -> getQueue().postRunnable(() -> build(subscriptions.getSubscriptionFilePaths())));
         }
     }
 
-    private static void build() {
+    private static void build(List<String> filterPaths) {
         loading = false;
         if (ExteraConfig.getEnableAdBlock()) {
-            AdBlock.build();
+            AdBlock.build(filterPaths);
         }
         if (readyCallbacks.isEmpty()) {
             return;
