@@ -688,7 +688,10 @@
     <string name="WidgetRun">Run Widget</string>
     <string name="WidgetNotRunning">Widget</string>
     <string name="AdminShortcuts">Quick Admin Shortcuts</string>
+    <string name="HideKeyboard">Hide Keyboard</string>
     <string name="HideKeyboardOnScroll">Hide Keyboard on Scroll</string>
+    <string name="HideKeyboardScroll">On Scroll</string>
+    <string name="HideKeyboardOnScrollInteractive">Interactive</string>
     <string name="HideShareButton">Hide Side \"%1$s\" Button</string>
     <string name="ReplaceEditedWithIcon">Replace \"%1$s\" with an Icon</string>
     <string name="MessageMenu">Message Menu</string>

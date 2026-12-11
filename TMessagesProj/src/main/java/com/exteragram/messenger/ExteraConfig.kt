@@ -138,6 +138,12 @@ enum class StickerTimeMode(override val prefId: Int) : PrefEnum {
     HIDDEN(2)
 }
 
+enum class HideKeyboardOnScrollMode(override val prefId: Int) : PrefEnum {
+    DISABLED(0),
+    ON_SCROLL(1),
+    INTERACTIVE(2)
+}
+
 enum class VideoMessagesCamera(override val prefId: Int) : PrefEnum {
     FRONT(0),
     REAR(1),
@@ -365,7 +371,7 @@ var quickTransitionForChannels by BooleanPref(
 var quickTransitionForTopics by BooleanPref(true)
 var disableGreetingSticker by BooleanPref(false)
 var autoRunWidgets by BooleanPref(false)
-var hideKeyboardOnScroll by BooleanPref(true)
+var hideKeyboardOnScrollMode by EnumPref(HideKeyboardOnScrollMode.ON_SCROLL)
 var addCommaAfterMention by BooleanPref(true)
 var inlineResults by BooleanPref(true)
 var inlineMathResult by BooleanPref(true)
@@ -536,6 +542,16 @@ private fun migrateFontMode() {
     editor.remove("useSystemFonts").apply()
 }
 
+private fun migrateHideKeyboardOnScroll() {
+    if (!preferences.contains("hideKeyboardOnScroll")) return
+    hideKeyboardOnScrollMode = if (preferences.getBoolean("hideKeyboardOnScroll", true)) {
+        HideKeyboardOnScrollMode.ON_SCROLL
+    } else {
+        HideKeyboardOnScrollMode.DISABLED
+    }
+    editor.remove("hideKeyboardOnScroll").apply()
+}
+
 private fun deleteVoskModels() {
     Utilities.globalQueue.postRunnable {
         val context = ApplicationLoader.applicationContext
@@ -578,6 +594,7 @@ fun loadConfig() {
         migrateTransitionAnimation()
         migrateTabCounterMode()
         migrateFontMode()
+        migrateHideKeyboardOnScroll()
         migrateCameraType()
         migrateInlineCurrencyRates()
         migrateInlineResults()

@@ -61,7 +61,7 @@ public class WindowInsetsStateHolder implements WindowInsetsProvider, WindowInse
     private boolean locked;
 
     private void checkAnimationsLocker() {
-        final boolean animating = insetsAnimator.isAnimating();
+        final boolean animating = insetsAnimator.isAnimating() || interactiveImeActive;
         if (!locked && animating) {
             locked = true;
             locker.lock();
@@ -117,6 +117,9 @@ public class WindowInsetsStateHolder implements WindowInsetsProvider, WindowInse
     }
 
     public void setInsets(@Nullable WindowInsetsCompat insets, boolean animated) {
+        if (interactiveImeActive) {
+            return;
+        }
         insets = filterInsets(insets);
         this.lastInsets = insets;
 
@@ -202,6 +205,10 @@ public class WindowInsetsStateHolder implements WindowInsetsProvider, WindowInse
 
     @Override
     public float getAnimatedMaxBottomInset() {
+        if (interactiveImeActive) {
+            return Math.max(systemBottomInset, interactiveImeBottomInset);
+        }
+
         if (inAppKeyboardBackProgress > 0) {
             return Math.max(systemBottomInset, getAnimatedImeBottomInset());
         }
@@ -215,6 +222,10 @@ public class WindowInsetsStateHolder implements WindowInsetsProvider, WindowInse
 
     @Override
     public int getCurrentMaxBottomInset() {
+        if (interactiveImeActive) {
+            return Math.max(systemBottomInset, Math.round(interactiveImeBottomInset));
+        }
+
         if (animatedInsetsProvider != null && activeAnimations > 0) {
             return Math.max(animatedImeInset, Math.max(getInsets(WindowInsetsCompat.Type.ime() | WindowInsetsCompat.Type.systemBars()).bottom, inAppKeyboardHeight));
         }
@@ -224,6 +235,10 @@ public class WindowInsetsStateHolder implements WindowInsetsProvider, WindowInse
 
     @Override
     public float getAnimatedImeBottomInset() {
+        if (interactiveImeActive) {
+            return interactiveImeBottomInset;
+        }
+
         final float inputBottomInset = insetsImeRect.getBottom() * (1f - inAppKeyboardBackProgress);
         if (animatedInsetsProvider != null && activeAnimations > 0) {
             return Math.max(animatedImeInset, inputBottomInset);
@@ -249,6 +264,50 @@ public class WindowInsetsStateHolder implements WindowInsetsProvider, WindowInse
     private int inAppKeyboardViewHeight;
     private float inAppKeyboardBackProgress;
     private int systemBottomInset;
+    private boolean interactiveImeActive;
+    private float interactiveImeBottomInset;
+
+    public void setInteractiveImeInset(boolean active, float insetBottom) {
+        if (interactiveImeActive != active || interactiveImeBottomInset != insetBottom) {
+            interactiveImeActive = active;
+            interactiveImeBottomInset = active ? insetBottom : 0f;
+            if (active) {
+                insetsAnimator.cancel();
+            }
+            checkAnimationsLocker();
+            onUpdateListener.run();
+        }
+    }
+
+    public boolean isInteractiveImeActive() {
+        return interactiveImeActive;
+    }
+
+    public void finishInteractiveIme(boolean isSystemIme, int imeHeight) {
+        interactiveImeActive = false;
+        interactiveImeBottomInset = 0f;
+        if (isSystemIme) {
+            animatedImeInset = imeHeight;
+            if (imeHeight == 0 && lastInsets != null) {
+                lastInsets = new WindowInsetsCompat.Builder(lastInsets)
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+                    .setVisible(WindowInsetsCompat.Type.ime(), false)
+                    .build();
+            }
+            keyboardState.setKeyboardVisibility(imeHeight > 0, true, false);
+        } else {
+            inAppKeyboardBackProgress = 0;
+            inAppKeyboardHeight = 0;
+            inAppKeyboardState = IN_APP_IME_STATE_HIDDEN;
+        }
+        final int inputBottom = isSystemIme ? Math.max(imeHeight, inAppKeyboardHeight) : 0;
+        insetsAnimator.cancel();
+        keyboardVisibility.set(inputBottom > 0 ? 1 : 0);
+        insetsImeRect.set(0, 0, 0, inputBottom);
+        insetsMaxRect.set(insetsMaxRect.getLeft(), insetsMaxRect.getTop(), insetsMaxRect.getRight(), Math.max(systemBottomInset, inputBottom));
+        checkAnimationsLocker();
+        onUpdateListener.run();
+    }
 
     @Override
     public void setInAppKeyboardBackProgress(float progress) {
@@ -322,7 +381,9 @@ public class WindowInsetsStateHolder implements WindowInsetsProvider, WindowInse
     public void onAnimatedInsetsChanged(View view, WindowInsetsCompat insets) {
         insets = filterInsets(insets);
         animatedImeInset = insets != null ? insets.getInsets(WindowInsetsCompat.Type.ime()).bottom : 0;
-        onUpdateListener.run();
+        if (!interactiveImeActive) {
+            onUpdateListener.run();
+        }
     }
 
     private int activeAnimations;
@@ -345,6 +406,8 @@ public class WindowInsetsStateHolder implements WindowInsetsProvider, WindowInse
         inAppKeyboardViewHeight = 0;
         activeAnimations = 0;
         animatedImeInset = 0;
+        interactiveImeActive = false;
+        interactiveImeBottomInset = 0f;
         lastInsets = null;
         setInsets(null, false);
     }

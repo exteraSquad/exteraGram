@@ -16,6 +16,7 @@ package com.exteragram.messenger.preferences.chats
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.os.Build
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.view.View
@@ -140,6 +141,7 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
     private lateinit var bottomButtonOptions: Array<CharSequence>
     private lateinit var videoMessagesCameraOptions: Array<CharSequence>
     private lateinit var doubleTapSeekDurationOptions: Array<CharSequence>
+    private lateinit var hideKeyboardOnScrollModes: Array<CharSequence>
 
     private var resetItem: ActionBarMenuItem? = null
     private var stickerSizeCell: SliderPreviewCell? = null
@@ -242,6 +244,11 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
             LocaleController.formatPluralString("Seconds", 10),
             LocaleController.formatPluralString("Seconds", 15),
             LocaleController.formatPluralString("Seconds", 30)
+        )
+        hideKeyboardOnScrollModes = arrayOf(
+            getString(R.string.Disable),
+            getString(R.string.HideKeyboardScroll),
+            getString(R.string.HideKeyboardOnScrollInteractive)
         )
     }
 
@@ -349,13 +356,17 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
 
         items.add(UItem.asHeader(getString(R.string.MainTabsChats)))
         items.add(uButton(ChatsItem.BOTTOM_BUTTON, getString(R.string.BottomButton), value = bottomButtonOptions[bottomButton], linkAlias = "bottomButton"))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            items.add(uButton(ChatsItem.HIDE_KEYBOARD_ON_SCROLL, getString(R.string.HideKeyboard), value = hideKeyboardOnScrollModes[hideKeyboardOnScrollMode.ordinal], linkAlias = "hideKeyboardOnScroll"))
+        } else {
+            items.add(uCheck(ChatsItem.HIDE_KEYBOARD_ON_SCROLL, getString(R.string.HideKeyboardOnScroll), hideKeyboardOnScrollMode != HideKeyboardOnScrollMode.DISABLED, linkAlias = "hideKeyboardOnScroll"))
+        }
         widePosts.fill(items)
         aiFeatures.fill(items)
         items.add(uCheck(ChatsItem.ADMIN_SHORTCUTS, getString(R.string.AdminShortcuts), quickAdminShortcuts, linkAlias = "adminShortcuts"))
         quickTransitions.fill(items)
         items.add(uCheck(ChatsItem.DISABLE_GREETING_STICKER, getString(R.string.DisableGreetingSticker), disableGreetingSticker, linkAlias = "disableGreetingSticker"))
         items.add(uCheck(ChatsItem.AUTO_RUN_WIDGETS, getString(R.string.AutoRunWidgets), autoRunWidgets, getString(R.string.AutoRunWidgetsInfo), linkAlias = "autoRunWidgets"))
-        items.add(uCheck(ChatsItem.HIDE_KEYBOARD_ON_SCROLL, getString(R.string.HideKeyboardOnScroll), hideKeyboardOnScroll, linkAlias = "hideKeyboardOnScroll"))
         items.add(uCheck(ChatsItem.ADD_COMMA_AFTER_MENTION, getString(R.string.AddCommaAfterMention), addCommaAfterMention, linkAlias = "addCommaAfterMention"))
         items.add(uCheck(ChatsItem.HIDE_SEND_AS_PEER, getString(R.string.HideSendAsPeer), hideSendAsPeer, linkAlias = "hideSendAsPeer"))
         items.add(UItem.asShadow(getString(R.string.HideSendAsPeerInfo)))
@@ -438,7 +449,17 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
             ChatsItem.QUICK_TRANSITIONS, ChatsItem.QUICK_TRANSITION_FOR_CHANNELS, ChatsItem.QUICK_TRANSITION_FOR_TOPICS -> quickTransitions.onClick(item)
             ChatsItem.DISABLE_GREETING_STICKER -> toggleBooleanSettingAndRefresh(item) { disableGreetingSticker = it }
             ChatsItem.AUTO_RUN_WIDGETS -> toggleBooleanSettingAndRefresh(item) { autoRunWidgets = it }
-            ChatsItem.HIDE_KEYBOARD_ON_SCROLL -> toggleBooleanSettingAndRefresh(item) { hideKeyboardOnScroll = it }
+            ChatsItem.HIDE_KEYBOARD_ON_SCROLL -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    showListDialog(item, hideKeyboardOnScrollModes, getString(R.string.HideKeyboard), hideKeyboardOnScrollMode.ordinal) { i ->
+                        hideKeyboardOnScrollMode = HideKeyboardOnScrollMode.entries[i]
+                    }
+                } else {
+                    toggleBooleanSettingAndRefresh(item) {
+                        hideKeyboardOnScrollMode = if (it) HideKeyboardOnScrollMode.ON_SCROLL else HideKeyboardOnScrollMode.DISABLED
+                    }
+                }
+            }
             ChatsItem.ADD_COMMA_AFTER_MENTION -> toggleBooleanSettingAndRefresh(item) { addCommaAfterMention = it }
             ChatsItem.HIDE_SEND_AS_PEER -> toggleBooleanSettingAndRefresh(item) { hideSendAsPeer = it }
             ChatsItem.REPLACE_EDITED_WITH_ICON -> {

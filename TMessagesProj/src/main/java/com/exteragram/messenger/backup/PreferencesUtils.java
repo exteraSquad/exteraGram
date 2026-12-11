@@ -115,6 +115,7 @@ public class PreferencesUtils {
             new BackupItem("hideStickerTime", Boolean.class),
             new BackupItem("tabCounter", Boolean.class),
             new BackupItem("useSystemFonts", Boolean.class),
+            new BackupItem("hideKeyboardOnScroll", Boolean.class),
             new BackupItem("springAnimations", Boolean.class),
             new BackupItem("aospTransitions", Boolean.class),
             new BackupItem("stickerCornerRoundness", Integer.class),
@@ -325,7 +326,7 @@ public class PreferencesUtils {
             case "tabIcons", "tabletMode", "downloadSpeedBoost", "showIdAndDc", "stickerShape", "bottomButton",
                  "videoMessagesCamera", "cameraType", "iconPack", "bottomNavigationBarMode",
                  "dividerStyle", "glassOutlineStyle", "stickerTimeMode", "transitionAnimation", "splashIconMode",
-                 "fontMode", "inlineNumberFormat" ->
+                 "fontMode", "inlineNumberFormat", "hideKeyboardOnScrollMode" ->
                     n >= 0 && n <= 2;
             case "translationProvider" -> n >= 0 && n <= TranslationProviders.getLastIndex();
             case "titleText", "doubleTapSeekDuration", "stickerCornerRoundness" -> n >= 0 && n <= 3;

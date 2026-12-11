@@ -557,7 +557,10 @@
     <string name="WidgetRun">Запустить виджет</string>
     <string name="WidgetNotRunning">Виджет</string>
     <string name="AdminShortcuts">Быстрые админ-действия</string>
+    <string name="HideKeyboard">Скрытие клавиатуры</string>
     <string name="HideKeyboardOnScroll">Скрывать клавиатуру при прокрутке</string>
+    <string name="HideKeyboardScroll">При прокрутке</string>
+    <string name="HideKeyboardOnScrollInteractive">Интерактивно</string>
     <string name="HideShareButton">Скрыть боковую кнопку \"%1$s\"</string>
     <string name="ReplaceEditedWithIcon">Заменять \"%1$s\" иконкой</string>
     <string name="MessageMenu">Меню сообщения</string>
