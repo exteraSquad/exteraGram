@@ -38,6 +38,7 @@ class PluginSettingsTranslation private constructor() {
     private var targetLanguage: String? = null
     private var detectedLanguage: String? = null
     private var detecting = false
+    private var lastDetectedSample: String? = null
 
     var enabled = false
         private set
@@ -58,6 +59,7 @@ class PluginSettingsTranslation private constructor() {
 
     fun resetFailed() {
         failed.clear()
+        lastDetectedSample = null
     }
 
     fun setEnabled(enabled: Boolean) {
@@ -87,7 +89,10 @@ class PluginSettingsTranslation private constructor() {
         }
 
         if (detectedLanguage == null && !detecting && texts.isNotEmpty() && LanguageDetector.hasSupport()) {
-            detect(texts)
+            val sample = texts.joinToString("\n").take(DETECTION_SAMPLE_LENGTH)
+            if (sample.isNotBlank() && sample != lastDetectedSample) {
+                detect(sample)
+            }
         }
 
         if (!enabled) {
@@ -101,17 +106,22 @@ class PluginSettingsTranslation private constructor() {
         }
     }
 
-    private fun detect(texts: Collection<String>) {
+    private fun detect(sample: String) {
         detecting = true
-        val sample = texts.joinToString("\n").take(DETECTION_SAMPLE_LENGTH)
+        lastDetectedSample = sample
         LanguageDetector.detectLanguage(sample, { language ->
             AndroidUtilities.runOnUIThread {
+                detecting = false
                 if (!language.isNullOrEmpty() && language != TranslateController.UNKNOWN_LANGUAGE) {
                     detectedLanguage = language
                     notifyListeners(false)
                 }
             }
-        }, null)
+        }, {
+            AndroidUtilities.runOnUIThread {
+                detecting = false
+            }
+        })
     }
 
     private fun request(texts: List<String>, language: String) {
