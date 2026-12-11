@@ -18,7 +18,7 @@ import android.util.SparseArray;
 
 import androidx.collection.LongSparseArray;
 
-import com.exteragram.messenger.feed.FeedMessageUtils;
+import com.exteragram.messenger.utils.chats.MessageCopyUtils;
 import com.exteragram.messenger.utils.chats.WidePosts;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -390,7 +390,7 @@ public final class MessageExportDocument {
             copy.preview = true;
             return copy;
         }
-        TLRPC.TL_message owner = FeedMessageUtils.copyMessage(source.messageOwner);
+        TLRPC.TL_message owner = MessageCopyUtils.copyMessage(source.messageOwner);
         owner.entities = new ArrayList<>(source.messageOwner.entities);
         owner.voiceTranscriptionOpen = false;
         if (owner.rich_message != null) {
@@ -399,11 +399,16 @@ public final class MessageExportDocument {
                 owner.rich_message = richMessage;
             }
         }
-        MessageObject copy = new MessageObject(account, owner, source.replyMessageObject, null, null, null, null, true, true, 0, false, false, false);
-        FeedMessageUtils.copyTranslationState(source, copy);
+        if (owner.translatedRichMessage != null) {
+            TL_iv.RichMessage translatedRichMessage = TLObject.deepCopy(owner.translatedRichMessage, TL_iv.RichMessage::TLdeserialize);
+            if (translatedRichMessage != null) {
+                owner.translatedRichMessage = translatedRichMessage;
+            }
+        }
         owner.translatedText = copyText(owner.translatedText);
         owner.summaryText = copyText(owner.summaryText);
         owner.translatedSummaryText = copyText(owner.translatedSummaryText);
+        MessageObject copy = new MessageObject(account, owner, source.replyMessageObject, null, null, null, null, true, true, 0, false, false, false);
         copy.copyStableParams(source);
         if (copy.stableId == 0) {
             copy.stableId = ChatActivity.lastStableId++;

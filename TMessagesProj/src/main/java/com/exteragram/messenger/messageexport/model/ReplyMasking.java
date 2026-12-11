@@ -17,7 +17,7 @@ package com.exteragram.messenger.messageexport.model;
 import android.text.TextUtils;
 import android.util.SparseArray;
 
-import com.exteragram.messenger.feed.FeedMessageUtils;
+import com.exteragram.messenger.utils.chats.MessageCopyUtils;
 
 import org.telegram.messenger.MessageObject;
 import org.telegram.tgnet.TLObject;
@@ -198,7 +198,7 @@ final class ReplyMasking {
             originalReplies.remove(message);
             return;
         }
-        TLRPC.TL_message owner = FeedMessageUtils.copyMessage(source.messageOwner);
+        TLRPC.TL_message owner = MessageCopyUtils.copyMessage(source.messageOwner);
         owner.entities = new ArrayList<>(source.messageOwner.entities);
         owner.entities.addAll(spoilers);
         if (mediaChanged) {
