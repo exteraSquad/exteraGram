@@ -14,9 +14,6 @@
 
 package com.exteragram.messenger.player;
 
-import android.text.TextUtils;
-
-import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.audioinfo.AudioInfo;
@@ -65,7 +62,7 @@ public final class AudioInfoCache {
         if (messageObject == null || !messageObject.isMusic()) {
             return;
         }
-        final File file = getFile(messageObject);
+        final File file = PlayerActions.getLocalFile(messageObject);
         if (!file.exists()) {
             return;
         }
@@ -84,17 +81,6 @@ public final class AudioInfoCache {
                 }
             }
         });
-    }
-
-    private static File getFile(MessageObject messageObject) {
-        final String attachPath = messageObject.messageOwner.attachPath;
-        if (!TextUtils.isEmpty(attachPath)) {
-            final File file = new File(attachPath);
-            if (file.exists()) {
-                return file;
-            }
-        }
-        return FileLoader.getInstance(messageObject.currentAccount).getPathToMessage(messageObject.messageOwner);
     }
 
     private static String key(File file) {

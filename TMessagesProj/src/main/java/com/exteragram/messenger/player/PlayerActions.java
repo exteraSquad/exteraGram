@@ -360,13 +360,7 @@ public class PlayerActions {
         final long documentId = document.id;
         final TLRPC.TL_account_saveMusic req = new TLRPC.TL_account_saveMusic();
         req.unsave = !save;
-        req.id = new TLRPC.TL_inputDocument();
-        req.id.id = documentId;
-        req.id.access_hash = document.access_hash;
-        req.id.file_reference = document.file_reference;
-        if (req.id.file_reference == null) {
-            req.id.file_reference = new byte[0];
-        }
+        req.id = MessagesController.getInstance(currentAccount).getInputDocument(document);
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> {
             if (err != null && FileRefController.isFileRefError(err.text)) {
                 if (triedFileRef || messageObject.getId() < 0) {
@@ -407,14 +401,15 @@ public class PlayerActions {
 
     private void refetchMessage(MessageObject messageObject, MessageCallback callback) {
         final int messageId = messageObject.getId();
+        final long channelId = messageObject.messageOwner != null ? messageObject.getChannelId() : 0;
         final TLObject request;
-        if (messageObject.getDialogId() >= 0) {
+        if (channelId == 0) {
             final TLRPC.TL_messages_getMessages req = new TLRPC.TL_messages_getMessages();
             req.id.add(messageId);
             request = req;
         } else {
             final TLRPC.TL_channels_getMessages req = new TLRPC.TL_channels_getMessages();
-            req.channel = MessagesController.getInstance(currentAccount).getInputChannel(-messageObject.getDialogId());
+            req.channel = MessagesController.getInstance(currentAccount).getInputChannel(channelId);
             req.id.add(messageId);
             request = req;
         }
@@ -454,10 +449,7 @@ public class PlayerActions {
             }
             if (document.id != 0) {
                 final TLRPC.TL_account_saveMusic req = new TLRPC.TL_account_saveMusic();
-                req.id = new TLRPC.TL_inputDocument();
-                req.id.id = document.id;
-                req.id.access_hash = document.access_hash;
-                req.id.file_reference = document.file_reference;
+                req.id = MessagesController.getInstance(currentAccount).getInputDocument(document);
                 savedMusicList.add(document);
                 syncPlaylist(savedMusicList);
                 MessagesController.getInstance(currentAccount).getSavedMusicIds().update(document.id, true);
@@ -486,12 +478,9 @@ public class PlayerActions {
                 req.media.attributes.addAll(document.attributes);
                 ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                     progressDialog.dismiss();
-                    if (res instanceof TLRPC.TL_messageMediaDocument media) {
+                    if (res instanceof TLRPC.TL_messageMediaDocument media && media.document != null) {
                         final TLRPC.TL_account_saveMusic saveReq = new TLRPC.TL_account_saveMusic();
-                        saveReq.id = new TLRPC.TL_inputDocument();
-                        saveReq.id.id = media.document.id;
-                        saveReq.id.access_hash = media.document.access_hash;
-                        saveReq.id.file_reference = media.document.file_reference;
+                        saveReq.id = MessagesController.getInstance(currentAccount).getInputDocument(media.document);
                         final MessagesController.SavedMusicList list = host.getSavedMusicList();
                         if (list != null) {
                             list.add(media.document);
