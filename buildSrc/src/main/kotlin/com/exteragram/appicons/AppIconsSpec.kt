@@ -4,6 +4,8 @@ import com.google.gson.Gson
 import org.gradle.api.GradleException
 import java.io.File
 
+internal const val SPLASH_SUFFIX = "_splash"
+
 internal class IconsFile {
     var defaultMonochrome: String? = null
     var icons: List<IconJson> = emptyList()

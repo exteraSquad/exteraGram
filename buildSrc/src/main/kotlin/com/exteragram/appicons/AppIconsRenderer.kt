@@ -28,6 +28,14 @@ internal class AppIconsRenderer(
         else -> scale(natural(source), size)
     }
 
+    fun limitSize(source: File, size: Int): Int {
+        if (source.extension.equals("svg", true)) {
+            return size
+        }
+        val image = natural(source)
+        return minOf(size, image.width, image.height)
+    }
+
     fun emit(source: File, size: Int, target: File, lossless: Boolean) {
         target.parentFile.mkdirs()
         if (source.extension.equals("webp", true)) {
@@ -44,7 +52,7 @@ internal class AppIconsRenderer(
         encode(render(source, size), target, lossless, layerQuality)
     }
 
-    fun encode(image: BufferedImage, target: File, lossless: Boolean, quality: Int = 95) {
+    fun encode(image: BufferedImage, target: File, lossless: Boolean, quality: Int = 95, alphaQuality: Int = 100) {
         target.parentFile.mkdirs()
         val png = temp("png")
         ImageIO.write(image, "png", png)
@@ -58,7 +66,7 @@ internal class AppIconsRenderer(
 
         val lossyFile = temp("webp")
         val tuning = if (quality < 95) arrayOf("-m", "6", "-sharp_yuv") else emptyArray()
-        run("cwebp", "webp", "-quiet", "-q", quality.toString(), *tuning, "-alpha_q", "100", png.absolutePath, "-o", lossyFile.absolutePath)
+        run("cwebp", "webp", "-quiet", "-q", quality.toString(), *tuning, "-alpha_q", alphaQuality.toString(), png.absolutePath, "-o", lossyFile.absolutePath)
         val best = if (lossyFile.length() < losslessFile.length()) lossyFile else losslessFile
         best.copyTo(target, overwrite = true)
     }
