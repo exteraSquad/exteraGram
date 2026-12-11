@@ -15588,6 +15588,10 @@ public class ChatActivityEnterView extends FrameLayout implements
         return iosIconVibrantOn ? iosIconLayerPaint : null;
     }
 
+    public Paint getIosIconLayerPaint(View v) {
+        return iosIconVibrantOn && v != null && (v == emojiButton || iosIconViews.contains(v)) ? iosIconLayerPaint : null;
+    }
+
     private void setIosIconLayer(View v, boolean on, Paint layerPaint) {
         if (v == null) return;
         if (on) {

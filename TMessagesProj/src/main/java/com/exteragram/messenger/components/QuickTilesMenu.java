@@ -59,6 +59,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.BackupImageView;
+import org.telegram.ui.Components.ChatActivityEnterView;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.quickforward.BlurVisibilityDrawable;
 
@@ -798,17 +799,31 @@ public abstract class QuickTilesMenu extends FrameLayout implements Choreographe
             dimPaint.setAlpha((int) (255 * dimProgress));
             canvas.drawRect(0, dimTop, getWidth(), getHeight(), dimPaint);
         }
-        if (anchorFade > 0f || dimProgress > 0f && drawsAnchorScrim()) {
-            canvas.save();
-            canvas.translate(anchorPosition[0] - menuPosition[0], anchorPosition[1] - menuPosition[1]);
-            int backgroundColor = getAnchorBackgroundColor();
-            if (backgroundColor != 0) {
-                anchorBackgroundPaint.setColor(backgroundColor);
-                anchorBackgroundPaint.setAlpha((int) (Color.alpha(backgroundColor) * anchorFade));
-                drawAnchorBackground(canvas, anchor.getWidth(), anchor.getHeight(), anchorBackgroundPaint);
+        if (anchorFade > 0f) {
+            int width = anchor.getWidth();
+            int height = anchor.getHeight();
+            int alpha = Math.round(255 * anchorFade);
+            if (alpha > 0 && width > 0 && height > 0) {
+                canvas.save();
+                canvas.translate(anchorPosition[0] - menuPosition[0], anchorPosition[1] - menuPosition[1]);
+                int layer = alpha < 255 ? canvas.saveLayerAlpha(0, 0, width, height, alpha) : -1;
+                int backgroundColor = getAnchorBackgroundColor();
+                if (backgroundColor != 0) {
+                    anchorBackgroundPaint.setColor(backgroundColor);
+                    drawAnchorBackground(canvas, width, height, anchorBackgroundPaint);
+                }
+                ChatActivityEnterView enterView = chat.getChatActivityEnterView();
+                Paint anchorLayerPaint = enterView != null ? enterView.getIosIconLayerPaint(anchor) : null;
+                int iconLayer = anchorLayerPaint != null ? canvas.saveLayer(0, 0, width, height, anchorLayerPaint) : -1;
+                anchor.draw(canvas);
+                if (iconLayer >= 0) {
+                    canvas.restoreToCount(iconLayer);
+                }
+                if (layer >= 0) {
+                    canvas.restoreToCount(layer);
+                }
+                canvas.restore();
             }
-            anchor.draw(canvas);
-            canvas.restore();
         }
     }
 
