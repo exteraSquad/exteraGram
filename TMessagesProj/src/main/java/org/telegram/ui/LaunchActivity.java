@@ -7898,6 +7898,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         } else if (id == NotificationCenter.didSetNewTheme) {
             ThemeBind.updateAll();
             notifyThemeColorsChanged();
+            AppIconController.syncSplashScreen(this);
             Boolean nightTheme = (Boolean) args[0];
             if (!nightTheme) {
                 updateTaskDescription();

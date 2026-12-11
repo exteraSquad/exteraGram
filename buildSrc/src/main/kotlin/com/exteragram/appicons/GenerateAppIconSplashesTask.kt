@@ -37,6 +37,10 @@ abstract class GenerateAppIconSplashesTask : DefaultTask() {
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val monochromeDrawables: ConfigurableFileCollection
 
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val splashForegrounds: ConfigurableFileCollection
+
     @TaskAction
     fun generate() {
         val res = resDir.get().asFile
@@ -71,6 +75,7 @@ abstract class GenerateAppIconSplashesTask : DefaultTask() {
                 .writeText(animation("@color/$THEMED_BACKGROUND", "@drawable/${themedGlyphName(glyph)}"))
         }
 
+        writeFadeColors(File(res, "color-v31"))
         writeStyles(icons, glyphs.keys, File(res, "values-v31/appicon_splashes.xml"))
         writeRegistry(icons, themedIcons, java)
     }
@@ -101,7 +106,7 @@ abstract class GenerateAppIconSplashesTask : DefaultTask() {
         val foreground = icon.reference(icon.foreground, "foreground") ?: return null
         if (!background.startsWith("@color/") && !background.startsWith("@mipmap/")) return null
         if (!foreground.startsWith("@mipmap/")) return null
-        return background to foreground
+        return background to splashForeground(foreground)
     }
 
     private fun animation(background: String, foreground: String): String {
@@ -120,35 +125,29 @@ abstract class GenerateAppIconSplashesTask : DefaultTask() {
             val progress = fastOutSlowIn(frame.toDouble() / FRAMES)
             val circle = lerp(CIRCLE_FROM, 1.0, progress)
             val glyph = lerp(GLYPH_FROM, 1.0, progress)
-            val iconInset = (1.0 - ICON_FRACTION * circle) / 2.0
-            val glyphInset = (1.0 - glyph / circle) / 2.0
 
             builder.append("    <item android:duration=\"${end - elapsed}\">\n")
-            builder.append("        <layer-list>\n")
+            builder.append("        <layer-list android:paddingMode=\"stack\">\n")
+            appendBackground(builder, background, circle)
             builder.append("            <item>\n")
-            builder.append("                <inset android:inset=\"${percent(iconInset)}\">\n")
-            builder.append("                    <adaptive-icon>\n")
-            builder.append("                        <background android:drawable=\"$background\" />\n")
-            builder.append("                        <foreground>\n")
-            builder.append("                            <inset\n")
-            builder.append("                                android:drawable=\"$foreground\"\n")
-            builder.append("                                android:inset=\"${percent(glyphInset)}\" />\n")
-            builder.append("                        </foreground>\n")
-            builder.append("                    </adaptive-icon>\n")
-            builder.append("                </inset>\n")
+            builder.append("                <inset\n")
+            builder.append("                    android:drawable=\"$foreground\"\n")
+            builder.append("                    android:inset=\"${percent((1.0 - glyph) / 2.0)}\" />\n")
+            builder.append("            </item>\n")
+            builder.append("            <item>\n")
+            builder.append("                <shape\n")
+            builder.append("                    android:innerRadiusRatio=\"${number(2.0 / (ICON_FRACTION * circle))}\"\n")
+            builder.append("                    android:shape=\"ring\"\n")
+            builder.append("                    android:thicknessRatio=\"${number(1.0 / MASK_THICKNESS)}\"\n")
+            builder.append("                    android:useLevel=\"false\">\n")
+            builder.append("                    <solid android:color=\"?android:attr/windowSplashScreenBackground\" />\n")
+            builder.append("                </shape>\n")
             builder.append("            </item>\n")
             if (progress < 1.0) {
                 builder.append("            <item>\n")
-                builder.append("                <vector\n")
-                builder.append("                    android:width=\"1dp\"\n")
-                builder.append("                    android:height=\"1dp\"\n")
-                builder.append("                    android:alpha=\"${number(1.0 - progress)}\"\n")
-                builder.append("                    android:viewportWidth=\"1\"\n")
-                builder.append("                    android:viewportHeight=\"1\">\n")
-                builder.append("                    <path\n")
-                builder.append("                        android:fillColor=\"?android:attr/windowSplashScreenBackground\"\n")
-                builder.append("                        android:pathData=\"M0,0h1v1h-1z\" />\n")
-                builder.append("                </vector>\n")
+                builder.append("                <shape>\n")
+                builder.append("                    <solid android:color=\"@color/${fadeColorName(frame)}\" />\n")
+                builder.append("                </shape>\n")
                 builder.append("            </item>\n")
             }
             builder.append("        </layer-list>\n")
@@ -157,6 +156,43 @@ abstract class GenerateAppIconSplashesTask : DefaultTask() {
         }
         builder.append("</animation-list>\n")
         return builder.toString()
+    }
+
+    private fun appendBackground(builder: StringBuilder, background: String, circle: Double) {
+        if (background.startsWith("@color/")) {
+            builder.append("            <item>\n")
+            builder.append("                <inset android:inset=\"${percent((1.0 - ICON_FRACTION * circle) / 2.0)}\">\n")
+            builder.append("                    <shape android:shape=\"oval\">\n")
+            builder.append("                        <solid android:color=\"$background\" />\n")
+            builder.append("                    </shape>\n")
+            builder.append("                </inset>\n")
+            builder.append("            </item>\n")
+            return
+        }
+        builder.append("            <item>\n")
+        builder.append("                <inset\n")
+        builder.append("                    android:drawable=\"$background\"\n")
+        builder.append("                    android:inset=\"${percent((1.0 - circle) / 2.0)}\" />\n")
+        builder.append("            </item>\n")
+    }
+
+    private fun writeFadeColors(target: File) {
+        target.mkdirs()
+        for (frame in 1..FRAMES) {
+            val progress = fastOutSlowIn(frame.toDouble() / FRAMES)
+            if (progress >= 1.0) {
+                continue
+            }
+            val builder = StringBuilder()
+            builder.append("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n")
+            builder.append("<!-- Generated by generateAppIconSplashes from appicons/icons.json. Do not edit. -->\n")
+            builder.append("<selector xmlns:android=\"http://schemas.android.com/apk/res/android\">\n")
+            builder.append("    <item\n")
+            builder.append("        android:alpha=\"${number(1.0 - progress)}\"\n")
+            builder.append("        android:color=\"?android:attr/windowSplashScreenBackground\" />\n")
+            builder.append("</selector>\n")
+            File(target, fadeColorName(frame) + ".xml").writeText(builder.toString())
+        }
     }
 
     private fun writeStyles(icons: List<Icon>, glyphs: Collection<String>, target: File) {
@@ -227,6 +263,16 @@ abstract class GenerateAppIconSplashesTask : DefaultTask() {
 
     private fun themedStyleName(glyph: String): String = "Theme.TMessages.Start.SplashThemed_$glyph"
 
+    private fun splashForeground(foreground: String): String {
+        val name = foreground.removePrefix("@mipmap/") + SPLASH_SUFFIX
+        if (splashForegrounds.files.none { it.name == "$name.webp" }) {
+            return foreground
+        }
+        return "@drawable/$name"
+    }
+
+    private fun fadeColorName(frame: Int): String = "splash_fade_$frame"
+
     private fun lerp(from: Double, to: Double, progress: Double): Double = from + (to - from) * progress
 
     private fun percent(value: Double): String = number(value * 100.0) + "%"
@@ -251,10 +297,11 @@ abstract class GenerateAppIconSplashesTask : DefaultTask() {
     private companion object {
         const val START_DELAY = 200
         const val DURATION = 400
-        const val FRAMES = 24
+        const val FRAMES = 48
         const val ICON_FRACTION = 2.0 / 3.0
         const val CIRCLE_FROM = 75.0 / 106.67
         const val GLYPH_FROM = 0.2814
+        const val MASK_THICKNESS = 0.75
         const val DEFAULT_ID = "default"
         const val THEMED_BACKGROUND = "ic_background_monet"
         const val THEMED_GLYPH = "ic_foreground_monet"

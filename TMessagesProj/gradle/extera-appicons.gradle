@@ -45,6 +45,7 @@ androidComponents {
                     fileTree("$projectDir/src/main/res/drawable") { include "ic_monochrome*.xml" },
                     fileTree("$projectDir/src/main/res-appicons/drawable") { include "ic_monochrome*.xml" }
             )
+            splashForegrounds.from(fileTree("$projectDir/src/main/res-appicons/drawable-nodpi") { include "*_splash.webp" })
             registryPackage.set("com.exteragram.messenger.appicons")
             resourcePackage.set("org.telegram.messenger")
         }

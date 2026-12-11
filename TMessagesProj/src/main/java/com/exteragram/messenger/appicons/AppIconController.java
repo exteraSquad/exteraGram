@@ -31,6 +31,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.Utilities;
+import org.telegram.ui.ActionBar.Theme;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -140,8 +141,10 @@ public final class AppIconController {
         if (activity == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             return;
         }
+        Theme.ThemeInfo activeTheme = Theme.getActiveTheme();
+        final boolean monetTheme = activeTheme != null && activeTheme.isMonet();
         Utilities.globalQueue.postRunnable(() -> {
-            int theme = getSelectedIcon().getSplashTheme(isThemedSplash());
+            int theme = getSelectedIcon().getSplashTheme(isThemedSplash(monetTheme));
             AndroidUtilities.runOnUIThread(() -> {
                 if (activity.isDestroyed()) {
                     return;
@@ -156,9 +159,14 @@ public final class AppIconController {
     }
 
     public static boolean isThemedSplash() {
+        Theme.ThemeInfo activeTheme = Theme.getActiveTheme();
+        return isThemedSplash(activeTheme != null && activeTheme.isMonet());
+    }
+
+    private static boolean isThemedSplash(boolean monetTheme) {
         SplashIconMode mode = ExteraConfig.getSplashIconMode();
         if (mode == SplashIconMode.AUTO) {
-            return !Boolean.FALSE.equals(ThemedIconsDetector.isEnabled(ApplicationLoader.applicationContext));
+            return monetTheme || !Boolean.FALSE.equals(ThemedIconsDetector.isEnabled(ApplicationLoader.applicationContext));
         }
         return mode == SplashIconMode.THEMED;
     }
