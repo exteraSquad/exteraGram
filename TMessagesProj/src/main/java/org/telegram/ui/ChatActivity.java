@@ -37382,7 +37382,7 @@ public class ChatActivity extends BaseFragment implements
                 break;
             }
             case OPTION_IMPORT_SETTINGS: {
-                new BackupBottomSheet(ChatActivity.this, selectedObject).showIfPossible();
+                BackupBottomSheet.open(ChatActivity.this, selectedObject);
                 break;
             }
             case OPTION_GO_TO_POST: {

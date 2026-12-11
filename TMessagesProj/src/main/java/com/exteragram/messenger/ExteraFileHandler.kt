@@ -62,7 +62,7 @@ object ExteraFileHandler {
         val name = fileName?.lowercase(Locale.ROOT) ?: return false
         val path = file.absolutePath
         when {
-            PreferencesUtils.getInstance().isBackup(file) -> BackupBottomSheet(fragment, file).showIfPossible()
+            PreferencesUtils.isBackupFile(name) -> BackupBottomSheet.open(fragment, file)
             PluginsController.isPlugin(file, fileMessage) -> if (source != null) {
                 PluginsController.getInstance().showInstallDialog(fragment, source, path)
             } else {

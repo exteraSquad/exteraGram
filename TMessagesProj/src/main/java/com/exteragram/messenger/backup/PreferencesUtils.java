@@ -391,13 +391,21 @@ public class PreferencesUtils {
         return jsonObject;
     }
 
-    public void importSettings(File backupFile, Activity activity, INavigationLayout parentLayout) {
-        if (!isBackup(backupFile)) {
-            return;
+    public boolean importSettings(File backupFile, Activity activity, INavigationLayout parentLayout) {
+        if (backupFile == null || !isBackupFile(backupFile.getName())) {
+            return false;
         }
+        return importSettings(getJsonObject(backupFile), activity, parentLayout);
+    }
 
+    public boolean importSettings(JsonObject jsonObject, Activity activity, INavigationLayout parentLayout) {
+        if (jsonObject == null || activity == null || parentLayout == null) {
+            return false;
+        }
         ensureConfigsLoaded();
-        JsonObject jsonObject = getJsonObject(backupFile);
+        if (!checkKeys(jsonObject)) {
+            return false;
+        }
 
         for (String config : configs) {
             importConfig(jsonObject, config);
@@ -421,6 +429,7 @@ public class PreferencesUtils {
         currentAccount.postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_CHAT);
         currentAccount.postNotificationName(NotificationCenter.mainUserInfoChanged);
         currentAccount.postNotificationName(NotificationCenter.dialogFiltersUpdated);
+        return true;
     }
 
     private void importConfig(JsonObject jsonObject, String configType) {
@@ -534,7 +543,37 @@ public class PreferencesUtils {
             return false;
         }
         JsonObject jsonObject = getJsonObject(file);
-        return jsonObject != null && checkKeys(jsonObject);
+        if (jsonObject == null) {
+            return false;
+        }
+        ensureConfigsLoaded();
+        return checkKeys(jsonObject);
+    }
+
+    @Nullable
+    public BackupSnapshot loadBackupSnapshot(File file) {
+        if (file == null || !isBackupFile(file.getName())) {
+            return null;
+        }
+        JsonObject jsonObject = getJsonObject(file);
+        if (jsonObject == null) {
+            return null;
+        }
+        ensureConfigsLoaded();
+        if (!checkKeys(jsonObject)) {
+            return null;
+        }
+        return new BackupSnapshot(jsonObject, getDiff(jsonObject));
+    }
+
+    public static final class BackupSnapshot {
+        public final JsonObject json;
+        public final int diff;
+
+        public BackupSnapshot(JsonObject json, int diff) {
+            this.json = json;
+            this.diff = diff;
+        }
     }
 
     public int getDiff(File file) {

@@ -29,6 +29,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
+import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
@@ -43,17 +44,58 @@ public class BackupBottomSheet extends BottomSheet {
 
     private final int difference;
     private final BaseFragment fragment;
+    private final PreferencesUtils.BackupSnapshot snapshot;
+
+    public static void open(BaseFragment fragment, MessageObject messageObject) {
+        if (fragment == null || messageObject == null) {
+            return;
+        }
+        String path = ChatUtils.getInstance().getPathToMessage(messageObject);
+        if (path == null || path.isEmpty()) {
+            return;
+        }
+        open(fragment, new File(path));
+    }
+
+    public static void open(BaseFragment fragment, File file) {
+        if (fragment == null || file == null || fragment.getParentActivity() == null) {
+            return;
+        }
+        Utilities.globalQueue.postRunnable(() -> {
+            PreferencesUtils.BackupSnapshot snapshot = PreferencesUtils.getInstance().loadBackupSnapshot(file);
+            AndroidUtilities.runOnUIThread(() -> {
+                Activity activity = fragment.getParentActivity();
+                if (activity == null || activity.isFinishing() || activity.isDestroyed() || fragment.getParentLayout() == null) {
+                    return;
+                }
+                if (snapshot == null) {
+                    BulletinFactory.of(fragment).createSimpleBulletin(R.raw.error, LocaleController.getString(R.string.ErrorOccurred)).show();
+                    return;
+                }
+                if (snapshot.diff > 0) {
+                    new BackupBottomSheet(fragment, snapshot).show();
+                } else {
+                    BulletinFactory.of(fragment).createSimpleBulletin(R.raw.error, LocaleController.getString(R.string.SameSettings)).show();
+                }
+            });
+        });
+    }
 
     public BackupBottomSheet(BaseFragment fragment, MessageObject messageObject) {
         this(fragment, new File(ChatUtils.getInstance().getPathToMessage(messageObject)));
     }
 
     public BackupBottomSheet(BaseFragment fragment, File file) {
+        this(fragment, PreferencesUtils.getInstance().loadBackupSnapshot(file));
+    }
+
+    public BackupBottomSheet(BaseFragment fragment, PreferencesUtils.BackupSnapshot snapshot) {
         super(fragment.getParentActivity(), false, fragment.getResourceProvider());
         this.fragment = fragment;
+        this.snapshot = snapshot;
 
         Activity activity = fragment.getParentActivity();
-        difference = PreferencesUtils.getInstance().getDiff(file);
+        difference = snapshot != null ? snapshot.diff : 0;
 
         fixNavigationBar();
 
@@ -89,8 +131,12 @@ public class BackupBottomSheet extends BottomSheet {
         button.setText(LocaleController.getString(R.string.ImportConfirm), false);
         button.setOnClickListener(view -> {
             dismiss();
-            PreferencesUtils.getInstance().importSettings(file, fragment.getParentActivity(), fragment.getParentLayout());
-            BulletinFactory.of(fragment).createSimpleBulletin(R.raw.contact_check, LocaleController.getString(R.string.SettingsImported)).show();
+            boolean imported = snapshot != null && PreferencesUtils.getInstance().importSettings(snapshot.json, fragment.getParentActivity(), fragment.getParentLayout());
+            if (imported) {
+                BulletinFactory.of(fragment).createSimpleBulletin(R.raw.contact_check, LocaleController.getString(R.string.SettingsImported)).show();
+            } else {
+                BulletinFactory.of(fragment).createSimpleBulletin(R.raw.error, LocaleController.getString(R.string.ErrorOccurred)).show();
+            }
         });
         linearLayout.addView(button, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, 0, 16, 15, 16, 8));
 
@@ -107,7 +153,9 @@ public class BackupBottomSheet extends BottomSheet {
     }
 
     public void showIfPossible() {
-        if (difference > 0) {
+        if (snapshot == null) {
+            AndroidUtilities.runOnUIThread(() -> BulletinFactory.of(fragment).createSimpleBulletin(R.raw.error, LocaleController.getString(R.string.ErrorOccurred)).show());
+        } else if (difference > 0) {
             show();
         } else {
             AndroidUtilities.runOnUIThread(() -> BulletinFactory.of(fragment).createSimpleBulletin(R.raw.error, LocaleController.getString(R.string.SameSettings)).show());
