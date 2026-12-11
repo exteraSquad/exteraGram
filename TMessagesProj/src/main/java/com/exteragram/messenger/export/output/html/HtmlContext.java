@@ -22,6 +22,7 @@ import com.exteragram.messenger.export.api.ExportParser;
 import com.exteragram.messenger.export.output.OutputFile;
 import com.exteragram.messenger.export.output.Result;
 
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.tgnet.TLRPC;
 
@@ -1008,7 +1009,7 @@ final class HtmlContext {
                 return result;
             } else if (document.isVideoMessage) {
                 result.title = "Video message";
-                result.status = ExportFormat.duration(document.duration);
+                result.status = AndroidUtilities.formatDuration(document.duration, false);
                 if (!hasFile) {
                     result.status += ", " + ExportFormat.fileSize(document.file.size);
                 }
@@ -1016,7 +1017,7 @@ final class HtmlContext {
                 result.classes = "media_video";
             } else if (document.isVoiceMessage) {
                 result.title = "Voice message";
-                result.status = ExportFormat.duration(document.duration);
+                result.status = AndroidUtilities.formatDuration(document.duration, false);
                 if (!hasFile) {
                     result.status += ", " + ExportFormat.fileSize(document.file.size);
                 }
@@ -1025,7 +1026,7 @@ final class HtmlContext {
                 result.title = document.songPerformer.isEmpty() || document.songTitle.isEmpty()
                         ? "Audio file"
                         : document.songPerformer + " – " + document.songTitle;
-                result.status = ExportFormat.duration(document.duration);
+                result.status = AndroidUtilities.formatDuration(document.duration, false);
                 if (!hasFile) {
                     result.status += ", " + ExportFormat.fileSize(document.file.size);
                 }
@@ -1188,7 +1189,7 @@ final class HtmlContext {
         if (data.thumb.file.relativePath.isEmpty() || data.file.relativePath.isEmpty() || size.isEmpty()) {
             MediaData generic = new MediaData();
             generic.title = "Video file";
-            generic.status = ExportFormat.duration(data.duration);
+            generic.status = AndroidUtilities.formatDuration(data.duration, false);
             if (data.file.relativePath.isEmpty()) {
                 generic.status += ", " + ExportFormat.fileSize(data.file.size);
             } else {
@@ -1201,7 +1202,7 @@ final class HtmlContext {
         return pushDiv("media_wrap clearfix")
                 + pushTag("a", "class", "video_file_wrap clearfix pull_left", "href", relativePath(data.file.relativePath))
                 + pushDiv("video_play_bg") + pushDiv("video_play") + popTag() + popTag()
-                + pushDiv("video_duration") + ExportFormat.duration(data.duration) + popTag()
+                + pushDiv("video_duration") + AndroidUtilities.formatDuration(data.duration, false) + popTag()
                 + pushTag("img", "class", "video_file", "style", sizeStyle(size.width() / 2, size.height() / 2), "src", relativePath(data.thumb.file.relativePath), "empty", "")
                 + popTag()
                 + popTag();

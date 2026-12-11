@@ -24,6 +24,7 @@ import com.exteragram.messenger.export.output.ExportFiles;
 import com.exteragram.messenger.export.output.OutputFile;
 import com.exteragram.messenger.export.output.Result;
 
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.tgnet.TLRPC;
 
 import java.util.ArrayList;
@@ -342,7 +343,7 @@ public class HtmlWriter extends AbstractWriter {
             String title = !document.songTitle.isEmpty() ? document.songTitle : !document.name.isEmpty() ? document.name : "Unknown Track";
             String performer = !document.songPerformer.isEmpty() ? document.songPerformer : "Unknown Artist";
             block.append(profileMusic.pushAudioEntry(path.isEmpty() ? "File unavailable" : path, performer + " - " + title,
-                    List.of(skipStatus(document.file, "File")), document.duration > 0 ? ExportFormat.duration(document.duration) : "", path));
+                    List.of(skipStatus(document.file, "File")), document.duration > 0 ? AndroidUtilities.formatDuration(document.duration, false) : "", path));
         }
         return profileMusic.writeBlock(block.toString());
     }
