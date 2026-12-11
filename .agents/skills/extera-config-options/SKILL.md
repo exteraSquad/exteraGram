@@ -20,7 +20,8 @@ Read this before adding, changing, migrating or removing a fork setting backed b
 - Prefer delegated preferences in `ExteraConfig.kt`.
 - Do not add direct `SharedPreferences` keys for fork settings unless the surrounding code already
   requires direct access.
-- Delegates register backup keys through `registeredKeys`; bypassing them creates backup gaps.
+- Delegates register backup items (including their validators) through `registeredKeys` when
+  backup is enabled; bypassing them creates backup gaps.
 - `registeredKeys` in `PrefClasses.kt` is the registry behind the public `backupKeys` getter in
   `ExteraConfig.kt`.
 - Keep preference names stable. If an existing option is renamed, preserve the old key with
@@ -30,17 +31,17 @@ Read this before adding, changing, migrating or removing a fork setting backed b
 
 Supported delegates:
 
-| Type                   | Use for                                              |
-|------------------------|------------------------------------------------------|
-| `BooleanPref`          | Boolean switches                                     |
-| `IntegerPref`          | Integer modes, indexes, counters                     |
-| `SanitizedIntegerPref` | Integer settings needing existing sanitizer behavior |
-| `FloatPref`            | Fractional or radius/intensity values                |
-| `LongPref`             | Long IDs or timestamps                               |
-| `StringPref`           | Non-null strings                                     |
-| `NullableStringPref`   | Optional strings                                     |
-| `StringSetPref`        | Sets of strings                                      |
-| `EnumPref`             | Enum-backed modes stored by their `PrefEnum.prefId`  |
+| Type                   | Use for                                              | Backup rule                                                       |
+|------------------------|------------------------------------------------------|-------------------------------------------------------------------|
+| `BooleanPref`          | Boolean switches                                     | Backed up by default (`backup = true`); pass `backup = false` for local/debug flags |
+| `EnumPref`             | Enum-backed modes stored by their `PrefEnum.prefId`  | Backed up by default (`backup = true`), validates `prefId` against `enumConstants`; pass `backup = false` to exclude |
+| `IntegerPref`          | Integer modes, indexes, counters                     | Must pass an `IntRange`, `(Int) -> Boolean` validator, or `backup = false` |
+| `SanitizedIntegerPref` | Integer settings needing existing sanitizer behavior | Must pass an `IntRange`, `(Int) -> Boolean` validator, or `backup = false` |
+| `FloatPref`            | Fractional or radius/intensity values                | Must pass a `ClosedFloatingPointRange<Float>`, `(Float) -> Boolean` validator, or `backup = false` |
+| `LongPref`             | Long IDs or timestamps                               | Must pass a `LongRange`, `(Long) -> Boolean` validator, or `backup = false` |
+| `StringPref`           | Non-null strings                                     | Must pass a `Regex`, `(String) -> Boolean` validator, or `backup = false` |
+| `NullableStringPref`   | Optional strings                                     | Must pass a `Regex`, `(String) -> Boolean` validator, or `backup = false` |
+| `StringSetPref`        | Sets of strings                                      | Must pass a `(Set<String>) -> Boolean` validator or `backup = false` |
 
 ## Placing The Option In Settings UI
 
@@ -110,23 +111,30 @@ shows `showRestartBulletin()`.
 
 ## Backup Export And Import
 
-`PreferencesUtils.isExpectedValue` decides whether a key is exported and imported. A value it
-rejects is left out of the backup without any error.
+`PreferencesUtils.isExpectedValue` delegates validation directly to the `BackupItem` registered for
+that config and key. A value it rejects (or any key without a `BackupItem`) is left out of the
+backup without any error.
 
-| Stored type          | Accepted when                                                  |
-|----------------------|----------------------------------------------------------------|
-| Boolean              | Always                                                         |
-| String               | `isExpectedString` accepts it (length limit, per-key formats)  |
-| Integer, `EnumPref`  | The key has a range in `isExpectedInteger`                     |
-| Float                | The key has a range in `isExpectedFloat`                       |
-| Long                 | Never                                                          |
-| String set           | Only `pinnedPlugins`                                           |
+| Stored type          | Accepted when                                                                |
+|----------------------|------------------------------------------------------------------------------|
+| `BooleanPref`        | Backed up by default (`backup = true`); valid JSON boolean                   |
+| `EnumPref`           | Backed up by default (`backup = true`); exact integer matching a `prefId` in `enumConstants` |
+| `IntegerPref`, `SanitizedIntegerPref` | Exact integer matching the delegate's `IntRange` or `(Int) -> Boolean` validator |
+| `FloatPref`          | Finite float matching the delegate's range or `(Float) -> Boolean` validator |
+| `LongPref`           | Exact long matching the delegate's `LongRange` or `(Long) -> Boolean` validator |
+| `StringPref`, `NullableStringPref` | JSON string up to 1 MiB matching the delegate's `Regex` or `(String) -> Boolean` validator |
+| `StringSetPref`      | JSON array of unique strings up to 1 MiB matching the delegate's `(Set<String>) -> Boolean` validator |
 
-- A new integer, enum or float option that should survive a backup gets its range in the matching
-  `switch`.
-- Keys that are not delegates need a `BackupItem` in `extraExteraKeys`.
-- Device-local state (plugin engine switches, safe mode, schedule timestamps) goes into
-  `excludedExteraKeys`.
+- Numeric, string, and string-set delegates have no silent default: the compiler requires either a
+  range/regex/validator or an explicit `backup = false`.
+- Delegates with `backup = false` are never registered in `registeredKeys`, so device-local or debug
+  state stays out of backups without maintaining a separate exclusion list.
+- `PreferencesUtils` loads `ExteraConfig`, `AiConfig`, `PillStackConfig`, and `DebugConfig` before
+  export, import, diff, or validation, so delegates across those files register automatically.
+- Non-delegated keys (such as `bottomNavigationBarMode`, `mainMenuLayout`, `targetLangSend`,
+  `pluginsEngine`, `stickerCornerRoundness`, legacy migration keys, and `aiConfig` / `pillstackconfig` /
+  `custompills` / `mainconfig` entries) need `BackupItem.of*` descriptors with explicit validators in
+  `PreferencesUtils.java` (or `registerBackupKey` next to the feature config if stored in `exteraconfig`).
 
 ## Change Checklist
 
@@ -139,7 +147,7 @@ rejects is left out of the backup without any error.
 | 5    | Wire UI reads and writes through the property                                    |
 | 6    | Add default strings/resources first if the option appears in UI                  |
 | 7    | For renames or type changes, handle old stored values deliberately               |
-| 8    | Give a numeric option a backup range (see "Backup Export And Import")            |
+| 8    | Give the delegate its backup range/regex/validator or explicit `backup = false`  |
 | 9    | Add the link alias, and add it to `newFeatures` when the option is new           |
 
 ## Migration Notes

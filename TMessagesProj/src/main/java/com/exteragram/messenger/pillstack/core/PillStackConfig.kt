@@ -30,14 +30,16 @@ val editor: SharedPreferences.Editor = preferences.edit()
 private val sync = Any()
 var configLoaded = false
 
+private val CURRENCY_REGEX = Regex("^[A-Z]{3,5}$")
+
 var useCurrentLocation by BooleanPref(true)
-var customWeatherLocation by NullableStringPref(null)
-var customWeatherAddress by NullableStringPref(null)
+var customWeatherLocation by NullableStringPref(null, backup = false)
+var customWeatherAddress by NullableStringPref(null, backup = false)
 var infiniteScrolling by BooleanPref(true)
-var gramTargetCurrency by StringPref(PillStackCurrencies.TARGET_AUTO)
-var btcTargetCurrency by StringPref(PillStackCurrencies.TARGET_AUTO)
-var usdTargetCurrency by StringPref(PillStackCurrencies.TARGET_AUTO)
-var lastActivePillId by IntegerPref(-1, "lastActivePillId")
+var gramTargetCurrency by StringPref(PillStackCurrencies.TARGET_AUTO, CURRENCY_REGEX)
+var btcTargetCurrency by StringPref(PillStackCurrencies.TARGET_AUTO, CURRENCY_REGEX)
+var usdTargetCurrency by StringPref(PillStackCurrencies.TARGET_AUTO, CURRENCY_REGEX)
+var lastActivePillId by IntegerPref(-1, "lastActivePillId", backup = false)
 
 var activePills = mutableListOf<Int>()
 var hiddenPills = mutableListOf<Int>()

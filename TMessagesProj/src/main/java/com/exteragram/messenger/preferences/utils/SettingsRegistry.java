@@ -14,6 +14,8 @@
 
 package com.exteragram.messenger.preferences.utils;
 
+import android.os.Build;
+import android.text.Spanned;
 import android.text.TextUtils;
 
 import com.exteragram.messenger.ExteraConfig;
@@ -40,14 +42,18 @@ import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.UItem;
+import org.telegram.ui.FilterCreateActivity;
 import org.telegram.ui.LaunchActivity;
 import org.telegram.ui.ProfileActivity.SearchAdapter;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public class SettingsRegistry {
 
@@ -74,7 +80,7 @@ public class SettingsRegistry {
             Map.entry(InlineResultsPreferencesActivity.class, R.drawable.msg_calculator)
     );
 
-    public static List<String> newFeatures = List.of(
+    public static List<String> newFeatures = Collections.unmodifiableList(Stream.of(
             // Appearance
             "eventType",
             "fonts",
@@ -82,13 +88,14 @@ public class SettingsRegistry {
             "Appearance-M3Styles-Settings",
 
             // Chats
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ? "hideKeyboardOnScroll" : null,
             "inlineHighlights",
             "inlineNumberFormat",
 
             // Feed
             "feedTelegramNews",
             "feedNewsSettings"
-    );
+    ).filter(Objects::nonNull).collect(Collectors.toList()));
 
     private boolean entriesFetched;
     private String entriesLangCode;
@@ -148,12 +155,17 @@ public class SettingsRegistry {
         return true;
     }
 
+    private static boolean hasNewSpan(CharSequence text) {
+        return text instanceof Spanned spanned
+                && spanned.getSpans(0, spanned.length(), FilterCreateActivity.NewSpan.class).length > 0;
+    }
+
     public void addLinkAliasForOption(String alias, BaseFragment fragment, UItem item) {
         if (!isValidForLinkAliases(item))
             return;
 
-        if (markAsNewFeature(alias) && item.text != null && item.text.length() > 0 && item.text.toString().charAt(item.text.toString().length() - 1) != 'd')
-            item.text = LocaleUtils.applyNewSpan(item.text.toString());
+        if (markAsNewFeature(alias) && !TextUtils.isEmpty(item.text) && !hasNewSpan(item.text))
+            item.text = LocaleUtils.applyNewSpan(item.text);
 
         if (entriesStringAlias.containsKey(alias)) {
             FileLog.d("[Extera] Key '" + alias + "' already linked to an entry.");

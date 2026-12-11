@@ -17,76 +17,144 @@ package com.exteragram.messenger.config
 import com.exteragram.messenger.backup.PreferencesUtils.BackupItem
 import com.exteragram.messenger.editor as exteraEditor
 import com.exteragram.messenger.preferences as exteraPreferences
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.reflect.KProperty
 
-val allDelegates = mutableListOf<BasePref<*>>()
-val registeredKeys = mutableListOf<BackupItem>()
+val allDelegates: MutableList<BasePref<*>> = CopyOnWriteArrayList()
+val registeredKeys: MutableList<BackupItem> = CopyOnWriteArrayList()
 
-abstract class BasePref<T>(val defaultValue: T, val backupKey: String? = null) {
+fun registerBackupKey(item: BackupItem) {
+    registeredKeys.add(item)
+}
+
+private fun requireDisabledBackup(backup: Boolean, type: String): Boolean {
+    require(!backup) { "$type with backup=true requires a range or validator" }
+    return false
+}
+
+private val UNSET = Any()
+
+abstract class BasePref<T>(
+    val defaultValue: T,
+    val backupKey: String? = null,
+    val backup: Boolean = true
+) {
     @Volatile
-    protected var cache: T? = null
-    @Volatile
-    private var loaded = false
+    private var cached: Any? = UNSET
     lateinit var key: String
 
-    protected abstract val backupClass: Class<*>
+    protected abstract fun createBackupItem(): BackupItem?
 
     operator fun provideDelegate(thisRef: Any?, property: KProperty<*>): BasePref<T> {
         key = backupKey ?: property.name
-        registeredKeys.add(BackupItem(key, backupClass))
+        if (backup) {
+            createBackupItem()?.let { registeredKeys.add(it) }
+        }
         allDelegates.add(this)
         return this
     }
 
     @Suppress("UNCHECKED_CAST")
     operator fun getValue(thisRef: Any?, property: KProperty<*>): T {
-        if (!loaded) {
-            cache = fetch(key, defaultValue)
-            loaded = true
+        val value = cached
+        if (value !== UNSET) return value as T
+        synchronized(this) {
+            val current = cached
+            if (current !== UNSET) return current as T
+            val fetched = fetch(key, defaultValue)
+            cached = fetched
+            return fetched
         }
-        return cache as T
     }
 
     operator fun setValue(thisRef: Any?, property: KProperty<*>, value: T) {
-        if (loaded && cache == value) return
-        cache = value
-        loaded = true
-        save(key, value)
+        synchronized(this) {
+            val current = cached
+            if (current !== UNSET && current == value) return
+            cached = value
+            save(key, value)
+        }
     }
 
     fun invalidate() {
-        loaded = false
-        cache = null
+        synchronized(this) {
+            cached = UNSET
+        }
     }
 
     abstract fun fetch(key: String, default: T): T
     abstract fun save(key: String, value: T)
 }
 
-class BooleanPref(def: Boolean, backupKey: String? = null) : BasePref<Boolean>(def, backupKey) {
-    override val backupClass: Class<*> = Boolean::class.javaObjectType
+class BooleanPref(
+    def: Boolean,
+    backupKey: String? = null,
+    backup: Boolean = true
+) : BasePref<Boolean>(def, backupKey, backup) {
+    override fun createBackupItem() = BackupItem.ofBoolean(key)
     override fun fetch(key: String, default: Boolean) = exteraPreferences.getBoolean(key, default)
     override fun save(key: String, value: Boolean) = exteraEditor.putBoolean(key, value).apply()
 }
 
-class IntegerPref(def: Int, backupKey: String? = null) : BasePref<Int>(def, backupKey) {
-    override val backupClass: Class<*> = Int::class.javaObjectType
+class IntegerPref private constructor(
+    def: Int,
+    backupKey: String? = null,
+    backup: Boolean,
+    private val validator: ((Int) -> Boolean)?
+) : BasePref<Int>(def, backupKey, backup) {
+    constructor(def: Int, range: IntRange, backupKey: String? = null) : this(def, backupKey, true, { it in range })
+    constructor(def: Int, backupKey: String? = null, validator: (Int) -> Boolean) : this(def, backupKey, true, validator)
+    constructor(def: Int, backupKey: String? = null, backup: Boolean) : this(def, backupKey, requireDisabledBackup(backup, "IntegerPref"), null)
+
+    override fun createBackupItem() = validator?.let { check -> BackupItem.ofInt(key) { check(it) } }
     override fun fetch(key: String, default: Int) = exteraPreferences.getInt(key, default)
     override fun save(key: String, value: Int) = exteraEditor.putInt(key, value).apply()
 }
 
-class SanitizedIntegerPref(
+class SanitizedIntegerPref private constructor(
     def: Int,
     backupKey: String? = null,
-    private val sanitize: (Int) -> Int
-) : BasePref<Int>(def, backupKey) {
-    override val backupClass: Class<*> = Int::class.javaObjectType
+    backup: Boolean,
+    private val sanitize: (Int) -> Int,
+    private val validator: ((Int) -> Boolean)?
+) : BasePref<Int>(def, backupKey, backup) {
+    constructor(
+        def: Int,
+        range: IntRange,
+        backupKey: String? = null,
+        sanitize: (Int) -> Int
+    ) : this(def, backupKey, true, sanitize, { it in range })
+
+    constructor(
+        def: Int,
+        backupKey: String? = null,
+        sanitize: (Int) -> Int,
+        validator: (Int) -> Boolean
+    ) : this(def, backupKey, true, sanitize, validator)
+
+    constructor(
+        def: Int,
+        backupKey: String? = null,
+        backup: Boolean,
+        sanitize: (Int) -> Int
+    ) : this(def, backupKey, requireDisabledBackup(backup, "SanitizedIntegerPref"), sanitize, null)
+
+    override fun createBackupItem() = validator?.let { check -> BackupItem.ofInt(key) { check(it) } }
     override fun fetch(key: String, default: Int) = sanitize(exteraPreferences.getInt(key, default))
     override fun save(key: String, value: Int) = exteraEditor.putInt(key, sanitize(value)).apply()
 }
 
-class FloatPref(def: Float, backupKey: String? = null) : BasePref<Float>(def, backupKey) {
-    override val backupClass: Class<*> = Float::class.javaObjectType
+class FloatPref private constructor(
+    def: Float,
+    backupKey: String? = null,
+    backup: Boolean,
+    private val validator: ((Float) -> Boolean)?
+) : BasePref<Float>(def, backupKey, backup) {
+    constructor(def: Float, range: ClosedFloatingPointRange<Float>, backupKey: String? = null) : this(def, backupKey, true, { it.isFinite() && it in range })
+    constructor(def: Float, backupKey: String? = null, validator: (Float) -> Boolean) : this(def, backupKey, true, validator)
+    constructor(def: Float, backupKey: String? = null, backup: Boolean) : this(def, backupKey, requireDisabledBackup(backup, "FloatPref"), null)
+
+    override fun createBackupItem() = validator?.let { check -> BackupItem.ofFloat(key) { check(it) } }
     override fun fetch(key: String, default: Float): Float = try {
         exteraPreferences.getFloat(key, default)
     } catch (_: ClassCastException) {
@@ -95,26 +163,61 @@ class FloatPref(def: Float, backupKey: String? = null) : BasePref<Float>(def, ba
     override fun save(key: String, value: Float) = exteraEditor.putFloat(key, value).apply()
 }
 
-class LongPref(def: Long, backupKey: String? = null) : BasePref<Long>(def, backupKey) {
-    override val backupClass: Class<*> = Long::class.javaObjectType
+class LongPref private constructor(
+    def: Long,
+    backupKey: String? = null,
+    backup: Boolean,
+    private val validator: ((Long) -> Boolean)?
+) : BasePref<Long>(def, backupKey, backup) {
+    constructor(def: Long, range: LongRange, backupKey: String? = null) : this(def, backupKey, true, { it in range })
+    constructor(def: Long, backupKey: String? = null, validator: (Long) -> Boolean) : this(def, backupKey, true, validator)
+    constructor(def: Long, backupKey: String? = null, backup: Boolean) : this(def, backupKey, requireDisabledBackup(backup, "LongPref"), null)
+
+    override fun createBackupItem() = validator?.let { check -> BackupItem.ofLong(key) { check(it) } }
     override fun fetch(key: String, default: Long) = exteraPreferences.getLong(key, default)
     override fun save(key: String, value: Long) = exteraEditor.putLong(key, value).apply()
 }
 
-class StringPref(def: String, backupKey: String? = null) : BasePref<String>(def, backupKey) {
-    override val backupClass: Class<*> = String::class.java
+class StringPref private constructor(
+    def: String,
+    backupKey: String? = null,
+    backup: Boolean,
+    private val validator: ((String) -> Boolean)?
+) : BasePref<String>(def, backupKey, backup) {
+    constructor(def: String, regex: Regex, backupKey: String? = null) : this(def, backupKey, true, { regex.matches(it) })
+    constructor(def: String, backupKey: String? = null, validator: (String) -> Boolean) : this(def, backupKey, true, validator)
+    constructor(def: String, backupKey: String? = null, backup: Boolean) : this(def, backupKey, requireDisabledBackup(backup, "StringPref"), null)
+
+    override fun createBackupItem() = validator?.let { check -> BackupItem.ofString(key) { check(it) } }
     override fun fetch(key: String, default: String) = exteraPreferences.getString(key, default) ?: default
     override fun save(key: String, value: String) = exteraEditor.putString(key, value).apply()
 }
 
-class NullableStringPref(def: String?, backupKey: String? = null) : BasePref<String?>(def, backupKey) {
-    override val backupClass: Class<*> = String::class.java
+class NullableStringPref private constructor(
+    def: String?,
+    backupKey: String? = null,
+    backup: Boolean,
+    private val validator: ((String) -> Boolean)?
+) : BasePref<String?>(def, backupKey, backup) {
+    constructor(def: String?, regex: Regex, backupKey: String? = null) : this(def, backupKey, true, { regex.matches(it) })
+    constructor(def: String?, backupKey: String? = null, validator: (String) -> Boolean) : this(def, backupKey, true, validator)
+    constructor(def: String?, backupKey: String? = null, backup: Boolean) : this(def, backupKey, requireDisabledBackup(backup, "NullableStringPref"), null)
+
+    override fun createBackupItem() = validator?.let { check -> BackupItem.ofString(key) { check(it) } }
     override fun fetch(key: String, default: String?) = exteraPreferences.getString(key, default)
     override fun save(key: String, value: String?) = exteraEditor.putString(key, value).apply()
 }
 
-class StringSetPref(def: Set<String>, backupKey: String? = null) : BasePref<Set<String>>(def, backupKey) {
-    override val backupClass: Class<*> = Set::class.java
+class StringSetPref private constructor(
+    def: Set<String>,
+    backupKey: String? = null,
+    backup: Boolean,
+    private val validator: ((Set<String>) -> Boolean)?
+) : BasePref<Set<String>>(def, backupKey, backup) {
+    constructor(def: Set<String>, backupKey: String? = null, validator: (Set<String>) -> Boolean) : this(def, backupKey, true, validator)
+    constructor(def: Set<String>, backupKey: String? = null, backup: Boolean) : this(def, backupKey, requireDisabledBackup(backup, "StringSetPref"), null)
+
+    override fun createBackupItem() = validator?.let { check -> BackupItem.ofStringSet(key) { check(it) } }
     override fun fetch(key: String, default: Set<String>) = exteraPreferences.getStringSet(key, default) ?: default
     override fun save(key: String, value: Set<String>) = exteraEditor.putStringSet(key, value).apply()
 }
@@ -123,8 +226,16 @@ interface PrefEnum {
     val prefId: Int
 }
 
-class EnumPref<E>(def: E, backupKey: String? = null) : BasePref<E>(def, backupKey) where E : Enum<E>, E : PrefEnum {
-    override val backupClass: Class<*> = Int::class.javaObjectType
+class EnumPref<E>(
+    def: E,
+    backupKey: String? = null,
+    backup: Boolean = true
+) : BasePref<E>(def, backupKey, backup) where E : Enum<E>, E : PrefEnum {
+    override fun createBackupItem(): BackupItem {
+        val constants = defaultValue.declaringJavaClass.enumConstants
+        return BackupItem.ofInt(key) { id -> constants != null && constants.any { it.prefId == id } }
+    }
+
     override fun fetch(key: String, default: E): E {
         val id = exteraPreferences.getInt(key, default.prefId)
         return try {
