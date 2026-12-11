@@ -145,23 +145,30 @@ public class PdfViewerActivity extends BaseFragment {
         if (fragment == null || !isPdf(message)) {
             return false;
         }
-        if (!TextUtils.isEmpty(ChatUtils.getInstance().getPathToMessage(message))) {
-            return open(fragment, message);
+        final String path = ChatUtils.getInstance().getPathToMessage(message);
+        if (!TextUtils.isEmpty(path)) {
+            return openFile(fragment, message, new File(path));
         }
         FileLoader.getInstance(message.currentAccount).loadFile(message.getDocument(), message, FileLoader.PRIORITY_NORMAL, 0);
         return true;
     }
 
     public static boolean open(BaseFragment fragment, MessageObject message) {
-        final Activity activity = fragment == null ? null : fragment.getParentActivity();
-        if (activity == null) {
+        if (fragment == null || fragment.getParentActivity() == null) {
             return false;
         }
         final String path = ChatUtils.getInstance().getPathToMessage(message);
         if (TextUtils.isEmpty(path)) {
             return false;
         }
-        final File file = new File(path);
+        return openFile(fragment, message, new File(path));
+    }
+
+    private static boolean openFile(BaseFragment fragment, MessageObject message, File file) {
+        final Activity activity = fragment.getParentActivity();
+        if (activity == null) {
+            return false;
+        }
         final AlertDialog progress = new AlertDialog(activity, AlertDialog.ALERT_TYPE_SPINNER, fragment.getResourceProvider());
         progress.setCanceledOnTouchOutside(false);
         final boolean[] cancelled = {false};
