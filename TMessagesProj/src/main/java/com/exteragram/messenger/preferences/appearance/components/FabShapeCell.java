@@ -14,7 +14,6 @@
 
 package com.exteragram.messenger.preferences.appearance.components;
 
-import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -38,6 +37,7 @@ import com.exteragram.messenger.utils.ui.FabUiHelper;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.Easings;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.ScaleStateListAnimator;
@@ -103,15 +103,15 @@ public class FabShapeCell extends LinearLayout implements CustomPreferenceCell {
 
         private final RectF rect = new RectF();
         private final PreviewBackgroundDrawable backgroundDrawable = new PreviewBackgroundDrawable(12);
+        private final AnimatedFloat selectionProgress = new AnimatedFloat(this, 0, 250, Easings.easeInOutQuad);
         private final boolean squareFab;
-        private float progress;
+        private boolean selected;
 
         public FabShape(Context context, boolean square) {
             super(context);
             setWillNotDraw(false);
 
             squareFab = square;
-            setBackground(backgroundDrawable);
 
             setSelected(square && ExteraConfig.getSquareFab() || !square && !ExteraConfig.getSquareFab(), false);
         }
@@ -119,6 +119,10 @@ public class FabShapeCell extends LinearLayout implements CustomPreferenceCell {
         @SuppressLint("DrawAllocation")
         @Override
         protected void onDraw(@NonNull Canvas canvas) {
+            float progress = selectionProgress.set(selected ? 1f : 0f);
+            backgroundDrawable.setSelectionProgress(progress);
+            backgroundDrawable.setBounds(0, 0, getMeasuredWidth(), getMeasuredHeight());
+            backgroundDrawable.draw(canvas);
             int cx = AndroidUtilities.dp(22);
             int cy = AndroidUtilities.dp(21);
             int rad = cx / 2;
@@ -150,25 +154,12 @@ public class FabShapeCell extends LinearLayout implements CustomPreferenceCell {
             }
         }
 
-        private void setProgress(float progress) {
-            this.progress = progress;
-            backgroundDrawable.setSelectionProgress(progress);
-        }
-
         private void setSelected(boolean selected, boolean animate) {
-            float to = selected ? 1 : 0;
-            if (to == progress && animate) {
-                return;
+            this.selected = selected;
+            if (!animate) {
+                selectionProgress.force(selected ? 1f : 0f);
             }
-
-            if (animate) {
-                ValueAnimator animator = ValueAnimator.ofFloat(progress, to).setDuration(250);
-                animator.setInterpolator(Easings.easeInOutQuad);
-                animator.addUpdateListener(animation -> setProgress((Float) animation.getAnimatedValue()));
-                animator.start();
-            } else {
-                setProgress(to);
-            }
+            invalidate();
         }
     }
 }

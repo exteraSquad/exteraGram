@@ -14,7 +14,6 @@
 
 package com.exteragram.messenger.preferences.chats.components;
 
-import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -41,6 +40,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.Easings;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.ScaleStateListAnimator;
@@ -102,7 +102,8 @@ public class StickerShapeCell extends LinearLayout implements CustomPreferenceCe
         private final TextPaint textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
         private final PreviewBackgroundDrawable backgroundDrawable = new PreviewBackgroundDrawable(10);
-        private float progress;
+        private final AnimatedFloat selectionProgress = new AnimatedFloat(this, 0, 250, Easings.easeInOutQuad);
+        private boolean selected;
 
         public StickerShape(Context context, boolean rounded, boolean roundedAsMsg) {
             super(context);
@@ -118,6 +119,10 @@ public class StickerShapeCell extends LinearLayout implements CustomPreferenceCe
 
         @Override
         protected void onDraw(@NonNull Canvas canvas) {
+            float progress = selectionProgress.set(selected ? 1f : 0f);
+            backgroundDrawable.setSelectionProgress(progress);
+            textPaint.setColor(ColorUtils.blendARGB(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), Theme.getColor(Theme.key_windowBackgroundWhiteValueText), progress));
+            textPaint.setTypeface(progress >= 0.5f ? AndroidUtilities.bold() : AndroidUtilities.regular());
             backgroundDrawable.setBounds(0, 0, getMeasuredWidth(), AndroidUtilities.dp(80));
             backgroundDrawable.draw(canvas);
 
@@ -143,29 +148,12 @@ public class StickerShapeCell extends LinearLayout implements CustomPreferenceCe
             }
         }
 
-        private void setProgress(float progress) {
-            this.progress = progress;
-
-            textPaint.setColor(ColorUtils.blendARGB(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), Theme.getColor(Theme.key_windowBackgroundWhiteValueText), progress));
-            textPaint.setTypeface(progress >= 0.5f ? AndroidUtilities.bold() : AndroidUtilities.regular());
-            backgroundDrawable.setSelectionProgress(progress);
-            invalidate();
-        }
-
         private void setSelected(boolean selected, boolean animate) {
-            float to = selected ? 1 : 0;
-            if (to == progress && animate) {
-                return;
+            this.selected = selected;
+            if (!animate) {
+                selectionProgress.force(selected ? 1f : 0f);
             }
-
-            if (animate) {
-                ValueAnimator animator = ValueAnimator.ofFloat(progress, to).setDuration(250);
-                animator.setInterpolator(Easings.easeInOutQuad);
-                animator.addUpdateListener(animation -> setProgress((Float) animation.getAnimatedValue()));
-                animator.start();
-            } else {
-                setProgress(to);
-            }
+            invalidate();
         }
     }
 }
