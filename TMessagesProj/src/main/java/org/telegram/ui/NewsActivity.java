@@ -275,7 +275,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         boolean loading, loaded, endReached, error, refreshPending, refreshing, retryRefresh;
         /** the next refresh comes from a pull */
         boolean pulled;
-        boolean cacheLoading, cacheLoaded, openRefreshInFlight, wantsOpenRefresh, hasNewer;
+        boolean cacheLoading, cacheLoaded, openRefreshInFlight, wantsOpenRefresh, hasNewer, bound;
         long lastRefreshTime;
         TL_feed.FeedPosition offset, readPosition;
         Runnable readRunnable;
@@ -497,7 +497,6 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                 syncTabs();
                 updateSearchField();
                 int current = getCurrentPosition();
-                prefetch(current);
                 if (current != shownTab && (current == 0 || current == 1)) {
                     shownTab = current;
                     // [NEWS-SETTINGS] the user's pick is remembered on the server
@@ -508,6 +507,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                 }
                 if (current != lastSelectedPage) {
                     lastSelectedPage = current;
+                    prefetch(current);
                     showMainTabsAfterScroll();
                     maybeRefreshOnOpen(current);
                     trackNewPostsSeen(current);
@@ -537,6 +537,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             @Override public int getItemViewType(int position) { return position; }
             @Override public View createView(int viewType) {
                 FeedState state = feeds[viewType];
+                state.bound = false;
                 state.list = createFeedList(context, viewType);
                 state.scrollHelper = null;
                 state.refreshLayout = new FeedRefreshLayout(context, state.list, resourceProvider, () -> {
@@ -557,7 +558,10 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                 return state.refreshLayout;
             }
             @Override public void bindView(View view, int position, int viewType) {
-                feeds[position].list.adapter.update(false);
+                if (!feeds[position].bound) {
+                    feeds[position].bound = true;
+                    feeds[position].list.adapter.update(false);
+                }
                 if (!feeds[position].loaded) {
                     if (!feeds[position].cacheLoaded) loadFeedCache(position);
                     else loadFeed(position, false);
@@ -801,6 +805,8 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         list.setClipToPadding(false);
         list.setPadding(0, getHeaderHeight(), 0, getListBottomPadding(page));
         list.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            int lastFirst = -1, lastLast = -1, lastCount = -1;
+            Object lastFirstObj;
             @Override public void onScrollStateChanged(RecyclerView recyclerView, int newState) {
                 if (newState != RecyclerView.SCROLL_STATE_DRAGGING) return;
                 // The user's scroll takes over from a morph's anchor.
@@ -823,15 +829,29 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                     trackNewPostsSeen(page);
                     updateNewPostsPill(page, true);
                 }
-                if (dy >= 0 && list.layoutManager.findLastVisibleItemPosition() >= list.adapter.getItemCount() - 5 && !state.error) loadFeed(page, false);
-                if (page == 1) markVisibleRead(state);
-                // [NEWS-MORPH] A morph relayouts the list every frame: the reads follow on the telemetry tick and the
-                // prefetch once the rows have landed (onMorphEnd), not for every in-between layout.
-                if (isMorphRunning()) return;
-                translateVisible(page);
+                int last = list.layoutManager.findLastVisibleItemPosition();
+                int count = list.adapter.getItemCount();
+                if (dy >= 0 && last >= count - 5 && !state.error) loadFeed(page, false);
+                if (isMorphRunning()) {
+                    if (page == 1) markVisibleRead(state);
+                    return;
+                }
+                int first = list.layoutManager.findFirstVisibleItemPosition();
+                UItem firstUItem = first >= 0 && first < count ? list.adapter.getItem(first) : null;
+                Object firstObj = firstUItem != null ? firstUItem.object : null;
+                boolean rangeChanged = first != lastFirst || last != lastLast || count != lastCount || firstObj != lastFirstObj;
+                if (rangeChanged) {
+                    lastFirst = first;
+                    lastLast = last;
+                    lastCount = count;
+                    lastFirstObj = firstObj;
+                }
+                if (page == 1 && rangeChanged) markVisibleRead(state);
+                if (rangeChanged) translateVisible(page);
                 updateReads(page);
-                prefetch(page);
-                placeAds(page);
+                if (rangeChanged) prefetch(page);
+                NewsAds.Queue adQueue = adQueue(page);
+                if (rangeChanged || adQueue != null && !adQueue.pending.isEmpty()) placeAds(page);
             }
         });
         // The glass (header, tab bar) is captured anew as the list scrolls, its rows come and go and results arrive:
@@ -2280,6 +2300,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         final MessageObject message;
         final TLRPC.PhotoSize size;
         final int page;
+        volatile boolean cancelled;
 
         Prefetch(MessageObject message, TLRPC.PhotoSize size, int page) {
             this.message = message;
@@ -2329,9 +2350,14 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                 pictures++;
                 String name = FileLoader.getAttachFileName(preview.size);
                 if (TextUtils.isEmpty(name) || prefetches.containsKey(name)) continue;
-                if (loader.getPathToAttach(preview.size, "jpg", true).exists()) continue;
-                prefetches.put(name, new Prefetch(message, preview.size, page));
-                loader.loadFile(preview.location, part, "jpg", FileLoader.PRIORITY_LOW, 1);
+                Prefetch prefetch = new Prefetch(message, preview.size, page);
+                prefetches.put(name, prefetch);
+                Utilities.globalQueue.postRunnable(() -> {
+                    if (prefetch.cancelled || destroyed) return;
+                    if (!loader.getPathToAttach(preview.size, "jpg", true).exists()) {
+                        loader.loadFile(preview.location, part, "jpg", FileLoader.PRIORITY_LOW, 1);
+                    }
+                });
             }
         }
     }
@@ -2344,6 +2370,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         while (it.hasNext()) {
             Prefetch prefetch = it.next().getValue();
             if (prefetch.page != page || indexOfIdentity(state.items, prefetch.message) >= 0) continue;
+            prefetch.cancelled = true;
             getFileLoader().cancelLoadFile(prefetch.size);
             it.remove();
         }
@@ -2355,7 +2382,10 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     }
 
     @Override public void onFragmentDestroy() {
-        for (Prefetch prefetch : prefetches.values()) getFileLoader().cancelLoadFile(prefetch.size);
+        for (Prefetch prefetch : prefetches.values()) {
+            prefetch.cancelled = true;
+            getFileLoader().cancelLoadFile(prefetch.size);
+        }
         prefetches.clear();
         hidePreviewBlur(); // News dropped under its preview (news_feed turned off): the tab bar comes back
         destroyed = true;
@@ -2385,6 +2415,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                 AndroidUtilities.cancelRunOnUIThread(state.readRunnable);
                 state.readRunnable.run();
             }
+            state.bound = false;
             state.list = null;
             state.scrollHelper = null;
             state.refreshLayout = null;

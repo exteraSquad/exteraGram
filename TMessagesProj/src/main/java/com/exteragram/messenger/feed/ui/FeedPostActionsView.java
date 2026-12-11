@@ -70,6 +70,7 @@ public class FeedPostActionsView extends View implements IMessageCell, RecyclerL
     private final ImageReceiver[] avatars = new ImageReceiver[3];
     private final AvatarDrawable[] avatarDrawables = new AvatarDrawable[3];
     private final TextPaint textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint.FontMetrics fontMetrics = new Paint.FontMetrics();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF commentBounds = new RectF();
     private final RectF commentHit = new RectF();
@@ -340,8 +341,8 @@ public class FeedPostActionsView extends View implements IMessageCell, RecyclerL
             cx += avatarsWidth();
         }
         textPaint.setColor(color);
-        final Paint.FontMetrics metrics = textPaint.getFontMetrics();
-        canvas.drawText(commentLine, 0, commentLine.length(), cx, y + (size - metrics.ascent - metrics.descent) / 2f, textPaint);
+        textPaint.getFontMetrics(fontMetrics);
+        canvas.drawText(commentLine, 0, commentLine.length(), cx, y + (size - fontMetrics.ascent - fontMetrics.descent) / 2f, textPaint);
         cx += commentLineWidth;
         arrowIcon.setBounds((int) cx, (int) y, (int) cx + size, (int) y + size);
         arrowIcon.draw(canvas);
