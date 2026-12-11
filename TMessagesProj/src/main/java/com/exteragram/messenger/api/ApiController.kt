@@ -206,12 +206,10 @@ object ApiController {
 
     private suspend fun storeProfiles(profiles: List<ProfileDTO>): Boolean {
         val (profilesToDelete, profilesToInsert) = profiles.partition { it.deleted == true }
-        var stored = true
-        if (profilesToDelete.isNotEmpty()) {
-            stored = DatabaseHelper.deleteProfiles(profilesToDelete.map { it.id }) && stored
-        }
-        if (profilesToInsert.isNotEmpty()) {
-            stored = DatabaseHelper.insertProfiles(profilesToInsert) && stored
+        val stored = if (profilesToDelete.isEmpty() && profilesToInsert.isEmpty()) {
+            true
+        } else {
+            DatabaseHelper.applyProfileChanges(profilesToDelete.map { it.id }, profilesToInsert)
         }
         if (stored) {
             BadgesController.onProfilesSynced(profiles)

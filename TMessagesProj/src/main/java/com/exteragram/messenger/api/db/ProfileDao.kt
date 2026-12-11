@@ -18,6 +18,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import com.exteragram.messenger.api.dto.BadgeDTO
 import com.exteragram.messenger.api.dto.NowPlayingInfoDTO
 import com.exteragram.messenger.api.dto.ProfileDTO
@@ -35,6 +36,16 @@ interface ProfileDao {
 
     @Query("DELETE FROM ProfileDTO WHERE id IN (:ids)")
     suspend fun deleteProfiles(ids: List<Long>): Int
+
+    @Transaction
+    suspend fun applyChanges(idsToDelete: List<Long>, profilesToInsert: List<ProfileDTO>) {
+        if (idsToDelete.isNotEmpty()) {
+            deleteProfiles(idsToDelete)
+        }
+        if (profilesToInsert.isNotEmpty()) {
+            insertAll(profilesToInsert)
+        }
+    }
 
     @Query("UPDATE ProfileDTO SET nowPlaying = :newNowPlaying WHERE id = :id")
     suspend fun updateNowPlaying(id: Long, newNowPlaying: NowPlayingInfoDTO?): Int
