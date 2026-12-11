@@ -464,7 +464,7 @@ class ReactionsEditActivity(
         val allowPaid = paidCheckCell?.isChecked
         saveReactionsBackup()
         actionButton.isLoading = true
-        messagesController.setCustomChatReactions(chatId, requestType, grabReactions(false), reactionsCount, allowPaid, ::onApplyError) { finishFragment() }
+        messagesController.setCustomChatReactions(chatId, requestType, grabReactions(), reactionsCount, allowPaid, ::onApplyError) { finishFragment() }
     }
 
     private fun onApplyError(error: TLRPC.TL_error) {
@@ -847,7 +847,7 @@ class ReactionsEditActivity(
             return
         }
 
-        selectedCustomReactions = grabReactions(true).size
+        selectedCustomReactions = selectedEmojisIds.count { it != STAR_ID && helper.findAvailableReaction(it) == null }
         if (status.level >= selectedCustomReactions) {
             actionButton.removeLvlRequiredState()
             return
@@ -860,15 +860,15 @@ class ReactionsEditActivity(
         actionButton.setLvlRequiredState(selectedCustomReactions)
     }
 
-    private fun grabReactions(onlyCustom: Boolean): List<TLRPC.Reaction> =
+    private fun grabReactions(): List<TLRPC.Reaction> =
         selectedEmojisIds
             .filter { it != STAR_ID }
-            .mapNotNull { id ->
+            .map { id ->
                 val available = helper.findAvailableReaction(id)
-                when {
-                    available == null -> TLRPC.TL_reactionCustomEmoji().apply { document_id = id }
-                    onlyCustom -> null
-                    else -> TLRPC.TL_reactionEmoji().apply { emoticon = available.reaction }
+                if (available == null) {
+                    TLRPC.TL_reactionCustomEmoji().apply { document_id = id }
+                } else {
+                    TLRPC.TL_reactionEmoji().apply { emoticon = available.reaction }
                 }
             }
 
