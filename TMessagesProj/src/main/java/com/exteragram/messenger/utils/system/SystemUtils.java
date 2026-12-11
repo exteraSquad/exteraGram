@@ -64,7 +64,6 @@ public class SystemUtils {
     private static final long ROUND_VIDEO_MAX_DURATION_MS = 60_000L;
     private static final long ROUND_VIDEO_MIN_DURATION_MS = 10_000L;
 
-    private static final List<ExternalApp> externalApps = new ArrayList<>();
     public static Boolean isLensAvailable = null;
     public static String lensActivityName;
 
@@ -311,29 +310,16 @@ public class SystemUtils {
     }
 
     public static List<ExternalApp> getExternalApps() {
-        updateExternalApps();
-        return externalApps;
-    }
-
-    private static void updateExternalApps() {
-        if (!externalApps.isEmpty()) {
-            externalApps.clear();
-        }
-
         Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("tel:00000000000"));
-
         PackageManager packageManager = ApplicationLoader.applicationContext.getPackageManager();
         List<ResolveInfo> resolveInfoList = packageManager.queryIntentActivities(intent, 0);
-
+        ArrayList<ExternalApp> result = new ArrayList<>(resolveInfoList.size());
         for (ResolveInfo resolveInfo : resolveInfoList) {
-            addExternalApp(resolveInfo.activityInfo.packageName, resolveInfo.activityInfo.name);
+            if (resolveInfo.activityInfo != null) {
+                result.add(new ExternalApp(packageManager, resolveInfo));
+            }
         }
-    }
-
-    private static void addExternalApp(String packageName, String activityName) {
-        if (isAppInstalled(packageName)) {
-            externalApps.add(new ExternalApp(packageName, activityName));
-        }
+        return result;
     }
 
     public static class ExternalApp {
@@ -347,6 +333,32 @@ public class SystemUtils {
             this.activityName = activityName;
             this.appIcon = fetchIcon();
             this.appName = fetchName();
+        }
+
+        private ExternalApp(PackageManager pm, ResolveInfo resolveInfo) {
+            this.packageName = resolveInfo.activityInfo.packageName;
+            this.activityName = resolveInfo.activityInfo.name;
+            ApplicationInfo appInfo = resolveInfo.activityInfo.applicationInfo;
+            Drawable icon = null;
+            if (appInfo != null) {
+                try {
+                    Drawable rawIcon = pm.getApplicationIcon(appInfo);
+                    icon = new BitmapDrawable(ApplicationLoader.applicationContext.getResources(), UIUtil.drawableToBitmap(rawIcon, dp(24), dp(24)));
+                } catch (Exception ignored) {
+                }
+            }
+            this.appIcon = icon != null ? icon : fetchIcon();
+            String name = null;
+            if (appInfo != null) {
+                try {
+                    CharSequence label = pm.getApplicationLabel(appInfo);
+                    if (label != null) {
+                        name = label.toString();
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+            this.appName = name != null ? name : fetchName();
         }
 
         public String getName() {
