@@ -852,11 +852,18 @@ public class ChatUtils {
     }
 
     public void saveGifToGallery(Activity activity, TLRPC.Document document, TLRPC.BotInlineResult inlineResult, Utilities.Callback<Uri> callback) {
-        String path = getGifPath(document, inlineResult);
-        if (TextUtils.isEmpty(path)) {
-            return;
-        }
-        utilsQueue.postRunnable(() -> AndroidUtilities.runOnUIThread(() -> MediaController.saveFile(path, activity, 1, null, null, callback)));
+        utilsQueue.postRunnable(() -> {
+            String path = getGifPath(document, inlineResult);
+            if (TextUtils.isEmpty(path)) {
+                return;
+            }
+            AndroidUtilities.runOnUIThread(() -> {
+                if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+                    return;
+                }
+                MediaController.saveFile(path, activity, 1, null, null, callback);
+            });
+        });
     }
 
     private String getGifPath(TLRPC.Document document, TLRPC.BotInlineResult inlineResult) {
