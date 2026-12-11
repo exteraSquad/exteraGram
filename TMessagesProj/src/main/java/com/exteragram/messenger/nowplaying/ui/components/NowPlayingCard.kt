@@ -19,16 +19,24 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.ShapeDrawable
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
 import android.view.Gravity
+import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.net.toUri
 import androidx.core.view.isVisible
@@ -67,12 +75,17 @@ import org.telegram.ui.LaunchActivity
 @androidx.annotation.OptIn(UnstableApi::class)
 open class NowPlayingCard(
     context: Context, private val resourcesProvider: Theme.ResourcesProvider?
-) : FrameLayout(context) {
+) : FrameLayout(context), Theme.Colorable {
     private val imageView: BackupImageView
     private val nameView: SimpleTextView
     private val artistView: SimpleTextView
     private val albumView: SimpleTextView
     private val cardLayout: FrameLayout
+    private val cardRect = RectF()
+    private val cardBackgroundDrawable: GradientDrawable
+    private val playPauseBackgroundDrawable: ShapeDrawable = Theme.createCircleDrawable(dp(32f), 0)
+    private var noCoverDrawable: Drawable? = null
+    private var lastBackgroundColor: Int? = null
 
     private lateinit var nowPlayingCardData: NowPlayingCardData
 
@@ -113,8 +126,32 @@ open class NowPlayingCard(
         isClickable = false
         setWillNotDraw(false)
 
+        val radius = dpf2(getSectionRadiusDp().toFloat())
+        cardBackgroundDrawable = object : GradientDrawable() {
+            override fun onBoundsChange(r: Rect) {
+                super.onBoundsChange(r)
+                gradientRadius = r.width() * 2f
+            }
+        }.apply {
+            cornerRadius = radius
+            setDither(true)
+            gradientType = GradientDrawable.RADIAL_GRADIENT
+            setGradientCenter(1.0f, 0.5f)
+        }
+
         cardLayout = object : FrameLayout(context) {
             override fun dispatchDraw(canvas: Canvas) {
+                val hasCoverBg = ::nowPlayingCardData.isInitialized && nowPlayingCardData.backgroundColor != null
+                if (hasCoverBg) {
+                    cardBackgroundDrawable.setBounds(0, 0, width, height)
+                    cardBackgroundDrawable.draw(canvas)
+                } else {
+                    cardRect.set(0f, 0f, width.toFloat(), height.toFloat())
+                    if (!drawCardBackground(canvas, this, cardRect, radius)) {
+                        cardBackgroundDrawable.setBounds(0, 0, width, height)
+                        cardBackgroundDrawable.draw(canvas)
+                    }
+                }
                 if (::nowPlayingCardData.isInitialized) {
                     emoji.color = if (nowPlayingCardData.accentColor == null) getThemedColor(
                         Theme.key_windowBackgroundWhiteBlackText
@@ -127,17 +164,9 @@ open class NowPlayingCard(
                 super.dispatchDraw(canvas)
             }
         }.apply {
-            val drawable = object : GradientDrawable() {
-                override fun onBoundsChange(r: Rect) {
-                    super.onBoundsChange(r)
-                    gradientRadius = r.width() * 2f
-                }
-            }.apply {
-                cornerRadius = dpf2(getSectionRadiusDp().toFloat())
-            }
-            background = drawable
+            setWillNotDraw(false)
             clipToOutline = true
-            outlineProvider = ViewOutlineProviderImpl.fromDrawable(drawable)
+            outlineProvider = ViewOutlineProviderImpl.boundsWithRoundRect(radius)
             isClickable = true
             ScaleStateListAnimator.apply(this, .035f, 1.5f)
         }
@@ -233,6 +262,7 @@ open class NowPlayingCard(
         playPauseButton = ImageView(context).apply {
             ScaleStateListAnimator.apply(this)
             scaleType = ImageView.ScaleType.CENTER
+            background = playPauseBackgroundDrawable
             setImageDrawable(playPauseDrawable)
             setOnClickListener {
                 togglePlayPause()
@@ -299,30 +329,7 @@ open class NowPlayingCard(
 
         setPadding(dp(12f), 0, dp(12f), 0)
 
-        val background = cardLayout.background
-        if (background is GradientDrawable) {
-            background.apply {
-                mutate()
-                setDither(true)
-
-                gradientType = GradientDrawable.RADIAL_GRADIENT
-                setGradientCenter(1.0f, 0.5f)
-
-                val backgroundColor = cardData.backgroundColor ?: getThemedColor(Theme.key_windowBackgroundWhite)
-                colors = IntArray(2).apply {
-                    this[0] = backgroundColor
-                    this[1] = if (cardData.backgroundColor != null) UIUtil.adjustHsl(
-                        backgroundColor,
-                        1.5f
-                    ) else backgroundColor
-                }
-            }
-        }
-
         playPauseButton.isVisible = !nowPlayingDTO.previewUrl.isNullOrEmpty() && nowPlayingDTO.platform != "TELEGRAM"
-        playPauseButton.background = Theme.createCircleDrawable(
-            dp(32f), nowPlayingCardData.accentColor ?: getThemedColor(Theme.key_featuredStickers_addButton)
-        )
 
         val targetDocId =
             if (cardData.userEmoji > 0 && nowPlayingDTO.platform == "TELEGRAM") cardData.userEmoji else ServiceEmoji.fromString(
@@ -360,28 +367,14 @@ open class NowPlayingCard(
         if (cardData.imageLocation != null) {
             val thumbDrawable = cardData.coverBitmap?.toDrawable(context.resources)
             imageView.setImage(cardData.imageLocation, null, thumbDrawable, 0, null)
-
-            if (cardData.coverBitmap != null) {
-                Color.WHITE.also {
-                    artistView.textColor = it
-                    nameView.textColor = it
-                    albumView.textColor = it
-                }
-            } else {
-                getThemedColor(Theme.key_windowBackgroundWhiteBlackText).also {
-                    artistView.textColor = it
-                    nameView.textColor = it
-                    albumView.textColor = it
-                }
-            }
         } else {
-            imageView.setImageResource(R.drawable.nocover, getThemedColor(Theme.key_player_button))
-            getThemedColor(Theme.key_windowBackgroundWhiteBlackText).also {
-                artistView.textColor = it
-                nameView.textColor = it
-                albumView.textColor = it
+            if (noCoverDrawable == null) {
+                noCoverDrawable = ContextCompat.getDrawable(context, R.drawable.nocover)?.mutate()
             }
+            imageView.setImageDrawable(noCoverDrawable)
         }
+
+        updateColors()
 
         val newPreviewUrl = cardData.nowPlayingDTO.previewUrl
         if (newPreviewUrl != currentPreviewUrl) {
@@ -481,6 +474,57 @@ open class NowPlayingCard(
     }
 
     private fun getThemedColor(key: Int) = Theme.getColor(key, resourcesProvider)
+
+    override fun updateColors() {
+        val hasCoverBg = ::nowPlayingCardData.isInitialized && nowPlayingCardData.backgroundColor != null
+        val accentColor = if (::nowPlayingCardData.isInitialized) nowPlayingCardData.accentColor else null
+
+        if (hasCoverBg) {
+            val bg = nowPlayingCardData.backgroundColor!!
+            if (lastBackgroundColor != bg) {
+                lastBackgroundColor = bg
+                cardBackgroundDrawable.colors = intArrayOf(bg, UIUtil.adjustHsl(bg, 1.5f))
+            }
+        } else {
+            val fallback = Theme.getCardColor(resourcesProvider)
+            if (lastBackgroundColor != fallback) {
+                lastBackgroundColor = fallback
+                cardBackgroundDrawable.colors = intArrayOf(fallback, fallback)
+            }
+        }
+
+        playPauseBackgroundDrawable.paint.color = accentColor ?: ColorUtils.blendARGB(
+            getThemedColor(Theme.key_featuredStickers_addButton),
+            0x26FFFFFF,
+            getContentLight()
+        )
+        playPauseButton.invalidate()
+
+        val textColor = if (hasCoverBg) Color.WHITE else getThemedColor(Theme.key_windowBackgroundWhiteBlackText)
+        nameView.textColor = textColor
+        artistView.textColor = textColor
+        albumView.textColor = textColor
+
+        if (!::nowPlayingCardData.isInitialized || nowPlayingCardData.imageLocation == null) {
+            noCoverDrawable?.colorFilter = PorterDuffColorFilter(
+                getThemedColor(Theme.key_windowBackgroundWhiteBlackText),
+                PorterDuff.Mode.MULTIPLY
+            )
+            imageView.invalidate()
+        }
+
+        cardLayout.invalidate()
+    }
+
+    fun invalidateCardBackground() {
+        if (!::nowPlayingCardData.isInitialized || nowPlayingCardData.backgroundColor == null) {
+            cardLayout.invalidate()
+        }
+    }
+
+    protected open fun drawCardBackground(canvas: Canvas, view: View, rect: RectF, radius: Float): Boolean = false
+
+    protected open fun getContentLight(): Float = 0f
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()

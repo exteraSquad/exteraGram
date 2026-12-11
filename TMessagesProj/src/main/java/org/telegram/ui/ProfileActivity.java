@@ -1636,6 +1636,17 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (buttonsGlass != null) {
             buttonsGlass.invalidateColoredSource();
         }
+        invalidateNowPlayingCard();
+    }
+
+    private void invalidateNowPlayingCard() {
+        if (nowPlayingRow < 0 || listView == null) {
+            return;
+        }
+        final RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(nowPlayingRow);
+        if (holder != null && holder.itemView instanceof NowPlayingCard) {
+            ((NowPlayingCard) holder.itemView).invalidateCardBackground();
+        }
     }
 
     private static void invalidateLists(View view) {
@@ -1872,8 +1883,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     fragmentView.invalidate();
                 }
             }
+            final boolean backdropProgressChanged = backdropProgress != progressToGradient || backdropColorProgress != colorProgress;
             backdropColorProgress = colorProgress;
             backdropProgress = progressToGradient;
+            if (backdropProgressChanged) {
+                invalidateNowPlayingCard();
+            }
             if (y1 != 0) {
                 paint.setColor(currentColor);
                 if (progressToGradient < 1) {
@@ -4956,7 +4971,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 boolean additionsPending = !mPendingAdditions.isEmpty();
                 if (removalsPending || movesPending || additionsPending || changesPending) {
                     ValueAnimator valueAnimator = ValueAnimator.ofFloat(0, 1f);
-                    valueAnimator.addUpdateListener(valueAnimator1 -> listView.invalidate());
+                    valueAnimator.addUpdateListener(valueAnimator1 -> {
+                        listView.invalidate();
+                        if (getBackdropProgress() > 0f) {
+                            invalidateNowPlayingCard();
+                        }
+                    });
                     valueAnimator.setDuration(getMoveDuration());
                     valueAnimator.start();
                     animationIndex = getNotificationCenter().setAnimationInProgress(animationIndex, null);
@@ -6588,6 +6608,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             @Override
             public void onScrolled(RecyclerView recyclerView, int dx, int dy) {
                 if (dy != 0) {
+                    if (getBackdropProgress() > 0f) {
+                        invalidateNowPlayingCard();
+                    }
                     final Boolean hide = hideOnScrollTracker.onScrolled(dy, !recyclerView.canScrollVertically(1));
                     if (hide != null) {
                         hideOnScrollTracker.setTabsHidden(hide);
@@ -13602,6 +13625,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 ((ProfileHoursCell) view).updateColors();
             } else if (view instanceof ProfileChannelCell) {
                 ((ProfileChannelCell) view).updateColors();
+            } else if (view instanceof NowPlayingCard) {
+                ((NowPlayingCard) view).updateColors();
             }
             final int viewType = listAdapter.getItemViewType(listView.getChildAdapterPosition(view));
             listAdapter.setBackground(view, viewType);
@@ -14846,6 +14871,17 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             if (nowPlayingCardData != null && nowPlayingCardData.getNowPlayingDTO() == data.getNowPlayingDTO()) {
                                 nowPlayingCardData = data;
                             }
+                        }
+
+                        @Override
+                        protected boolean drawCardBackground(Canvas canvas, View view, RectF rect, float radius) {
+                            drawBackdropCard(canvas, view, rect, radius, radius, 1f);
+                            return true;
+                        }
+
+                        @Override
+                        protected float getContentLight() {
+                            return contentLight;
                         }
                     };
                     view.setTag(RecyclerListView.TAG_NOT_SECTION);

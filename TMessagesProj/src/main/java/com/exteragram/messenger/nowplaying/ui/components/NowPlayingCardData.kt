@@ -137,9 +137,14 @@ data class NowPlayingCardData(
                 adjustedColor = ColorUtils.blendARGB(adjustedColor, Color.BLACK, 0.3f)
             }
 
-            val backgroundColor = adjustedColor
             val hsl = FloatArray(3)
-            ColorUtils.colorToHSL(backgroundColor, hsl)
+            ColorUtils.colorToHSL(adjustedColor, hsl)
+            if (hsl[2] < MIN_BACKGROUND_LIGHTNESS) {
+                hsl[2] = MIN_BACKGROUND_LIGHTNESS
+                adjustedColor = ColorUtils.HSLToColor(hsl)
+            }
+
+            val backgroundColor = adjustedColor
 
             val targetLum = when (hsl[2]) {
                 in 0.0f..0.25f -> 2f
@@ -152,5 +157,7 @@ data class NowPlayingCardData(
 
             return backgroundColor to accentColor
         }
+
+        private const val MIN_BACKGROUND_LIGHTNESS = 0.12f
     }
 }
