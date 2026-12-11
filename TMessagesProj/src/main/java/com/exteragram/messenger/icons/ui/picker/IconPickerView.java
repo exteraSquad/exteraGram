@@ -143,10 +143,7 @@ public class IconPickerView extends FrameLayout implements NotificationCenter.No
             @Override
             public boolean onFling(MotionEvent e1, @NonNull MotionEvent e2, float velocityX, float velocityY) {
                 if (isScrolling && !inLongPress) {
-                    fabXSpring.getSpring().setFinalPosition(fabXSpring.getSpring().getFinalPosition() + velocityX / 7f >= getWidth() / 2f ? clampX(getResources().getDisplayMetrics(), Integer.MAX_VALUE) : clampX(getResources().getDisplayMetrics(), Integer.MIN_VALUE));
-                    fabYSpring.getSpring().setFinalPosition(clampY(getResources().getDisplayMetrics(), fabYSpring.getSpring().getFinalPosition() + velocityY / 10f));
-                    fabXSpring.start();
-                    fabYSpring.start();
+                    updateSpringPositions(velocityX / 7f, velocityY / 10f);
                     return isFromFling = true;
                 }
                 return false;
@@ -209,7 +206,7 @@ public class IconPickerView extends FrameLayout implements NotificationCenter.No
                 } else if (event.getAction() == MotionEvent.ACTION_UP || event.getAction() == MotionEvent.ACTION_CANCEL) {
                     AndroidUtilities.cancelRunOnUIThread(onLongPress);
                     if (!isFromFling) {
-                        updateSpringPositions();
+                        updateSpringPositions(0, 0);
                     }
                     inLongPress = false;
                     isScrolling = false;
@@ -312,7 +309,7 @@ public class IconPickerView extends FrameLayout implements NotificationCenter.No
             }
 
             if (!isScrolling && !isBigMenuShown) {
-                updateSpringPositions();
+                updateSpringPositions(0, 0);
             }
             return insets;
         });
@@ -321,9 +318,9 @@ public class IconPickerView extends FrameLayout implements NotificationCenter.No
         setWillNotDraw(false);
     }
 
-    private void updateSpringPositions() {
-        fabXSpring.getSpring().setFinalPosition(fabXSpring.getSpring().getFinalPosition() >= getWidth() / 2f ? clampX(getResources().getDisplayMetrics(), Integer.MAX_VALUE) : clampX(getResources().getDisplayMetrics(), Integer.MIN_VALUE));
-        fabYSpring.getSpring().setFinalPosition(clampY(getResources().getDisplayMetrics(), fabYSpring.getSpring().getFinalPosition()));
+    private void updateSpringPositions(float velocityX, float velocityY) {
+        fabXSpring.getSpring().setFinalPosition(fabXSpring.getSpring().getFinalPosition() + velocityX >= getWidth() / 2f ? clampX(getResources().getDisplayMetrics(), Integer.MAX_VALUE) : clampX(getResources().getDisplayMetrics(), Integer.MIN_VALUE));
+        fabYSpring.getSpring().setFinalPosition(clampY(getResources().getDisplayMetrics(), fabYSpring.getSpring().getFinalPosition() + velocityY));
         fabXSpring.start();
         fabYSpring.start();
     }
