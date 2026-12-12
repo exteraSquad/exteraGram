@@ -579,7 +579,7 @@ public final class LyricsRepository {
         if (word.isEmpty()) {
             return;
         }
-        if (!sb.isEmpty()) {
+        if (sb.length() > 0) {
             sb.append(' ');
         }
         sb.append(word);

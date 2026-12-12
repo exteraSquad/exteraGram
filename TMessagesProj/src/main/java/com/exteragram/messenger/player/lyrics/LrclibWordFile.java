@@ -203,7 +203,7 @@ final class LrclibWordFile {
         private String blockScalar(int indent, boolean literal) {
             final StringBuilder sb = new StringBuilder();
             for (Row row = peek(); row != null && row.indent > indent; row = peek()) {
-                if (!sb.isEmpty()) {
+                if (sb.length() > 0) {
                     sb.append(literal ? '\n' : ' ');
                 }
                 sb.append(row.content);

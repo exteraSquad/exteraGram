@@ -165,7 +165,7 @@ public final class Lyrics {
         }
 
         void space(String whitespace) {
-            if (!text.isEmpty() && !whitespace.isEmpty() && !Character.isWhitespace(text.charAt(text.length() - 1))) {
+            if (text.length() > 0 && !whitespace.isEmpty() && !Character.isWhitespace(text.charAt(text.length() - 1))) {
                 text.append(' ');
             }
         }
