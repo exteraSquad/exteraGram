@@ -976,6 +976,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private NestedFrameLayout contentView;
     private float titleAnimationsYDiff;
     private float customAvatarProgress;
+    private float publicAvatarProgress;
+    private boolean wasContact;
     private float customPhotoOffset;
     private boolean hasFallbackPhoto;
     private boolean hasCustomPhoto;
@@ -1251,7 +1253,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
             if (shouldDrawBlur) {
                 canvas.translate(inset, inset + thisHeight);
-                float fraction = !isPulledDown && !blurView.isUsingRenderNode() && avatarsViewPager.getRealPosition() != 0 ? 1f : (1f - blurSizeFraction);
+                float fraction = !isPulledDown && !blurView.isUsingRenderNode() && avatarsViewPager.getRealPosition() != avatarsViewPager.getMainPhotoPosition() ? 1f : (1f - blurSizeFraction);
                 blurView.draw(canvas, this, thisWidth - inset * 2f, thisHeight - inset * 2f, true, fraction, alpha);
             }
 
@@ -2873,6 +2875,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 return false;
             }
 
+            wasContact = getContactsController().isContact(userId);
             getNotificationCenter().addWeakObserver(this, NotificationCenter.contactsDidLoad);
             getNotificationCenter().addWeakObserver(this, NotificationCenter.newSuggestionsAvailable);
             getNotificationCenter().addWeakObserver(this, NotificationCenter.encryptedChatCreated);
@@ -6369,8 +6372,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         avatarsBlurView.setSize(getActionsExtraHeight());
         avatarsViewPager = new ProfileGalleryView(context, userId != 0 ? userId : -chatId, actionBar, listView, avatarImage, getClassGuid(), overlaysView, avatarsBlurView) {
             @Override
-            protected void setCustomAvatarProgress(float progress) {
+            protected void setCustomAvatarProgress(float progress, float publicProgress) {
                 customAvatarProgress = progress;
+                publicAvatarProgress = publicProgress;
                 checkPhotoDescriptionAlpha();
             }
         };
@@ -8140,6 +8144,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             return;
         }
         int carouselPosition = avatarsViewPager != null ? avatarsViewPager.getRealPosition() : 0;
+        if (!isPulledDown && userId > 0 && userId != getUserConfig().clientUserId) {
+            carouselPosition = -1;
+        }
         ImageLocation carouselImageLocation = avatarsViewPager != null ? avatarsViewPager.getRealImageLocation(carouselPosition) : null;
         TLRPC.Photo carouselPhoto = avatarsViewPager != null ? avatarsViewPager.getPhoto(carouselPosition) : null;
         if (userId != 0) {
@@ -10578,6 +10585,14 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             updateOnlineCount(true);
             updateProfileData(false);
         } else if (id == NotificationCenter.contactsDidLoad || id == NotificationCenter.channelRightsUpdated) {
+            if (id == NotificationCenter.contactsDidLoad && userId > 0 && userId != getUserConfig().clientUserId) {
+                boolean isContact = getContactsController().isContact(userId);
+                if (isContact != wasContact) {
+                    wasContact = isContact;
+                    getMessagesController().loadFullUser(getMessagesController().getUser(userId), classGuid, true);
+                    getMessagesController().getDialogPhotos(userId).loadCache();
+                }
+            }
             createActionBarMenu(true);
         } else if (id == NotificationCenter.encryptedChatCreated) {
             if (creatingChat) {
@@ -17839,7 +17854,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
         }
         // the description of the photo replaces the status while the avatar is expanded
-        final float descriptionProgress = self ? (hasFallbackPhoto ? currentExpandAnimatorValue : 0) : (hasCustomPhoto ? photoDescriptionProgress : 0);
+        final float descriptionProgress = self ? (hasFallbackPhoto ? currentExpandAnimatorValue : 0)
+                : Math.max(publicAvatarProgress * currentExpandAnimatorValue, hasCustomPhoto ? photoDescriptionProgress : 0);
         if (showStatusButton != null) {
             showStatusButton.setAlpha2(1f - descriptionProgress);
         }
@@ -17860,6 +17876,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         final CharSequence text;
         if (mediaHeaderVisible && mediaCounterText != null) {
             text = mediaCounterText;
+        } else if (showPhotoDescription && publicAvatarProgress > 0.5f) {
+            text = getString(R.string.FallbackTooltip);
         } else if (showPhotoDescription && photoDescriptionText != null) {
             text = photoDescriptionText;
         } else {

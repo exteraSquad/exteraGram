@@ -24,6 +24,8 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.exteragram.messenger.utils.ui.ProfileUiHelper.ProfilePhotoList;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.FileLoader;
@@ -93,6 +95,7 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
 
     PinchToZoomHelper pinchToZoomHelper;
     private boolean hasActiveVideo;
+    private ProfilePhotoList profilePhotos;
     private int customAvatarIndex = -1;
     private int fallbackPhotoIndex = -1;
     private TLRPC.GroupCallParticipant participant;
@@ -216,7 +219,7 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
                     selectedPage = position;
                 }
                 if (dialogPhotos != null) {
-                    dialogPhotos.loadAfter(position - (adapter != null ? adapter.getExtraCount() : 0), forward);
+                    loadAfter(position, forward);
                 }
             }
 
@@ -237,7 +240,31 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
         dialogPhotos = null;
     }
 
+    public int getMainPhotoPosition() {
+        return profilePhotos == null ? 0 : profilePhotos.mainIndex;
+    }
+
+    private void loadAfter(int position, boolean forward) {
+        if (profilePhotos != null) {
+            dialogPhotos.loadAfter(profilePhotos.historyPosition(adapter.getRealPosition(position)), forward);
+        } else {
+            dialogPhotos.loadAfter(position - (adapter != null ? adapter.getExtraCount() : 0), forward);
+        }
+    }
+
     private void checkCustomAvatar(int position, float positionOffset) {
+        if (profilePhotos != null) {
+            int current = adapter.getRealPosition(position);
+            if (current < 0 || profilePhotos.photos.isEmpty()) {
+                setCustomAvatarProgress(0f, 0f);
+                return;
+            }
+            int next = (current + 1) % profilePhotos.photos.size();
+            float personal = current == customAvatarIndex ? 1f - positionOffset : next == customAvatarIndex ? positionOffset : 0f;
+            float publicPhoto = current == 0 ? 1f - positionOffset : next == 0 ? positionOffset : 0f;
+            setCustomAvatarProgress(personal, publicPhoto);
+            return;
+        }
         float progressToCustomAvatar = 0;
         if (customAvatarIndex >= 0 || fallbackPhotoIndex >= 0) {
             int index = customAvatarIndex >= 0 ? customAvatarIndex : fallbackPhotoIndex;
@@ -259,10 +286,10 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
 
             progressToCustomAvatar = Utilities.clamp(progressToCustomAvatar, 1f, 0);
         }
-        setCustomAvatarProgress(progressToCustomAvatar);
+        setCustomAvatarProgress(progressToCustomAvatar, 0f);
     }
 
-    protected void setCustomAvatarProgress(float progress) {
+    protected void setCustomAvatarProgress(float progress, float publicProgress) {
 
     }
 
@@ -345,7 +372,7 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
                     selectedPage = position;
                 }
                 if (dialogPhotos != null) {
-                    dialogPhotos.loadAfter(position - (adapter != null ? adapter.getExtraCount() : 0), forward);
+                    loadAfter(position, forward);
                 }
             }
 
@@ -360,6 +387,9 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.fileLoadProgressChanged);
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.reloadDialogPhotos);
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.dialogPhotosUpdate);
+        if (dialogId > 0) {
+            NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.userInfoDidLoad);
+        }
 
         dialogPhotos = MessagesController.getInstance(currentAccount).getDialogPhotos(dialogId);
         dialogPhotos.loadCache();
@@ -401,6 +431,7 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.fileLoadProgressChanged);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.reloadDialogPhotos);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.dialogPhotosUpdate);
+        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.userInfoDidLoad);
 
         int count = getChildCount();
         for (int a = 0; a < count; a++) {
@@ -429,7 +460,7 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
                 continue;
             }
             int p = adapter.getRealPosition(adapter.imageViews.indexOf(child));
-            if (p != 0) {
+            if (p != getMainPhotoPosition()) {
                 continue;
             }
             BackupImageView imageView = (BackupImageView) child;
@@ -590,13 +621,13 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
                 prevImageLocation = imageLocation;
                 if (reload && dialogPhotos != null) {
                     dialogPhotos.reset();
-                    dialogPhotos.loadAfter(getCurrentItem() - (adapter != null ? adapter.getExtraCount() : 0), true);
+                    loadAfter(getCurrentItem(), true);
                 }
                 return true;
             } else {
                 if (reload && dialogPhotos != null) {
                     dialogPhotos.reset();
-                    dialogPhotos.loadAfter(getCurrentItem() - (adapter != null ? adapter.getExtraCount() : 0), true);
+                    loadAfter(getCurrentItem(), true);
                 }
             }
         }
@@ -806,13 +837,14 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
     }
 
     private int getCurrentAvatarPhotoIndex() {
+        if (profilePhotos != null) {
+            return profilePhotos.mainIndex;
+        }
         final TLRPC.Photo currentPhoto = getCurrentAvatarPhoto();
         if (currentPhoto != null) {
-            for (int i = 0; i < photos.size(); i++) {
-                TLRPC.Photo photo = photos.get(i);
-                if (photo != null && photo.id == currentPhoto.id) {
-                    return i;
-                }
+            int index = ProfilePhotoList.indexOf(photos, currentPhoto.id);
+            if (index >= 0) {
+                return index;
             }
         }
 
@@ -978,8 +1010,9 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
     private void loadNeighboringThumbs() {
         final int locationsCount = thumbsLocations.size();
         if (locationsCount > 1) {
+            final int main = getMainPhotoPosition();
             for (int i = 0; i < (locationsCount > 2 ? 2 : 1); i++) {
-                final int pos = i == 0 ? 1 : locationsCount - 1;
+                final int pos = (main + (i == 0 ? 1 : locationsCount - 1)) % locationsCount;
                 FileLoader.getInstance(currentAccount).loadFile(thumbsLocations.get(pos), null, null, FileLoader.PRIORITY_LOW, 1);
             }
         }
@@ -988,27 +1021,37 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
     @SuppressWarnings("unchecked")
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == NotificationCenter.dialogPhotosUpdate) {
-            MessagesController.DialogPhotos dialogPhotos = (MessagesController.DialogPhotos) args[0];
-            if (this.dialogPhotos == dialogPhotos) {
-                ArrayList<TLRPC.Photo> arrayList = new ArrayList<>(dialogPhotos.photos);
-                if (arrayList.isEmpty() && dialogPhotos.fromCache) {
+        if (id == NotificationCenter.dialogPhotosUpdate || id == NotificationCenter.userInfoDidLoad) {
+            MessagesController.DialogPhotos dialogPhotos = id == NotificationCenter.dialogPhotosUpdate ? (MessagesController.DialogPhotos) args[0] : this.dialogPhotos;
+            if (dialogPhotos != null && this.dialogPhotos == dialogPhotos) {
+                if (id == NotificationCenter.userInfoDidLoad && (account != currentAccount || (Long) args[0] != dialogId)) {
                     return;
                 }
-
-                customAvatarIndex = -1;
-                fallbackPhotoIndex = -1;
                 TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
                 TLRPC.UserFull fullUser = MessagesController.getInstance(currentAccount).getUserFull(dialogId);
-                if (fullUser != null && fullUser.personal_photo != null) {
+                ProfilePhotoList nextPhotos = isProfileFragment ? ProfilePhotoList.create(user, fullUser, dialogPhotos.photos) : null;
+                if (id == NotificationCenter.userInfoDidLoad && nextPhotos == null && profilePhotos == null) {
+                    return;
+                }
+                if (dialogPhotos.photos.isEmpty() && dialogPhotos.fromCache && nextPhotos == null && profilePhotos == null) {
+                    return;
+                }
+                boolean reordered = profilePhotos != null || nextPhotos != null;
+                int selected = reordered && scrolledByUser && !forceResetPosition ? getRealPosition() : -1;
+                TLRPC.Photo selectedPhoto = getPhoto(selected);
+                ImageLocation selectedLocation = getRealImageLocation(selected);
+                int historyPosition = profilePhotos != null ? profilePhotos.historyPosition(selected) : selected - (customAvatarIndex >= 0 ? 1 : 0);
+                profilePhotos = nextPhotos;
+                ArrayList<TLRPC.Photo> arrayList = profilePhotos != null ? profilePhotos.photos : new ArrayList<>(dialogPhotos.photos);
+                customAvatarIndex = profilePhotos != null ? profilePhotos.personalIndex : -1;
+                fallbackPhotoIndex = -1;
+                if (profilePhotos == null && fullUser != null && fullUser.personal_photo != null) {
                     arrayList.add(0, fullUser.personal_photo);
                     customAvatarIndex = 0;
                 }
-                if (user != null && user.self) {
-                    if (UserObject.hasFallbackPhoto(fullUser)) {
-                        arrayList.add(fullUser.fallback_photo);
-                        fallbackPhotoIndex = arrayList.size() - 1;
-                    }
+                if (user != null && user.self && UserObject.hasFallbackPhoto(fullUser)) {
+                    arrayList.add(fullUser.fallback_photo);
+                    fallbackPhotoIndex = arrayList.size() - 1;
                 }
                 thumbsFileNames.clear();
                 videoFileNames.clear();
@@ -1086,7 +1129,7 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
                             continue;
                         }
                     }
-                    TLRPC.PhotoSize sizeFull = FileLoader.getClosestPhotoSizeWithSize(photo.sizes, 640);
+                    TLRPC.PhotoSize sizeFull = FileLoader.getClosestPhotoSizeWithSize(photo.sizes, 640, false, null, profilePhotos != null);
                     if (sizeFull != null) {
                         if (photo.dc_id != 0) {
                             sizeFull.location.dc_id = photo.dc_id;
@@ -1156,8 +1199,25 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
                 loadNeighboringThumbs();
                 getAdapter().notifyDataSetChanged();
                 if (isProfileFragment) {
-                    if (!scrolledByUser || forceResetPosition) {
+                    if (selected >= 0) {
+                        int position;
+                        if (selectedPhoto != null || selectedLocation != null) {
+                            long photoId = selectedPhoto != null ? selectedPhoto.id : selectedLocation.photoId;
+                            position = ProfilePhotoList.indexOf(photos, photoId);
+                        } else {
+                            position = profilePhotos != null ? profilePhotos.indexForHistory(historyPosition)
+                                    : historyPosition + (customAvatarIndex >= 0 ? 1 : 0);
+                        }
+                        if (position >= 0 && position < photos.size()) {
+                            setCurrentRealPosition(position, false);
+                        } else {
+                            resetCurrentItem();
+                        }
+                    } else if (!scrolledByUser || forceResetPosition) {
                         resetCurrentItem();
+                    }
+                    if (reordered) {
+                        checkCustomAvatar(getCurrentItem(), 0);
                     }
                 } else {
                     if (!scrolledByUser || forceResetPosition) {
@@ -1167,7 +1227,7 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
                     }
                 }
 
-                if (fallbackPhotoIndex < 0 && customAvatarIndex < 0) {
+                if (!reordered && fallbackPhotoIndex < 0 && customAvatarIndex < 0) {
                     checkCustomAvatar(0, 0);
                 }
 
@@ -1219,7 +1279,7 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
             }
             if (dialogPhotos != null) {
                 dialogPhotos.reset();
-                dialogPhotos.loadAfter(getCurrentItem() - (adapter != null ? adapter.getExtraCount() : 0), true);
+                loadAfter(getCurrentItem(), true);
             }
         }
     }
@@ -1295,7 +1355,7 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
             item.imageView.getImageReceiver().setAllowDecodeSingleFrame(true);
             int imageLocationPosition = hasActiveVideo ? realPosition - 1 : realPosition;
             boolean needProgress = false;
-            if (imageLocationPosition == 0) {
+            if (imageLocationPosition == getMainPhotoPosition()) {
                 Drawable drawable = parentAvatarImageView == null ? null : parentAvatarImageView.getImageReceiver().getDrawable();
                 if (drawable instanceof AnimatedFileDrawable && ((AnimatedFileDrawable) drawable).hasBitmap()) {
                     AnimatedFileDrawable animatedFileDrawable = (AnimatedFileDrawable) drawable;
@@ -1411,7 +1471,10 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
             if (hasActiveVideo) {
                 size++;
             }
-            for (int a = 0, N = Math.max((dialogPhotos == null ? 0 : dialogPhotos.getCount()), size) + getExtraCount() * 2; a < N; a++) {
+            if (profilePhotos == null && dialogPhotos != null) {
+                size = Math.max(dialogPhotos.getCount(), size);
+            }
+            for (int a = 0, N = size + getExtraCount() * 2; a < N; a++) {
                 objects.add(new Item());
                 imageViews.add(null);
             }
@@ -1466,6 +1529,7 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
         selectedPage = 0;
         uploadingImageLocation = null;
         prevImageLocation = null;
+        profilePhotos = null;
     }
 
     public void setRoundRadius(int topRadius, int bottomRadius) {

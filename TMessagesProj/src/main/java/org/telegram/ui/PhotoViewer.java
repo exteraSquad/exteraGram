@@ -166,6 +166,7 @@ import com.exteragram.messenger.utils.media.MediaUtils;
 import com.exteragram.messenger.utils.media.VideoSubtitlesHelper;
 import com.exteragram.messenger.translator.TranslatorUtils;
 import com.exteragram.messenger.utils.ui.PopupUtils;
+import com.exteragram.messenger.utils.ui.ProfileUiHelper.ProfilePhotoList;
 import com.exteragram.messenger.utils.ui.predictiveback.PredictiveBackAnimationHelper;
 import com.exteragram.messenger.utils.system.SystemUtils;
 import com.exteragram.messenger.icons.SvgDocumentPreview;
@@ -1241,6 +1242,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private ImageUpdater.AvatarFor setAvatarFor;
     private boolean lastCaptionTranslating;
     private MessagesController.DialogPhotos dialogPhotos;
+    private ProfilePhotoList profilePhotos;
+    private int avatarHistoryOffset;
 
     public static Paint bitmapPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
 
@@ -2538,7 +2541,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             NotificationCenter.closeChats,
             NotificationCenter.mediaCountDidLoad,
             NotificationCenter.mediaDidLoad,
-            NotificationCenter.dialogPhotosUpdate
+            NotificationCenter.dialogPhotosUpdate,
+            NotificationCenter.userInfoDidLoad
     });
 
     private class BackgroundDrawable extends ColorDrawable {
@@ -4565,21 +4569,35 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     }
                 }
             }
-        } else if (id == NotificationCenter.dialogPhotosUpdate) {
-            MessagesController.DialogPhotos dialogPhotos = (MessagesController.DialogPhotos) args[0];
-            if (avatarsDialogId == dialogPhotos.dialogId) {
+        } else if (id == NotificationCenter.dialogPhotosUpdate || id == NotificationCenter.userInfoDidLoad) {
+            MessagesController.DialogPhotos dialogPhotos = id == NotificationCenter.dialogPhotosUpdate ? (MessagesController.DialogPhotos) args[0] : this.dialogPhotos;
+            if (dialogPhotos != null && avatarsDialogId == dialogPhotos.dialogId) {
+                if (id == NotificationCenter.userInfoDidLoad && (account != currentAccount || (Long) args[0] != avatarsDialogId)) {
+                    return;
+                }
                 this.dialogPhotos = dialogPhotos;
                 int setToImage = -1;
-                ArrayList<TLRPC.Photo> photos = new ArrayList<>(dialogPhotos.photos);
-                if (avatarsDialogId > 0) {
-                    TLRPC.UserFull fullUser = MessagesController.getInstance(currentAccount).getUserFull(avatarsDialogId);
-                    TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(avatarsDialogId);
-                    if (fullUser != null && fullUser.personal_photo instanceof TLRPC.TL_photo) {
-                        photos.add(0, fullUser.personal_photo);
-                    }
-                    if (user != null && user.self && UserObject.hasFallbackPhoto(fullUser)) {
-                        photos.add(fullUser.fallback_photo);
-                    }
+                TLRPC.UserFull fullUser = avatarsDialogId > 0 ? MessagesController.getInstance(currentAccount).getUserFull(avatarsDialogId) : null;
+                TLRPC.User owner = avatarsDialogId > 0 ? MessagesController.getInstance(currentAccount).getUser(avatarsDialogId) : null;
+                ProfilePhotoList nextPhotos = ProfilePhotoList.create(owner, fullUser, dialogPhotos.photos);
+                if (id == NotificationCenter.userInfoDidLoad && nextPhotos == null && profilePhotos == null) {
+                    return;
+                }
+                boolean reordered = profilePhotos != null || nextPhotos != null;
+                int historyPosition = profilePhotos != null ? profilePhotos.historyPosition(currentIndex) : currentIndex - avatarHistoryOffset;
+                profilePhotos = nextPhotos;
+                ArrayList<TLRPC.Photo> photos = profilePhotos != null ? profilePhotos.photos : new ArrayList<>(dialogPhotos.photos);
+                avatarHistoryOffset = 0;
+                if (profilePhotos == null && fullUser != null && fullUser.personal_photo instanceof TLRPC.TL_photo) {
+                    photos.add(0, fullUser.personal_photo);
+                    avatarHistoryOffset = 1;
+                }
+                if (owner != null && owner.self && UserObject.hasFallbackPhoto(fullUser)) {
+                    photos.add(fullUser.fallback_photo);
+                }
+                if (reordered && currentFileLocation == null && currentIndex >= 0 && historyPosition >= 0) {
+                    setToImage = profilePhotos != null ? profilePhotos.indexForHistory(historyPosition)
+                            : historyPosition + avatarHistoryOffset;
                 }
                 imagesArrLocations.clear();
                 imagesArrLocationsSizes.clear();
@@ -4597,22 +4615,25 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                         avatarsArr.add(null);
                         continue;
                     }
-                    TLRPC.PhotoSize sizeFull = FileLoader.getClosestPhotoSizeWithSize(photo.sizes, 640);
+                    TLRPC.PhotoSize sizeFull = FileLoader.getClosestPhotoSizeWithSize(photo.sizes, 640, false, null, reordered);
                     TLRPC.VideoSize videoSize = photo.video_sizes.isEmpty() ? null : FileLoader.getClosestVideoSizeWithSize(photo.video_sizes, 1000);
-                    if (sizeFull != null) {
-                        if (setToImage == -1 && currentFileLocation != null) {
+                    if (sizeFull != null && sizeFull.location != null) {
+                        if (setToImage == -1 && reordered && currentFileLocation != null && currentFileLocation.photoId != 0 && currentFileLocation.photoId == photo.id) {
+                            setToImage = imagesArrLocations.size();
+                        }
+                        if (setToImage == -1 && currentFileLocation != null && currentFileLocation.location != null) {
                             for (int b = 0; b < photo.sizes.size(); b++) {
                                 TLRPC.PhotoSize size = photo.sizes.get(b);
-                                if (size.location != null && size.location.local_id == currentFileLocation.location.local_id && size.location.volume_id == currentFileLocation.location.volume_id) {
+                                if (size != null && size.location != null && size.location.local_id == currentFileLocation.location.local_id && size.location.volume_id == currentFileLocation.location.volume_id) {
                                     setToImage = imagesArrLocations.size();
                                     break;
                                 }
                             }
                         }
-                        if (setToImage == -1 && currentFileLocation != null) {
+                        if (setToImage == -1 && currentFileLocation != null && currentFileLocation.location != null) {
                             for (int b = 0; b < photo.video_sizes.size(); b++) {
                                 TLRPC.VideoSize size = photo.video_sizes.get(b);
-                                if (size.location != null && size.location.local_id == currentFileLocation.location.local_id && size.location.volume_id == currentFileLocation.location.volume_id) {
+                                if (size != null && size.location != null && size.location.local_id == currentFileLocation.location.local_id && size.location.volume_id == currentFileLocation.location.volume_id) {
                                     setToImage = imagesArrLocations.size();
                                     break;
                                 }
@@ -4632,6 +4653,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                             avatarsArr.add(photo);
                         }
                     }
+                }
+                if (reordered && (setToImage < 0 || setToImage >= avatarsArr.size())) {
+                    setToImage = profilePhotos != null ? profilePhotos.mainIndex
+                            : owner != null && owner.photo != null ? ProfilePhotoList.indexOf(avatarsArr, owner.photo.photo_id) : -1;
                 }
                 if (!avatarsArr.isEmpty()) {
                     menuItem.showSubItem(gallery_menu_delete);
@@ -4664,14 +4689,20 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                                 imagesArrLocationsSizes.remove(0);
                                 imagesArrLocationsVideo.remove(0);
                                 imagesArrMessages.remove(0);
+                            } else {
+                                avatarHistoryOffset++;
                             }
                             imagesArrLocations.add(0, location);
                             avatarsArr.add(0, new TLRPC.TL_photoEmpty());
-                            imagesArrLocationsSizes.add(0, currentFileLocationVideo != null ? currentFileLocationVideo.currentSize : null);
-                            imagesArrLocationsVideo.add(0, currentFileLocationVideo);
+                            ImageLocation media = reordered ? location : currentFileLocationVideo;
+                            imagesArrLocationsSizes.add(0, media != null ? media.currentSize : null);
+                            imagesArrLocationsVideo.add(0, media);
                             imagesArrMessages.add(0, null);
                             setImageIndex(0);
                         }
+                    }
+                    if (reordered && currentIndex == -1) {
+                        closePhoto(false, false);
                     }
                 }
             }
@@ -15153,6 +15184,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         videoItem.setVisibility(View.GONE);
         actionBar.setTranslationY(0);
         dialogPhotos = null;
+        profilePhotos = null;
+        avatarHistoryOffset = 0;
 
         checkImageView.setAlpha(1.0f);
         checkImageView.setTranslationY(0.0f);
@@ -15551,6 +15584,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         }
 
         dialogPhotos = null;
+        profilePhotos = null;
+        avatarHistoryOffset = 0;
         if (currentAnimation == null && !isEvent) {
             if (currentDialogId != 0 && totalImagesCount == 0 && currentMessageObject != null && !currentMessageObject.scheduled) {
                 /*if (currentFilterTag != null && TextUtils.isEmpty(currentFilterQuery)) {
@@ -16089,7 +16124,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             if (avatarsDialogId != 0) {
                 title = DialogObject.getName(avatarsDialogId);
                 ImageLocation imageLocation = imagesArrLocations.get(index);
-                if (imageLocation != null && imageLocation.photo != null) {
+                if (profilePhotos != null && index == 0) {
+                    actionBarContainer.setSubtitle(getString(R.string.FallbackTooltip), animated);
+                } else if (imageLocation != null && imageLocation.photo != null) {
                     var dc = imageLocation.photo.dc_id > 0 && ExteraConfig.getShowIdAndDc() != 0 ? ", DC" + imageLocation.photo.dc_id : "";
                     actionBarContainer.setSubtitle(LocaleController.formatDateTime(imageLocation.photo.date, true) + dc, animated);
                 } else {
@@ -16099,7 +16136,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             }
 
             if (dialogPhotos != null) {
-                dialogPhotos.loadAfter(index, forward);
+                dialogPhotos.loadAfter(profilePhotos != null ? profilePhotos.historyPosition(index) : index, forward);
             }
             if (countView != null) {
                 countView.updateShow(imagesArrLocations.size() > 1, true);
@@ -19080,6 +19117,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             .add(NotificationCenter.mediaCountDidLoad)
             .add(NotificationCenter.mediaDidLoad)
             .add(NotificationCenter.dialogPhotosUpdate)
+            .add(NotificationCenter.userInfoDidLoad)
             .add(NotificationCenter.messagesDeleted)
             .add(NotificationCenter.filePreparingFailed)
             .add(NotificationCenter.fileNewChunkAvailable)
@@ -20370,6 +20408,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         currentPageBlock = null;
         currentPathObject = null;
         dialogPhotos = null;
+        profilePhotos = null;
+        avatarHistoryOffset = 0;
         if (ads != null) {
             ads.stop();
             ads = null;
@@ -24778,8 +24818,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     return f;
                 }
             }
-            if (!imagesArrLocationsVideo.isEmpty() && imagesArrLocationsVideo.get(0) != null) {
-                var location = imagesArrLocationsVideo.get(0).location;
+            int main = profilePhotos != null ? profilePhotos.mainIndex : 0;
+            if (main < imagesArrLocationsVideo.size() && imagesArrLocationsVideo.get(main) != null) {
+                var location = imagesArrLocationsVideo.get(main).location;
                 f = FileLoader.getInstance(UserConfig.selectedAccount).getPathToAttach(location, true);
                 if (f != null) {
                     return f;
