@@ -107,7 +107,6 @@ import org.telegram.ui.Components.CheckBox2;
 import org.telegram.ui.Components.ColoredImageSpan;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.DialogCellTags;
-import org.telegram.ui.Components.EmptyStubSpan;
 import org.telegram.ui.Components.ForegroundColorSpanThemable;
 import org.telegram.ui.Components.Forum.ForumBubbleDrawable;
 import org.telegram.ui.Components.Forum.ForumUtilities;
@@ -684,8 +683,10 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     private float reactionsMentionsChangeProgress = 1f;
     private StaticLayout countLayout;
     private StaticLayout countOldLayout;
-    private StaticLayout countAnimationStableLayout;
-    private StaticLayout countAnimationInLayout;
+    private String countAnimationOldText;
+    private String countAnimationNewText;
+    private float[] countAnimationOldX;
+    private float[] countAnimationNewX;
 
     private boolean drawMention;
     private boolean drawReactionMention;
@@ -3912,8 +3913,10 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     public void onAnimationEnd(Animator animation) {
                         countChangeProgress = 1f;
                         countOldLayout = null;
-                        countAnimationStableLayout = null;
-                        countAnimationInLayout = null;
+                        countAnimationOldText = null;
+                        countAnimationNewText = null;
+                        countAnimationOldX = null;
+                        countAnimationNewX = null;
                         invalidate();
                     }
                 });
@@ -3931,23 +3934,11 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     String oldStr = String.format("%d", oldUnreadCount);
                     String newStr = String.format("%d", unreadCount);
 
-                    if (oldStr.length() == newStr.length()) {
-                        SpannableStringBuilder oldSpannableStr = new SpannableStringBuilder(oldStr);
-                        SpannableStringBuilder newSpannableStr = new SpannableStringBuilder(newStr);
-                        SpannableStringBuilder stableStr = new SpannableStringBuilder(newStr);
-                        for (int i = 0; i < oldStr.length(); i++) {
-                            if (oldStr.charAt(i) == newStr.charAt(i)) {
-                                oldSpannableStr.setSpan(new EmptyStubSpan(), i, i + 1, 0);
-                                newSpannableStr.setSpan(new EmptyStubSpan(), i, i + 1, 0);
-                            } else {
-                                stableStr.setSpan(new EmptyStubSpan(), i, i + 1, 0);
-                            }
-                        }
-
-                        int countOldWidth = Math.max(dp(BADGE_TEXT_MIN_WIDTH), (int) Math.ceil(Theme.dialogs_countTextPaint2.measureText(oldStr)));
-                        countOldLayout = new StaticLayout(oldSpannableStr, Theme.dialogs_countTextPaint2, countOldWidth, Layout.Alignment.ALIGN_CENTER, 1.0f, 0.0f, false);
-                        countAnimationStableLayout = new StaticLayout(stableStr, Theme.dialogs_countTextPaint2, countOldWidth, Layout.Alignment.ALIGN_CENTER, 1.0f, 0.0f, false);
-                        countAnimationInLayout = new StaticLayout(newSpannableStr, Theme.dialogs_countTextPaint2, countOldWidth, Layout.Alignment.ALIGN_CENTER, 1.0f, 0.0f, false);
+                    if (oldUnreadCount > 0 && unreadCount > 0 && oldStr.length() == newStr.length()) {
+                        countAnimationOldText = oldStr;
+                        countAnimationNewText = newStr;
+                        countAnimationOldX = getCountCharOffsets(oldStr);
+                        countAnimationNewX = getCountCharOffsets(newStr);
                     } else {
                         countOldLayout = countLayout;
                     }
@@ -5611,7 +5602,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 }
             }
 
-            if (countOldLayout == null || unreadCount == 0) {
+            if ((countOldLayout == null && countAnimationNewText == null) || unreadCount == 0) {
                 StaticLayout drawLayout = unreadCount == 0 ? countOldLayout : countLayout;
                 paint.setAlpha((int) ((1.0f - reorderIconProgress) * fillPaintAlpha));
                 Theme.dialogs_countTextPaint2.setAlpha((int) ((1.0f - reorderIconProgress) * 255));
@@ -5701,33 +5692,42 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         canvas.drawRoundRect(rect, dp(BADGE_SIZE / 2f), dp(BADGE_SIZE / 2f), counterPaintOutline);
                     }
                 }
-                if (countAnimationStableLayout != null) {
-                    canvas.save();
-                    canvas.translate(countLeft + dpf2(BADGE_TEXT_PADDING),  countTop + dpf2(3f));
-                    countAnimationStableLayout.draw(canvas);
-                    canvas.restore();
-                }
+                canvas.clipRect(rect);
 
                 int textAlpha = Theme.dialogs_countTextPaint2.getAlpha();
-                Theme.dialogs_countTextPaint2.setAlpha((int) (textAlpha * progressHalf));
-                if (countAnimationInLayout != null) {
-                    canvas.save();
-                    canvas.translate(countLeft + dpf2(BADGE_TEXT_PADDING),  (countAnimationIncrement ? dp(BADGE_GAP) : -dp(BADGE_GAP)) * (1f - progressHalf) + countTop + dpf2(3f));
-                    countAnimationInLayout.draw(canvas);
-                    canvas.restore();
-                } else if (countLayout != null) {
-                    canvas.save();
-                    canvas.translate(countLeft + dpf2(BADGE_TEXT_PADDING),  (countAnimationIncrement ? dp(BADGE_GAP) : -dp(BADGE_GAP)) * (1f - progressHalf) + countTop + dpf2(3f));
-                    countLayout.draw(canvas);
-                    canvas.restore();
-                }
+                if (countAnimationNewText != null && countLayout != null && countLayout.getLineCount() > 0) {
+                    float animatedWidth = countWidth * progressHalf + countWidthOld * (1f - progressHalf);
+                    float cx = countLeft + dpf2(BADGE_TEXT_PADDING) + animatedWidth / 2f;
+                    float baseline = countTop + dpf2(3f) + countLayout.getLineBaseline(0);
+                    float inY = baseline + (countAnimationIncrement ? dp(BADGE_GAP) : -dp(BADGE_GAP)) * (1f - progressHalf);
+                    float outY = baseline + (countAnimationIncrement ? -dp(BADGE_GAP) : dp(BADGE_GAP)) * progressHalf;
+                    for (int i = 0; i < countAnimationNewText.length(); i++) {
+                        if (countAnimationOldText.charAt(i) == countAnimationNewText.charAt(i)) {
+                            Theme.dialogs_countTextPaint2.setAlpha(textAlpha);
+                            canvas.drawText(countAnimationNewText, i, i + 1, cx + AndroidUtilities.lerp(countAnimationOldX[i], countAnimationNewX[i], progressHalf), baseline, Theme.dialogs_countTextPaint2);
+                        } else {
+                            Theme.dialogs_countTextPaint2.setAlpha((int) (textAlpha * (1f - progressHalf)));
+                            canvas.drawText(countAnimationOldText, i, i + 1, cx + countAnimationOldX[i], outY, Theme.dialogs_countTextPaint2);
+                            Theme.dialogs_countTextPaint2.setAlpha((int) (textAlpha * progressHalf));
+                            canvas.drawText(countAnimationNewText, i, i + 1, cx + countAnimationNewX[i], inY, Theme.dialogs_countTextPaint2);
+                        }
+                    }
+                } else {
+                    Theme.dialogs_countTextPaint2.setAlpha((int) (textAlpha * progressHalf));
+                    if (countLayout != null) {
+                        canvas.save();
+                        canvas.translate(countLeft + dpf2(BADGE_TEXT_PADDING), (countAnimationIncrement ? dp(BADGE_GAP) : -dp(BADGE_GAP)) * (1f - progressHalf) + countTop + dpf2(3f));
+                        countLayout.draw(canvas);
+                        canvas.restore();
+                    }
 
-                if (countOldLayout != null) {
-                    Theme.dialogs_countTextPaint2.setAlpha((int) (textAlpha * (1f - progressHalf)));
-                    canvas.save();
-                    canvas.translate(countLeft + dpf2(BADGE_TEXT_PADDING), (countAnimationIncrement ? -dp(BADGE_GAP) : dp(BADGE_GAP)) * progressHalf + countTop + dpf2(3f));
-                    countOldLayout.draw(canvas);
-                    canvas.restore();
+                    if (countOldLayout != null) {
+                        Theme.dialogs_countTextPaint2.setAlpha((int) (textAlpha * (1f - progressHalf)));
+                        canvas.save();
+                        canvas.translate(countLeft + dpf2(BADGE_TEXT_PADDING), (countAnimationIncrement ? -dp(BADGE_GAP) : dp(BADGE_GAP)) * progressHalf + countTop + dpf2(3f));
+                        countOldLayout.draw(canvas);
+                        canvas.restore();
+                    }
                 }
                 Theme.dialogs_countTextPaint2.setAlpha(textAlpha);
                 canvas.restore();
@@ -5736,6 +5736,17 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 Theme.dialogs_countTextPaint2.setColor(Theme.getColor(Theme.key_chats_unreadCounterText));
             }
         }
+    }
+
+    private float[] getCountCharOffsets(String text) {
+        float textWidth = Theme.dialogs_countTextPaint2.measureText(text);
+        int layoutWidth = Math.max(dp(BADGE_TEXT_MIN_WIDTH), (int) Math.ceil(textWidth));
+        float left = -layoutWidth / 2f + ((layoutWidth - (((int) textWidth) & ~1)) >> 1);
+        float[] offsets = new float[text.length()];
+        for (int i = 0; i < offsets.length; i++) {
+            offsets[i] = left + Theme.dialogs_countTextPaint2.measureText(text, 0, i);
+        }
+        return offsets;
     }
 
     private void createStatusDrawableAnimator(int lastStatusDrawableParams, int currentStatus) {
