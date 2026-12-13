@@ -24560,6 +24560,7 @@ public class ChatActivity extends BaseFragment implements
                 loadSendAsPeers(fragmentBeginToShow);
 
             if (chatListView != null && chatScrollHelper != null) {
+                boolean restoringPosition = false;
                 if (chatAdapter.isFiltered) {
                     scrollToMessagePosition = -10000;
                     scrollToMessage = null;
@@ -24571,14 +24572,21 @@ public class ChatActivity extends BaseFragment implements
                     if (isTopic && startLoadFromMessageId == getTopicId() && messArr.size() > 0 && messages.size() > 0 && messArr.size() - 1 < messages.size()) {
                         scrollToMessage = messages.get(messArr.size() - 1);
                     }
+                    final MessageObject savedMessage = startLoadFromMessageOffset != Integer.MAX_VALUE && load_type == MessagesController.LOAD_AROUND_MESSAGE && !postponedScroll
+                            ? messagesDict[loadIndex].get(startLoadFromMessageIdSaved) : null;
+                    if (savedMessage != null && messages.indexOf(savedMessage) >= 0) {
+                        scrollToMessage = savedMessage;
+                        restoringPosition = true;
+                        scrollToTopOnResume = false;
+                        scrollToTopUnReadOnResume = false;
+                    }
                     if (scrollToMessage != null) {
                         addSponsoredMessages(!isFirstLoading);
                         int yOffset;
                         boolean opt = false;
                         boolean bottom = true;
-                        if (startLoadFromMessageOffset != Integer.MAX_VALUE) {
+                        if (restoringPosition) {
                             yOffset = -startLoadFromMessageOffset - chatListView.getPaddingBottom();
-                            startLoadFromMessageOffset = Integer.MAX_VALUE;
                         } else if (scrollToMessagePosition == -9000) {
                             opt = true;
                             yOffset = getScrollOffsetForMessage(scrollToMessage);
@@ -24592,17 +24600,20 @@ public class ChatActivity extends BaseFragment implements
                         } else {
                             yOffset = scrollToMessagePosition;
                         }
-                        yOffset += AndroidUtilities.dp(50); // in case pinned message view is visible
-                        if (newsAnchorMessageId != 0 && !bottom) {
-                            yOffset = Math.max(yOffset, getNewsTopPanelsReserve());
-                        }
-                        if (!opt) {
-                            yOffset -= scrollOffsetForQuote(scrollToMessage);
+                        startLoadFromMessageOffset = Integer.MAX_VALUE;
+                        if (!restoringPosition) {
+                            yOffset += AndroidUtilities.dp(50); // in case pinned message view is visible
+                            if (newsAnchorMessageId != 0 && !bottom) {
+                                yOffset = Math.max(yOffset, getNewsTopPanelsReserve());
+                            }
+                            if (!opt) {
+                                yOffset -= scrollOffsetForQuote(scrollToMessage);
+                            }
                         }
                         if (!postponedScroll) {
                             if (!messages.isEmpty()) {
                                 chatAdapter.updateRowsSafe();
-                                if (chatAdapter.loadingUpRow >= 0 && !messages.isEmpty() && (messages.get(messages.size() - 1) == scrollToMessage || messages.get(messages.size() - 2) == scrollToMessage)) {
+                                if (!restoringPosition && chatAdapter.loadingUpRow >= 0 && !messages.isEmpty() && (messages.get(messages.size() - 1) == scrollToMessage || messages.get(messages.size() - 2) == scrollToMessage)) {
                                     chatLayoutManager.scrollToPositionWithOffset(chatAdapter.loadingUpRow, yOffset, bottom);
                                 } else {
                                     chatLayoutManager.scrollToPositionWithOffset(chatAdapter.messagesStartRow + messages.indexOf(scrollToMessage), yOffset, bottom);
@@ -24683,7 +24694,7 @@ public class ChatActivity extends BaseFragment implements
                     }
                 }
 
-                if (paused && !isFeedSearch()) {
+                if (paused && !restoringPosition && !isFeedSearch()) {
                     scrollToTopOnResume = true;
                     if (scrollToMessage != null) {
                         scrollToTopUnReadOnResume = true;
@@ -33430,7 +33441,22 @@ public class ChatActivity extends BaseFragment implements
         }
         getMessagesController().setLastVisibleDialogId(dialog_id, chatMode == MODE_SCHEDULED, true);
         if (scrollToTopOnResume) {
-            if (scrollToTopUnReadOnResume && scrollToMessage != null) {
+            MessageObject savedMessage = null;
+            if (chatListView != null && startLoadFromMessageOffset != Integer.MAX_VALUE) {
+                savedMessage = messagesDict[0].get(startLoadFromMessageIdSaved);
+                if (savedMessage == null && mergeDialogId != 0) {
+                    savedMessage = messagesDict[1].get(startLoadFromMessageIdSaved);
+                }
+                if (savedMessage != null && messages.indexOf(savedMessage) < 0) {
+                    savedMessage = null;
+                }
+            }
+            if (savedMessage != null) {
+                chatAdapter.updateRowsSafe();
+                chatLayoutManager.scrollToPositionWithOffset(chatAdapter.messagesStartRow + messages.indexOf(savedMessage), -startLoadFromMessageOffset - chatListView.getPaddingBottom(), true);
+                startLoadFromMessageOffset = Integer.MAX_VALUE;
+                scrollToMessagePosition = -10000;
+            } else if (scrollToTopUnReadOnResume && scrollToMessage != null) {
                 if (chatListView != null) {
                     int yOffset;
                     boolean bottom = true;
@@ -33656,22 +33682,19 @@ public class ChatActivity extends BaseFragment implements
                         }
                     }
                     int position = chatLayoutManager.findFirstVisibleItemPosition();
-                    if (position != 0 && !sponsoredMessageFound) {
-                        RecyclerListView.Holder holder = (RecyclerListView.Holder) chatListView.findViewHolderForAdapterPosition(position);
-                        if (holder != null) {
-                            int mid = 0;
-                            MessageObject messageObject = null;
-                            if (holder.itemView instanceof ChatMessageCell) {
-                                messageObject = ((ChatMessageCell) holder.itemView).getMessageObject();
-                            } else if (holder.itemView instanceof ChatActionCell) {
-                                messageObject = ((ChatActionCell) holder.itemView).getMessageObject();
+                    if (position > 0 && !sponsoredMessageFound) {
+                        RecyclerView.ViewHolder holder;
+                        MessageObject messageObject = null;
+                        while ((holder = chatListView.findViewHolderForAdapterPosition(position)) != null) {
+                            if (holder.itemView instanceof IMessageCell) {
+                                messageObject = ((IMessageCell) holder.itemView).getMessageObject();
+                                if (messageObject != null && messageObject.getId() != 0) {
+                                    break;
+                                }
                             }
-                            if (messageObject != null) {
-                                mid = messageObject.getId();
-                            }
-                            if (mid == 0) {
-                                holder = (RecyclerListView.Holder) chatListView.findViewHolderForAdapterPosition(position + 1);
-                            }
+                            position++;
+                        }
+                        if (holder != null && messageObject != null) {
                             boolean ignore = false;
                             int count = 0;
                             for (int a = position - 1; a >= chatAdapter.messagesStartRow; a--) {
@@ -33683,7 +33706,7 @@ public class ChatActivity extends BaseFragment implements
                                 if (messageObject2 == null || messageObject2.getId() == 0) {
                                     continue;
                                 }
-                                if ((!messageObject2.isOut() || messageObject2.messageOwner.from_scheduled) && messageObject != null && messageObject.isUnread()) {
+                                if ((!messageObject2.isOut() || messageObject2.messageOwner.from_scheduled) && messageObject.isUnread()) {
                                     ignore = true;
                                     messageId = 0;
                                 }
@@ -33692,10 +33715,8 @@ public class ChatActivity extends BaseFragment implements
                                 }
                                 count++;
                             }
-                            if (holder != null && !ignore) {
-                                if (messageObject != null) {
-                                    messageId = messageObject.getId();
-                                }
+                            if (!ignore) {
+                                messageId = messageObject.getId();
                                 if (messageId > 0 && currentEncryptedChat == null || messageId < 0 && currentEncryptedChat != null) {
                                     offset = holder.itemView.getBottom() - chatListView.getMeasuredHeight();
                                     if (BuildVars.LOGS_ENABLED) {
