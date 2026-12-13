@@ -446,6 +446,38 @@ public class ChatUtils {
         return did == getUserConfig().getClientUserId() ? LocaleController.getString(R.string.SavedMessages) : name;
     }
 
+    public static boolean hasFullSenderInfo(TLRPC.User user) {
+        return user != null && !user.min && user.access_hash != 0;
+    }
+
+    public void searchCachedSender(String query, Utilities.Callback<TLRPC.User> onFound) {
+        if (TextUtils.isEmpty(query) || !TextUtils.isDigitsOnly(query)) {
+            return;
+        }
+        long userId = Utilities.tryParseLong(query, 0);
+        if (userId <= 0) {
+            return;
+        }
+        TLRPC.User user = getMessagesController().getUser(userId);
+        if (hasFullSenderInfo(user)) {
+            onFound.run(user);
+            return;
+        }
+        MessagesStorage storage = getMessageStorage();
+        storage.getStorageQueue().postRunnable(() -> {
+            TLRPC.User stored = storage.getUser(userId);
+            AndroidUtilities.runOnUIThread(() -> {
+                TLRPC.User current = getMessagesController().getUser(userId);
+                if (current == null || !hasFullSenderInfo(current) && hasFullSenderInfo(stored)) {
+                    current = stored;
+                }
+                if (current != null) {
+                    onFound.run(current);
+                }
+            });
+        });
+    }
+
     public Runnable searchUserById(Long userId, Utilities.Callback<TLRPC.User> callback) {
         return searchUserById(userId, callback, null);
     }

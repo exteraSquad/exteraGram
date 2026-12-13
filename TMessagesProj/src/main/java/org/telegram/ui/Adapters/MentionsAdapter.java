@@ -33,6 +33,7 @@ import androidx.collection.LongSparseArray;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.utils.chats.ChatUtils;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ChatObject;
@@ -255,6 +256,11 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
         }
     }
 
+    private boolean isCurrentSenderSearch(int searchId, int account) {
+        return searchId == senderSearchId && account == currentAccount && parentFragment != null
+                && !parentFragment.isFinished && parentFragment.getCurrentAccount() == account;
+    }
+
     private void searchGlobalSenders(String query, ArrayList<TLObject> results, LongSparseArray<TLObject> resultsMap) {
         if (senderSearchRunnable != null) {
             AndroidUtilities.cancelRunOnUIThread(senderSearchRunnable);
@@ -265,39 +271,49 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
             searchAdapterHelper.queryServerSearch(null, true, false, true, true, false, 0, false, 0, searchId);
             return;
         }
+        final int account = currentAccount;
         AndroidUtilities.runOnUIThread(senderSearchRunnable = () -> {
             senderSearchRunnable = null;
-            if (searchId != senderSearchId) {
+            if (!isCurrentSenderSearch(searchId, account)) {
                 return;
             }
+            ChatUtils.getInstance(account).searchCachedSender(query, user -> {
+                if (!isCurrentSenderSearch(searchId, account)
+                        || TextUtils.isEmpty(user.first_name) && TextUtils.isEmpty(user.last_name)) {
+                    return;
+                }
+                if (mergeSender(results, resultsMap, user)) {
+                    MessagesController.getInstance(account).putUser(user, true);
+                    showUsersResult(results, resultsMap, true);
+                }
+            });
             searchAdapterHelper.queryServerSearch(query, true, false, true, true, false, 0, false, 0, searchId, 0, () -> {
-                if (searchId != senderSearchId || !TextUtils.equals(query, searchAdapterHelper.getLastFoundUsername())) {
+                if (!isCurrentSenderSearch(searchId, account) || !TextUtils.equals(query, searchAdapterHelper.getLastFoundUsername())) {
                     return;
                 }
                 ArrayList<TLObject> globalSearch = searchAdapterHelper.getGlobalSearch();
                 for (int a = 0; a < globalSearch.size(); a++) {
                     TLObject object = globalSearch.get(a);
-                    if (object instanceof TLRPC.User) {
-                        TLRPC.User user = (TLRPC.User) object;
-                        TLObject existingObject = resultsMap.get(user.id);
-                        TLRPC.User existingUser = existingObject instanceof TLRPC.User ? (TLRPC.User) existingObject : null;
-                        if (existingUser != null
-                                && (existingUser.min || existingUser.access_hash == 0)
-                                && !user.min
-                                && user.access_hash != 0) {
-                            int index = results.indexOf(existingObject);
-                            if (index >= 0) {
-                                results.set(index, user);
-                                resultsMap.put(user.id, user);
-                            }
-                        } else {
-                            addUserResult(results, resultsMap, user);
-                        }
+                    if (object instanceof TLRPC.User user) {
+                        mergeSender(results, resultsMap, user);
                     }
                 }
                 showUsersResult(results, resultsMap, true);
             });
         }, 200);
+    }
+
+    private boolean mergeSender(ArrayList<TLObject> results, LongSparseArray<TLObject> resultsMap, TLRPC.User user) {
+        if (resultsMap.get(user.id) instanceof TLRPC.User existing
+                && !ChatUtils.hasFullSenderInfo(existing) && ChatUtils.hasFullSenderInfo(user)) {
+            int index = results.indexOf(existing);
+            if (index >= 0) {
+                results.set(index, user);
+                resultsMap.put(user.id, user);
+                return true;
+            }
+        }
+        return addUserResult(results, resultsMap, user);
     }
 
     public TLRPC.User getFoundContextBot() {
@@ -489,7 +505,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
             return true;
         }
         if (a instanceof TLRPC.User && b instanceof TLRPC.User && ((TLRPC.User) a).id == ((TLRPC.User) b).id) {
-            return true;
+            return !lastUsernameOnly || !lastForSearch;
         }
         if (a instanceof TLRPC.Chat && b instanceof TLRPC.Chat && ((TLRPC.Chat) a).id == ((TLRPC.Chat) b).id) {
             return true;
@@ -1560,7 +1576,10 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
                         req.filter = channelParticipantsMentions;
                         final int currentReqId = ++channelLastReqId;
                         channelReqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                            if (channelReqId != 0 && currentReqId == channelLastReqId && searchResultUsernamesMap != null && searchResultUsernames != null) {
+                            if (currentReqId != channelLastReqId) {
+                                return;
+                            }
+                            if (channelReqId != 0 && searchResultUsernamesMap != null && searchResultUsernames != null) {
                                 showUsersResult(newResult, newResultsMap, false);
                                 if (error == null) {
                                     TLRPC.TL_channels_channelParticipants res = (TLRPC.TL_channels_channelParticipants) response;
@@ -1571,19 +1590,26 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
                                         for (int a = 0; a < res.participants.size(); a++) {
                                             TLRPC.ChannelParticipant participant = res.participants.get(a);
                                             long peerId = MessageObject.getPeerId(participant.peer);
-                                            if (searchResultUsernamesMap.indexOfKey(peerId) >= 0 || peerId == 0 && searchResultUsernamesMap.indexOfKey(currentUserId) >= 0 || !isSearchingMentions && (peerId == currentUserId || peerId == 0)) {
+                                            boolean senderSearch = usernameOnly && forSearch && peerId > 0;
+                                            if ((!senderSearch && searchResultUsernamesMap.indexOfKey(peerId) >= 0)
+                                                    || peerId == 0 && searchResultUsernamesMap.indexOfKey(currentUserId) >= 0
+                                                    || !isSearchingMentions && (peerId == currentUserId || peerId == 0)) {
                                                 continue;
                                             }
                                             if (peerId >= 0) {
                                                 TLRPC.User user = messagesController.getUser(peerId);
                                                 if (user == null) {
-                                                    return;
+                                                    continue;
                                                 }
-                                                addUserResult(searchResultUsernames, searchResultUsernamesMap, user);
+                                                if (senderSearch) {
+                                                    mergeSender(searchResultUsernames, searchResultUsernamesMap, user);
+                                                } else {
+                                                    addUserResult(searchResultUsernames, searchResultUsernamesMap, user);
+                                                }
                                             } else {
                                                 TLRPC.Chat chat = messagesController.getChat(-peerId);
                                                 if (chat == null) {
-                                                    return;
+                                                    continue;
                                                 }
                                                 addChatResult(searchResultUsernames, searchResultUsernamesMap, chat);
                                             }
