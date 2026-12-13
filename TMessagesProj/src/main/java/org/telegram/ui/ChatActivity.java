@@ -622,9 +622,8 @@ public class ChatActivity extends BaseFragment implements
     public SearchTagsList actionBarSearchTags;
     public ChatSearchTabs hashtagSearchTabs;
     private ViewPagerFixed searchViewPager;
-    private static final String HASHTAG_DEFAULT_SEARCH_PAGE_CHAT_KEY = "hashtag_default_search_page_chat";
-    private static final String HASHTAG_DEFAULT_SEARCH_PAGE_CHANNEL_KEY = "hashtag_default_search_page_channel";
     private int defaultSearchPage;
+    private int hashtagSearchGeneration;
     private boolean requestClearSearchPages;
     private HashtagHistoryView hashtagHistoryView;
     private AlertDialog scheduleNowDialog;
@@ -3927,6 +3926,7 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private void destroySearchPages() {
+        hashtagSearchGeneration++;
         if (searchViewPager == null) {
             return;
         }
@@ -8332,7 +8332,6 @@ public class ChatActivity extends BaseFragment implements
                 .setColorProvider(BlurredBackgroundProviderImpl.topPanelChatActivity(themeDelegate))
                 .setRadius(dp(18)).setPadding(dp(7f)));
 
-            hashtagSearchTabs.tabs.setOnTabLongClick((id, view) -> onHashtagSearchTabLongClick(id, view));
             contentView.addView(hashtagSearchTabs, LayoutHelper.createFrameMarginPx(LayoutHelper.MATCH_PARENT, 50, Gravity.FILL_HORIZONTAL | Gravity.TOP, 0, -dp(5), 0, 0));
         }
         contentView.addView(topPanelLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP));
@@ -39522,6 +39521,7 @@ public class ChatActivity extends BaseFragment implements
             return;
         }
 
+        final int generation = ++hashtagSearchGeneration;
         createSearchHashtagViewsIfNeeded();
         boolean delay = false;
         if (savedMessagesHint != null && savedMessagesHint.shown()) {
@@ -39533,7 +39533,11 @@ public class ChatActivity extends BaseFragment implements
             delay = true;
         }
         if (delay) {
-            AndroidUtilities.runOnUIThread(() -> openHashtagSearch(hashtag), 200);
+            AndroidUtilities.runOnUIThread(() -> {
+                if (generation == hashtagSearchGeneration && !isFinished && !isFinishing() && fragmentView != null && fragmentView.isAttachedToWindow()) {
+                    openHashtagSearch(hashtag, forcePublic);
+                }
+            }, 200);
             return;
         }
         searchingHashtag = hashtag;
@@ -39580,14 +39584,14 @@ public class ChatActivity extends BaseFragment implements
             searchFilterButton.setVisibility(View.GONE);
         }
         searchFilterUiHelper.clear();
-        defaultSearchPage = resolveDefaultHashtagSearchPage(channelHashtags, forcePublic);
+        defaultSearchPage = channelHashtags || forcePublic ? SEARCH_PUBLIC_POSTS : SEARCH_THIS_CHAT;
         openSearchKeyboard = false;
         if (searchType == SEARCH_CHANNEL_POSTS) {
             HashtagSearchController.getInstance(currentAccount).clearSearchResults(SEARCH_CHANNEL_POSTS);
         } else {
             HashtagSearchController.getInstance(currentAccount).clearSearchResults();
         }
-        if (searchViewPager != null) {
+        if (searchViewPager != null && searchViewPager.getCurrentPosition() == SEARCH_THIS_CHAT) {
             searchViewPager.clearViews();
         }
         if (searchItem != null) {
@@ -39609,74 +39613,15 @@ public class ChatActivity extends BaseFragment implements
             updateSearchListEmptyView();
         }
         if (searchingHashtag != null && hashtagSearchTabs != null && hashtagSearchTabs.tabs.getCurrentPosition() != defaultSearchPage) {
+            requestClearSearchPages = defaultSearchPage == SEARCH_THIS_CHAT;
             hashtagSearchTabs.tabs.scrollToTab(defaultSearchPage, defaultSearchPage);
         }
         HashtagSearchController.getInstance(currentAccount).putToHistory(searchingHashtag);
         hashtagHistoryView.update();
-        View view = searchViewPager.getCurrentView();
-        if (view instanceof ChatActivityContainer) {
-            ((ChatActivityContainer) view).chatActivity.updateSearchingHashtag(searchingHashtag);
+        if (searchViewPager != null && searchViewPager.getCurrentPosition() == defaultSearchPage
+                && searchViewPager.getCurrentView() instanceof ChatActivityContainer container) {
+            container.chatActivity.updateSearchingHashtag(searchingHashtag);
         }
-    }
-
-    private boolean isHashtagSearchChannelContext() {
-        return currentChat != null && ChatObject.isChannelAndNotMegaGroup(currentChat);
-    }
-
-    private boolean isValidHashtagSearchPage(int page) {
-        return page >= SEARCH_THIS_CHAT && page <= SEARCH_PUBLIC_POSTS;
-    }
-
-    private String getHashtagDefaultSearchPageKey(boolean channelContext) {
-        return channelContext ? HASHTAG_DEFAULT_SEARCH_PAGE_CHANNEL_KEY : HASHTAG_DEFAULT_SEARCH_PAGE_CHAT_KEY;
-    }
-
-    private int getStoredHashtagDefaultSearchPage(boolean channelContext) {
-        int page = MessagesController.getMainSettings(currentAccount).getInt(getHashtagDefaultSearchPageKey(channelContext), -1);
-        return isValidHashtagSearchPage(page) ? page : -1;
-    }
-
-    private void setStoredHashtagDefaultSearchPage(boolean channelContext, int page) {
-        SharedPreferences.Editor editor = MessagesController.getMainSettings(currentAccount).edit();
-        String key = getHashtagDefaultSearchPageKey(channelContext);
-        if (isValidHashtagSearchPage(page)) {
-            editor.putInt(key, page);
-        } else {
-            editor.remove(key);
-        }
-        editor.apply();
-    }
-
-    private int resolveDefaultHashtagSearchPage(boolean channelHashtags, boolean forcePublic) {
-        if (channelHashtags || forcePublic) {
-            return SEARCH_PUBLIC_POSTS;
-        }
-        int storedPage = getStoredHashtagDefaultSearchPage(isHashtagSearchChannelContext());
-        if (storedPage >= 0) {
-            return storedPage;
-        }
-        if (ChatObject.isChannelAndNotMegaGroup(currentChat) && ChatObject.isPublic(currentChat) && searchingHashtag != null) {
-            return SEARCH_PUBLIC_POSTS;
-        }
-        return SEARCH_THIS_CHAT;
-    }
-
-    private boolean onHashtagSearchTabLongClick(int page, View view) {
-        boolean channelContext = isHashtagSearchChannelContext();
-        if (!isValidHashtagSearchPage(page) || getParentActivity() == null || getStoredHashtagDefaultSearchPage(channelContext) == page) {
-            return false;
-        }
-        ItemOptions.makeOptions(ChatActivity.this, view)
-            .setGravity(Gravity.CENTER_HORIZONTAL)
-            .add(R.drawable.tabs_reorder, LocaleController.getString(R.string.ProfileTabSetAsMain), () -> {
-                setStoredHashtagDefaultSearchPage(channelContext, page);
-                defaultSearchPage = resolveDefaultHashtagSearchPage(searchingHashtag != null && searchingHashtag.contains("@"), false);
-                if (hashtagSearchTabs != null && hashtagSearchTabs.tabs.getCurrentPosition() != page) {
-                    hashtagSearchTabs.tabs.scrollToTab(page, page);
-                }
-            })
-            .show();
-        return true;
     }
 
     boolean preventReopenSearchWithText = false;
@@ -43158,6 +43103,7 @@ public class ChatActivity extends BaseFragment implements
 
         @Override
         public void onSearchCollapse() {
+            hashtagSearchGeneration++;
             searching = false;
             updatePagedownButtonVisibility(true);
             updateSearchUpDownButtonVisibility(true);
@@ -43324,6 +43270,7 @@ public class ChatActivity extends BaseFragment implements
 
         @Override
         public void onSearchPressed(EditText editText) {
+            hashtagSearchGeneration++;
             searchWas = true;
             updateSearchButtons(0, 0, -1);
 
@@ -43349,18 +43296,20 @@ public class ChatActivity extends BaseFragment implements
                     }
                 }
                 searchingHashtag = searchingQuery;
-                defaultSearchPage = resolveDefaultHashtagSearchPage(false, false);
+                defaultSearchPage = SEARCH_THIS_CHAT;
                 checkHashtagStories(true);
                 HashtagSearchController.getInstance(currentAccount).putToHistory(searchingHashtag);
                 hashtagHistoryView.update();
-                View view = searchViewPager.getCurrentView();
                 if (searchType == SEARCH_CHANNEL_POSTS) {
                     HashtagSearchController.getInstance(currentAccount).clearSearchResults(SEARCH_CHANNEL_POSTS);
                 } else {
                     HashtagSearchController.getInstance(currentAccount).clearSearchResults();
                 }
-                if (view instanceof ChatActivityContainer) {
-                    ((ChatActivityContainer) view).chatActivity.updateSearchingHashtag(searchingHashtag);
+                if (searchViewPager != null) {
+                    requestClearSearchPages = searchViewPager.getCurrentPosition() != SEARCH_THIS_CHAT;
+                    if (!requestClearSearchPages) {
+                        searchViewPager.clearViews();
+                    }
                 }
                 updateSearchListEmptyView();
                 hashtagSearchEmptyView.showProgress(true);
