@@ -807,18 +807,16 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
 
     private int getCurrentAvatarPhotoIndex() {
         final TLRPC.Photo currentPhoto = getCurrentAvatarPhoto();
-        if (currentPhoto == null) {
-            return -1;
-        }
-
-        for (int i = 0; i < photos.size(); i++) {
-            TLRPC.Photo photo = photos.get(i);
-            if (photo != null && photo.id == currentPhoto.id) {
-                return i;
+        if (currentPhoto != null) {
+            for (int i = 0; i < photos.size(); i++) {
+                TLRPC.Photo photo = photos.get(i);
+                if (photo != null && photo.id == currentPhoto.id) {
+                    return i;
+                }
             }
         }
 
-        return -1;
+        return isProfileFragment && !imagesLocations.isEmpty() && imagesLocations.get(0) != null ? 0 : -1;
     }
 
     private TLRPC.Photo getCurrentAvatarPhoto() {
