@@ -1264,7 +1264,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     @Override
     public boolean canScrollHorizontally(int direction) {
         if (currentMessageObject != null && currentMessageObject.richLayout != null
-                && currentMessageObject.richLayout.canScrollHorizontallyAt(lastTouchY - textY)) {
+                && currentMessageObject.richLayout.canScrollHorizontallyAt(lastTouchY - textY, direction)) {
             return true;
         }
         return super.canScrollHorizontally(direction);

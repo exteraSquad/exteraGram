@@ -1828,6 +1828,10 @@ public class RichMessageLayout {
     }
 
     public boolean canScrollHorizontallyAt(float y) {
+        return canScrollHorizontallyAt(y, 0);
+    }
+
+    public boolean canScrollHorizontallyAt(float y, int direction) {
         int yAcc = 0;
         boolean lastVisible = false;
         for (int i = 0; i < blocks.size(); i++) {
@@ -1836,7 +1840,7 @@ public class RichMessageLayout {
             if (lastVisible) yAcc += getGap();
             final int h = block.getHeight();
             if (y >= yAcc && y < yAcc + h) {
-                return block.canDragHorizontally();
+                return block.canDragHorizontally(direction);
             }
             yAcc += h;
             lastVisible = true;
@@ -4727,7 +4731,7 @@ public class RichMessageLayout {
             if (act == MotionEvent.ACTION_MOVE) {
                 if (velocityTracker != null) velocityTracker.addMovement(event);
                 final float dx = event.getX() - downX;
-                if (!dragging && maxScrollX > 0 && Math.abs(dx) > touchSlop) {
+                if (!dragging && Math.abs(dx) > touchSlop && (dx > 0 ? downScrollX > 0 : downScrollX < maxScrollX)) {
                     dragging = true;
                     requestDisallowParentIntercept(true);
                     if (textHandlingTouch && pressedCellText != null) {
@@ -4791,6 +4795,13 @@ public class RichMessageLayout {
 
         @Override
         public boolean canDragHorizontally() {
+            return maxScrollX > 0;
+        }
+
+        @Override
+        public boolean canDragHorizontally(int direction) {
+            if (direction < 0) return scrollX > 0;
+            if (direction > 0) return scrollX < maxScrollX;
             return maxScrollX > 0;
         }
 
@@ -6375,7 +6386,7 @@ public class RichMessageLayout {
             if (act == MotionEvent.ACTION_MOVE) {
                 if (velocityTracker != null) velocityTracker.addMovement(event);
                 final float dx = event.getX() - downX;
-                if (!dragging && maxScrollX > 0 && Math.abs(dx) > touchSlop) {
+                if (!dragging && Math.abs(dx) > touchSlop && (dx > 0 ? downScrollX > 0 : downScrollX < maxScrollX)) {
                     dragging = true;
                     requestDisallowParentIntercept(true);
                     if (textHandlingTouch) {
@@ -6437,6 +6448,13 @@ public class RichMessageLayout {
 
         @Override
         public boolean canDragHorizontally() {
+            return maxScrollX > 0;
+        }
+
+        @Override
+        public boolean canDragHorizontally(int direction) {
+            if (direction < 0) return scrollX > 0;
+            if (direction > 0) return scrollX < maxScrollX;
             return maxScrollX > 0;
         }
 
@@ -6622,7 +6640,7 @@ public class RichMessageLayout {
             if (act == MotionEvent.ACTION_MOVE) {
                 if (velocityTracker != null) velocityTracker.addMovement(event);
                 final float dx = event.getX() - downX;
-                if (!dragging && Math.abs(dx) > touchSlop) {
+                if (!dragging && Math.abs(dx) > touchSlop && (dx > 0 ? downScrollX > 0 : downScrollX < maxScrollX)) {
                     dragging = true;
                     requestDisallowParentIntercept(true);
                 }
@@ -6669,6 +6687,13 @@ public class RichMessageLayout {
 
         @Override
         public boolean canDragHorizontally() {
+            return maxScrollX > 0;
+        }
+
+        @Override
+        public boolean canDragHorizontally(int direction) {
+            if (direction < 0) return scrollX > 0;
+            if (direction > 0) return scrollX < maxScrollX;
             return maxScrollX > 0;
         }
     }
@@ -9997,6 +10022,7 @@ public class RichMessageLayout {
         }
         public boolean isHorizontallyDragging() { return false; }
         public boolean canDragHorizontally() { return false; }
+        public boolean canDragHorizontally(int direction) { return canDragHorizontally(); }
         public boolean isPressingLink() {
             final TextSelectionHelper.TextLayoutBlock[] texts = getText();
             if (texts == null) return false;
