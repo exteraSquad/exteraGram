@@ -1456,9 +1456,7 @@ public class ExportApi {
     }
 
     private static int mediaType(ExportData.Media media) {
-        if (media.content instanceof ExportData.Photo) {
-            return ExportSettings.MediaSettings.Photo;
-        } else if (media.content instanceof ExportData.Document document) {
+        if (media.content instanceof ExportData.Document document) {
             if (document.isSticker) {
                 return ExportSettings.MediaSettings.Sticker;
             } else if (document.isVideoMessage) {
@@ -1472,7 +1470,7 @@ public class ExportApi {
             }
             return ExportSettings.MediaSettings.File;
         }
-        return 0;
+        return ExportSettings.MediaSettings.Photo;
     }
 
     private void loadNextMessageFile() {
