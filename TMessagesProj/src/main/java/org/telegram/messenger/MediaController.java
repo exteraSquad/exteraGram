@@ -30,7 +30,6 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Matrix;
-import android.graphics.Paint;
 import android.graphics.Point;
 import android.graphics.PointF;
 import android.graphics.SurfaceTexture;
@@ -953,66 +952,85 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         }
 
         public void rebuildPhoto(boolean highQuality) {
-            final Pair<Integer, Integer> orientation = AndroidUtilities.getImageOrientation(filterPath != null ? filterPath : path);
-            final Bitmap.CompressFormat compressFormat = Bitmap.CompressFormat.JPEG;
-            final Bitmap bitmap = StoryEntry.getScaledBitmap(opts -> BitmapFactory.decodeFile(filterPath != null ? filterPath : path, opts), AndroidUtilities.getPhotoSize(highQuality), AndroidUtilities.getPhotoSize(highQuality), false, true);
-            if (imagePath != null) {
-                new File(imagePath).delete(); imagePath = null;
+            final String source = filterPath != null ? filterPath : path;
+            if (TextUtils.isEmpty(source)) {
+                return;
+            }
+            final CropState crop = cropState != null ? cropState : new CropState();
+            final Pair<Integer, Integer> orientation = AndroidUtilities.getImageOrientation(source);
+            final int target = AndroidUtilities.getPhotoSize(highQuality);
+            final BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(source, opts);
+            if (opts.outWidth <= 0 || opts.outHeight <= 0) {
+                return;
             }
 
-            Bitmap b;
-            if (cropState != null) {
-                b = PhotoViewer.createCroppedBitmap(bitmap, cropState, new int[] { orientation.first, orientation.second }, true);
-                AndroidUtilities.recycleBitmap(bitmap);
-            } else {
-                if (orientation.first != 0) {
-                    Matrix matrix = new Matrix();
-                    matrix.postRotate(orientation.first);
-                    if (orientation.second == 1) {
-                        matrix.postScale(-1, 1);
-                    } else if (orientation.second == 2) {
-                        matrix.postScale(1, -1);
+            final boolean swap = (crop.transformRotation + orientation.first) % 180 != 0;
+            final float width = (swap ? opts.outHeight : opts.outWidth) * crop.cropPw;
+            final float height = (swap ? opts.outWidth : opts.outHeight) * crop.cropPh;
+            if (width <= 0 || height <= 0) {
+                return;
+            }
+            final float longSide = Math.max(width, height);
+            final float scale = Math.min(1f, target / longSide);
+            final int outputWidth = Math.max(1, Math.round(width * scale));
+            final int outputHeight = Math.max(1, Math.round(height * scale));
+            final float requiredSize = target * Math.max(1f, crop.cropScale);
+            final long decodeBudget = Math.min(96L * 1024 * 1024, Runtime.getRuntime().maxMemory() / 4);
+            opts.inJustDecodeBounds = false;
+            opts.inSampleSize = 1;
+            while (longSide / (opts.inSampleSize * 2f) >= requiredSize
+                    || (long) (opts.outWidth / opts.inSampleSize) * (opts.outHeight / opts.inSampleSize) * 4 > decodeBudget) {
+                opts.inSampleSize *= 2;
+            }
+
+            Bitmap layer = null;
+            Bitmap result = null;
+            File output = null;
+            try {
+                layer = BitmapFactory.decodeFile(source, opts);
+                if (layer == null) {
+                    return;
+                }
+                result = Bitmap.createBitmap(outputWidth, outputHeight, Bitmap.Config.ARGB_8888);
+                Canvas canvas = new Canvas(result);
+                PhotoViewer.drawCroppedBitmap(canvas, layer, crop, new int[] { orientation.first, orientation.second }, true);
+                layer.recycle();
+                layer = null;
+                if (fullPaintPath != null) {
+                    layer = BitmapFactory.decodeFile(fullPaintPath);
+                    if (layer == null) {
+                        return;
                     }
-                    int width1 = bitmap.getWidth();
-                    int height1 = bitmap.getHeight();
-                    b = Bitmap.createBitmap(bitmap, 0, 0, width1, height1, matrix, true);
-                    AndroidUtilities.recycleBitmap(bitmap);
-                } else {
-                    b = bitmap;
+                    PhotoViewer.drawCroppedBitmap(canvas, layer, crop, null, false);
+                    layer.recycle();
+                    layer = null;
                 }
-            }
-            if (fullPaintPath == null) {
-                TLRPC.PhotoSize size = ImageLoader.scaleAndSaveImage(b, compressFormat, AndroidUtilities.getPhotoSize(highQuality), AndroidUtilities.getPhotoSize(highQuality), highQuality ? 99 : 87, false, 101, 101);
-                imagePath = FileLoader.getInstance(UserConfig.selectedAccount).getPathToAttach(size, true).toString();
-            } else {
-                Bitmap paintBitmap;
-                if (cropState != null) {
-                    Bitmap b2 = BitmapFactory.decodeFile(fullPaintPath);
-                    paintBitmap = PhotoViewer.createCroppedBitmap(b2, cropState, null, false);
-                    AndroidUtilities.recycleBitmap(b2);
-                } else {
-                    paintBitmap = BitmapFactory.decodeFile(fullPaintPath);
-                }
-                try {
-                    final Paint bitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-                    final Bitmap resultBitmap = Bitmap.createBitmap(b.getWidth(), b.getHeight(), Bitmap.Config.ARGB_8888);
-                    final Canvas canvas = new Canvas(resultBitmap);
 
-                    canvas.drawBitmap(b, 0, 0, bitmapPaint);
-                    canvas.scale(b.getWidth() / (float) paintBitmap.getWidth(), b.getHeight() / (float) paintBitmap.getHeight());
-                    canvas.drawBitmap(paintBitmap, 0, 0, bitmapPaint);
-
-                    imagePath = getTempFileAbsolutePath();
-                    resultBitmap.compress(Bitmap.CompressFormat.JPEG, highQuality ? 99 : 87, new FileOutputStream(imagePath));
-                } catch (Exception e) {
-                    FileLog.e(e);
+                output = new File(getTempFileAbsolutePath());
+                try (FileOutputStream stream = new FileOutputStream(output)) {
+                    if (!result.compress(Bitmap.CompressFormat.JPEG, highQuality ? 99 : 87, stream)) {
+                        return;
+                    }
                 }
-                if (paintBitmap != null) {
-                    paintBitmap.recycle();
+                if (imagePath != null && !imagePath.equals(source) && !imagePath.equals(path)) {
+                    new File(imagePath).delete();
                 }
-            }
-            if (b != null) {
-                b.recycle();
+                imagePath = output.getAbsolutePath();
+                output = null;
+            } catch (Exception | OutOfMemoryError e) {
+                FileLog.e(e);
+            } finally {
+                if (output != null) {
+                    output.delete();
+                }
+                if (layer != null) {
+                    layer.recycle();
+                }
+                if (result != null) {
+                    result.recycle();
+                }
             }
         }
     }

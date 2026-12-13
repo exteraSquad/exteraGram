@@ -12205,39 +12205,11 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     public static Bitmap createCroppedBitmap(Bitmap bitmap, MediaController.CropState cropState, int[] extraTransform, boolean mirror) {
         try {
             int tr = (cropState.transformRotation + (extraTransform != null ? extraTransform[0] : 0)) % 360;
-            int inv = extraTransform != null && extraTransform.length > 1 ? extraTransform[1] : 0;
-            int w = bitmap.getWidth();
-            int h = bitmap.getHeight();
-            int fw = w, rotatedW = w;
-            int fh = h, rotatedH = h;
-            if (tr == 90 || tr == 270) {
-                int temp = fw;
-                fw = rotatedW = fh;
-                fh = rotatedH = temp;
-            }
-            fw *= cropState.cropPw;
-            fh *= cropState.cropPh;
+            boolean swap = tr % 180 != 0;
+            int fw = Math.max(1, (int) ((swap ? bitmap.getHeight() : bitmap.getWidth()) * cropState.cropPw));
+            int fh = Math.max(1, (int) ((swap ? bitmap.getWidth() : bitmap.getHeight()) * cropState.cropPh));
             Bitmap canvasBitmap = Bitmap.createBitmap(fw, fh, Bitmap.Config.ARGB_8888);
-            Matrix matrix = new Matrix();
-            matrix.postTranslate(-w / 2, -h / 2);
-            if (mirror && cropState.mirrored) {
-                if (tr == 90 || tr == 270) {
-                    matrix.postScale(1, -1);
-                } else {
-                    matrix.postScale(-1, 1);
-                }
-            }
-            if (inv == 1) {
-                matrix.postScale(-1, 1);
-            } else if (inv == 2) {
-                matrix.postScale(1, -1);
-            }
-            matrix.postRotate(cropState.cropRotate + tr);
-            matrix.postTranslate(cropState.cropPx * rotatedW, cropState.cropPy * rotatedH);
-            matrix.postScale(cropState.cropScale, cropState.cropScale);
-            matrix.postTranslate(fw / 2, fh / 2);
-            Canvas canvas = new Canvas(canvasBitmap);
-            canvas.drawBitmap(bitmap, matrix, new Paint(Paint.FILTER_BITMAP_FLAG));
+            drawCroppedBitmap(new Canvas(canvasBitmap), bitmap, cropState, extraTransform, mirror);
             return canvasBitmap;
         } catch (Throwable e) {
             FileLog.e(e);
@@ -12245,42 +12217,37 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         return null;
     }
 
-    private Matrix createCroppedMatrix(int w, int h, MediaController.CropState cropState, int[] extraTransform, boolean mirror) {
-        try {
-            int tr = (cropState.transformRotation + (extraTransform != null ? extraTransform[0] : 0)) % 360;
-            int inv = extraTransform != null && extraTransform.length > 1 ? extraTransform[1] : 0;
-            int fw = w, rotatedW = w;
-            int fh = h, rotatedH = h;
-            if (tr == 90 || tr == 270) {
-                int temp = fw;
-                fw = rotatedW = fh;
-                fh = rotatedH = temp;
-            }
-            fw *= cropState.cropPw;
-            fh *= cropState.cropPh;
-            Matrix matrix = new Matrix();
-            matrix.postTranslate(-w / 2, -h / 2);
-            if (mirror && cropState.mirrored) {
-                if (tr == 90 || tr == 270) {
-                    matrix.postScale(1, -1);
-                } else {
-                    matrix.postScale(-1, 1);
-                }
-            }
-            if (inv == 1) {
-                matrix.postScale(-1, 1);
-            } else if (inv == 2) {
+    public static void drawCroppedBitmap(Canvas canvas, Bitmap bitmap, MediaController.CropState cropState, int[] extraTransform, boolean mirror) {
+        int tr = (cropState.transformRotation + (extraTransform != null ? extraTransform[0] : 0)) % 360;
+        int inv = extraTransform != null && extraTransform.length > 1 ? extraTransform[1] : 0;
+        int w = bitmap.getWidth(), h = bitmap.getHeight();
+        boolean swap = tr % 180 != 0;
+        int rotatedW = swap ? h : w, rotatedH = swap ? w : h;
+        int fw = Math.max(1, (int) (rotatedW * cropState.cropPw));
+        int fh = Math.max(1, (int) (rotatedH * cropState.cropPh));
+        Matrix matrix = new Matrix();
+        matrix.postTranslate(-w / 2f, -h / 2f);
+        if (mirror && cropState.mirrored) {
+            if (swap) {
                 matrix.postScale(1, -1);
+            } else {
+                matrix.postScale(-1, 1);
             }
-            matrix.postRotate(cropState.cropRotate + tr);
-            matrix.postTranslate(cropState.cropPx * rotatedW, cropState.cropPy * rotatedH);
-            matrix.postScale(cropState.cropScale, cropState.cropScale);
-            matrix.postTranslate(fw / 2, fh / 2);
-            return matrix;
-        } catch (Throwable e) {
-            FileLog.e(e);
         }
-        return null;
+        if (extraTransform != null) {
+            matrix.postRotate(extraTransform[0]);
+        }
+        if (inv == 1) {
+            matrix.postScale(-1, 1);
+        } else if (inv == 2) {
+            matrix.postScale(1, -1);
+        }
+        matrix.postRotate(cropState.cropRotate + cropState.transformRotation);
+        matrix.postTranslate(cropState.cropPx * rotatedW, cropState.cropPy * rotatedH);
+        matrix.postScale(cropState.cropScale, cropState.cropScale);
+        matrix.postTranslate(fw / 2f, fh / 2f);
+        matrix.postScale(canvas.getWidth() / (float) fw, canvas.getHeight() / (float) fh);
+        canvas.drawBitmap(bitmap, matrix, new Paint(Paint.FILTER_BITMAP_FLAG));
     }
 
     private void applyCurrentEditMode(Bitmap bitmap) {
@@ -12295,7 +12262,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             recycleCropped = true;
         } else {
             croppedBitmap = bitmap;
-            if (orientation[0] != 0) {
+            if (orientation[0] != 0 || orientation[1] != 0) {
                 Matrix matrix = new Matrix();
                 matrix.postRotate(orientation[0]);
                 if (orientation[1] == 1) {
@@ -12365,6 +12332,15 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         return frame;
     }
 
+    private String savePaintLayer(Bitmap bitmap, boolean highQuality) {
+        int side = AndroidUtilities.getPhotoSize(highQuality);
+        TLRPC.PhotoSize size = ImageLoader.scaleAndSaveImage(bitmap, Bitmap.CompressFormat.PNG, side, side, 87, false, 101, 101);
+        if ((size == null || size.size <= 0) && highQuality) {
+            side = AndroidUtilities.getPhotoSize();
+            size = ImageLoader.scaleAndSaveImage(bitmap, Bitmap.CompressFormat.PNG, side, side, 87, false, 101, 101);
+        }
+        return size != null && size.size > 0 ? FileLoader.getInstance(currentAccount).getPathToAttach(size, true).toString() : null;
+    }
     private void applyCurrentEditMode() {
         if (currentIndex < 0 || currentIndex >= imagesArrLocals.size()) {
             return;
@@ -12447,6 +12423,23 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         }
         if (bitmap == null && !(isCurrentVideo && currentEditMode == EDIT_MODE_CROP && entry.cropState != null)) {
             return;
+        }
+
+        String paintPath = null;
+        String fullPaintPath = null;
+        if (currentEditMode == EDIT_MODE_PAINT) {
+            final boolean highQuality = !isCurrentVideo || entry.isLivePhoto();
+            paintPath = savePaintLayer(bitmap, highQuality);
+            if (paintPath == null) {
+                return;
+            }
+            if (entities != null && !entities.isEmpty() && paintThumbBitmap[0] != null) {
+                fullPaintPath = savePaintLayer(paintThumbBitmap[0], highQuality);
+                if (fullPaintPath == null) {
+                    new File(paintPath).delete();
+                    return;
+                }
+            }
         }
 
         if (entry.thumbPath != null) {
@@ -12554,18 +12547,11 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     new File(entry.fullPaintPath).delete();
                 }
             }
-            TLRPC.PhotoSize size = ImageLoader.scaleAndSaveImage(bitmap, Bitmap.CompressFormat.PNG, AndroidUtilities.getPhotoSize(), AndroidUtilities.getPhotoSize(), 87, false, 101, 101);
-
             entry.stickers = stickers != null ? new ArrayList<>(stickers) : null;
-            entry.paintPath = editState.paintPath = FileLoader.getInstance(currentAccount).getPathToAttach(size, true).toString();
+            entry.paintPath = editState.paintPath = paintPath;
+            entry.fullPaintPath = fullPaintPath != null ? fullPaintPath : paintPath;
             paintingOverlay.setEntities(entry.mediaEntities = editState.mediaEntities = entities == null || entities.isEmpty() ? null : entities, isCurrentVideo, true, sendPhotoType != SELECT_TYPE_STICKER);
             entry.averageDuration = editState.averageDuration = photoPaintView.getLcm();
-            if (entry.mediaEntities != null && paintThumbBitmap[0] != null) {
-                size = ImageLoader.scaleAndSaveImage(paintThumbBitmap[0], Bitmap.CompressFormat.PNG, AndroidUtilities.getPhotoSize(), AndroidUtilities.getPhotoSize(), 87, false, 101, 101);
-                entry.fullPaintPath = FileLoader.getInstance(currentAccount).getPathToAttach(size, true).toString();
-            } else {
-                entry.fullPaintPath = entry.paintPath;
-            }
             paintingOverlay.setBitmap(bitmap);
 
             if (entry.cropState != null && entry.cropState.initied) {
@@ -12638,7 +12624,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     recycleCropped = true;
                 } else {
                     croppedBitmap = centerImage.getBitmap();
-                    if (orientation[0] != 0) {
+                    if (orientation[0] != 0 || orientation[1] != 0) {
                         Matrix matrix = new Matrix();
                         matrix.postRotate(orientation[0]);
                         if (orientation[1] == 1) {
@@ -12658,7 +12644,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             if (croppedBitmap != null) {
                 if (!isCurrentVideo || entry.isLivePhoto()) {
                     if (hasAnimatedMediaEntities()) {
-                        size = ImageLoader.scaleAndSaveImage(croppedBitmap, getCompressFormat(), AndroidUtilities.getPhotoSize(), AndroidUtilities.getPhotoSize(), 87, false, 101, 101);
+                        TLRPC.PhotoSize size = ImageLoader.scaleAndSaveImage(croppedBitmap, getCompressFormat(), AndroidUtilities.getPhotoSize(), AndroidUtilities.getPhotoSize(), 87, false, 101, 101);
                         entry.imagePath = currentImagePath = FileLoader.getInstance(currentAccount).getPathToAttach(size, true).toString();
                     } else {
                         mergeImages(entry.imagePath = getTempFileAbsolutePath(), null, croppedBitmap, paintBitmap, AndroidUtilities.getPhotoSize(), false);
