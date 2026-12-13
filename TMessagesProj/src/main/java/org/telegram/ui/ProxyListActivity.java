@@ -1145,7 +1145,6 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
     }
 
     private void bindRefreshActionView(SimpleTextView actionView) {
-        actionView.setText(hasCheckingProxies() ? LocaleController.getString(R.string.Checking) : LocaleController.getString(R.string.Refresh));
         int colorKey = refreshActionEnabled ? (Theme.isCurrentThemeDark() ? Theme.key_windowBackgroundWhiteGrayText2 : Theme.key_windowBackgroundWhiteBlackText) : Theme.key_windowBackgroundWhiteGrayText3;
         float alpha = refreshActionEnabled ? (Theme.isCurrentThemeDark() ? 1.0f : 0.75f) : 0.55f;
 
@@ -1157,10 +1156,9 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
         if (actionView.getAlpha() != alpha) {
             actionView.setAlpha(alpha);
         }
-        if (actionView.isClickable() != refreshActionEnabled) {
-            actionView.setClickable(refreshActionEnabled);
-        }
-        actionView.setOnClickListener(refreshActionClickListener);
+        actionView.setOnClickListener(refreshActionEnabled ? refreshActionClickListener : null);
+        actionView.setClickable(refreshActionEnabled);
+        actionView.setEnabled(refreshActionEnabled);
     }
 
     private void HeaderChangeNotify() {
@@ -1194,7 +1192,11 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
                 }
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.proxyCheckDone, proxyInfo);
             });
-            ConnectionsManager.getInstance(currentAccount).checkProxy(proxyInfo.settings, done);
+            if (proxyInfo.settings == null || !proxyInfo.settings.isValid()) {
+                done.run(-1);
+            } else {
+                ConnectionsManager.getInstance(currentAccount).checkProxy(proxyInfo.settings, done);
+            }
         }
         if (started) {
             if (listAdapter != null) {
@@ -1496,7 +1498,7 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
                     }
                     if (position == connectionsHeaderRow) {
                         headerCell.setText(getString(R.string.ProxyConnections));
-                        headerCell.setText2(hasCheckingProxies() ? LocaleController.getString(R.string.Checking) : LocaleController.getString(R.string.Refresh));
+                        headerCell.setText2(getString(R.string.Refresh));
                         if (actionView != null) {
                             actionView.setPadding(AndroidUtilities.dp(4), 0, AndroidUtilities.dp(4), 0);
                             actionView.setTranslationY(-AndroidUtilities.dpf2(4.0f));
