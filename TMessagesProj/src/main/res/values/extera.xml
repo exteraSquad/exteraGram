@@ -231,6 +231,11 @@
     <string name="ProxyDisableOnVpn" translatable="false">VPN</string>
     <string name="ProxyDisableOnMobileData">Mobile data</string>
     <string name="ProxyDisableOnWiFi" translatable="false">Wi-Fi</string>
+    <string name="UseWsProxy">WebSocket proxy</string>
+    <string name="UseWsProxyInfo">Routes traffic through Telegram\'s WebSocket servers with TLS fragmentation when no other proxy is enabled.</string>
+    <string name="WsProxyCustomRelay">Custom relay</string>
+    <string name="WsProxyCustomRelayHint" translatable="false">worker.example.com</string>
+    <string name="WsProxyCustomRelayInfo">Optional Cloudflare Worker or WebSocket relay URL. Leave empty to connect directly to Telegram.</string>
     <string name="ProxyType">Type</string>
     <string name="Unknown">Unknown</string>
     <string name="ProxyRename">Proxy name (optional)</string>

@@ -42,6 +42,8 @@ import com.exteragram.messenger.export.ExportSettings
 import com.exteragram.messenger.icons.loadIconPacksLayout
 import com.exteragram.messenger.player.lyrics.LyricsProvider
 import com.exteragram.messenger.plugins.PluginsController
+import com.exteragram.messenger.proxy.WsProxyAutoController
+import com.exteragram.messenger.proxy.WsProxyTransport
 import com.exteragram.messenger.translator.TranslationProviders
 import com.exteragram.messenger.translator.TranslatorUtils
 import com.exteragram.messenger.utils.chats.DoubleTapUtils
@@ -189,6 +191,12 @@ enum class ProxyDisableCondition(val flag: Int) {
     WIFI(1 shl 2)
 }
 
+enum class WsProxyMode(override val prefId: Int) : PrefEnum {
+    OFF(0),
+    AUTO(1),
+    ALWAYS(2)
+}
+
 @Volatile
 private var currentApiBot: Pair<Long, String>? = null
 private var apiBotListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
@@ -264,6 +272,9 @@ fun isProxyDisabledOn(condition: ProxyDisableCondition) = (doNotUseProxy and con
 fun setProxyDisabledOn(condition: ProxyDisableCondition, disable: Boolean) {
     doNotUseProxy = if (disable) doNotUseProxy or condition.flag else doNotUseProxy and condition.flag.inv()
 }
+
+var wsProxyMode by EnumPref(WsProxyMode.OFF)
+var wsProxyCustomRelay by StringPref("") { it.isEmpty() || WsProxyTransport.isValidCustomRelay(it) }
 
 var customSavePath by StringPref("exteraGram") { it.isEmpty() || SAVE_PATH_REGEX.matches(it) }
 
@@ -622,10 +633,24 @@ fun loadConfig() {
 }
 
 fun reloadConfig() {
+    val prevMode: WsProxyMode
+    val prevRelay: String
+    val newMode: WsProxyMode
+    val newRelay: String
     synchronized(sync) {
+        prevMode = wsProxyMode
+        prevRelay = wsProxyCustomRelay
         configLoaded = false
         allDelegates.forEach { it.invalidate() }
         loadConfig()
+        newMode = wsProxyMode
+        newRelay = wsProxyCustomRelay
+    }
+    if (prevRelay != newRelay) {
+        WsProxyTransport.onRelayConfigChanged()
+    }
+    if (prevMode != newMode) {
+        WsProxyAutoController.onModeChanged()
     }
 }
 

@@ -20,6 +20,8 @@ import androidx.media3.common.util.UnstableApi;
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter;
 
 import com.exteragram.messenger.feed.FeedRequestNormalizer;
+import com.exteragram.messenger.proxy.WsProxyAutoController;
+import com.exteragram.messenger.proxy.WsProxyTransport;
 import com.exteragram.messenger.security.SensitivePaymentForms;
 import com.exteragram.messenger.plugins.hooks.PluginsHooks;
 import com.exteragram.messenger.plugins.PluginsController;
@@ -752,6 +754,7 @@ public class ConnectionsManager extends BaseController {
         final SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE);
         final ProxySettings proxySettings = ProxySettings.fromSharedPreferences(preferences);
         if (preferences.getBoolean("proxy_enabled", false) && proxySettings.isValid()) {
+            WsProxyTransport.stop();
             if (proxySettings.getType() == ProxySettings.Type.WEB) {
                 int localPort = WebProxyTransport.start(proxySettings.getAddress(), proxySettings.getSecret());
                 native_setProxySettings(currentAccount, "127.0.0.1", localPort != 0 ? localPort : 9, "", "",
@@ -759,6 +762,11 @@ public class ConnectionsManager extends BaseController {
             } else {
                 native_setProxySettings(currentAccount, proxySettings.getAddress(), proxySettings.getPort(),
                         proxySettings.getUser(), proxySettings.getPassword(), proxySettings.getSecret());
+            }
+        } else if (WsProxyTransport.shouldUse()) {
+            WsProxyTransport.LocalEndpoint endpoint = WsProxyTransport.startEndpoint();
+            if (endpoint != null && endpoint.port != 0) {
+                native_setProxySettings(currentAccount, "127.0.0.1", endpoint.port, "", "", endpoint.secretHex);
             }
         }
         String installer = "";
@@ -1079,7 +1087,11 @@ public class ConnectionsManager extends BaseController {
         String password = "";
         String secret = "";
 
+        boolean activeProxy = false;
         if (enabled && settings != null && settings.isValid()) {
+            WsProxyTransport.stop();
+            WsProxyAutoController.onCustomProxyEnabled();
+            activeProxy = true;
             address = settings.getAddress();
             port = settings.getPort();
             username = settings.getUser();
@@ -1097,10 +1109,21 @@ public class ConnectionsManager extends BaseController {
             }
         } else {
             WebProxyTransport.stop();
+            if (WsProxyTransport.shouldUse()) {
+                WsProxyTransport.LocalEndpoint endpoint = WsProxyTransport.startEndpoint();
+                if (endpoint != null && endpoint.port != 0) {
+                    activeProxy = true;
+                    address = "127.0.0.1";
+                    port = endpoint.port;
+                    secret = endpoint.secretHex;
+                }
+            } else {
+                WsProxyTransport.stop();
+            }
         }
 
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-            if (enabled && settings != null && settings.isValid()) {
+            if (activeProxy) {
                 native_setProxySettings(a, address, port, username, password, secret);
             } else {
                 native_setProxySettings(a, "", 1080, "", "", "");

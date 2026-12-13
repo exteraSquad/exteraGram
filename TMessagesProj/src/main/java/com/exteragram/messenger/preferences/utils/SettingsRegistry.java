@@ -45,6 +45,7 @@ import org.telegram.ui.Components.UItem;
 import org.telegram.ui.FilterCreateActivity;
 import org.telegram.ui.LaunchActivity;
 import org.telegram.ui.ProfileActivity.SearchAdapter;
+import org.telegram.ui.ProxyListActivity;
 
 import java.util.Collections;
 import java.util.List;
@@ -280,8 +281,36 @@ public class SettingsRegistry {
         }
         FileLog.d("[Extera] Initialising activities...");
         categoriesIcons.keySet().forEach(this::initiateFragment);
+        registerDirectEntry(
+                ProxyListActivity.class,
+                1,
+                LocaleController.getString(R.string.UseWsProxy),
+                LocaleController.getString(R.string.ProxySettings),
+                R.drawable.drawer_proxy_on,
+                "wsProxy"
+        );
         entriesFetched = true;
         entriesLangCode = langCode;
+    }
+
+    private void registerDirectEntry(
+            Class<? extends BaseFragment> fragmentClass,
+            int itemId,
+            String title,
+            String subtext,
+            int icon,
+            String alias
+    ) {
+        if (TextUtils.isEmpty(title)) {
+            return;
+        }
+        int guid = Objects.hash(fragmentClass.getName(), itemId);
+        Entry entry = new Entry(guid, itemId, title, subtext, icon, fragmentClass);
+        preparedEntries.put(guid, entry);
+        if (!TextUtils.isEmpty(alias)) {
+            entriesStringAlias.put(alias, entry);
+            primaryAliases.putIfAbsent(guid, alias);
+        }
     }
 
     private static int generateGUIDForUItem(Class<?> fragmentClass, UItem item) {

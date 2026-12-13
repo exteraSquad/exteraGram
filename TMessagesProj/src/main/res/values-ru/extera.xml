@@ -229,6 +229,10 @@
     <string name="ProxyDisableNever">Никогда</string>
     <string name="ProxyDisableAlways">Всегда</string>
     <string name="ProxyDisableOnMobileData">Мобильная сеть</string>
+    <string name="UseWsProxy">WebSocket-прокси</string>
+    <string name="UseWsProxyInfo">Направляет трафик через WebSocket-серверы Telegram с фрагментацией TLS, если не включён другой прокси.</string>
+    <string name="WsProxyCustomRelay">Свой ретранслятор</string>
+    <string name="WsProxyCustomRelayInfo">Необязательный адрес Cloudflare Worker или WebSocket-ретранслятора. Оставьте пустым для прямого подключения к Telegram.</string>
     <string name="ProxyType">Тип</string>
     <string name="Unknown">Неизвестно</string>
     <string name="ProxyRename">Название прокси (опционально)</string>

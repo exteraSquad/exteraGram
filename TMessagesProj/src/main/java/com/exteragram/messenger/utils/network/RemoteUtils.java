@@ -60,7 +60,8 @@ public class RemoteUtils {
             EXTERA_API_BOT = "extera_api_bot",
             SEPARATE_MUSIC_STYLES = "separate_music_styles",
             PREFERENCES_PREVIEW_STYLE = "preferences_preview_style",
-            SUPPORTERS_CHANNEL_LINK = "supporters_channel_link";
+            SUPPORTERS_CHANNEL_LINK = "supporters_channel_link",
+            WS_PROXY_DC_IPS = "ws_proxy_dc_ips";
 
     private static final long CHANNEL_ID = 2227431611L;
     private static final String CHANNEL_USERNAME = "XS6GEcz5ZXMu82UvXQc";

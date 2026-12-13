@@ -40,6 +40,8 @@ import androidx.work.Configuration.Provider;
 import com.exteragram.messenger.appicons.AppIconController;
 import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.ProxyDisableCondition;
+import com.exteragram.messenger.proxy.WsProxyAutoController;
+import com.exteragram.messenger.proxy.WsProxyTransport;
 import com.exteragram.messenger.debug.FreezeMonitor;
 import com.exteragram.messenger.debug.HeapMonitor;
 import com.exteragram.messenger.debug.LoadMonitor;
@@ -432,6 +434,7 @@ public class ApplicationLoader extends Application implements Provider {
 
         AppIconController.fixLauncherIconIfNeeded();
         ProxyRotationController.init();
+        WsProxyAutoController.init();
         ProxyPingController.init();
 
         // extera debug
@@ -572,9 +575,17 @@ public class ApplicationLoader extends Application implements Provider {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                     if (networkCallback == null) {
                         networkCallback = new ConnectivityManager.NetworkCallback() {
+                            private long lastNetworkHandle;
+
                             @Override
                             public void onAvailable(@NonNull Network network) {
                                 lastKnownNetworkType = -1;
+                                long handle = network.getNetworkHandle();
+                                if (lastNetworkHandle != 0 && lastNetworkHandle != handle) {
+                                    WsProxyTransport.onNetworkChanged();
+                                    WsProxyAutoController.onNetworkSwitched();
+                                }
+                                lastNetworkHandle = handle;
                                 checkProxyForNetworkState();
                             }
 
@@ -587,6 +598,11 @@ public class ApplicationLoader extends Application implements Provider {
                             @Override
                             public void onLost(@NonNull Network network) {
                                 lastKnownNetworkType = -1;
+                                if (lastNetworkHandle == network.getNetworkHandle()) {
+                                    lastNetworkHandle = 0;
+                                    WsProxyTransport.onNetworkChanged();
+                                    WsProxyAutoController.onNetworkSwitched();
+                                }
                                 checkProxyForNetworkState();
                             }
                         };
@@ -599,6 +615,15 @@ public class ApplicationLoader extends Application implements Provider {
         }
     }
 
+    public static boolean isProxyDisabledForNetwork() {
+        if (applicationContext == null) {
+            return false;
+        }
+        return ExteraConfig.isProxyDisabledOn(ProxyDisableCondition.VPN) && isVpnEnabled()
+                || ExteraConfig.isProxyDisabledOn(ProxyDisableCondition.MOBILE_DATA) && hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+                || ExteraConfig.isProxyDisabledOn(ProxyDisableCondition.WIFI) && hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
+    }
+
     public static void checkProxyForNetworkState() {
         if (applicationContext == null) {
             return;
@@ -607,9 +632,7 @@ public class ApplicationLoader extends Application implements Provider {
             SharedPreferences preferences = MessagesController.getGlobalMainSettings();
             boolean autoDisabled = preferences.getBoolean(PREF_PROXY_AUTO_DISABLED, false);
 
-            boolean shouldDisable = ExteraConfig.isProxyDisabledOn(ProxyDisableCondition.VPN) && isVpnEnabled()
-                    || ExteraConfig.isProxyDisabledOn(ProxyDisableCondition.MOBILE_DATA) && hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
-                    || ExteraConfig.isProxyDisabledOn(ProxyDisableCondition.WIFI) && hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
+            boolean shouldDisable = isProxyDisabledForNetwork();
 
             if (!shouldDisable) {
                 if (!autoDisabled) {
@@ -647,6 +670,8 @@ public class ApplicationLoader extends Application implements Provider {
             NotificationCenter.getGlobalInstance().postNotificationNameOnUIThread(NotificationCenter.proxySettingsChanged);
         } catch (Throwable e) {
             FileLog.e(e);
+        } finally {
+            WsProxyAutoController.onNetworkStateChanged();
         }
     }
 

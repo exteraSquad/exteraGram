@@ -114,9 +114,17 @@ public class TextSettingsCell extends FrameLayout {
     }
 
     private boolean betterLayout = BuildVars.DEBUG_PRIVATE_VERSION;
+    private boolean prioritizeTitleOverValue;
     public void setBetterLayout(boolean betterLayout) {
         // I might break something with this, gonna need to further test
         this.betterLayout = betterLayout;
+    }
+
+    public void setPrioritizeTitleOverValue(boolean prioritizeTitleOverValue) {
+        if (this.prioritizeTitleOverValue != prioritizeTitleOverValue) {
+            this.prioritizeTitleOverValue = prioritizeTitleOverValue;
+            requestLayout();
+        }
     }
 
     @Override
@@ -143,11 +151,26 @@ public class TextSettingsCell extends FrameLayout {
             if (betterLayout) width -= valueBackupImageView.getMeasuredWidth() + AndroidUtilities.dp(8);
         }
         if (valueTextView.getVisibility() == VISIBLE) {
-            valueTextView.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(getMeasuredHeight(), MeasureSpec.EXACTLY));
-            if (betterLayout) {
-                width -= valueTextView.getMeasuredWidth() + AndroidUtilities.dp(8);
+            if (prioritizeTitleOverValue) {
+                int usableWidth = availableWidth;
+                if (imageView.getVisibility() == VISIBLE) {
+                    usableWidth -= imageView.getMeasuredWidth() + AndroidUtilities.dp(8);
+                }
+                if (valueBackupImageView != null) {
+                    usableWidth -= valueBackupImageView.getMeasuredWidth() + AndroidUtilities.dp(8);
+                }
+                usableWidth = Math.max(0, usableWidth);
+                textView.measure(MeasureSpec.makeMeasureSpec(usableWidth * 2 / 3, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(getMeasuredHeight(), MeasureSpec.EXACTLY));
+                int maxValueWidth = Math.max(1, usableWidth - textView.getMeasuredWidth() - AndroidUtilities.dp(16));
+                valueTextView.measure(MeasureSpec.makeMeasureSpec(maxValueWidth, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(getMeasuredHeight(), MeasureSpec.EXACTLY));
+                width = Math.max(0, usableWidth - valueTextView.getMeasuredWidth() - AndroidUtilities.dp(16));
             } else {
-                width = availableWidth - valueTextView.getMeasuredWidth() - AndroidUtilities.dp(8);
+                valueTextView.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(getMeasuredHeight(), MeasureSpec.EXACTLY));
+                if (betterLayout) {
+                    width -= valueTextView.getMeasuredWidth() + AndroidUtilities.dp(8);
+                } else {
+                    width = availableWidth - valueTextView.getMeasuredWidth() - AndroidUtilities.dp(8);
+                }
             }
 
             if (valueImageView.getVisibility() == VISIBLE) {
