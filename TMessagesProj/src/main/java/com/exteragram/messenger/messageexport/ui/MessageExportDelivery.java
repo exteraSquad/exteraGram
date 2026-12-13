@@ -158,7 +158,7 @@ final class MessageExportDelivery {
         return Bitmap.createBitmap(bitmap, left, top, right - left + 1, bottom - top + 1);
     }
 
-    static void shareInApp(ChatActivity fragment, File file, boolean asPhoto, boolean asSticker, Utilities.Callback<LongSparseArray<TLRPC.Dialog>> onSent) {
+    static void shareInApp(ChatActivity fragment, File file, boolean asPhoto, boolean asSticker, Utilities.Callback2<LongSparseArray<TLRPC.Dialog>, TLRPC.TL_forumTopic> onSent) {
         if (fragment.getParentActivity() == null) {
             return;
         }
@@ -186,7 +186,8 @@ final class MessageExportDelivery {
             @Override
             protected void onSend(LongSparseArray<TLRPC.Dialog> dids, int count, TLRPC.TL_forumTopic topic, boolean showToast) {
                 super.onSend(dids, count, topic, showToast);
-                onSent.run(dids);
+                TLRPC.Dialog current = dids == null ? null : dids.get(fragment.getDialogId());
+                onSent.run(dids, current == null ? null : selectedDialogTopics.get(current));
             }
         };
         alert.show();

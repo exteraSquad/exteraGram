@@ -51,6 +51,7 @@ import com.exteragram.messenger.messageexport.render.MessageExportWatermark;
 import com.exteragram.messenger.messageexport.render.MessageExporter;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
@@ -665,7 +666,7 @@ public class MessageExportSheet extends BottomSheet implements MessageExportSess
                         if (sticker == null) {
                             BulletinFactory.of(container, resourcesProvider).createErrorBulletin(getString(R.string.MessageExportFailed)).show();
                         } else if (isShowing()) {
-                            MessageExportDelivery.shareInApp(fragment, sticker, false, true, dialogs -> onSent(dialogs, true));
+                            MessageExportDelivery.shareInApp(fragment, sticker, false, true, (dialogs, topic) -> onSent(dialogs, topic, true));
                         }
                     });
                     return;
@@ -695,14 +696,32 @@ public class MessageExportSheet extends BottomSheet implements MessageExportSess
                 BulletinFactory.of(container, resourcesProvider).createErrorBulletin(getString(R.string.MessageExportFailed)).show();
             }
         } else {
-            MessageExportDelivery.shareInApp(fragment, file, action == ACTION_SEND_PHOTO, false, dialogs -> onSent(dialogs, false));
+            MessageExportDelivery.shareInApp(fragment, file, action == ACTION_SEND_PHOTO, false, (dialogs, topic) -> onSent(dialogs, topic, false));
         }
     }
 
-    private void onSent(LongSparseArray<TLRPC.Dialog> dialogs, boolean sticker) {
+    private void onSent(LongSparseArray<TLRPC.Dialog> dialogs, TLRPC.TL_forumTopic topic, boolean sticker) {
+        if (isDismissed() || fragment.isFinished || fragment.getCurrentAccount() != session.document.context.account) {
+            return;
+        }
         dismiss();
         if (dialogs == null || dialogs.size() == 0) {
             return;
+        }
+        long currentDialogId = fragment.getDialogId();
+        boolean sentToCurrentChat = dialogs.containsKey(currentDialogId)
+                || currentDialogId == fragment.getUserConfig().getClientUserId() && dialogs.containsKey(0L);
+        if (sentToCurrentChat && fragment.getMessagesController().isMonoForum(currentDialogId)) {
+            sentToCurrentChat = fragment.getTopicId() == 0 || topic != null && DialogObject.getPeerDialogId(topic.from_id) == fragment.getTopicId();
+        } else if (sentToCurrentChat && fragment.isTopic) {
+            sentToCurrentChat = topic != null ? topic.id == fragment.getTopicId() : currentDialogId < 0 && fragment.getTopicId() == 1;
+        } else if (sentToCurrentChat && fragment.getChatMode() == ChatActivity.MODE_SAVED) {
+            sentToCurrentChat = fragment.getSavedDialogId() == fragment.getUserConfig().getClientUserId();
+        } else if (sentToCurrentChat && (fragment.isThreadChat() || fragment.getChatMode() != ChatActivity.MODE_DEFAULT)) {
+            sentToCurrentChat = false;
+        }
+        if (sentToCurrentChat && fragment.getParentActivity() != null && fragment.hasSelectedMessages()) {
+            fragment.clearSelectionMode();
         }
         CharSequence text;
         if (dialogs.size() == 1) {
