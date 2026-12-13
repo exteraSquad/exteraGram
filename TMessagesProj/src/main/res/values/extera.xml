@@ -807,6 +807,7 @@
     <string name="MessagePreviewDialogMessage">I can eat glass and it doesn\'t hurt me.</string>
 
     <!-- Chat Search -->
+    <string name="SearchOpenTarget">Open %1$s</string>
     <string name="SearchFilterByType">Filter by type</string>
     <string name="SearchFilterPhotos">Photos</string>
     <string name="SearchFilterVideos">Videos</string>

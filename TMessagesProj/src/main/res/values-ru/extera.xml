@@ -675,6 +675,7 @@
     <string name="MessagePreviewDialogMessage">Я могу есть стекло, оно мне не вредит.</string>
 
     <!-- Поиск в чате -->
+    <string name="SearchOpenTarget">Открыть %1$s</string>
     <string name="SearchFilterByType">Фильтр по типу</string>
     <string name="SearchFilterPhotos">Фото</string>
     <string name="SearchFilterVideos">Видео</string>

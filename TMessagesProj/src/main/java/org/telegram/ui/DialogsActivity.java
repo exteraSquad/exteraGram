@@ -108,6 +108,7 @@ import com.exteragram.messenger.utils.folders.FolderCounters;
 import com.exteragram.messenger.drawer.MainMenuHelper;
 import com.exteragram.messenger.components.TranslateBeforeSendWrapper;
 import com.exteragram.messenger.utils.AppUtils;
+import com.exteragram.messenger.utils.ui.SearchQuickAction;
 import com.exteragram.messenger.utils.ui.AccountsUiHelper;
 import com.exteragram.messenger.utils.ui.MonetUtils;
 import com.exteragram.messenger.utils.ui.tabs.HideOnScrollTracker;
@@ -13782,6 +13783,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         });
         searchViewPager.searchListView.setOnItemClickListener((view, position, x, y) -> {
             Object item = searchViewPager.dialogsSearchAdapter.getItem(position);
+            if (item instanceof SearchQuickAction) {
+                ((SearchQuickAction) item).open(this);
+                return;
+            }
             if (item instanceof TLRPC.TL_sponsoredPeer) {
                 final TLRPC.TL_sponsoredPeer peer = (TLRPC.TL_sponsoredPeer) item;
                 final long did = DialogObject.getPeerDialogId(peer.peer);

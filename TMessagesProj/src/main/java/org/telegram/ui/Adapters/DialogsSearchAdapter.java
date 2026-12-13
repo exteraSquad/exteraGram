@@ -31,6 +31,7 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.exteragram.messenger.utils.network.RemoteUtils;
+import com.exteragram.messenger.utils.ui.SearchQuickAction;
 
 import org.telegram.PhoneFormat.PhoneFormat;
 import org.telegram.SQLite.SQLiteCursor;
@@ -94,6 +95,8 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
     public final static int VIEW_TYPE_PUBLIC_POST = 9;
     public final static int VIEW_TYPE_EMPTY_RESULT = 10;
 
+    private static final int VIEW_TYPE_QUICK_ACTION = 11;
+
     public static enum Filter {
         All(0, R.string.SearchMessagesFilterAll, R.string.SearchMessagesFilterAllFrom),
         Private(8, R.string.SearchMessagesFilterPrivate, R.string.SearchMessagesFilterPrivateFrom),
@@ -135,13 +138,16 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
     private final ArrayList<String> searchResultHashtags = new ArrayList<>();
     public final ArrayList<TLRPC.TL_sponsoredPeer> sponsoredPeers = new ArrayList<>();
     private final HashSet<byte[]> seenSponsoredPeers = new HashSet<>();
+    private SearchQuickAction quickAction;
     private String lastSearchText;
+    private String lastPeerQuery;
     private boolean searchWas;
     private int reqId = 0;
     private int lastReqId;
     private int reqForumId = 0;
     private String sponsoredQuery;
     private int sponsoredReqId;
+    private int sponsoredSearchId;
     private int lastForumReqId;
     public DialogsSearchAdapterDelegate delegate;
     private int needMessagesSearch;
@@ -329,6 +335,9 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
         searchAdapterHelper.setDelegate(new SearchAdapterHelper.SearchAdapterHelperDelegate() {
             @Override
             public void onDataSetChanged(int searchId) {
+                if (searchId != lastSearchId) {
+                    return;
+                }
                 waitingResponseCount--;
                 lastGlobalSearchId = searchId;
                 if (lastLocalSearchId != searchId) {
@@ -349,6 +358,10 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
 
             @Override
             public void onSetHashtags(ArrayList<SearchAdapterHelper.HashtagObject> arrayList, HashMap<String, SearchAdapterHelper.HashtagObject> hashMap) {
+                if (!"#".equals(lastPeerQuery)) {
+                    return;
+                }
+                searchResultHashtags.clear();
                 for (int a = 0; a < arrayList.size(); a++) {
                     searchResultHashtags.add(arrayList.get(a).hashtag);
                 }
@@ -545,7 +558,7 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
             notifyDataSetChanged();
             return;
         } else {
-            filterRecent(query);
+            filterRecent(lastPeerQuery);
             searchAdapterHelper.mergeResults(searchResult, filtered2RecentSearchObjects);
         }
 
@@ -860,7 +873,7 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
         recentSearchObject.did = did;
         recentSearchObject.object = object;
         recentSearchObject.date = (int) (System.currentTimeMillis() / 1000);
-        filterRecent(lastSearchText != null ? lastSearchText.trim() : null);
+        filterRecent(lastPeerQuery);
         notifyDataSetChanged();
         putRecentSearch(currentAccount, did);
     }
@@ -918,7 +931,7 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
             queryFilter = new StringBuilder("1");
         }
         final StringBuilder finalQueryFilter = queryFilter;
-        filterRecent(lastSearchText != null ? lastSearchText.trim() : null);
+        filterRecent(lastPeerQuery);
         notifyDataSetChanged();
         if (!searchWas) {
             clearRecentSearch(currentAccount);
@@ -970,73 +983,35 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
                 MessagesController.getInstance(currentAccount).putEncryptedChat((TLRPC.EncryptedChat) recentSearchObject.object, true);
             }
         }
-        filterRecent(null);
+        filterRecent(lastPeerQuery);
         notifyDataSetChanged();
     }
 
-    private void searchDialogsInternal(final String query, final int searchId) {
+    private void searchDialogsInternal(String query, String peerQuery, int searchId, boolean globalSearchEnabled) {
         if (needMessagesSearch == 2) {
             return;
         }
-        String q = query.trim().toLowerCase();
-        if (q.length() == 0) {
-            lastSearchId = 0;
-            updateSearchResults(new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), lastSearchId);
-            return;
-        }
         MessagesStorage.getInstance(currentAccount).getStorageQueue().postRunnable(() -> {
+            String q = query.toLowerCase();
             ArrayList<Object> resultArray = new ArrayList<>();
             ArrayList<CharSequence> resultArrayNames = new ArrayList<>();
             ArrayList<TLRPC.User> encUsers = new ArrayList<>();
             ArrayList<ContactsController.Contact> contacts = new ArrayList<>();
 
-            MessagesStorage.getInstance(currentAccount).localSearch(dialogsType, q, resultArray, resultArrayNames, encUsers, filterDialogIds, -1);
-            if (!TextUtils.isEmpty(q) && TextUtils.isDigitsOnly(q)) {
-                try {
-                    long id = Long.parseLong(q);
+            MessagesStorage.getInstance(currentAccount).localSearch(dialogsType, peerQuery, resultArray, resultArrayNames, encUsers, filterDialogIds, -1);
+            SearchQuickAction.mergeCachedPeersOnStorageQueue(query, currentAccount, globalSearchEnabled, dialogsType, filterDialogIds, resultArray, resultArrayNames);
+            SearchQuickAction action = globalSearchEnabled ? SearchQuickAction.forLink(query, currentAccount) : null;
+            updateSearchResults(resultArray, resultArrayNames, encUsers, contacts, searchId, action);
 
-                    TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(id);
-                    if (user != null) {
-                        boolean alreadyExists = false;
-                        for (Object obj : resultArray) {
-                            if (obj instanceof TLRPC.User && ((TLRPC.User) obj).id == user.id) {
-                                alreadyExists = true;
-                                break;
-                            }
-                        }
-                        if (!alreadyExists) {
-                            resultArray.add(0, user);
-                            resultArrayNames.add(0, UserObject.getUserName(user));
-                        }
-                    }
-
-                    TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(id);
-                    if (chat != null) {
-                        boolean alreadyExists = false;
-                        for (Object obj : resultArray) {
-                            if (obj instanceof TLRPC.Chat && ((TLRPC.Chat) obj).id == chat.id) {
-                                alreadyExists = true;
-                                break;
-                            }
-                        }
-                        if (!alreadyExists) {
-                            resultArray.add(0, chat);
-                            resultArrayNames.add(0, chat.title);
-                        }
-                    }
-                } catch (NumberFormatException e) {
-                    FileLog.e(e);
-                }
-            }
-
-            updateSearchResults(resultArray, resultArrayNames, encUsers, contacts, searchId);
-
-            FiltersView.fillTipDates(q, localTipDates);
-            localTipArchive = false;
-            if (q.length() >= 3 && (LocaleController.getString(R.string.ArchiveSearchFilter).toLowerCase().startsWith(q) || "archive".startsWith(query))) {
-                localTipArchive = true;
-            }
+            ArrayList<FiltersView.DateData> dates = new ArrayList<>();
+            FiltersView.fillTipDates(q, dates);
+            boolean archive = q.length() >= 3 && (LocaleController.getString(R.string.ArchiveSearchFilter).toLowerCase().startsWith(q) || "archive".startsWith(query));
             AndroidUtilities.runOnUIThread(() -> {
+                if (searchId != lastSearchId) {
+                    return;
+                }
+                localTipDates = dates;
+                localTipArchive = archive;
                 if (filtersDelegate != null) {
                     filtersDelegate.updateFiltersView(false, null, localTipDates, localTipArchive);
                 }
@@ -1045,11 +1020,14 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
     }
 
 
-    private void updateSearchResults(final ArrayList<Object> result, final ArrayList<CharSequence> names, final ArrayList<TLRPC.User> encUsers,  final ArrayList<ContactsController.Contact> contacts, final int searchId) {
+    private void updateSearchResults(final ArrayList<Object> result, final ArrayList<CharSequence> names, final ArrayList<TLRPC.User> encUsers,  final ArrayList<ContactsController.Contact> contacts, final int searchId, SearchQuickAction action) {
         AndroidUtilities.runOnUIThread(() -> {
-            waitingResponseCount--;
             if (searchId != lastSearchId) {
                 return;
+            }
+            waitingResponseCount--;
+            if (delegate != null && delegate.getSearchForumDialogId() == 0) {
+                quickAction = action;
             }
             lastLocalSearchId = searchId;
             if (lastGlobalSearchId != searchId) {
@@ -1062,6 +1040,7 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
             for (int i = 0; i < result.size(); ++i) {
                 if (!filter(result.get(i))) {
                     result.remove(i);
+                    names.remove(i);
                     i--;
                 }
             }
@@ -1087,7 +1066,7 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
                     if (dialog == null) {
                         long finalDialogId = dialogId;
                         MessagesStorage.getInstance(currentAccount).getDialogFolderId(dialogId, param -> {
-                            if (param != -1) {
+                            if (param != -1 && searchId == lastSearchId && MessagesController.getInstance(currentAccount).dialogs_dict.get(finalDialogId) == null) {
                                 TLRPC.Dialog newDialog = new TLRPC.TL_dialog();
                                 newDialog.id = finalDialogId;
                                 if (param != 0) {
@@ -1151,7 +1130,9 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
         if (text != null && text.equals(lastSearchText) && (folderId == this.folderId || TextUtils.isEmpty(text))) {
             return;
         }
+        final int searchId = ++lastSearchId;
         lastSearchText = text;
+        quickAction = null;
         this.folderId = folderId;
         if (searchRunnable != null) {
             Utilities.searchQueue.cancelRunnable(searchRunnable);
@@ -1175,9 +1156,14 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
         } else {
             query = null;
         }
-        filterRecent(query);
+        boolean globalSearchEnabled = needMessagesSearch == 1 && dialogsType == DialogsActivity.DIALOGS_TYPE_DEFAULT
+                && dialogsActivity != null && dialogsActivity.getAllowGlobalSearch() && delegate != null && delegate.getSearchForumDialogId() == 0;
+        final String peerQuery = globalSearchEnabled && query != null ? SearchQuickAction.peerQuery(query) : query;
+        lastPeerQuery = peerQuery;
+        filterRecent(peerQuery);
         if (!TextUtils.equals(sponsoredQuery, query)) {
             sponsoredQuery = query;
+            sponsoredSearchId = searchId;
             sponsoredPeers.clear();
             if (sponsoredReqId != 0) {
                 ConnectionsManager.getInstance(currentAccount).cancelRequest(sponsoredReqId, true);
@@ -1189,6 +1175,9 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
                 final TLRPC.TL_contacts_getSponsoredPeers req = new TLRPC.TL_contacts_getSponsoredPeers();
                 req.q = sponsoredQuery = query;
                 sponsoredReqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+                    if (sponsoredSearchId != searchId) {
+                        return;
+                    }
                     sponsoredReqId = 0;
                     if (res instanceof TLRPC.TL_contacts_sponsoredPeersEmpty) {
                         if (!sponsoredPeers.isEmpty()) {
@@ -1239,7 +1228,6 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
                 );
             }
             searchWas = false;
-            lastSearchId = 0;
             waitingResponseCount = 0;
             globalSearchCollapsed = true;
             phoneCollapsed = true;
@@ -1284,8 +1272,6 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
                 searchResultHashtags.clear();
             }
 
-            lastSearchId++;
-            final int searchId = lastSearchId;
             waitingResponseCount = 3;
             globalSearchCollapsed = true;
             phoneCollapsed = true;
@@ -1317,19 +1303,19 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
 
             Utilities.searchQueue.postRunnable(searchRunnable = () -> {
                 searchRunnable = null;
-                searchDialogsInternal(query, searchId);
-                if (dialogsType == DialogsActivity.DIALOGS_TYPE_BOT_REQUEST_PEER) {
-                    waitingResponseCount -= 2;
-                    return;
-                }
                 AndroidUtilities.runOnUIThread(searchRunnable2 = () -> {
                     searchRunnable2 = null;
                     if (searchId != lastSearchId) {
                         return;
                     }
+                    searchDialogsInternal(query, peerQuery, searchId, globalSearchEnabled);
+                    if (dialogsType == DialogsActivity.DIALOGS_TYPE_BOT_REQUEST_PEER) {
+                        waitingResponseCount -= 2;
+                        return;
+                    }
                     if (needMessagesSearch != 2 && dialogsType != DialogsActivity.DIALOGS_TYPE_GROUPS_ONLY && (dialogsType != DialogsActivity.DIALOGS_TYPE_CHANNELS_ONLY || searchesGlobalChannels()) && delegate.getSearchForumDialogId() == 0) {
                         searchAdapterHelper.queryServerSearch(
-                            query,
+                            peerQuery,
                             true,
                             dialogsType != DialogsActivity.DIALOGS_TYPE_USERS_ONLY,
                             true,
@@ -1418,7 +1404,7 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
         if (waitingResponseCount == 3) {
             return 0;
         }
-        int count = 0;
+        int count = quickAction == null ? 0 : 1;
         if (!publicPosts.isEmpty()) {
             count += publicPosts.size() + 1;
         }
@@ -1487,6 +1473,10 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
     }
 
     public Object getItem(int i) {
+        if (quickAction != null) {
+            if (i == 0) return quickAction;
+            i--;
+        }
         if (!publicPosts.isEmpty()) {
             if (i > 0 && i - 1 < publicPosts.size()) {
                 return publicPosts.get(i - 1);
@@ -1591,6 +1581,10 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
     }
 
     public boolean isGlobalSearch(int i) {
+        if (quickAction != null) {
+            if (i == 0) return false;
+            i--;
+        }
         if (!searchWas) {
             return false;
         }
@@ -1768,6 +1762,9 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
                 });
                 messagesEmptyLayout.setQuery(lastMessagesSearchString);
                 break;
+            case VIEW_TYPE_QUICK_ACTION:
+                view = new TextCell(mContext, 23, false, false, resourcesProvider);
+                break;
             case VIEW_TYPE_ADD_BY_PHONE:
             default:
                 view = new TextCell(mContext, 16, false);
@@ -1790,6 +1787,11 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
     @Override
     public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
         switch (holder.getItemViewType()) {
+            case VIEW_TYPE_QUICK_ACTION:
+                if (quickAction != null) {
+                    quickAction.bind((TextCell) holder.itemView);
+                }
+                break;
             case VIEW_TYPE_PROFILE_CELL: {
                 ProfileSearchCell cell = (ProfileSearchCell) holder.itemView;
                 ThemeBind.backgroundColor(cell, MonetUtils.dialogsBackgroundKey());
@@ -1839,6 +1841,7 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
                     user = MessagesController.getInstance(currentAccount).getUser(encryptedChat.user_id);
                 }
 
+                if (quickAction != null) position--;
                 if (!publicPosts.isEmpty()) {
                     position -= publicPosts.size() + 1;
                 }
@@ -1874,7 +1877,7 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
                 int globalCount = globalSearch.isEmpty() && sponsoredPeers.isEmpty() ? 0 : globalSearchCount + sponsoredPeers.size() + 1;
                 if (!isRecent) {
                     cell.useSeparator = (
-                        position != getItemCount() - getRecentItemsCount() - 1 &&
+                        position != getItemCount() - (quickAction == null ? 0 : 1) - getRecentItemsCount() - 1 &&
                         position != localCount + phoneCount2 + localServerCount - 1 &&
                         position != localCount + globalCount + phoneCount + localServerCount - 1
                     );
@@ -2007,6 +2010,7 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
                     });
                 } else {
                     int rawPosition = position;
+                    if (quickAction != null) position--;
                     if (!publicPosts.isEmpty()) {
                         if (position == 0) {
                             cell.setText(LocaleController.getString(R.string.PublicPostsTabs), AndroidUtilities.replaceArrows(LocaleController.getString(R.string.PublicPostsMore), false, dp(-2), dp(1)), v -> {
@@ -2163,7 +2167,7 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
                                 TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-delegate.getSearchForumDialogId());
                                 title = LocaleController.formatString(R.string.SearchMessagesIn, (chat == null ? "null" : chat.monoforum ? ForumUtilities.getMonoForumTitle(currentAccount, chat) : chat.title));
                             } else {
-                                messagesSectionPosition = position;
+                                messagesSectionPosition = rawPosition;
                                 customRightText = getFilterFromString(currentMessagesFilter);
                                 onClick = () -> {
                                     ItemOptions o = ItemOptions.makeOptions(dialogsActivity, cell);
@@ -2269,6 +2273,10 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
 
     @Override
     public int getItemViewType(int i) {
+        if (quickAction != null) {
+            if (i == 0) return VIEW_TYPE_QUICK_ACTION;
+            i--;
+        }
         if (!searchResultHashtags.isEmpty()) {
             return i == 0 ? VIEW_TYPE_GRAY_SECTION : VIEW_TYPE_HASHTAG_CELL;
         }
@@ -2344,7 +2352,7 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
         }
         i -= localServerCount;
         if (i >= 0 && i < phoneCount) {
-            Object object = getItem(i);
+            Object object = searchAdapterHelper.getPhoneSearch().get(i);
             if (object instanceof String) {
                 String str = (String) object;
                 if ("section".equals(str)) {
@@ -2531,7 +2539,7 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
         if (waitingResponseCount == 3) {
             return 0;
         }
-        int count = 0;
+        int count = quickAction == null ? 0 : 1;
         if (!publicPosts.isEmpty()) {
             count += publicPosts.size() + 1;
         }
