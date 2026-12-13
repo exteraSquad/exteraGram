@@ -154,6 +154,7 @@ import com.exteragram.messenger.DividerStyle;
 import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.pdf.ui.PdfViewerActivity;
 import com.exteragram.messenger.proxy.ProxyController;
+import com.exteragram.messenger.utils.system.SystemUtils;
 import com.exteragram.messenger.utils.ui.FontUtils;
 import com.exteragram.messenger.utils.ui.TabletSplitUiHelper;
 
@@ -3742,6 +3743,7 @@ public class AndroidUtilities {
             android.content.ClipboardManager clipboard = (android.content.ClipboardManager) ApplicationLoader.applicationContext.getSystemService(Context.CLIPBOARD_SERVICE);
             android.content.ClipData clip = android.content.ClipData.newHtmlText("label", plain, html);
             clipboard.setPrimaryClip(clip);
+            SystemUtils.rememberCopiedHtml(clipboard, plain, html);
             return true;
         } catch (Exception e) {
             FileLog.e(e);
@@ -3754,12 +3756,15 @@ public class AndroidUtilities {
             android.content.ClipboardManager clipboard = (android.content.ClipboardManager) ApplicationLoader.applicationContext.getSystemService(Context.CLIPBOARD_SERVICE);
 
             if (str instanceof Spanned) {
-                android.content.ClipData clip = android.content.ClipData.newHtmlText("label", str, CustomHtml.toHtml((Spanned) str));
+                String html = CustomHtml.toHtml((Spanned) str);
+                android.content.ClipData clip = android.content.ClipData.newHtmlText("label", str, html);
                 clipboard.setPrimaryClip(clip);
+                SystemUtils.rememberCopiedHtml(clipboard, str, html);
                 return true;
             } else {
                 android.content.ClipData clip = android.content.ClipData.newPlainText("label", str);
                 clipboard.setPrimaryClip(clip);
+                SystemUtils.clearCopiedHtml();
                 return true;
             }
         } catch (Exception e) {

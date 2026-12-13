@@ -20,6 +20,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
+import android.content.ClipDescription;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
@@ -35,6 +36,7 @@ import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.SystemClock;
+import android.text.TextUtils;
 
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
@@ -66,6 +68,9 @@ public class SystemUtils {
 
     public static Boolean isLensAvailable = null;
     public static String lensActivityName;
+    private static volatile String lastCopiedPlain;
+    private static volatile String lastCopiedHtml;
+    private static volatile long lastCopiedTimestamp = -1L;
 
     public static boolean isPermissionGranted(String perm) {
         return ApplicationLoader.applicationContext.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED;
@@ -191,6 +196,49 @@ public class SystemUtils {
         }
     }
 
+    public static void rememberCopiedHtml(ClipboardManager clipboard, CharSequence plain, String html) {
+        if (plain == null || html == null) {
+            clearCopiedHtml();
+            return;
+        }
+        ClipDescription desc = clipboard != null ? clipboard.getPrimaryClipDescription() : null;
+        lastCopiedPlain = plain.toString();
+        lastCopiedHtml = html;
+        lastCopiedTimestamp = Build.VERSION.SDK_INT >= 26 && desc != null ? desc.getTimestamp() : -1L;
+    }
+
+    public static void clearCopiedHtml() {
+        lastCopiedPlain = null;
+        lastCopiedHtml = null;
+        lastCopiedTimestamp = -1L;
+    }
+
+    public static String getCopiedHtmlForText(Context context, CharSequence text) {
+        String html = lastCopiedHtml;
+        String plain = lastCopiedPlain;
+        long ts = lastCopiedTimestamp;
+        if (html == null || plain == null || !TextUtils.equals(text, plain)) {
+            return null;
+        }
+        try {
+            ClipboardManager clipboard = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (clipboard == null || !clipboard.hasPrimaryClip()) {
+                return null;
+            }
+            ClipDescription desc = clipboard.getPrimaryClipDescription();
+            if (desc == null || !desc.hasMimeType("text/html")) {
+                return null;
+            }
+            if (Build.VERSION.SDK_INT >= 26 && ts != -1L && desc.getTimestamp() != ts) {
+                return null;
+            }
+            return html;
+        } catch (Exception e) {
+            FileLog.e(e);
+            return null;
+        }
+    }
+
     public static boolean isAppInstalled(String pkg) {
         try {
             ApplicationLoader.applicationContext.getPackageManager().getApplicationInfo(pkg, 0);
@@ -261,6 +309,10 @@ public class SystemUtils {
 
     public static int getRoundAudioBitrate() {
         return RemoteUtils.getIntConfigValue(RemoteUtils.ROUND_AUDIO_BITRATE, 64);
+    }
+
+    public static int awm() {
+        return R.raw.awm;
     }
 
     public static long getRoundVideoMaxDurationMs() {

@@ -31,6 +31,8 @@ import android.widget.TextView;
 
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.exteragram.messenger.utils.system.SystemUtils;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.utils.code.highlight.CodeHighlighting;
 import org.telegram.messenger.Emoji;
@@ -7177,6 +7179,11 @@ public class RichEditorListView extends UniversalRecyclerView {
                 ? ClipData.newHtmlText("label", plain, html)
                 : ClipData.newPlainText("label", plain);
             cm.setPrimaryClip(clip);
+            if (html != null) {
+                SystemUtils.rememberCopiedHtml(cm, plain, html);
+            } else {
+                SystemUtils.clearCopiedHtml();
+            }
         } catch (Exception e) {
             FileLog.e(e);
         }
