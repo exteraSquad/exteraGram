@@ -11707,18 +11707,17 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             if (previousTransitionFragment != null) {
                 ChatAvatarContainer avatarContainer = previousTransitionFragment.getAvatarContainer();
                 if (avatarContainer != null) {
-                    if (avatarContainer.getTitleTextView() != null) {
+                    if (playProfileAnimation != 2 && avatarContainer.getTitleTextView() != null) {
                         transitionTitleText = avatarContainer.getTitleTextView();
                         nameTextView.setAlpha(0f);
-                        if (playProfileAnimation != 2) {
-                            animators.add(ObjectAnimator.ofFloat(nameTextView, View.ALPHA, 1.0f));
-                        }
+                        animators.add(ObjectAnimator.ofFloat(nameTextView, View.ALPHA, 1.0f));
                     }
                     View subtitleView = avatarContainer.getSubtitleTextView();
                     var text1 = subtitleView instanceof SimpleTextView s ? s.getText() : subtitleView instanceof AnimatedTextView a ? a.getText() : null;
                     var text2 = onlineTextView != null ? onlineTextView.getText() : null;
 
-                    if ((subtitleView instanceof SimpleTextView s && s.getLeftDrawable() != null) || avatarContainer.statusMadeShorter[0] || !TextUtils.equals(text1, text2)) {
+                    if (playProfileAnimation != 2 && ((subtitleView instanceof SimpleTextView s && s.getLeftDrawable() != null)
+                            || avatarContainer.statusMadeShorter[0] || !TextUtils.equals(text1, text2))) {
                         transitionOnlineText = subtitleView;
                         transitionOnlineTextOffsetX = getTransitionOnlineTextOffsetX();
                         avatarContainer2.invalidate();
@@ -11823,17 +11822,16 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         fixAvatarImageInCenter();
                     });
                 }
-                if (avatarContainer.getTitleTextView() != null) {
+                if (playProfileAnimation != 2 && avatarContainer.getTitleTextView() != null) {
                     transitionTitleText = avatarContainer.getTitleTextView();
-                    if (playProfileAnimation != 2) {
-                        animators.add(ObjectAnimator.ofFloat(nameTextView, View.ALPHA, 0.0f));
-                    }
+                    animators.add(ObjectAnimator.ofFloat(nameTextView, View.ALPHA, 0.0f));
                 }
                 View subtitleTextView = avatarContainer.getSubtitleTextView();
                 var text1 = subtitleTextView instanceof SimpleTextView s ? s.getText() : subtitleTextView instanceof AnimatedTextView a ? a.getText() : null;
                 var text2 = onlineTextView != null ? onlineTextView.getText() : null;
 
-                if ((subtitleTextView instanceof SimpleTextView s && s.getLeftDrawable() != null) || avatarContainer.statusMadeShorter[0] || !TextUtils.equals(text1, text2)) {
+                if (playProfileAnimation != 2 && ((subtitleTextView instanceof SimpleTextView s && s.getLeftDrawable() != null)
+                        || avatarContainer.statusMadeShorter[0] || !TextUtils.equals(text1, text2))) {
                     transitionOnlineText = subtitleTextView;
                     transitionOnlineTextOffsetX = getTransitionOnlineTextOffsetX();
                     avatarContainer2.invalidate();
