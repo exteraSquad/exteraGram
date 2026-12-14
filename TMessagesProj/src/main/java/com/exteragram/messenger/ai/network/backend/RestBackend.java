@@ -270,6 +270,10 @@ public class RestBackend implements Backend {
                 .addHeader("HTTP-Referer", "exteragram.app")
                 .addHeader("X-Title", "exteraGram");
 
+        if (isPerplexityService(endpoint.url().toLowerCase(Locale.ROOT))) {
+            requestBuilder.addHeader("X-Pplx-Integration", "exteragram");
+        }
+
         return requestBuilder.post(body).build();
     }
 
