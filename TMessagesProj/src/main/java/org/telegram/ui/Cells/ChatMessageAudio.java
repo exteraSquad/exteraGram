@@ -56,7 +56,8 @@ class ChatMessageAudio {
             cell.namesOffset -= dp(1);
         }
         if (!cell.reactionsLayoutInBubble.isSmall) {
-            cell.reactionsLayoutInBubble.measure(maxWidth - (messageObject.isOutOwner() ? dp(32) : dp(24)), Gravity.LEFT);
+            int reactionsBubbleWidth = cell.isWidePostsBackground() ? cell.getWidePostsBubbleWidth() : maxWidth;
+            cell.reactionsLayoutInBubble.measure(reactionsBubbleWidth - (messageObject.isOutOwner() ? dp(32) : dp(24)), Gravity.LEFT);
             if (!cell.reactionsLayoutInBubble.isEmpty) {
                 cell.reactionsLayoutInBubble.totalHeight = cell.reactionsLayoutInBubble.height;
                 if (TextUtils.isEmpty(messageObject.caption)) {
@@ -64,7 +65,7 @@ class ChatMessageAudio {
                 } else {
                     cell.reactionsLayoutInBubble.totalHeight += dp(8);
                 }
-                cell.backgroundWidth = Math.max(cell.backgroundWidth, Math.min(maxWidth, cell.reactionsLayoutInBubble.width + dp(messageObject.isOutOwner() ? 32 : 24)));
+                cell.backgroundWidth = Math.max(cell.backgroundWidth, Math.min(reactionsBubbleWidth, cell.reactionsLayoutInBubble.width + dp(messageObject.isOutOwner() ? 32 : 24)));
                 int timeMore = cell.timeWidth + dp(messageObject.isOutOwner() ? 6 : 24);
                 if (messageObject.isQuickReply() && !messageObject.isSendError()) {
                     timeMore -= dp(3);
@@ -72,7 +73,8 @@ class ChatMessageAudio {
                     timeMore += dp(20.5f);
                 }
                 timeMore += cell.getExtraTimeX();
-                if (!cell.isTimeHidden() && !cell.isCompactTimeInName() && cell.reactionsLayoutInBubble.lastLineX + timeMore >= cell.backgroundWidth) {
+                int widthForTime = cell.isWidePostsBackground() ? reactionsBubbleWidth : cell.backgroundWidth;
+                if (!cell.isTimeHidden() && !cell.isCompactTimeInName() && cell.reactionsLayoutInBubble.lastLineX + timeMore >= widthForTime) {
                     cell.reactionsLayoutInBubble.totalHeight += dp(12);
                     cell.reactionsLayoutInBubble.positionOffsetY -= dp(12);
                 }
@@ -119,12 +121,14 @@ class ChatMessageAudio {
             cell.namesOffset -= dp(1);
         }
         if (!cell.reactionsLayoutInBubble.isSmall) {
-            cell.reactionsLayoutInBubble.measure(maxWidth - dp(messageObject.isOutOwner() ? 32 : 24), Gravity.LEFT);
+            int reactionsBubbleWidth = cell.isWidePostsBackground() ? cell.getWidePostsBubbleWidth() : maxWidth;
+            cell.reactionsLayoutInBubble.measure(reactionsBubbleWidth - dp(messageObject.isOutOwner() ? 32 : 24), Gravity.LEFT);
             if (!cell.reactionsLayoutInBubble.isEmpty) {
                 cell.reactionsLayoutInBubble.totalHeight = cell.reactionsLayoutInBubble.height + dp(12);
                 cell.measureTime(messageObject);
-                cell.backgroundWidth = Math.max(cell.backgroundWidth, Math.min(maxWidth, cell.reactionsLayoutInBubble.width + dp(messageObject.isOutOwner() ? 32 : 24)));
-                if (!cell.isTimeHidden() && cell.reactionsLayoutInBubble.lastLineX + cell.timeWidth + dp(messageObject.isOutOwner() ? 47 : 24) > cell.backgroundWidth) {
+                cell.backgroundWidth = Math.max(cell.backgroundWidth, Math.min(reactionsBubbleWidth, cell.reactionsLayoutInBubble.width + dp(messageObject.isOutOwner() ? 32 : 24)));
+                int widthForTime = cell.isWidePostsBackground() ? reactionsBubbleWidth : cell.backgroundWidth;
+                if (!cell.isTimeHidden() && cell.reactionsLayoutInBubble.lastLineX + cell.timeWidth + dp(messageObject.isOutOwner() ? 47 : 24) > widthForTime) {
                     cell.reactionsLayoutInBubble.totalHeight += dp(12);
                     cell.reactionsLayoutInBubble.positionOffsetY -= dp(12);
                 }
