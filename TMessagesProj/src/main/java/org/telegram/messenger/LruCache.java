@@ -25,6 +25,7 @@ import java.util.Set;
 public class LruCache<T> {
     private final LinkedHashMap<String, T> map;
     private final LinkedHashMap<String, ArrayList<String>> mapFilters;
+    private final HashMap<String, Integer> entrySizes = new HashMap<>();
 
     /** Size of this cache in units. Not necessarily the number of elements. */
     private int size;
@@ -93,10 +94,12 @@ public class LruCache<T> {
 
         T previous;
         synchronized (this) {
-            size += safeSizeOf(key, value);
+            final int valueSize = safeSizeOf(key, value);
+            size += valueSize;
             previous = map.put(key, value);
+            final Integer previousSize = entrySizes.put(key, valueSize);
             if (previous != null) {
-                size -= safeSizeOf(key, previous);
+                size -= previousSize != null ? previousSize : safeSizeOf(key, previous);
             }
 
             String[] args = key.split("@");
@@ -138,7 +141,8 @@ public class LruCache<T> {
                     continue;
                 }
                 T value = entry.getValue();
-                size -= safeSizeOf(key, value);
+                final Integer entrySize = entrySizes.remove(key);
+                size -= entrySize != null ? entrySize : safeSizeOf(key, value);
                 iterator.remove();
 
                 String[] args = key.split("@");
@@ -171,7 +175,8 @@ public class LruCache<T> {
         synchronized (this) {
             previous = map.remove(key);
             if (previous != null) {
-                size -= safeSizeOf(key, previous);
+                final Integer entrySize = entrySizes.remove(key);
+                size -= entrySize != null ? entrySize : safeSizeOf(key, previous);
 
                 String[] args = key.split("@");
                 if (args.length > 1) {

@@ -397,6 +397,9 @@ public class GlassEngine {
     }
 
     private void onPostDraw() {
+        if (rootView == null) {
+            return;
+        }
         Trace.beginSection("G.CheckPositions");
         hasInvalidatedDrawables = false;
         final boolean hasInvalidatedPositionsOrVisibility = checkDrawablePositionsIfNeeded();
@@ -494,6 +497,9 @@ public class GlassEngine {
     private final GlassPositionsArray output = new GlassPositionsArray();
 
     private boolean checkDrawablePositionsIfNeeded() {
+        if (rootView == null) {
+            return false;
+        }
         boolean hasInvalidatedPositionsOrVisibility = false;
 
         final int W = rootView.getWidth();

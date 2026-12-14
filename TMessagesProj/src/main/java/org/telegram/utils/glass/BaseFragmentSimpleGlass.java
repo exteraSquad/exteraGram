@@ -321,8 +321,18 @@ public class BaseFragmentSimpleGlass {
         this.capture = capture;
     }
 
+    public void clearViews() {
+        contentView = null;
+        clipView = null;
+        capture = null;
+        if (glassCaptureSourceCanvas != null) {
+            glassCaptureSourceCanvas.setCapture(null);
+            glassCaptureSourceCanvas.setRootView(null);
+        }
+    }
+
     private void invalidate(int flags) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || glassCaptureSourceCanvas == null || !captureIgnoresBlurSetting && !GlassEngine.getCurrentGlassSettings().isBlurEnabled) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || glassCaptureSourceCanvas == null || contentView == null || capture == null || !captureIgnoresBlurSetting && !GlassEngine.getCurrentGlassSettings().isBlurEnabled) {
             return;
         }
 

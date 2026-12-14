@@ -205,6 +205,10 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     // Each list's reads (For you feed, Added added, the search's search), and the action timed until the user is back.
     private final FeedReports.Reads[] reads = new FeedReports.Reads[3];
     private final Runnable telemetryTick = this::telemetryTick;
+    private final Runnable applyImeHeightRunnable = () -> {
+        WindowAnimatedInsetsProvider provider = LaunchActivity.instance != null ? LaunchActivity.instance.getRootAnimatedInsetsListener() : null;
+        if (provider == null || !provider.hasActiveAnimations()) setImeHeight(targetImeHeight);
+    };
     private final FeedTelemetry.Timed timed = FeedReports.timed(currentAccount);
     private String timedLink;
     private boolean wasSelected;
@@ -315,7 +319,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         shownTab = NewsSettings.isOpenAdded(currentAccount) ? 1 : 0;
         NewsSettings.load(currentAccount);
         for (int i = 0; i < reads.length; i++) reads[i] = new FeedReports.Reads(currentAccount, surface(i));
-        AndroidUtilities.runOnUIThread(telemetryTick, 100);
+        if (isStandalone()) scheduleTelemetryTick();
         FeedReports.resume(currentAccount);
         return true;
     }
@@ -479,11 +483,12 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             targetImeHeight = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
             view.setPadding(system.left, view.getPaddingTop(), system.right, 0);
             updateInterestsButton(false);
-            // Keyboard animations deliver intermediate heights; without one, jump to the final value.
-            view.post(() -> {
-                WindowAnimatedInsetsProvider provider = LaunchActivity.instance != null ? LaunchActivity.instance.getRootAnimatedInsetsListener() : null;
-                if (provider == null || !provider.hasActiveAnimations()) setImeHeight(targetImeHeight);
-            });
+            view.removeCallbacks(applyImeHeightRunnable);
+            if (view.isAttachedToWindow()) {
+                view.post(applyImeHeightRunnable);
+            } else {
+                setImeHeight(targetImeHeight);
+            }
             return WindowInsetsCompat.CONSUMED;
         });
         ThemeBind.backgroundColor(root, MonetUtils.dialogsBackgroundKey(), getResourceProvider());
@@ -1028,6 +1033,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         if (searchResultsVisible == visible) return;
         searchResultsVisible = visible;
         UniversalRecyclerView results = feeds[SEARCH].list;
+        if (pager == null || results == null) return;
         animateVisible(pager, !visible, 1f);
         animateVisible(results, visible, 1f);
         if (visible) results.scrollToPosition(0);
@@ -1317,6 +1323,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     }
 
     @Override public void onParentTabAppear() {
+        scheduleTelemetryTick();
         checkFontSize();
         // [NEWS-FIRST] News and Chats are swiped between: the feed stays exactly where it was (no cascade of its rows, no
         // interests block coming back) unless it loads something new.
@@ -1327,6 +1334,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
 
     @Override public void onResume() {
         super.onResume();
+        scheduleTelemetryTick();
         showMainTabsAfterScroll();
         if (parentLayout == null || !parentLayout.isInPreviewMode()) hidePreviewBlur();
         checkFontSize();
@@ -2381,13 +2389,73 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         return -1;
     }
 
+    private void clearViewState() {
+        if (fragmentView != null) {
+            fragmentView.removeCallbacks(applyImeHeightRunnable);
+        }
+        if (LaunchActivity.instance != null) {
+            LaunchActivity.instance.getRootAnimatedInsetsListener().unsubscribeFromWindowInsetsAnimation(this);
+        }
+        if (searchRunnable != null) {
+            AndroidUtilities.cancelRunOnUIThread(searchRunnable);
+            searchRunnable = null;
+        }
+        if (searchFieldAnimator != null) {
+            searchFieldAnimator.cancel();
+            searchFieldAnimator = null;
+        }
+        hidePreviewBlur();
+        previewBlur = null;
+        if (settingsHint != null) {
+            settingsHint.hide();
+            settingsHint = null;
+        }
+        if (saveInterestsPill != null) {
+            saveInterestsPill.animate().cancel();
+        }
+        pager = null;
+        tabs = null;
+        searchField = null;
+        saveInterestsPill = null;
+        saveInterestsButton = null;
+        saveInterestsPillVisible = null;
+        headerFade = null;
+        modeToggle = null;
+        headerOther = null;
+        headerMenu = null;
+        whiteIslandFactory = null;
+        whiteIslandSource = null;
+        saveInterestsBlurSource = null;
+        for (FeedState state : feeds) {
+            state.bound = false;
+            state.list = null;
+            state.scrollHelper = null;
+            state.refreshLayout = null;
+            if (state.newPostsPill != null) {
+                state.newPostsPill.animate().cancel();
+            }
+            state.newPostsPillContainer = null;
+            state.newPostsPill = null;
+            state.newPostsContent = null;
+            state.newPostsArrow = null;
+            state.newPostsText = null;
+            state.newPostsPillVisible = null;
+            state.emptyView = null;
+            state.loadingView = null;
+        }
+    }
+
+    @Override public void clearViews() {
+        clearViewState();
+        super.clearViews();
+    }
+
     @Override public void onFragmentDestroy() {
         for (Prefetch prefetch : prefetches.values()) {
             prefetch.cancelled = true;
             getFileLoader().cancelLoadFile(prefetch.size);
         }
         prefetches.clear();
-        hidePreviewBlur(); // News dropped under its preview (news_feed turned off): the tab bar comes back
         destroyed = true;
         cancelPostComments();
         AndroidUtilities.cancelRunOnUIThread(telemetryTick);
@@ -2396,10 +2464,6 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         mode.cancel();
         for (MorphValue value : rowModes.values()) value.cancel();
         for (MorphValue value : showMore.values()) value.cancel();
-        if (LaunchActivity.instance != null) {
-            LaunchActivity.instance.getRootAnimatedInsetsListener().unsubscribeFromWindowInsetsAnimation(this);
-        }
-        if (searchRunnable != null) AndroidUtilities.cancelRunOnUIThread(searchRunnable);
         getNotificationCenter().removeObserver(this, NotificationCenter.channelNewsUpdated);
         getNotificationCenter().removeObserver(this, NotificationCenter.didReceiveNewMessages);
         getNotificationCenter().removeObserver(this, NotificationCenter.didUpdateReactions);
@@ -2409,24 +2473,13 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         getNotificationCenter().removeObserver(this, NotificationCenter.newsFeedRead);
         getNotificationCenter().removeObserver(this, NotificationCenter.dialogsNeedReload);
         Bulletin.removeDelegate(this);
+        clearViewState();
         super.onFragmentDestroy();
         for (FeedState state : feeds) {
             if (state.readRunnable != null) {
                 AndroidUtilities.cancelRunOnUIThread(state.readRunnable);
                 state.readRunnable.run();
             }
-            state.bound = false;
-            state.list = null;
-            state.scrollHelper = null;
-            state.refreshLayout = null;
-            state.newPostsPillContainer = null;
-            state.newPostsPill = null;
-            state.newPostsContent = null;
-            state.newPostsArrow = null;
-            state.newPostsText = null;
-            state.newPostsPillVisible = null;
-            state.emptyView = null;
-            state.loadingView = null;
         }
     }
 
@@ -3453,7 +3506,14 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
      * again after the action began and left; its media viewer closed (whatever covers News next); News no longer the
      * selected tab.
      */
+    private void scheduleTelemetryTick() {
+        if (destroyed) return;
+        AndroidUtilities.cancelRunOnUIThread(telemetryTick);
+        AndroidUtilities.runOnUIThread(telemetryTick, 100);
+    }
+
     private void telemetryTick() {
+        if (destroyed) return;
         MainTabsActivity tabs = null;
         if (getParentLayout() != null) for (BaseFragment f : getParentLayout().getFragmentStack()) if (f instanceof MainTabsActivity) tabs = (MainTabsActivity) f;
         boolean standalone = isStandalone();
@@ -3471,11 +3531,15 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             boolean on = visible && FeedReports.isHalfOnScreen(feeds[page].list);
             counting |= on;
             if (on) markAdsViewed(page);
-            updateReads(page);
+            if (feeds[page].list != null) {
+                updateReads(page);
+            }
             reads[page].tracker.setActive(on);
             reads[page].tracker.tick();
         }
-        AndroidUtilities.runOnUIThread(telemetryTick, counting || active ? 100 : 400);
+        if (counting || active || wasSelected || timed.event != null) {
+            AndroidUtilities.runOnUIThread(telemetryTick, counting || active ? 100 : 400);
+        }
     }
 
     /**
