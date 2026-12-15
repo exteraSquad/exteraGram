@@ -8716,7 +8716,8 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
             }
             if (info != null) {
-                if (fullUsers.get(user.id) == null) {
+                TLRPC.UserFull existing = fullUsers.get(user.id);
+                if (existing == null) {
                     fullUsers.put(user.id, info);
                     getTranslateController().updateDialogFull(user.id);
                     StarsController.getInstance(currentAccount).invalidateProfileGifts(info);
@@ -8733,8 +8734,9 @@ public class MessagesController extends BaseController implements NotificationCe
                             getNotificationCenter().postNotificationName(NotificationCenter.blockedUsersDidLoad);
                         }
                     }
+                    existing = info;
                 }
-                getNotificationCenter().postNotificationName(NotificationCenter.userInfoDidLoad, user.id, info);
+                getNotificationCenter().postNotificationName(NotificationCenter.userInfoDidLoad, user.id, existing);
             }
             if (pinnedMessages != null) {
                 getNotificationCenter().postNotificationName(NotificationCenter.pinnedInfoDidLoad, user.id, pinnedMessages, pinnedMessagesMap, totalPinnedCount, pinnedEndReached);
@@ -19310,6 +19312,15 @@ public class MessagesController extends BaseController implements NotificationCe
                         }
                         getNotificationCenter().postNotificationName(NotificationCenter.userInfoDidLoad, peerId, userFull);
                         getMessagesStorage().updateUserInfo(userFull, false);
+                    } else if (message.action instanceof TLRPC.TL_messageActionNoForwardsToggle && peerId > 0) {
+                        int loadedIdx = loadedFullUsers.indexOfKey(peerId);
+                        if (loadedIdx >= 0) {
+                            loadedFullUsers.removeAt(loadedIdx);
+                        }
+                        TLRPC.User user = getUser(peerId);
+                        if (user != null) {
+                            loadFullUser(user, 0, true);
+                        }
                     }
                 }
             }

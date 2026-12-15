@@ -3472,6 +3472,9 @@ public class ChatActivity extends BaseFragment implements
             checkGroupCallJoin(false);
             gotChatInfo();
         } else if (currentUser != null) {
+            if (userInfo == null) {
+                userInfo = getMessagesController().getUserFull(currentUser.id);
+            }
             if (chatMode != MODE_PINNED) {
                 getMessagesController().loadUserInfo(currentUser, true, classGuid, startLoadFromMessageId);
             }
@@ -25059,6 +25062,7 @@ public class ChatActivity extends BaseFragment implements
                 if (flagSecure != null) {
                     flagSecure.invalidate();
                 }
+                updateActionModeNoForwards();
             }
             if (currentUser != null && UserObject.isBotForum(currentUser)) {
                 final TLRPC.User user = getMessagesController().getUser(currentUser.id);
@@ -27195,6 +27199,7 @@ public class ChatActivity extends BaseFragment implements
                 if (flagSecure != null) {
                     flagSecure.invalidate();
                 }
+                updateActionModeNoForwards();
             }
         } else if (id == NotificationCenter.didSetNewWallpapper) {
             if (fragmentView != null) {
@@ -51861,7 +51866,40 @@ public class ChatActivity extends BaseFragment implements
     public boolean isPeerNoForwards() {
         return currentChat != null ?
             getMessagesController().isChatNoForwards(currentChat) :
-            getMessagesController().isUserNoForwards(userInfo);
+            getMessagesController().isUserNoForwards(userInfo != null ? userInfo : (currentUser != null ? getMessagesController().getUserFull(currentUser.id) : null));
+    }
+
+    private void updateActionModeNoForwards() {
+        if (actionBar == null || !actionBar.isActionModeShowed() || isReport()) {
+            return;
+        }
+        cantForwardMessagesCount = 0;
+        canForwardMessagesCount = 0;
+        canSaveMusicCount = 0;
+        canSaveDocumentsCount = 0;
+        cantSaveMessagesCount = 0;
+        boolean noforwards = isPeerNoForwards();
+        for (int a = 0; a < 2; a++) {
+            for (int b = 0; b < selectedMessagesIds[a].size(); b++) {
+                MessageObject messageObject = selectedMessagesIds[a].valueAt(b);
+                if (messageObject == null) {
+                    continue;
+                }
+                if (chatMode == MODE_SCHEDULED || !messageObject.canForwardMessage() || noforwards) {
+                    cantForwardMessagesCount++;
+                } else {
+                    canForwardMessagesCount++;
+                }
+                if (messageObject.isMusic() && canSaveSelectedMessage(messageObject)) {
+                    canSaveMusicCount++;
+                } else if ((messageObject.isDocument() || messageObject.isVoice()) && canSaveSelectedMessage(messageObject)) {
+                    canSaveDocumentsCount++;
+                } else {
+                    cantSaveMessagesCount++;
+                }
+            }
+        }
+        addToSelectedMessages(null, false, true);
     }
 
     private PollAddOptionFieldLayout pollAddOptionFieldLayout;
