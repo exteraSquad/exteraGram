@@ -20035,9 +20035,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             }
             Interpolator interpolator = checkBoxVisible ? CubicBezierInterpolator.EASE_OUT : CubicBezierInterpolator.EASE_IN;
             checkBoxTranslation = (int) Math.ceil(interpolator.getInterpolation(checkBoxAnimationProgress) * dp(35));
-            if (currentMessageObject.type == MessageObject.TYPE_ARTICLE && getCurrentBackgroundRight() + dp(35) > getWidth())
-                checkBoxTranslation = 0;
-            if (!currentMessageObject.isOutOwner() || currentMessageObject.hasWideCode) {
+            if (!currentMessageObject.isOutOwner() || currentMessageObject.hasWideCode || (currentMessageObject.type == MessageObject.TYPE_ARTICLE && getWidth() > 0 && getWidth() - backgroundWidth < dp(35))) {
                 updateTranslation();
             }
 
@@ -26012,7 +26010,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             return;
         }
         float tx = slidingOffsetX + animationOffsetX;
-        if ((!currentMessageObject.isOutOwner() || currentMessageObject.hasWideCode) && !widePosts) {
+        if ((!currentMessageObject.isOutOwner() || currentMessageObject.hasWideCode || (currentMessageObject.type == MessageObject.TYPE_ARTICLE && getWidth() > 0 && getWidth() - backgroundWidth < dp(35))) && !widePosts) {
             tx += checkBoxTranslation;
         }
         if (isCompactLayout()) {
@@ -26029,8 +26027,6 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             if (update && (checkBoxVisible || checkBoxAnimationInProgress)) {
                 Interpolator interpolator = checkBoxVisible ? CubicBezierInterpolator.EASE_OUT : CubicBezierInterpolator.EASE_IN;
                 checkBoxTranslation = (int) Math.ceil(interpolator.getInterpolation(checkBoxAnimationProgress) * dp(35));
-                if (currentMessageObject.type == MessageObject.TYPE_ARTICLE && getCurrentBackgroundRight() + dp(35) > getWidth())
-                    checkBoxTranslation = 0;
             }
             if (!widePosts) {
                 tx += checkBoxTranslation;
