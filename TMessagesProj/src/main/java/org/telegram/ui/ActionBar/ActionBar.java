@@ -2325,10 +2325,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 ellipsizeSpanAnimator.removeView(titleTextView[0]);
             }
         } else if (titleTextView[0] != null) {
-            titleTextView[0].animate().cancel();
-            if (titleTextView[1] != null) {
-                titleTextView[1].animate().cancel();
-            }
+            cancelPendingTitleAnimation();
             if (titleTextView[1] == null) {
                 createTitleTextView(1);
             }
@@ -2343,8 +2340,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 ellipsizeSpanAnimator.addView(titleTextView[1]);
             }
             overlayTitleAnimationInProgress = true;
-            // the new title keeps the alpha the title had, e.g. hidden under the topics opened in the side panel
-            final float titleAlpha = adaptiveBackgroundHideTitle ? adaptive_titleAlpha() : titleTextView[0].getAlpha();
+            final float titleAlpha = adaptiveBackgroundHideTitle ? adaptive_titleAlpha() : 1f;
             SimpleTextView tmp = titleTextView[1];
             titleTextView[1] = titleTextView[0];
             titleTextView[0] = tmp;
@@ -2578,13 +2574,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             }
             subtitleTextView.animate().alpha(fromBottom ? 0 : 1f).setDuration(220).start();
         }
-        if (titleTextView[1] != null) {
-            if (titleTextView[1].getParent() != null) {
-                ViewGroup viewGroup = (ViewGroup) titleTextView[1].getParent();
-                viewGroup.removeView(titleTextView[1]);
-            }
-            titleTextView[1] = null;
-        }
+        cancelPendingTitleAnimation();
         titleTextView[1] = titleTextView[0];
         titleTextView[0] = null;
         setTitle(title);
@@ -2627,6 +2617,33 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         requestLayout();
     }
 
+    private void cancelPendingTitleAnimation() {
+        if (titleAnimator != null) {
+            titleAnimator.cancel();
+            titleAnimator = null;
+        }
+        if (titleTextView[1] != null) {
+            titleTextView[1].animate().setListener(null).cancel();
+            if (titleTextView[1].getParent() != null) {
+                ViewGroup viewGroup = (ViewGroup) titleTextView[1].getParent();
+                viewGroup.removeView(titleTextView[1]);
+            }
+            ellipsizeSpanAnimator.removeView(titleTextView[1]);
+            titleTextView[1] = null;
+        }
+        if (overlayTitleAnimationInProgress) {
+            overlayTitleAnimationInProgress = false;
+            if (overlayTitleToSet[0] == null) {
+                lastOverlayTitle = null;
+                titleOverlayShown = false;
+            }
+        }
+        if (titleTextView[0] != null) {
+            titleTextView[0].animate().setListener(null).cancel();
+        }
+        titleAnimationRunning = false;
+    }
+
     private AnimatorSet titleAnimator;
 
     // TODO: rework with gesture progress
@@ -2636,18 +2653,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             return;
         }
 
-        if (titleTextView[1] != null) {
-            if (titleTextView[1].getParent() != null) {
-                ViewGroup viewGroup = (ViewGroup) titleTextView[1].getParent();
-                viewGroup.removeView(titleTextView[1]);
-            }
-            titleTextView[1] = null;
-        }
-
-        if (titleAnimator != null) {
-            titleAnimator.cancel();
-            titleAnimator = null;
-        }
+        cancelPendingTitleAnimation();
 
         titleTextView[1] = titleTextView[0];
         titleTextView[0] = null;

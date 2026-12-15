@@ -5793,12 +5793,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     fragmentView.invalidate();
                 }
 
-                if (actionBar.getTitleTextView() != null) {
-                    actionBar.getTitleTextView().setAlpha(1f - progress);
-                    if (actionBar.getTitleTextView().getAlpha() > 0) {
-                        actionBar.getTitleTextView().setVisibility(View.VISIBLE);
-                    }
-                }
                 if (actionBar.getBackButton() != null) {
                     actionBar.getBackButton().setAlpha(progress == 1f ? 0f : 1f);
                 }
