@@ -725,13 +725,7 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView implements T
 
         isOpen = open;
 
-        setPadding(dp(isOpen ? 0 : 6), getPaddingTop(), dp(isOpen ? 0 : 6), getPaddingBottom());
         invalidate();
-        if (!fitsItems) {
-            prevRect.set(rect);
-            rectT.force(0);
-            left.force(dp(isOpen ? 6 : -6));
-        }
         checkBoundsAndClipping();
     }
 

@@ -3683,7 +3683,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 actionModeBackground.setPadding(dp(6.666f));
                 actionModeLayout.setBackground(actionModeBackground);
                 actionModeLayout.setPadding(dp(8), 0, dp(8), 0);
-                addView(actionModeLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 50, Gravity.LEFT | Gravity.TOP));
+                addView(actionModeLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 50, Gravity.LEFT | Gravity.TOP, GlassUiHelper.SIDE_PADDING_DP - TABS_GLASS_INSET_DP, 0, GlassUiHelper.SIDE_PADDING_DP - TABS_GLASS_INSET_DP, 0));
             }
             applyTopPanelOffset();
         }
