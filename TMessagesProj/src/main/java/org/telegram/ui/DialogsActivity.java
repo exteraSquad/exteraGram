@@ -3347,15 +3347,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         return Math.round(additionFloatingButtonOffset * animatorBottomTabsOffset.getFloatValue());
     }
 
-    private int getCurrentUndoViewOffset() {
-        int offset = hasMainTabs && BottomNavigationBar.visible() ? dp(MainTabsUiHelper.getTabsViewHeightDp()) : 0;
-        return Math.round(offset * animatorBottomTabsOffset.getFloatValue());
+    private int getUndoViewBottomMargin() {
+        return dp(8) + navigationBarHeight + getCurrentBottomTabsOffset();
     }
 
-    private void applyBottomTabsOffset() {
+    private void updateUndoViewsBottomMargin() {
+        final int bottomMargin = getUndoViewBottomMargin();
         for (UndoView undo : undoView) {
             if (undo != null) {
-                final int bottomMargin = navigationBarHeight + getCurrentUndoViewOffset();
                 ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) undo.getLayoutParams();
                 if (lp != null && lp.bottomMargin != bottomMargin) {
                     lp.bottomMargin = bottomMargin;
@@ -3363,6 +3362,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }
             }
         }
+    }
+
+    private void applyBottomTabsOffset() {
+        updateUndoViewsBottomMargin();
         updateFloatingButtonOffset();
 
         final Bulletin bulletin = Bulletin.getVisibleBulletin();
@@ -10908,8 +10911,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }
             };
 
-            FrameLayout.LayoutParams lp = LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM | Gravity.LEFT, 8, 0, 8, 8);
-            lp.bottomMargin += navigationBarHeight + getCurrentUndoViewOffset();
+            FrameLayout.LayoutParams lp = LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM | Gravity.LEFT, 8, 0, 8, 0);
+            lp.bottomMargin = getUndoViewBottomMargin();
             ((ContentView) fragmentView).addView(undoView[a], ++undoViewIndex, lp);
         }
     }
@@ -14347,17 +14350,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         updateFloatingButtonOffset();
 
-        ViewGroup.MarginLayoutParams lp;
-        for (UndoView undoView : undoView) {
-            if (undoView != null) {
-                final int bottomMargin = navigationBarHeight + getCurrentUndoViewOffset();
-                lp = (ViewGroup.MarginLayoutParams) undoView.getLayoutParams();
-                if (lp != null && lp.bottomMargin != bottomMargin) {
-                    lp.bottomMargin = bottomMargin;
-                    undoView.setLayoutParams(lp);
-                }
-            }
-        }
+        updateUndoViewsBottomMargin();
 
         if (rightSlidingDialogContainer != null) {
             ViewCompat.dispatchApplyWindowInsets(rightSlidingDialogContainer, insets);
@@ -14812,7 +14805,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private int calculateBulletinBottomOffset() {
         int offset = calculateListViewPaddingBottom();
         if (BottomNavigationBar.floating()) {
-            offset += getCurrentUndoViewOffset() - getListViewFloatingTabsPadding();
+            int floatingPadding = getListViewFloatingTabsPadding();
+            offset += Math.round(floatingPadding * animatorBottomTabsOffset.getFloatValue()) - floatingPadding;
         }
         return offset;
     }
