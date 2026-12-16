@@ -5040,6 +5040,10 @@ public class ChatActivityEnterView extends FrameLayout implements
 
             @Override
             public void setAlpha(float alpha) {
+                if (alpha <= 0f && getAlpha() > 0f) {
+                    cancelLongPress();
+                    setPressed(false);
+                }
                 super.setAlpha(alpha);
                 updateAttachButtonTranslationX();
             }
@@ -7447,6 +7451,9 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     private boolean onSendLongClick(View view) {
         if (isInScheduleMode() || parentFragment != null && parentFragment.getChatMode() == ChatActivity.MODE_QUICK_REPLIES || animatorEphemeralMessageVisibility.getValue()) {
+            return false;
+        }
+        if (view == sendButton && (sendButton.getAlpha() <= 0f || runningAnimation != null && runningAnimationType >= 2)) {
             return false;
         }
 
