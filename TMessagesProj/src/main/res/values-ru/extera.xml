@@ -1560,4 +1560,9 @@
     <string name="DeleteMyMessagesDeleted_few">Удалено **%1$d** сообщения.</string>
     <string name="DeleteMyMessagesDeleted_many">Удалено **%1$d** сообщений.</string>
     <string name="DeleteMyMessagesDeleted_other">Удалено **%1$d** сообщения.</string>
+    <string name="EmojiPickerMediaSize">Размер медиа</string>
+    <string name="EmojiPickerSizeSmall">Мелкий</string>
+    <string name="EmojiPickerSizeDefault">Обычный</string>
+    <string name="EmojiPickerSizeLarge">Крупный</string>
+    <string name="EmojiPickerPinchHint">Сводите и разводите два пальца, чтобы менять размер.</string>
 </resources>

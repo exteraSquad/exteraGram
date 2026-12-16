@@ -129,6 +129,10 @@ public class StickerEmojiCell extends FrameLayout implements NotificationCenter.
         setFocusable(true);
     }
 
+    protected int getStickerImageSize() {
+        return dp(STICKER_SIZE);
+    }
+
     public TLRPC.Document getSticker() {
         return sticker;
     }
@@ -459,7 +463,7 @@ public class StickerEmojiCell extends FrameLayout implements NotificationCenter.
             }
             view.invalidate();
         }
-        int size = Math.min(AndroidUtilities.dp(STICKER_SIZE), Math.min(getMeasuredHeight(), getMeasuredWidth()));
+        int size = Math.min(getStickerImageSize(), Math.min(getMeasuredHeight(), getMeasuredWidth()));
         int cX = getMeasuredWidth() >> 1;
         int cY = getMeasuredHeight() >> 1;
         imageView.setImageCoords(cX - size / 2f, cY - size / 2f, size, size);

@@ -1611,4 +1611,9 @@
     <string name="MessageExportStickerToSavedMessages">Sticker sent to **Saved Messages**.</string>
     <string name="MessageExportStickerToUser">Sticker sent to **%1$s**.</string>
     <string name="MessageExportStickerToChats">Sticker sent to **%1$s**.</string>
+    <string name="EmojiPickerMediaSize">Media size</string>
+    <string name="EmojiPickerSizeSmall">Small</string>
+    <string name="EmojiPickerSizeDefault">Default</string>
+    <string name="EmojiPickerSizeLarge">Large</string>
+    <string name="EmojiPickerPinchHint">You can also pinch with two fingers to resize.</string>
 </resources>

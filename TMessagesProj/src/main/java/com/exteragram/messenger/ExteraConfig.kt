@@ -374,6 +374,9 @@ var sendReadingStats by BooleanPref(false)
 
 // Chats
 var stickerSize by FloatPref(12.0f, 4f..20f)
+var stickerPickerDensity by IntegerPref(1, 0..2)
+var emojiPickerDensity by IntegerPref(1, 0..2)
+var gifPickerDensity by IntegerPref(1, 0..2)
 var stickerTimeMode by EnumPref(StickerTimeMode.DEFAULT)
 var replyColors by BooleanPref(true)
 var replyEmoji by BooleanPref(true)
