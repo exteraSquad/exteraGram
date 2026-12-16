@@ -157,7 +157,7 @@ public final class MessageExportCheck {
             return;
         }
         if (message.isOutOwner()) {
-            addPastEdge(issues, "keyboard left", cell.getWidthForButtons() + dp(10) - cell.getLeft() - cell.getMeasuredWidth());
+            addPastEdge(issues, "keyboard left", cell.getWidthForButtons() + dp(11) - cell.getLeft() - cell.getMeasuredWidth());
         } else if (!message.isVoice() && !message.isRoundVideo()) {
             addPastEdge(issues, "keyboard right", cell.getLeft() + cell.getBoundsRight() - cardWidth);
         }

@@ -77,8 +77,15 @@ class ChatMessageBotButtons {
         int botButtonsBackgroundWidth = cell.isWidePostsBackground() && !groupedMedia
                 ? cell.getWidePostsBubbleWidth()
                 : cell.backgroundWidth;
-        cell.widthForButtons = botButtonsBackgroundWidth - dp(cell.mediaBackground ? 0 : 9);
-        boolean fullWidth = false;
+        int bubbleWidth;
+        if (cell.mediaBackground) {
+            bubbleWidth = botButtonsBackgroundWidth - dp(2) * 2;
+        } else if (cell.drawPinnedBottom) {
+            bubbleWidth = botButtonsBackgroundWidth - dp(3) - dp(6) - dp(2) * 2;
+        } else {
+            bubbleWidth = botButtonsBackgroundWidth - dp(3) - dp(8) - dp(2);
+        }
+        cell.widthForButtons = bubbleWidth;
         if (messageObject.wantedBotKeyboardWidth > cell.widthForButtons) {
             int maxButtonWidth = -dp(10 + (cell.isSideMenued ? ChatActivity.SIDE_MENU_WIDTH : drawAvatar ? 52 : 0));
             if (AndroidUtilities.isTablet()) {
@@ -86,16 +93,13 @@ class ChatMessageBotButtons {
             } else {
                 maxButtonWidth += Math.min(cell.getParentWidth(), AndroidUtilities.displaySize.y) - dp(5);
             }
-            cell.widthForButtons = Math.max(botButtonsBackgroundWidth, Math.min(messageObject.wantedBotKeyboardWidth, maxButtonWidth));
+            cell.widthForButtons = Math.max(bubbleWidth, Math.min(messageObject.wantedBotKeyboardWidth, maxButtonWidth));
         }
         if (cell.isCompactLayout()) {
-            // compact: under bare media the buttons match the media, otherwise they span the text width
-            // buttons fill widthForButtons minus 2dp, so add it back to end exactly at the target edge
-            cell.widthForButtons = (cell.mediaBackground ? cell.backgroundWidth - dp(8) : cell.getCompactContentWidth()) + dp(2);
+            cell.widthForButtons = cell.mediaBackground ? cell.backgroundWidth - dp(8) : cell.getCompactContentWidth();
         }
-        cell.widthForButtons = cell.limitBotButtonsWidth(cell.widthForButtons);
+        cell.widthForButtons = Math.max(1, cell.limitBotButtonsWidth(cell.widthForButtons));
 
-        int maxButtonsWidth = 0;
         HashMap<String, BotButton> oldByData = new HashMap<>(buttonsByData);
         HashMap<String, BotButton> oldByPosition;
         if (messageObject.botButtonsLayout != null && buttonsLayout != null && buttonsLayout.equals(messageObject.botButtonsLayout.toString())) {
@@ -114,7 +118,8 @@ class ChatMessageBotButtons {
                 if (buttonsCount == 0) {
                     continue;
                 }
-                int buttonWidth = (cell.widthForButtons - dp(5) * (buttonsCount - 1) - dp(2)) / buttonsCount;
+                float gap = dp(5);
+                float buttonWidth = (cell.widthForButtons - gap * (buttonsCount - 1)) / buttonsCount;
                 for (int column = 0; column < buttonsCount; column++) {
                     BotInlineKeyboard.Button inlineButton = inlineButtons.getButton(row, column);
                     BotButton botButton = new BotButton(cell::invalidateOutbounds);
@@ -161,9 +166,9 @@ class ChatMessageBotButtons {
                     }
                     buttonsByData.put(key, botButton);
                     buttonsByPosition.put(position, botButton);
-                    botButton.x = (float) column * (buttonWidth + dp(5)) / cell.widthForButtons;
+                    botButton.x = column * (buttonWidth + gap) / cell.widthForButtons;
                     botButton.y = row * dp(44 + 4) + dp(2.5f) + separatorsHeight;
-                    botButton.width = (float) buttonWidth / cell.widthForButtons;
+                    botButton.width = column == buttonsCount - 1 ? 1f - botButton.x : buttonWidth / cell.widthForButtons;
                     botButton.height = dp(44);
                     if (column == 0) {
                         botButton.positionFlags |= MessageObject.POSITION_FLAG_LEFT;
@@ -211,9 +216,6 @@ class ChatMessageBotButtons {
                         botButton.title = new Text(buttonText, buttonPaint);
                     }
                     cell.botButtons.add(botButton);
-                    if (column == buttonsCount - 1) {
-                        maxButtonsWidth = Math.max(maxButtonsWidth, (int) (botButton.x * cell.widthForButtons) + (int) (botButton.width * cell.widthForButtons));
-                    }
                     final TL_keyboard.TL_inlineButtonTypeUrl buttonTypeUrl = TLKeyboardHelper.getType(botButton.button, TL_keyboard.TL_inlineButtonTypeUrl.class);
                     if (messageObject.isFromUser() && buttonTypeUrl != null) {
                         try {
@@ -235,17 +237,33 @@ class ChatMessageBotButtons {
                     botButton.isSeparator = true;
                     botButton.y = row * dp(44 + 4) + dp(2.5f) + separatorsHeight + dp(44 + 5);
                     botButton.height = dp(2);
-                    botButton.width = (float) (cell.widthForButtons - dp(2)) / cell.widthForButtons;;
+                    botButton.width = 1f;
                     cell.botButtons.add(botButton);
 
                     separatorsHeight += separatorHeight;
                 }
             }
         }
-        if (!cell.isCompactLayout()) {
-            // button positions are fractions of the width they were laid out in; shrinking it would pull the right edge in
-            cell.widthForButtons = maxButtonsWidth;
+    }
+
+    static int getButtonsLeft(ChatMessageCell cell, int widthForButtons) {
+        if (cell.currentMessageObject != null && cell.currentMessageObject.isOutOwner()) {
+            return cell.getMeasuredWidth() - widthForButtons - getOutRightInset(cell);
         }
+        if (cell.isCompactLayout()) {
+            return cell.getCompactLeft();
+        }
+        return cell.backgroundDrawableLeft + dp(cell.mediaBackground || cell.drawPinnedBottom ? 2 : 8);
+    }
+
+    static int getOutRightInset(ChatMessageCell cell) {
+        if (cell.mediaBackground) {
+            return dp(9) + dp(2);
+        }
+        if (cell.drawPinnedBottom) {
+            return dp(3) + dp(6) + dp(2);
+        }
+        return dp(3) + dp(8);
     }
 
     boolean checkMotionEvent(MotionEvent event) {
@@ -259,14 +277,7 @@ class ChatMessageBotButtons {
         boolean result = false;
         if (event.getAction() == MotionEvent.ACTION_DOWN) {
             final int widthForButtons = cell.getWidthForButtons();
-            int addX;
-            if (cell.currentMessageObject.isOutOwner()) {
-                addX = cell.getMeasuredWidth() - widthForButtons - dp(10);
-            } else if (cell.isCompactLayout()) {
-                addX = cell.getCompactLeft();
-            } else {
-                addX = cell.backgroundDrawableLeft + dp(cell.mediaBackground ? 1 : 7);
-            }
+            int addX = getButtonsLeft(cell, widthForButtons);
             for (int a = 0; a < cell.botButtons.size(); a++) {
                 BotButton button = cell.botButtons.get(a);
                 int y2 = button.y + cell.layoutHeight - dp(2);
@@ -350,14 +361,7 @@ class ChatMessageBotButtons {
 
     void drawButtons(Canvas canvas, ArrayList<BotButton> botButtons, int alpha) {
         final int widthForButtons = cell.getWidthForButtons();
-        int addX;
-        if (cell.currentMessageObject != null && cell.currentMessageObject.isOutOwner()) {
-            addX = cell.getMeasuredWidth() - widthForButtons - dp(10);
-        } else if (cell.isCompactLayout()) {
-            addX = cell.getCompactLeft();
-        } else {
-            addX = cell.backgroundDrawableLeft + dp(cell.mediaBackground || cell.drawPinnedBottom ? 1 : 7);
-        }
+        int addX = getButtonsLeft(cell, widthForButtons);
 
         if (cell.transitionParams.animateBackgroundBoundsInner) {
             addX += cell.transitionParams.deltaLeft;
@@ -387,7 +391,7 @@ class ChatMessageBotButtons {
 
             if (button.isSeparator) {
                 final float x1 = button.x * widthForButtons + addX;
-                final float x2 = button.x * widthForButtons + addX + button.width * widthForButtons;
+                final float x2 = (button.x + button.width) * widthForButtons + addX;
                 final float totalWidth = x2 - x1;
 
                 final int blockWidth = dp(3.66f);
@@ -410,7 +414,7 @@ class ChatMessageBotButtons {
             cell.rect.set(
                 button.x * widthForButtons + addX,
                 y,
-                button.x * widthForButtons + addX + button.width * widthForButtons,
+                (button.x + button.width) * widthForButtons + addX,
                 y + button.height
             );
             cell.applyServiceShaderMatrix();

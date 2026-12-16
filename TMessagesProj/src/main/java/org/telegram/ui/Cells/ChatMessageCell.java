@@ -19237,18 +19237,13 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 : checkNeedDrawShareButton(currentMessageObject) || drawSummarizeButton;
         int shareButtonWidth = isOut && (hasSideAction || useTranscribeButton) ? dp(48) : 0;
         int left = getBackgroundDrawableLeft() - avatarWidth - shareButtonWidth;
-        if (botButtons != null) {
+        if (botButtons != null && !botButtons.isEmpty()) {
             int buttonMostLeft = Integer.MAX_VALUE;
-            int addX;
             final int widthForButtons = getWidthForButtons();
-            if (currentMessageObject != null && currentMessageObject.isOutOwner()) {
-                addX = getMeasuredWidth() - widthForButtons - dp(10);
-            } else {
-                addX = backgroundDrawableLeft + dp(mediaBackground || drawPinnedBottom ? 1 : 7);
-            }
+            final int addX = ChatMessageBotButtons.getButtonsLeft(this, widthForButtons);
             for (int i = 0; i < botButtons.size(); ++i) {
                 BotButton btn = botButtons.get(i);
-                buttonMostLeft = Math.max(buttonMostLeft, addX + (int) (btn.x * widthForButtons));
+                buttonMostLeft = Math.min(buttonMostLeft, addX + (int) (btn.x * widthForButtons));
             }
             left = Math.min(left, buttonMostLeft);
         }
@@ -19269,18 +19264,13 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 : checkNeedDrawShareButton(currentMessageObject) || drawSummarizeButton;
         int shareButtonWidth = isIn && (hasSideAction || useTranscribeButton) ? dp(48) : 0;
         int right = getBackgroundDrawableRight() + shareButtonWidth;
-        if (botButtons != null) {
+        if (botButtons != null && !botButtons.isEmpty()) {
             int buttonMostRight = 0;
-            int addX;
             final int widthForButtons = getWidthForButtons();
-            if (currentMessageObject != null && currentMessageObject.isOutOwner()) {
-                addX = getMeasuredWidth() - getWidthForButtons() - dp(10);
-            } else {
-                addX = backgroundDrawableLeft + dp(mediaBackground || drawPinnedBottom ? 1 : 7);
-            }
+            final int addX = ChatMessageBotButtons.getButtonsLeft(this, widthForButtons);
             for (int i = 0; i < botButtons.size(); ++i) {
                 BotButton btn = botButtons.get(i);
-                buttonMostRight = Math.max(buttonMostRight, addX + (int) (btn.x * widthForButtons) + (int) (btn.width * widthForButtons));
+                buttonMostRight = Math.max(buttonMostRight, addX + Math.round((btn.x + btn.width) * widthForButtons));
             }
             right = Math.max(right, buttonMostRight);
         }

@@ -741,12 +741,7 @@ class ChatMessageAccessibilityNodeProvider extends AccessibilityNodeProvider {
                 info.addAction(AccessibilityNodeInfo.ACTION_CLICK);
 
                 rect.set((int) (button.x * cell.widthForButtons), button.y, (int) ((button.x + button.width) * cell.widthForButtons), button.y + button.height);
-                int addX;
-                if (cell.currentMessageObject.isOutOwner()) {
-                    addX = cell.getMeasuredWidth() - cell.getWidthForButtons() - dp(10);
-                } else {
-                    addX = cell.backgroundDrawableLeft + dp(cell.mediaBackground ? 1 : 7);
-                }
+                int addX = ChatMessageBotButtons.getButtonsLeft(cell, cell.getWidthForButtons());
                 rect.offset(addX, cell.layoutHeight);
                 info.setBoundsInParent(rect);
                 if (cell.accessibilityVirtualViewBounds.get(virtualViewId) == null) {

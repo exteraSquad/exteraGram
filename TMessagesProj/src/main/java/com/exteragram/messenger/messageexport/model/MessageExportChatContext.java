@@ -313,7 +313,7 @@ public final class MessageExportChatContext {
         if (message == null || isCompactIn(message)) {
             return width;
         }
-        int left = message.isOutOwner() ? AndroidUtilities.dp(10) : cell.getBackgroundDrawableLeft() + AndroidUtilities.dp(7);
+        int left = message.isOutOwner() ? AndroidUtilities.dp(11) : cell.getBackgroundDrawableLeft() + AndroidUtilities.dp(8);
         return Math.min(width, cardWidth - left - AndroidUtilities.dp(CARD_EDGE));
     }
 
