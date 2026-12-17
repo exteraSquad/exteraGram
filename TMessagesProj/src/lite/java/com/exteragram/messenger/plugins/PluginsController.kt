@@ -31,6 +31,7 @@ import org.telegram.tgnet.TLObject
 import org.telegram.tgnet.TLRPC
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.Components.BulletinFactory
+import org.telegram.ui.LaunchActivity
 import java.io.File
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
@@ -98,6 +99,8 @@ class PluginsController private constructor() : PluginsHooks {
 
     fun loadPluginSettings(pluginId: String?) {
     }
+
+    fun getPluginSettingTitle(pluginId: String?, linkAlias: String?): String? = null
 
     fun getMenuItemsForLocation(menuType: String?, builder: MenuContextBuilder?): List<MenuItemRecord> = Collections.emptyList()
 
@@ -208,10 +211,15 @@ class PluginsController private constructor() : PluginsHooks {
 
         @JvmStatic
         fun openPluginSettings(pluginId: String?) {
+            openPluginSettings(pluginId, null)
         }
 
         @JvmStatic
         fun openPluginSettings(pluginId: String?, linkAlias: String?) {
+            val fragment = LaunchActivity.getLastFragment() ?: return
+            BulletinFactory.of(fragment)
+                .createSimpleBulletin(R.raw.error, LocaleController.getString(R.string.PluginsNotSupported))
+                .show()
         }
     }
 }

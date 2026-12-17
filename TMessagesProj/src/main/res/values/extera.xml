@@ -27,6 +27,11 @@
     <string name="Supporter">**%1$s** supported the development of **exteraGram** and received an unique badge.</string>
     <string name="OfficialChannel">**%1$s** is the official resource of **exteraGram**.</string>
     <string name="NoSuchSetting">It seems that such a setting does not exist.</string>
+    <string name="OpenSetting">Open Setting</string>
+    <string name="OpenPluginSettings">Open Plugin Settings</string>
+    <string name="PluginNotInstalled">Plugin is not installed</string>
+    <string name="PluginEngineDisabled">Plugins Engine is disabled</string>
+    <string name="PluginsLiteNotSupported">Plugins are only available in exteraGram Full</string>
     <string name="SettingLinkToSavedMessages">Setting link sent to **Saved Messages**.</string>
     <string name="SettingLinkToUser">Setting link sent to **%1$s**.</string>
     <string name="SettingLinkToChats">Setting link sent to **%1$s**.</string>

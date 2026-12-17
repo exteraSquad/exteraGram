@@ -35,6 +35,8 @@ import android.view.SoundEffectConstants;
 
 import androidx.core.graphics.ColorUtils;
 
+import com.exteragram.messenger.preferences.utils.SettingsLinkPreviewHelper;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MediaController;
@@ -151,7 +153,7 @@ class ChatMessageLinkPreview {
         cell.linkLine.setEmojiAlpha(cell.drawInstantViewType == 23 || cell.drawInstantViewType == 24 || cell.drawInstantViewType == 28 ? 0.5f : 1f);
 
         final boolean drawPhotoImageBeforeBefore = cell.currentMessageObject.isSponsored() && !cell.isSmallImage;
-        final boolean drawPhotoImageBefore = !drawPhotoImageBeforeBefore && cell.drawInstantView && (cell.drawInstantViewType != 26 && cell.drawInstantViewType != 9 && cell.drawInstantViewType != 2 && cell.drawInstantViewType != 13 && cell.drawInstantViewType != 11 && cell.drawInstantViewType != 25 && cell.drawInstantViewType != 1 && cell.drawInstantViewType != 29 && cell.drawInstantViewType != 18 && cell.drawInstantViewType != 22) || cell.drawInstantViewType == 6 && imageBackgroundColor != 0;
+        final boolean drawPhotoImageBefore = !drawPhotoImageBeforeBefore && cell.drawInstantView && (cell.drawInstantViewType != 26 && cell.drawInstantViewType != 9 && cell.drawInstantViewType != 2 && cell.drawInstantViewType != 13 && cell.drawInstantViewType != 11 && cell.drawInstantViewType != 25 && cell.drawInstantViewType != 1 && cell.drawInstantViewType != 29 && cell.drawInstantViewType != 18 && cell.drawInstantViewType != 22 && cell.drawInstantViewType != ChatMessageCell.INSTANT_BUTTON_TYPE_EXTERA_SETTING) || cell.drawInstantViewType == 6 && imageBackgroundColor != 0;
         final boolean drawPhotoImageAfter = !drawPhotoImageBeforeBefore && (!cell.drawInstantView || cell.drawInstantViewType == 9 || cell.drawInstantViewType == 2 || cell.drawInstantViewType == 11 || cell.drawInstantViewType == 25 || cell.drawInstantViewType == 13 || cell.drawInstantViewType == 1 || cell.drawInstantViewType == 29 || cell.drawInstantViewType == 18 || cell.drawInstantViewType == 22 || cell.drawInstantViewType == cell.INSTANT_BUTTON_TYPE_PROFILE || cell.isSmallImage || cell.drawInstantViewType == 26);
 
         boolean restore = false;
@@ -832,7 +834,7 @@ class ChatMessageLinkPreview {
 
         if (x >= cell.unmovedTextX && x <= cell.unmovedTextX + cell.backgroundWidth - dp(14) && y >= cell.linkPreviewY && y <= cell.linkPreviewY + cell.linkPreviewHeight + dp(8 + (cell.drawInstantView ? 46 : 0))) {
             if (event.getAction() == MotionEvent.ACTION_DOWN) {
-                if (cell.descriptionLayout != null && y >= cell.descriptionY && !cell.currentMessageObject.preview) {
+                if (cell.descriptionLayout != null && y >= cell.descriptionY && !cell.currentMessageObject.preview && cell.drawInstantViewType != ChatMessageCell.INSTANT_BUTTON_TYPE_EXTERA_SETTING) {
                     try {
                         int checkX = x - (cell.unmovedTextX + dp(10) + cell.descriptionX);
                         int checkY = y - cell.descriptionY;
@@ -946,7 +948,13 @@ class ChatMessageLinkPreview {
                         }
                     } else if (cell.drawInstantView || cell.currentMessageObject != null && cell.currentMessageObject.currentEvent != null && cell.currentMessageObject.currentEvent.action instanceof TLRPC.TL_channelAdminLogEventActionEditMessage) {
                         if (cell.delegate != null) {
-                            cell.delegate.didPressInstantButton(cell, cell.drawInstantViewType);
+                            if (cell.drawInstantViewType == ChatMessageCell.INSTANT_BUTTON_TYPE_EXTERA_SETTING) {
+                                if (cell.currentMessageObject != null && !cell.currentMessageObject.preview) {
+                                    SettingsLinkPreviewHelper.open(cell.currentMessageObject);
+                                }
+                            } else {
+                                cell.delegate.didPressInstantButton(cell, cell.drawInstantViewType);
+                            }
                         }
 //                    } else if (cell.drawPhotoImage && (cell.documentAttachType == cell.DOCUMENT_ATTACH_TYPE_GIF || cell.documentAttachType == cell.DOCUMENT_ATTACH_TYPE_VIDEO || authorLayout == null && cell.titleLayout == null && cell.descriptionLayout == null && cell.siteNameLayout == null)) {
 //                        if (cell.delegate != null) {

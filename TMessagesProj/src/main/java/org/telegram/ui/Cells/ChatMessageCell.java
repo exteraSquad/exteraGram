@@ -110,6 +110,7 @@ import com.exteragram.messenger.feed.FeedMessageUtils;
 import com.exteragram.messenger.icons.SvgDocumentPreview;
 import com.exteragram.messenger.inline.ui.HighlightSpan;
 import com.exteragram.messenger.inline.ui.HighlightUiHelper;
+import com.exteragram.messenger.preferences.utils.SettingsLinkPreviewHelper;
 import com.exteragram.messenger.utils.chats.StickerTime;
 import com.exteragram.messenger.utils.chats.ChatUtils;
 import com.exteragram.messenger.ExteraFileHandler;
@@ -1128,6 +1129,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     public static final int INSTANT_BUTTON_TYPE_VOTE_MULTISELECT = 83;
     public static final int INSTANT_BUTTON_TYPE_ADD_OPTION = 84;
     public static final int INSTANT_BUTTON_TYPE_AI_STYLE = 85;
+    public static final int INSTANT_BUTTON_TYPE_EXTERA_SETTING = 86;
 
     static class InstantViewButton {
         int type;
@@ -7534,13 +7536,30 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 TLRPC.TL_webPageAttributeStarGiftAuction starGiftAuction = null;
                 TL_stars.StarGift stargift = null;
                 boolean stickersTextColor = false;
+                SettingsLinkPreviewHelper.PreviewData exteraSettingsPreview = hasLinkPreview && !drawInstantView && !messageObject.isSponsored() && !messageObject.isUnsupported()
+                        ? SettingsLinkPreviewHelper.resolve(messageObject, webpage)
+                        : null;
+                Drawable customLinkPreviewIcon = null;
                 if (messageObject.isGiveawayOrGiveawayResults()) {
                     hasLinkPreview = true;
                 }
                 instantDrawable = null;
 
                 if (!drawInstantView) {
-                    if (messageObject.isUnsupported()) {
+                    if (exteraSettingsPreview != null) {
+                        drawInstantView = true;
+                        drawInstantViewType = INSTANT_BUTTON_TYPE_EXTERA_SETTING;
+                        instantViewButtonText = exteraSettingsPreview.buttonText();
+                        emoji_id = exteraSettingsPreview.emojiId();
+                        if (emoji_id == 0) {
+                            customLinkPreviewIcon = SettingsLinkPreviewHelper.createIconDrawable(this, exteraSettingsPreview.iconRes(), messageObject.isOutOwner(), resourcesProvider);
+                        }
+                        if (exteraSettingsPreview.needsWarmUp()) {
+                            SettingsLinkPreviewHelper.scheduleCellRefresh(this, messageObject);
+                        } else if (exteraSettingsPreview.needsPluginRefresh()) {
+                            SettingsLinkPreviewHelper.schedulePluginRefresh(this, messageObject);
+                        }
+                    } else if (messageObject.isUnsupported()) {
                         drawInstantView = true;
                         drawInstantViewType = 21;
                     } else if (messageObject.isSponsored()) {
@@ -8042,6 +8061,17 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         }
                         linkPreviewAbove = currentMessageObject.messageOwner != null && currentMessageObject.messageOwner.invert_media;
                         isSmallImage = smallImage && type != null && currentMessageObject.photoThumbs != null || (drawInstantViewType == 23 || drawInstantViewType == 24 || drawInstantViewType == 28) && stickers != null && !stickers.isEmpty() || emoji_id != 0;
+                        if (exteraSettingsPreview != null) {
+                            site_name = exteraSettingsPreview.siteName();
+                            title = exteraSettingsPreview.title();
+                            author = null;
+                            overrideDescrption = exteraSettingsPreview.description();
+                            description = overrideDescrption != null ? overrideDescrption.toString() : null;
+                            photo = null;
+                            document = null;
+                            smallImage = true;
+                            isSmallImage = emoji_id != 0 || customLinkPreviewIcon != null;
+                        }
                     } else if (hasInvoicePreview) {
                         TLRPC.TL_messageMediaInvoice invoice = (TLRPC.TL_messageMediaInvoice) MessageObject.getMedia(messageObject.messageOwner);
                         site_name = MessageObject.getMedia(messageObject.messageOwner).title;
@@ -8268,7 +8298,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     if (description != null) {
                         try {
                             descriptionX = 0;
-                            currentMessageObject.generateLinkDescription();
+                            if (overrideDescrption == null) {
+                                currentMessageObject.generateLinkDescription();
+                            }
                             if (linkPreviewHeight != 0) {
                                 linkPreviewHeight += dp(2);
                                 totalHeight += dp(2);
@@ -8611,7 +8643,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
                             photoImage.setImageBitmap(starGiftDrawableIcon);
                             clearBlurredImage(blurredPhotoImage);
-                        } else if (currentPhotoObject != null || currentPhotoLocation != null || webDocument != null || documentAttachType == DOCUMENT_ATTACH_TYPE_WALLPAPER || documentAttachType == DOCUMENT_ATTACH_TYPE_THEME || (drawInstantViewType == 23 || drawInstantViewType == 24 || drawInstantViewType == 28) && stickers != null && !stickers.isEmpty() || emoji_id != 0) {
+                        } else if (currentPhotoObject != null || currentPhotoLocation != null || webDocument != null || documentAttachType == DOCUMENT_ATTACH_TYPE_WALLPAPER || documentAttachType == DOCUMENT_ATTACH_TYPE_THEME || (drawInstantViewType == 23 || drawInstantViewType == 24 || drawInstantViewType == 28) && stickers != null && !stickers.isEmpty() || emoji_id != 0 || customLinkPreviewIcon != null) {
                             drawImageButton = photo != null && !smallImage || type != null && (type.equals("photo") || type.equals("document") && documentAttachType != DOCUMENT_ATTACH_TYPE_STICKER || type.equals("gif") || documentAttachType == DOCUMENT_ATTACH_TYPE_VIDEO || documentAttachType == DOCUMENT_ATTACH_TYPE_WALLPAPER);
                             if (isSmallImage) {
                                 drawImageButton = false;
@@ -8621,7 +8653,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                                 totalHeight += dp(2);
                             }
 
-                            if (emoji_id != 0) {
+                            if (emoji_id != 0 || customLinkPreviewIcon != null) {
                                 maxPhotoWidth = dp(45);
                             } else if (imageBackgroundSideColor != 0) {
                                 maxPhotoWidth = dp(208);
@@ -8738,6 +8770,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
                             if (emoji_id != 0) {
                                 photoImage.setImageBitmap(new AnimatedEmojiDrawable(AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES_LARGE, currentAccount, emoji_id));
+                            } else if (customLinkPreviewIcon != null) {
+                                photoImage.setImageBitmap(customLinkPreviewIcon);
                             } else if ((drawInstantViewType == 23 || drawInstantViewType == 24 || drawInstantViewType == 28) && stickers != null && !stickers.isEmpty()) {
                                 if (stickerSetIcons == null || !stickerSetIcons.equals(stickers)) {
                                     if (stickerSetIcons != null) {

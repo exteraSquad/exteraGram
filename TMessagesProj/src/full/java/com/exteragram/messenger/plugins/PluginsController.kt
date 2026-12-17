@@ -30,7 +30,11 @@ import com.exteragram.messenger.plugins.hooks.MenuItemRecord
 import com.exteragram.messenger.plugins.hooks.PartialHookRecord
 import com.exteragram.messenger.plugins.hooks.PluginsHooks
 import com.exteragram.messenger.plugins.hooks.XposedHookRecord
+import com.exteragram.messenger.plugins.models.InputSetting
+import com.exteragram.messenger.plugins.models.SelectorSetting
 import com.exteragram.messenger.plugins.models.SettingItem
+import com.exteragram.messenger.plugins.models.SwitchSetting
+import com.exteragram.messenger.plugins.models.TextSetting
 import com.exteragram.messenger.plugins.pip.PipController
 import com.exteragram.messenger.plugins.catalog.PluginRepositoryLinks
 import com.exteragram.messenger.plugins.ui.PluginsActivity
@@ -504,6 +508,29 @@ class PluginsController private constructor() : PluginsHooks {
             return null
         }
         return settings[pluginId]
+    }
+
+    fun getPluginSettingTitle(pluginId: String?, linkAlias: String?): String? {
+        if (pluginId.isNullOrEmpty() || linkAlias.isNullOrEmpty() || linkAlias.contains(':')) {
+            return null
+        }
+        val items = settings[pluginId] ?: return null
+        for (item in items) {
+            if (item.linkAlias != linkAlias) {
+                continue
+            }
+            val raw = when (item) {
+                is SwitchSetting -> item.text
+                is SelectorSetting -> item.text
+                is InputSetting -> item.text
+                is TextSetting -> item.text
+                else -> null
+            }
+            if (!raw.isNullOrBlank()) {
+                return raw.trim()
+            }
+        }
+        return null
     }
 
     fun setPluginEnabled(

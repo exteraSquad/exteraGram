@@ -27,6 +27,11 @@
     <string name="Supporter">**%1$s** поддержал(а) разработку **exteraGram** и получил(а) уникальный значок.</string>
     <string name="OfficialChannel">**%1$s** является официальным ресурсом **exteraGram**.</string>
     <string name="NoSuchSetting">Похоже, что такой настройки пока нет.</string>
+    <string name="OpenSetting">Открыть настройку</string>
+    <string name="OpenPluginSettings">Настройки плагина</string>
+    <string name="PluginNotInstalled">Плагин не установлен</string>
+    <string name="PluginEngineDisabled">Система плагинов отключена</string>
+    <string name="PluginsLiteNotSupported">Плагины доступны только в exteraGram Full</string>
     <string name="SettingLinkToSavedMessages">Ссылка на настройку отправлена в **Избранное**.</string>
     <string name="SettingLinkToUser">Ссылка на настройку отправлена **%1$s**.</string>
     <string name="SettingLinkToChats">Ссылка на настройку отправлена в **%1$s**.</string>

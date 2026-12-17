@@ -32,6 +32,8 @@ import android.view.accessibility.AccessibilityNodeProvider;
 
 import androidx.annotation.NonNull;
 
+import com.exteragram.messenger.preferences.utils.SettingsLinkPreviewHelper;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.utils.code.highlight.CodeHighlighting;
 import org.telegram.messenger.FileLoader;
@@ -1041,7 +1043,13 @@ class ChatMessageAccessibilityNodeProvider extends AccessibilityNodeProvider {
                     cell.didPressVoteHint();
                 } else if (virtualViewId == INSTANT_VIEW) {
                     if (cell.delegate != null) {
-                        cell.delegate.didPressInstantButton(cell, cell.drawInstantViewType);
+                        if (cell.drawInstantViewType == ChatMessageCell.INSTANT_BUTTON_TYPE_EXTERA_SETTING) {
+                            if (cell.currentMessageObject != null && !cell.currentMessageObject.preview) {
+                                SettingsLinkPreviewHelper.open(cell.currentMessageObject);
+                            }
+                        } else {
+                            cell.delegate.didPressInstantButton(cell, cell.drawInstantViewType);
+                        }
                     }
                 } else if (virtualViewId == CONTACT) {
                     if (cell.delegate != null) {
