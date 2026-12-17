@@ -385,7 +385,7 @@ public class ChatScrimPopupContainerLayout extends LinearLayout {
                 }
             }
             if (!glassEnter.isOpened() && reactionsLayout != null) {
-                reactionsLayout.setAlpha(glassEnter.getReactionsCloseAlpha());
+                reactionsLayout.setAlpha(glassEnter.getReactionsCloseAlpha() * (1f - progressToSwipeBack));
             }
             return;
         }
