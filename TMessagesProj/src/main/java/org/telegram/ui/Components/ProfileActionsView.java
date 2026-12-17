@@ -57,7 +57,6 @@ import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
 import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -221,13 +220,20 @@ public class ProfileActionsView extends View {
         invalidate();
     }
 
-    private void drawGlass(Canvas canvas, RectF rect, float[] radii, float alpha) {
+    private void drawGlass(Canvas canvas, RectF rect, float alpha) {
+        if (rect.isEmpty()) {
+            return;
+        }
         if (glassUsed == glass.size()) {
-            glass.add(glassFactory.create(this, ProfileButtonsGlass.NO_COLORS));
+            glass.add(glassFactory.create(this, ProfileButtonsGlass.NO_COLORS).setClipToOutline(false));
         }
         final BlurredBackgroundDrawable drawable = glass.get(glassUsed++);
-        drawable.setRadius(radii[0], radii[2], radii[4], radii[6]);
-        drawable.setBounds((int) rect.left, (int) rect.top, (int) Math.ceil(rect.right), (int) Math.ceil(rect.bottom));
+        drawable.setBounds(
+                (int) Math.floor(rect.left),
+                (int) Math.floor(rect.top),
+                (int) Math.ceil(rect.right),
+                (int) Math.ceil(rect.bottom)
+        );
         drawable.setAlpha((int) (0xFF * alpha));
         drawable.draw(canvas);
     }
@@ -399,17 +405,14 @@ public class ProfileActionsView extends View {
 
             if (glassFactory != null) {
                 updateClipPath(action, r, 0f, pathTmp);
-                if (!isSegmentedMode()) {
-                    Arrays.fill(radii, r);
-                }
-                drawGlass(canvas, AndroidUtilities.rectTmp, radii, action.getAlpha() * alphaFraction1);
                 canvas.save();
                 canvas.clipPath(pathTmp);
+                drawGlass(canvas, AndroidUtilities.rectTmp, action.getAlpha() * alphaFraction1);
                 action.rippleDrawable.setBounds(
-                        (int) AndroidUtilities.rectTmp.left,
-                        (int) AndroidUtilities.rectTmp.top,
-                        (int) AndroidUtilities.rectTmp.right,
-                        (int) AndroidUtilities.rectTmp.bottom
+                        (int) Math.floor(AndroidUtilities.rectTmp.left),
+                        (int) Math.floor(AndroidUtilities.rectTmp.top),
+                        (int) Math.ceil(AndroidUtilities.rectTmp.right),
+                        (int) Math.ceil(AndroidUtilities.rectTmp.bottom)
                 );
                 action.rippleDrawable.draw(canvas);
                 canvas.restore();
@@ -428,10 +431,10 @@ public class ProfileActionsView extends View {
                 drawGradient(canvas, action, alphaFraction1);
                 paint.setAlpha(wasAlpha);
                 action.rippleDrawable.setBounds(
-                        (int) AndroidUtilities.rectTmp.left,
-                        (int) AndroidUtilities.rectTmp.top,
-                        (int) AndroidUtilities.rectTmp.right,
-                        (int) AndroidUtilities.rectTmp.bottom
+                        (int) Math.floor(AndroidUtilities.rectTmp.left),
+                        (int) Math.floor(AndroidUtilities.rectTmp.top),
+                        (int) Math.ceil(AndroidUtilities.rectTmp.right),
+                        (int) Math.ceil(AndroidUtilities.rectTmp.bottom)
                 );
                 action.rippleDrawable.draw(canvas);
                 canvas.restore();
@@ -495,9 +498,13 @@ public class ProfileActionsView extends View {
             final float alpha = action.getAlpha() * containerAlpha;
             final float r = action.containerRadius;
 
-            if (glassFactory != null) {
-                Arrays.fill(radii, action.containerRadiusInView);
-                drawGlass(canvas, action.containerInView, radii, alpha);
+            if (glassFactory != null && (!themeColors || useFilledWhiteIcon > 0f)) {
+                pathTmp.rewind();
+                pathTmp.addRoundRect(action.containerInView, action.containerRadiusInView, action.containerRadiusInView, Path.Direction.CCW);
+                canvas.save();
+                canvas.clipPath(pathTmp);
+                drawGlass(canvas, action.containerInView, alpha);
+                canvas.restore();
             }
             canvas.save();
             canvas.concat(action.layoutMatrix);
@@ -524,8 +531,8 @@ public class ProfileActionsView extends View {
             pathTmp.addRoundRect(action.container, r, r, Path.Direction.CCW);
             canvas.clipPath(pathTmp);
             action.rippleDrawable.setBounds(
-                    (int) action.container.left,
-                    (int) action.container.top,
+                    (int) Math.floor(action.container.left),
+                    (int) Math.floor(action.container.top),
                     (int) Math.ceil(action.container.right),
                     (int) Math.ceil(action.container.bottom)
             );
