@@ -451,6 +451,14 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         }
 
         @Override
+        public boolean onGenericMotionEvent(MotionEvent event) {
+            if (this == containerView && !fragmentsStack.isEmpty() && event.getActionMasked() == MotionEvent.ACTION_SCROLL) {
+                return true;
+            }
+            return super.onGenericMotionEvent(event);
+        }
+
+        @Override
         protected void onDraw(@NonNull Canvas canvas) {
             if (fragmentPanTranslationOffset != 0) {
                 int color = Theme.getColor(Theme.key_windowBackgroundWhite);
@@ -4262,13 +4270,9 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         return Math.max(0, usableViewHeight - (rect.bottom - rect.top));
     }
 
-    private boolean tabsEvents;
-    @Override
-    public boolean dispatchTouchEvent(MotionEvent ev) {
-        final boolean tabs = ev.getY() > getHeight() - getBottomTabsHeight(true) - systemAndDisplayInsets.bottom;
-
+    private BaseFragment.AttachedSheet getActiveAttachedSheet() {
         BaseFragment.AttachedSheet lastSheet = null;
-        if (lastSheet == null && sheetFragment != null && sheetFragment.getLastSheet() != null) {
+        if (sheetFragment != null && sheetFragment.getLastSheet() != null) {
             lastSheet = sheetFragment.getLastSheet();
             if (!lastSheet.attachedToParent() || lastSheet.getWindowView() == null) lastSheet = null;
         }
@@ -4276,6 +4280,15 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             lastSheet = getLastFragment().getLastSheet();
             if (!lastSheet.attachedToParent() || lastSheet.getWindowView() == null) lastSheet = null;
         }
+        return lastSheet;
+    }
+
+    private boolean tabsEvents;
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        final boolean tabs = ev.getY() > getHeight() - getBottomTabsHeight(true) - systemAndDisplayInsets.bottom;
+
+        BaseFragment.AttachedSheet lastSheet = getActiveAttachedSheet();
         if (lastSheet != null) {
             if (ev.getAction() == MotionEvent.ACTION_DOWN) {
                 tabsEvents = tabs;
@@ -4291,6 +4304,21 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             tabsEvents = false;
         }
         return super.dispatchTouchEvent(ev);
+    }
+
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent ev) {
+        if (ev.getActionMasked() == MotionEvent.ACTION_SCROLL) {
+            final boolean tabs = ev.getY() > getHeight() - getBottomTabsHeight(true) - systemAndDisplayInsets.bottom;
+            BaseFragment.AttachedSheet lastSheet = getActiveAttachedSheet();
+            if (lastSheet != null && !tabs) {
+                lastSheet.getWindowView().dispatchGenericMotionEvent(ev);
+                return true;
+            }
+            boolean handled = super.dispatchGenericMotionEvent(ev);
+            return handled || !fragmentsStack.isEmpty();
+        }
+        return super.dispatchGenericMotionEvent(ev);
     }
 
     @Override

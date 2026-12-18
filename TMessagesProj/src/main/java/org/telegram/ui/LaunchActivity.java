@@ -1235,6 +1235,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             shadowTablet.setOnClickListener(v -> {
 
             });
+            shadowTablet.setOnGenericMotionListener((v, event) -> event.getActionMasked() == MotionEvent.ACTION_SCROLL);
 
             layersActionBarLayout = new ActionBarLayout(this, false);
             layersActionBarLayout.setIsLayersLayout();
