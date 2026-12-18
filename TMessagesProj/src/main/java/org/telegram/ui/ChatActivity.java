@@ -49523,7 +49523,7 @@ public class ChatActivity extends BaseFragment implements
     public void didPressPhoneNumber(ChatMessageCell cell, CharacterStyle link, String phone) {
         final Browser.Progress progress = makeProgressForLink(cell, link);
         final TLRPC.TL_contact contact = getContactsController().contactsByPhone.get(PhoneFormat.stripExceptNumbers(phone));
-        Utilities.Callback<TLRPC.User> open = user -> {
+        Utilities.Callback2<TLRPC.User, Boolean> open = (user, fromPhone) -> {
             TLRPC.UserFull userInfo = user != null ? getMessagesController().getUserFull(user.id) : null;
 
             final ItemOptions options = ItemOptions.makeOptions(ChatActivity.this, cell, true);
@@ -49659,8 +49659,9 @@ public class ChatActivity extends BaseFragment implements
                 });
             }
 
-            final String countryPhone = user != null && !TextUtils.isEmpty(user.phone) ? user.phone : phone != null && phone.trim().startsWith("+") ? phone : null;
-            PhoneCountryInfo.addTo(options, countryPhone, userInfo, themeDelegate);
+            final boolean phoneUser = fromPhone && user != null;
+            final String countryPhone = phoneUser && !TextUtils.isEmpty(user.phone) ? user.phone : phone != null && phone.trim().startsWith("+") ? phone : null;
+            PhoneCountryInfo.addTo(options, countryPhone, phoneUser ? userInfo : null, themeDelegate);
             dialog.setItemOptions(options);
             if (link instanceof URLSpanReplacement) {
                 String formattedUrl = ((URLSpanReplacement) link).getURL();
@@ -49683,11 +49684,11 @@ public class ChatActivity extends BaseFragment implements
         if (contact != null) {
             TLRPC.User user = getMessagesController().getUser(contact.user_id);
             if (user != null) {
-                open.run(user);
+                open.run(user, true);
             } else {
                 getMessagesStorage().getStorageQueue().postRunnable(() -> {
                     TLRPC.User user2 = getMessagesStorage().getUser(contact.user_id);
-                    AndroidUtilities.runOnUIThread(() -> open.run(user2));
+                    AndroidUtilities.runOnUIThread(() -> open.run(user2, true));
                 });
             }
         } else {
@@ -49711,14 +49712,14 @@ public class ChatActivity extends BaseFragment implements
                     if (id != 0) {
                         ChatUtils.getInstance().searchUserById(id, finalUser -> {
                             progress.end();
-                            open.run(finalUser);
+                            open.run(finalUser, false);
                         });
                         return;
                     }
                 }
 
                 progress.end();
-                open.run(user);
+                open.run(user, true);
             }));
             progress.onCancel(() -> getConnectionsManager().cancelRequest(reqId, true));
             progress.init();
