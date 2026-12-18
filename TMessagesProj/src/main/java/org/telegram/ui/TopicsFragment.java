@@ -1595,9 +1595,13 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
         checkUi_mainTabsVisible();
     }
 
+    public boolean isMainTabsHiddenByScroll() {
+        return hideOnScrollTracker.isTabsHidden();
+    }
+
     private void checkUi_mainTabsVisible() {
         if (parentDialogsActivity != null) {
-            parentDialogsActivity.setChildMainTabsVisible(BottomNavigationBar.visible() && !hideOnScrollTracker.isTabsHidden());
+            parentDialogsActivity.updateMainTabsVisibility();
         }
     }
 
@@ -2154,7 +2158,7 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
         TLRPC.Chat chatLocal = getMessagesController().getChat(chatId);
         canShowCreateTopic = !ChatObject.isNotInChat(getMessagesController().getChat(chatId)) && ChatObject.canCreateTopic(chatLocal) && !searching && !openedForSelect && !loadingTopics;
         createTopicSubmenu.setVisibility(canShowCreateTopic ? View.VISIBLE : View.GONE);
-        hideFloatingButton(!canShowCreateTopic, animated);
+        hideFloatingButton(!canShowCreateTopic || hideOnScrollTracker.isTabsHidden(), animated);
     }
 
     private boolean searchProgressColorsApplied;

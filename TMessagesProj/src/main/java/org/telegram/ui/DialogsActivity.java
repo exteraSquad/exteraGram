@@ -2847,12 +2847,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         launchActivity.presentFragment(dialogsActivity, false, true);
     }
 
-    public void setChildMainTabsVisible(boolean visible) {
-        if (mainTabsActivityController != null) {
-            mainTabsActivityController.setTabsVisible(visible);
-        }
-    }
-
     @Override
     public void updateMainTabsVisibility() {
         checkUi_mainTabsVisible();
@@ -4751,7 +4745,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     if (fragmentView != null) {
                         fragmentView.invalidate();
                     }
-                    if (initialDialogsType != DIALOGS_TYPE_WIDGET && updateMainTabsByScroll && recyclerView.getChildCount() > 0) {
+                    if (!hasRightFragment() && initialDialogsType != DIALOGS_TYPE_WIDGET && updateMainTabsByScroll && recyclerView.getChildCount() > 0) {
                         if (firstVisiblePosition != RecyclerView.NO_POSITION) {
                             RecyclerView.ViewHolder holder = recyclerView.findViewHolderForAdapterPosition(firstVisiblePosition);
                             if (!hasHiddenArchive() || holder != null && holder.getAdapterPosition() >= 0) {
@@ -5738,7 +5732,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 transitionPage.animationSupportDialogsAdapter.setDialogsListFrozen(true);
                 transitionPage.layoutManager.setNeedFixEndGap(false);
                 setDialogsListFrozen(true);
-                hideFloatingButton(anotherFragmentOpened);
+                hideFloatingButton(anotherFragmentOpened, false);
                 transitionPage.dialogsAdapter.notifyDataSetChanged();
                 transitionPage.animationSupportDialogsAdapter.notifyDataSetChanged();
                 float scrollOffset = !open ? scrollYOffset : -scrollYOffset;
@@ -5778,8 +5772,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 updateFilterTabs(false, true);
                 checkUi_searchFieldHint();
                 updateDialogsHint();
-                if (!hasFragment() && DialogsActivity.this.getParentLayout() != null) {
-                    DialogsActivity.this.getParentLayout().updateTitleOverlay();
+                if (!hasFragment()) {
+                    hideOnScrollTracker.reset();
+                    checkUi_mainTabsVisible();
+                    if (DialogsActivity.this.getParentLayout() != null) {
+                        DialogsActivity.this.getParentLayout().updateTitleOverlay();
+                    }
                 }
             }
 
@@ -8631,6 +8629,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                                         };
                                         topicsFragment.setParentDialogsActivity(this);
                                         rightSlidingDialogContainer.presentFragment(getParentLayout(), topicsFragment);
+                                        checkUi_mainTabsVisible();
                                     }
                                     if (searchViewPager != null) {
                                         searchViewPager.updateTabs();
@@ -11908,7 +11907,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void hideFloatingButton(boolean hide, boolean updateMainTabsHiddenByScroll) {
-        if (hasRightFragment()) {
+        final boolean hasRightFragment = hasRightFragment();
+        if (hasRightFragment) {
             hide = true;
         }
         if (hide && floatingForceVisible) {
@@ -11916,7 +11916,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
 
         floatingButtonHidden = hide;
-        if (updateMainTabsHiddenByScroll) {
+        if (updateMainTabsHiddenByScroll && !hasRightFragment) {
             hideOnScrollTracker.setTabsHidden(hide);
         }
         updateFloatingButtonVisibility(true);
@@ -14547,8 +14547,15 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         updateContextViewPosition();
     }
 
+    private boolean isMainTabsHiddenByScroll() {
+        if (rightSlidingDialogContainer != null && rightSlidingDialogContainer.getFragment() instanceof TopicsFragment) {
+            return ((TopicsFragment) rightSlidingDialogContainer.getFragment()).isMainTabsHiddenByScroll();
+        }
+        return hideOnScrollTracker.isTabsHidden();
+    }
+
     private void checkUi_mainTabsVisible() {
-        final boolean mainTabsVisible = BottomNavigationBar.visible() && !searching && !hideOnScrollTracker.isTabsHidden() && !isParentPreviewActive() && (blurredView == null || blurredView.getBackground() == null || blurredView.getVisibility() == View.GONE);
+        final boolean mainTabsVisible = BottomNavigationBar.visible() && !searching && !isMainTabsHiddenByScroll() && !isParentPreviewActive() && (blurredView == null || blurredView.getBackground() == null || blurredView.getVisibility() == View.GONE);
         final boolean mainTabsVisibilityChanged = animatorBottomTabsOffset.getValue() != mainTabsVisible;
         animatorBottomTabsOffset.setValue(mainTabsVisible, true);
         if (mainTabsVisibilityChanged && BottomNavigationBar.floating()) {
