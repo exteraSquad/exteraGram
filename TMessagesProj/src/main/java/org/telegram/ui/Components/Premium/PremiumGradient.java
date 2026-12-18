@@ -53,6 +53,10 @@ public class PremiumGradient {
         return instance;
     }
 
+    public static void reset() {
+        instance = null;
+    }
+
     private PremiumGradient() {
         premiumStarDrawableMini = ContextCompat.getDrawable(ApplicationLoader.applicationContext, R.drawable.msg_premium_liststar).mutate();
         premiumStarMenuDrawable = createGradientDrawable(ContextCompat.getDrawable(ApplicationLoader.applicationContext, R.drawable.msg_settings_premium));

@@ -408,7 +408,7 @@ object IconManager {
         if (generation != initializationGeneration) return
         prewarmJob?.cancel()
         prewarmJob = scope.launch(prewarmDispatcher) {
-            val density = AndroidUtilities.displayMetrics.densityDpi
+            val density = currentDisplayDensity()
             val deadline = SystemClock.elapsedRealtime() + PREWARM_BUDGET_MS
             var count = 0
             for ((resourceName, pack) in iconOwnerMap) {
@@ -423,9 +423,33 @@ object IconManager {
         }
     }
 
+    private fun unwrapResources(resources: Resources): Resources {
+        return when (resources) {
+            is ExteraResources -> resources.baseResources
+            is AppResources -> resources.baseResources
+            else -> resources
+        }
+    }
+
+    private fun currentDisplayResources(): Resources {
+        return AppResources.activeBaseResources() ?: unwrapResources(ApplicationLoader.applicationContext.resources)
+    }
+
+    private fun currentDisplayDensity(): Int {
+        val activeDpi = AppResources.activeDisplayDensityDpi()
+        if (activeDpi > 0) return activeDpi
+        val auDpi = AndroidUtilities.displayMetrics.densityDpi
+        if (auDpi > 0) return auDpi
+        return unwrapResources(ApplicationLoader.applicationContext.resources).displayMetrics.densityDpi
+    }
+
     private fun resourcesForDensity(density: Int): Resources {
+        val active = AppResources.activeBaseResources()
+        if (active != null && active.displayMetrics.densityDpi == density) {
+            return active
+        }
         val appContext = ApplicationLoader.applicationContext
-        val appResources = appContext.resources
+        val appResources = unwrapResources(appContext.resources)
         if (density <= 0 || appResources.displayMetrics.densityDpi == density) {
             return appResources
         }
@@ -443,12 +467,11 @@ object IconManager {
         resources: Resources = ApplicationLoader.applicationContext.resources
     ): Drawable? {
         if (iconOwnerMap.isEmpty()) return null
-        val baseResources = (resources as? ExteraResources)?.baseResources ?: resources
+        val baseResources = unwrapResources(resources)
         val targetDensity = when {
             density > 0 -> density
             baseResources.displayMetrics.densityDpi > 0 -> baseResources.displayMetrics.densityDpi
-            AndroidUtilities.displayMetrics.densityDpi > 0 -> AndroidUtilities.displayMetrics.densityDpi
-            else -> ApplicationLoader.applicationContext.resources.displayMetrics.densityDpi
+            else -> currentDisplayDensity()
         }
         val key = resolvedCacheKey(resId, targetDensity)
         val cachedBitmap = resolvedCache.get(key)?.let { sourceCache[it] }
@@ -485,16 +508,18 @@ object IconManager {
 
     fun getCachedDrawable(resId: Int): Drawable? {
         if (iconOwnerMap.isEmpty()) return null
-        val density = AndroidUtilities.displayMetrics.densityDpi
+        val resources = currentDisplayResources()
+        val density = currentDisplayDensity()
         return resolvedCache.get(resolvedCacheKey(resId, density))
             ?.let { sourceCache[it] }
-            ?.toIconDrawable(ApplicationLoader.applicationContext.resources, density)
+            ?.toIconDrawable(resources, density)
     }
 
     fun getPackIconDrawable(pack: IconPack, resId: Int): Drawable? {
-        val density = AndroidUtilities.displayMetrics.densityDpi
-        return getPackIconBitmap(pack, resId, density, null)
-            ?.toIconDrawable(ApplicationLoader.applicationContext.resources, density)
+        val resources = currentDisplayResources()
+        val density = currentDisplayDensity()
+        return getPackIconBitmap(pack, resId, density, null, resources = resources)
+            ?.toIconDrawable(resources, density)
     }
 
     private fun cachedPackIconBitmap(pack: IconPack, resId: Int, density: Int): Bitmap? {
@@ -504,21 +529,23 @@ object IconManager {
     }
 
     fun getCachedPackIconDrawable(pack: IconPack, resId: Int): Drawable? {
-        val density = AndroidUtilities.displayMetrics.densityDpi
+        val resources = currentDisplayResources()
+        val density = currentDisplayDensity()
         return cachedPackIconBitmap(pack, resId, density)
-            ?.toIconDrawable(ApplicationLoader.applicationContext.resources, density)
+            ?.toIconDrawable(resources, density)
     }
 
     fun requestPackIconDrawable(pack: IconPack, resId: Int, callback: Utilities.Callback<Drawable>) {
-        val density = AndroidUtilities.displayMetrics.densityDpi
+        val resources = currentDisplayResources()
+        val density = currentDisplayDensity()
         cachedPackIconBitmap(pack, resId, density)?.let {
-            callback.run(it.toIconDrawable(ApplicationLoader.applicationContext.resources, density))
+            callback.run(it.toIconDrawable(resources, density))
             return
         }
         scope.launch(decodeDispatcher) {
-            val bitmap = getPackIconBitmap(pack, resId, density, null) ?: return@launch
+            val bitmap = getPackIconBitmap(pack, resId, density, null, resources = resources) ?: return@launch
             withContext(Dispatchers.Main) {
-                callback.run(bitmap.toIconDrawable(ApplicationLoader.applicationContext.resources, density))
+                callback.run(bitmap.toIconDrawable(currentDisplayResources(), density))
             }
         }
     }
@@ -529,9 +556,10 @@ object IconManager {
             callback.run(it)
             return
         }
-        val density = AndroidUtilities.displayMetrics.densityDpi
+        val resources = currentDisplayResources()
+        val density = currentDisplayDensity()
         scope.launch(decodeDispatcher) {
-            val drawable = getDrawable(resId, density, null) ?: return@launch
+            val drawable = getDrawable(resId, density, null, resources) ?: return@launch
             withContext(Dispatchers.Main) { callback.run(drawable) }
         }
     }
@@ -543,10 +571,10 @@ object IconManager {
         val iconFileName = pack.icons[resourceName] ?: return
         scope.launch(decodeDispatcher) {
             val file = resolvePackIconFile(pack, iconFileName) ?: return@launch
-            val density = AndroidUtilities.displayMetrics.densityDpi
+            val density = currentDisplayDensity()
             val bitmap = decodeIconFile(file.absolutePath, sizePx, sizePx, density) ?: return@launch
             withContext(Dispatchers.Main) {
-                callback.run(bitmap.toIconDrawable(ApplicationLoader.applicationContext.resources, density))
+                callback.run(bitmap.toIconDrawable(currentDisplayResources(), density))
             }
         }
     }
@@ -588,12 +616,11 @@ object IconManager {
         resources: Resources? = null
     ): Bitmap? {
         return try {
-            val baseResources = (resources as? ExteraResources)?.baseResources ?: resources
+            val baseResources = resources?.let(::unwrapResources)
             val targetDensity = when {
                 density > 0 -> density
                 baseResources != null && baseResources.displayMetrics.densityDpi > 0 -> baseResources.displayMetrics.densityDpi
-                AndroidUtilities.displayMetrics.densityDpi > 0 -> AndroidUtilities.displayMetrics.densityDpi
-                else -> ApplicationLoader.applicationContext.resources.displayMetrics.densityDpi
+                else -> currentDisplayDensity()
             }
             val measureResources = if (baseResources != null && baseResources.displayMetrics.densityDpi == targetDensity) {
                 baseResources
@@ -723,8 +750,8 @@ object IconManager {
                     }
                 }
 
-                val density = AndroidUtilities.displayMetrics.densityDpi
-                val preDecoded = createBitmapFromFile(destination.absolutePath, resId, density, null)
+                val density = currentDisplayDensity()
+                val preDecoded = createBitmapFromFile(destination.absolutePath, resId, density, null, currentDisplayResources())
                 withContext(Dispatchers.Main) {
                     val index = activePacks.indexOfFirst { it.id == updatedPack.id }
                     if (index != -1) {

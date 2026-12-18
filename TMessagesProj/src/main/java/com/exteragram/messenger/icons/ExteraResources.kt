@@ -26,7 +26,7 @@ class ExteraResources(private val mResources: Resources) : Resources(
     mResources.assets, mResources.displayMetrics, mResources.configuration
 ) {
     val sourceAssets: AssetManager = mResources.assets
-    internal val baseResources: Resources get() = mResources
+    val baseResources: Resources get() = mResources
 
     init {
         IconManager.initialize()

@@ -20,6 +20,7 @@ import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.res.Configuration;
+import android.content.res.Resources;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
@@ -45,6 +46,7 @@ import com.exteragram.messenger.proxy.WsProxyTransport;
 import com.exteragram.messenger.debug.FreezeMonitor;
 import com.exteragram.messenger.debug.HeapMonitor;
 import com.exteragram.messenger.debug.LoadMonitor;
+import com.exteragram.messenger.icons.AppResources;
 import com.exteragram.messenger.icons.IconManager;
 import com.exteragram.messenger.plugins.utils.NativeCrashHandler;
 import com.exteragram.messenger.plugins.utils.PluginsWatchdog;
@@ -73,6 +75,7 @@ import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.ForegroundDetector;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.IUpdateLayout;
+import org.telegram.ui.LaunchActivity;
 
 import java.io.File;
 import java.util.Locale;
@@ -98,6 +101,21 @@ public class ApplicationLoader extends Application implements Provider {
 
     public static volatile boolean isScreenOn = false;
     public static volatile boolean mainInterfacePaused = true;
+    private volatile AppResources appResources;
+
+    @Override
+    public Resources getResources() {
+        final Resources base = super.getResources();
+        if (base == null) {
+            return null;
+        }
+        AppResources current = appResources;
+        if (current == null || current.getBaseResources() != base || current.getSourceAssets() != base.getAssets()) {
+            current = new AppResources(base);
+            appResources = current;
+        }
+        return current;
+    }
     public static volatile boolean mainInterfaceStopped = true;
     public static volatile boolean externalInterfacePaused = true;
     public static volatile boolean mainInterfacePausedStageQueue = true;
@@ -496,6 +514,13 @@ public class ApplicationLoader extends Application implements Provider {
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        final AppResources current = appResources;
+        if (current != null) {
+            final Resources base = super.getResources();
+            if (base != null) {
+                current.syncConfiguration(newConfig, base.getDisplayMetrics());
+            }
+        }
         if (AppProcess.isPluginAnalyzer()) {
             return;
         }
@@ -505,7 +530,16 @@ public class ApplicationLoader extends Application implements Provider {
         }
         try {
             LocaleController.getInstance().onDeviceConfigurationChange(newConfig);
-            AndroidUtilities.checkDisplaySize(applicationContext, newConfig);
+            final LaunchActivity activity = LaunchActivity.instance;
+            if (activity == null || activity.isDestroyed()) {
+                AndroidUtilities.checkDisplaySize(applicationContext, newConfig);
+            } else {
+                final Resources activeBase = AppResources.activeBaseResources();
+                final Resources base = super.getResources();
+                if (activeBase == null || base == null || activeBase.getDisplayMetrics().densityDpi == base.getDisplayMetrics().densityDpi) {
+                    AndroidUtilities.checkDisplaySize(activity, newConfig);
+                }
+            }
             VideoCapturerDevice.checkScreenCapturerSize();
             AndroidUtilities.resetTabletFlag();
         } catch (Exception e) {

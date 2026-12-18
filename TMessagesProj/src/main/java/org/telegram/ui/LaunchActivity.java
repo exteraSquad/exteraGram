@@ -100,6 +100,7 @@ import com.exteragram.messenger.appicons.AppIconController;
 import com.exteragram.messenger.player.PlayerLauncher;
 import com.exteragram.messenger.drawer.DrawerContainer;
 import com.exteragram.messenger.feed.ui.FeedActivity;
+import com.exteragram.messenger.icons.AppResources;
 import com.exteragram.messenger.icons.ExteraResources;
 import com.exteragram.messenger.icons.IconManager;
 import com.exteragram.messenger.pillstack.core.PillStackConfig;
@@ -299,7 +300,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     @Override
     public Resources getResources() {
         final Resources base = super.getResources();
-        if (res == null || res.getSourceAssets() != base.getAssets()) {
+        if (res == null || res.getBaseResources() != base || res.getSourceAssets() != base.getAssets()) {
             res = new ExteraResources(base);
             resHistory.add(new WeakReference<>(res));
         }
@@ -493,6 +494,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         }
 
         instance = this;
+        AppResources.setActiveResources(super.getResources());
         ApplicationLoader.postInitApplication();
         IconManager.INSTANCE.awaitInitialization();
         AndroidUtilities.checkDisplaySize(this, getResources().getConfiguration());
@@ -7372,6 +7374,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     @Override
     protected void onDestroy() {
+        AppResources.clearActiveResources(super.getResources());
         GramWalletStorageAuth.onActivityDestroyed(this);
         PipCoordinator.getInstance().onActivityDestroy(this);
         isActive = false;
@@ -7494,6 +7497,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     @Override
     protected void onResume() {
         super.onResume();
+        AppResources.setActiveResources(super.getResources());
         WidgetMedia.onAppPaused(false);
         isResumed = true;
         PipCoordinator.getInstance().onActivityResume(this);
@@ -7662,7 +7666,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
-        final DisplayMetrics metrics = super.getResources().getDisplayMetrics();
+        final Resources base = super.getResources();
+        AppResources.setActiveResources(base);
+        final DisplayMetrics metrics = base.getDisplayMetrics();
         for (WeakReference<ExteraResources> ref : resHistory) {
             final ExteraResources resources = ref.get();
             if (resources == null) {
