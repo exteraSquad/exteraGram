@@ -311,10 +311,6 @@ public class SystemUtils {
         return RemoteUtils.getIntConfigValue(RemoteUtils.ROUND_AUDIO_BITRATE, 64);
     }
 
-    public static int awm() {
-        return R.raw.awm;
-    }
-
     public static long getRoundVideoMaxDurationMs() {
         long totalBitrate =
                 (Math.max(1, getRoundVideoBitrate()) + Math.max(0, getRoundAudioBitrate())) * 1024L;
