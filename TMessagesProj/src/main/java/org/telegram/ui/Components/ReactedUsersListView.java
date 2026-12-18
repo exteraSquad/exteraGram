@@ -207,6 +207,9 @@ public class ReactedUsersListView extends FrameLayout {
 
     @SuppressLint("NotifyDataSetChanged")
     public ReactedUsersListView setSeenUsers(List<ReactedHeaderView.UserSeen> users) {
+        if (filter != null) {
+            return this;
+        }
         if (userReactions != null && !userReactions.isEmpty()) {
             for (ReactedHeaderView.UserSeen p : users) {
                 TLObject user = p.user;
@@ -290,25 +293,31 @@ public class ReactedUsersListView extends FrameLayout {
 
                     HashSet<ReactionsLayoutInBubble.VisibleReaction> visibleCustomEmojiReactions = new HashSet<>();
                     for (int i = 0; i < res.reactions.size(); i++) {
-                        userReactions.add(res.reactions.get(i));
-                        long peerId = MessageObject.getPeerId(res.reactions.get(i).peer_id);
+                        TLRPC.MessagePeerReaction reaction = res.reactions.get(i);
+                        long peerId = MessageObject.getPeerId(reaction.peer_id);
                         ArrayList<TLRPC.MessagePeerReaction> currentUserReactions = peerReactionMap.get(peerId);
                         if (currentUserReactions == null) {
                             currentUserReactions = new ArrayList<>();
                         }
                         for (int k = 0; k < currentUserReactions.size(); k++) {
-                            if (currentUserReactions.get(k).reaction == null) {
+                            TLRPC.MessagePeerReaction seen = currentUserReactions.get(k);
+                            if (seen.reaction == null) {
+                                if (reaction.date <= 0 && seen.date > 0) {
+                                    reaction.date = seen.date;
+                                    reaction.dateIsSeen = true;
+                                }
+                                userReactions.remove(seen);
                                 currentUserReactions.remove(k);
-                                k--;
+                                break;
                             }
                         }
 
-
-                        ReactionsLayoutInBubble.VisibleReaction visibleReaction = ReactionsLayoutInBubble.VisibleReaction.fromTL(res.reactions.get(i).reaction);
+                        ReactionsLayoutInBubble.VisibleReaction visibleReaction = ReactionsLayoutInBubble.VisibleReaction.fromTL(reaction.reaction);
                         if (visibleReaction.documentId != 0) {
                             visibleCustomEmojiReactions.add(visibleReaction);
                         }
-                        currentUserReactions.add(res.reactions.get(i));
+                        userReactions.add(reaction);
+                        currentUserReactions.add(reaction);
                         peerReactionMap.put(peerId, currentUserReactions);
                     }
 
