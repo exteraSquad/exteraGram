@@ -6193,6 +6193,10 @@ public class AndroidUtilities {
                 w = (int) (forView.getWidth() / downscale);
                 h = (int) (forView.getHeight() / downscale);
             }
+            if (w <= 0 || h <= 0) {
+                onBitmapDone.run(null);
+                return;
+            }
             int[] location = new int[2];
             Bitmap bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
             Canvas canvas = new Canvas(bitmap);
@@ -6218,7 +6222,7 @@ public class AndroidUtilities {
 
                 canvas.save();
                 view.getLocationOnScreen(location);
-                canvas.translate(location[0] / downscale, location[1] / downscale);
+                canvas.translate(location[0], location[1]);
                 try {
                     view.draw(canvas);
                 } catch (Exception e) {

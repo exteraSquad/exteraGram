@@ -42,6 +42,7 @@ import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
 import androidx.core.util.Consumer;
@@ -98,6 +99,13 @@ import java.util.List;
 public class ReactionsContainerLayout extends FrameLayout implements NotificationCenter.NotificationCenterDelegate, Theme.Colorable {
 
     public boolean forceAttachToParent = false;
+    public boolean elevatedMenu;
+    public Utilities.Callback<Float> customEmojiEnterProgressListener;
+    @Nullable
+    public Runnable onCustomEmojiWindowDismissed;
+    private int customEmojiBottomInset = -1;
+    @Nullable
+    private Runnable onMenuReactionsReady;
     public final static Property<ReactionsContainerLayout, Float> TRANSITION_PROGRESS_VALUE = new Property<ReactionsContainerLayout, Float>(Float.class, "transitionProgress") {
         @Override
         public Float get(ReactionsContainerLayout reactionsContainerLayout) {
@@ -218,7 +226,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
     private InternalImageView customEmojiReactionsIconView;
     private float customEmojiReactionsEnterProgress;
     CustomEmojiReactionsWindow reactionsWindow;
-    ValueAnimator pullingDownBackAnimator;
+    private ValueAnimator pullingDownBackAnimator;
 
     public ReactionHolderView nextRecentReaction;
 
@@ -282,11 +290,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
             @Override
             public boolean dispatchTouchEvent(MotionEvent ev) {
                 if (ev.getAction() == MotionEvent.ACTION_UP || ev.getAction() == MotionEvent.ACTION_CANCEL) {
-                    if (ev.getAction() == MotionEvent.ACTION_UP && getPullingLeftProgress() > 0.95f) {
-                        showCustomEmojiReactionDialog();
-                    } else {
-                        animatePullingBack();
-                    }
+                    finishReactionPull(ev.getAction() == MotionEvent.ACTION_UP);
                 }
                 return super.dispatchTouchEvent(ev);
             }
@@ -298,53 +302,11 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
             @Override
             public int scrollHorizontallyBy(int dx, RecyclerView.Recycler recycler, RecyclerView.State state) {
                 if (dx < 0 && pullingLeftOffset != 0) {
-                    float oldProgress = getPullingLeftProgress();
-                    pullingLeftOffset += dx;
-                    float newProgress = getPullingLeftProgress();
-                    boolean b1 = oldProgress > 1f;
-                    boolean b2 = newProgress > 1f;
-                    if (b1 != b2) {
-                        try {
-                            recyclerListView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                        } catch (Exception ignore) {}
-                    }
-                    if (pullingLeftOffset < 0) {
-                        dx = (int) pullingLeftOffset;
-                        pullingLeftOffset = 0;
-                    } else {
-                        dx = 0;
-                    }
-                    if (customReactionsContainer != null) {
-                        customReactionsContainer.invalidate();
-                    }
-                    recyclerListView.invalidate();
+                    dx = (int) pullReactions(dx);
                 }
                 int scrolled = super.scrollHorizontallyBy(dx, recycler, state);
                 if (dx > 0 && scrolled == 0 && recyclerListView.getScrollState() == RecyclerView.SCROLL_STATE_DRAGGING && showCustomEmojiReaction()) {
-                    if (pullingDownBackAnimator != null) {
-                        pullingDownBackAnimator.removeAllListeners();
-                        pullingDownBackAnimator.cancel();
-                    }
-
-                    float oldProgress = getPullingLeftProgress();
-                    float k = 0.6f;
-                    if (oldProgress > 1f) {
-                        k = 0.05f;
-                    }
-
-                    pullingLeftOffset += dx * k;
-                    float newProgress = getPullingLeftProgress();
-                    boolean b1 = oldProgress > 1f;
-                    boolean b2 = newProgress > 1f;
-                    if (b1 != b2) {
-                        try {
-                            recyclerListView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                        } catch (Exception ignore) {}
-                    }
-                    if (customReactionsContainer != null) {
-                        customReactionsContainer.invalidate();
-                    }
-                    recyclerListView.invalidate();
+                    pullReactions(dx);
                 }
                 return scrolled;
             }
@@ -479,19 +441,49 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         return SelectAnimatedEmojiDialog.TYPE_REACTIONS;
     }
 
+    private void cancelPullBack() {
+        if (pullingDownBackAnimator != null) {
+            pullingDownBackAnimator.cancel();
+            pullingDownBackAnimator = null;
+        }
+    }
+
+    private void setPullingLeftOffset(float offset) {
+        pullingLeftOffset = offset;
+        if (customReactionsContainer != null) {
+            customReactionsContainer.invalidate();
+        }
+        recyclerListView.invalidate();
+        invalidate();
+    }
+
+    public float pullReactions(float delta) {
+        cancelPullBack();
+        final boolean wasExpanded = getPullingLeftProgress() > 1f;
+        final float resistance = delta < 0 ? 1f : wasExpanded ? 0.05f : 0.6f;
+        final float offset = pullingLeftOffset + delta * resistance;
+        setPullingLeftOffset(Math.max(0f, offset));
+        if (wasExpanded != (getPullingLeftProgress() > 1f)) {
+            try {
+                recyclerListView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            } catch (Exception ignore) {}
+        }
+        return Math.min(0f, offset);
+    }
+
+    public void finishReactionPull(boolean released) {
+        if (released && getPullingLeftProgress() > 0.95f) {
+            showCustomEmojiReactionDialog();
+        } else {
+            animatePullingBack();
+        }
+    }
+
     private void animatePullingBack() {
         if (pullingLeftOffset != 0) {
-            if (pullingDownBackAnimator != null) {
-                pullingDownBackAnimator.cancel();
-            }
+            cancelPullBack();
             pullingDownBackAnimator = ValueAnimator.ofFloat(pullingLeftOffset, 0);
-            pullingDownBackAnimator.addUpdateListener(animation -> {
-                pullingLeftOffset = (float) pullingDownBackAnimator.getAnimatedValue();
-                if (customReactionsContainer != null) {
-                    customReactionsContainer.invalidate();
-                }
-                invalidate();
-            });
+            pullingDownBackAnimator.addUpdateListener(animation -> setPullingLeftOffset((float) animation.getAnimatedValue()));
             pullingDownBackAnimator.setDuration(150);
             pullingDownBackAnimator.start();
         }
@@ -511,11 +503,27 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         return reactionsWindow;
     }
 
+    public void setCustomEmojiBottomInset(int bottomInset) {
+        if (customEmojiBottomInset != bottomInset) {
+            customEmojiBottomInset = bottomInset;
+            if (reactionsWindow != null) {
+                reactionsWindow.setHostImeBottomInset(bottomInset);
+            }
+        }
+    }
+
+    public void setOnMenuReactionsReady(@Nullable Runnable listener) {
+        onMenuReactionsReady = listener;
+    }
+
     private void showCustomEmojiReactionDialog() {
         if (reactionsWindow != null) {
             return;
         }
         reactionsWindow = new CustomEmojiReactionsWindow(type, fragment, allReactionsList, selectedReactions, this, resourcesProvider, forceAttachToParent);
+        if (customEmojiBottomInset >= 0) {
+            reactionsWindow.setHostImeBottomInset(customEmojiBottomInset);
+        }
         if (glassBackgroundFactory != null) {
             final BlurredBackgroundProvider searchColorProvider = glassBackgroundSearchColorProvider != null
                     ? glassBackgroundSearchColorProvider
@@ -528,15 +536,22 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         }
         reactionsWindow.setLongPressEnabled(delegate == null || delegate.allowLongPress());
         invalidateLoopViews();
+        final CustomEmojiReactionsWindow shownWindow = reactionsWindow;
         reactionsWindow.onDismissListener(() -> {
+            if (reactionsWindow != null && reactionsWindow != shownWindow) {
+                return;
+            }
+            setOnSwitchedToLoopView(null);
             reactionsWindow = null;
             invalidateLoopViews();
             if (delegate != null) {
                 delegate.onEmojiWindowDismissed();
             }
+            if (onCustomEmojiWindowDismissed != null) {
+                onCustomEmojiWindowDismissed.run();
+            }
         });
         onShownCustomEmojiReactionDialog();
-        //animatePullingBack();
     }
 
     public View getWindowView() {
@@ -681,7 +696,8 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         }
 
         int s = canvas.save();
-        float pivotX = LocaleController.isRTL || mirrorX ? getWidth() * 0.125f : getWidth() * 0.875f;
+        final boolean expandFromLeft = elevatedMenu ? mirrorX : (LocaleController.isRTL || mirrorX);
+        float pivotX = expandFromLeft ? getWidth() * 0.125f : getWidth() * 0.875f;
 
         if (transitionProgress != 1f) {
             float sc = transitionProgress;
@@ -689,7 +705,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         }
 
         float lt = 0, rt = 1;
-        if (LocaleController.isRTL || mirrorX) {
+        if (expandFromLeft) {
             rt = Math.max(CLIP_PROGRESS, transitionProgress);
         } else {
             lt = (1f - Math.max(CLIP_PROGRESS, transitionProgress));
@@ -751,14 +767,14 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
             canvas.scale(sc, sc, pivotX, getHeight() / 2f);
         }
 
-        if (transitionProgress != 0 && (getAlpha() == 1f || type == TYPE_MESSAGE_EFFECTS)) {
+        if (transitionProgress != 0 && (getAlpha() == 1f || (elevatedMenu && getAlpha() > 0f) || type == TYPE_MESSAGE_EFFECTS)) {
             int delay = 0;
             int lastReactionX = 0;
             for (int i = 0; i < recyclerListView.getChildCount(); i++) {
                 View child = recyclerListView.getChildAt(i);
                 if (transitionProgress != 1f && allowSmoothEnterTransition()) {
                     float childCenterX = child.getLeft() + child.getMeasuredWidth() / 2f;
-                    delay = (int) (200 * ((Math.abs(childCenterX / (float) recyclerListView.getMeasuredWidth() - 0.8f))));
+                    delay = (int) (200 * ((Math.abs(childCenterX / (float) recyclerListView.getMeasuredWidth() - (elevatedMenu && expandFromLeft ? 0.2f : 0.8f)))));
                 }
                 if (child instanceof ReactionHolderView) {
                     ReactionHolderView view = (ReactionHolderView) recyclerListView.getChildAt(i);
@@ -854,10 +870,11 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         }
 
         boolean showCustomEmojiReaction = showCustomEmojiReaction();
-        if (!showCustomEmojiReaction) {
+        if (!showCustomEmojiReaction || elevatedMenu && transitionProgress < 1f) {
             canvas.clipPath(mPath);
         }
-        canvas.translate((LocaleController.isRTL || mirrorX ? -1 : 1) * getWidth() * (1f - transitionProgress), 0);
+        final float shift = elevatedMenu && expandFromLeft ? Math.max(0f, CLIP_PROGRESS - transitionProgress) : 1f - transitionProgress;
+        canvas.translate((expandFromLeft ? -1 : 1) * getWidth() * shift, 0);
         recyclerListView.setTranslationX(-transitionLeftOffset);
         super.dispatchDraw(canvas);
 
@@ -890,18 +907,24 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         setGlassBackground(factory, colorProvider, colorProvider);
     }
 
-    public void setGlassBackground(BlurredBackgroundDrawableViewFactory factory, BlurredBackgroundProvider colorProvider, BlurredBackgroundProvider searchColorProvider) {
+    public void setGlassBackground(@Nullable BlurredBackgroundDrawableViewFactory factory, @Nullable BlurredBackgroundProvider colorProvider, @Nullable BlurredBackgroundProvider searchColorProvider) {
         glassBackgroundFactory = factory;
         glassBackgroundColorProvider = colorProvider;
         glassBackgroundSearchColorProvider = searchColorProvider;
-        glassBackground = factory.create(this, true).setColorProvider(colorProvider);
-        glassBackgroundBubbleBig = factory.create(this, true).setColorProvider(colorProvider);
-        glassBackgroundBubbleSmall = factory.create(this, true).setColorProvider(colorProvider);
+        if (factory == null) {
+            glassBackground = null;
+            glassBackgroundBubbleBig = null;
+            glassBackgroundBubbleSmall = null;
+        } else {
+            glassBackground = factory.create(this, true).setColorProvider(colorProvider);
+            glassBackgroundBubbleBig = factory.create(this, true).setColorProvider(colorProvider);
+            glassBackgroundBubbleSmall = factory.create(this, true).setColorProvider(colorProvider);
+        }
         invalidate();
     }
 
     private void drawBubbles(Canvas canvas, float br, float cPr, float sr, int alpha) {
-        if (type == TYPE_STORY) {
+        if (type == TYPE_STORY || elevatedMenu) {
             return;
         }
         canvas.save();
@@ -1506,7 +1529,9 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
     public void startEnterAnimation(boolean animatePopup) {
         this.animatePopup = animatePopup;
         setTransitionProgress(0);
-        setAlpha(1f);
+        if (!elevatedMenu) {
+            setAlpha(1f);
+        }
         notificationsLocker.lock();
         ObjectAnimator animator;
         if (allowSmoothEnterTransition()) {
@@ -1549,6 +1574,9 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         customEmojiReactionsEnterProgress = progress;
         if (chatScrimPopupContainerLayout != null) {
             chatScrimPopupContainerLayout.setPopupAlpha(1f - progress);
+        }
+        if (customEmojiEnterProgressListener != null) {
+            customEmojiEnterProgressListener.run(progress);
         }
         invalidate();
     }
@@ -1595,11 +1623,15 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
                 for (int i = 0; i < recyclerListView.getChildCount(); i++) {
                     if (recyclerListView.getChildAt(i) instanceof ReactionHolderView) {
                         ReactionHolderView holderView = (ReactionHolderView) recyclerListView.getChildAt(i);
-                        if (holderView.hasEnterAnimation && (holderView.loopImageView.getImageReceiver().getLottieAnimation() != null || holderView.loopImageView.getImageReceiver().getAnimation() != null)) {
-                            holderView.loopImageView.setVisibility(View.VISIBLE);
-                            holderView.enterImageView.setVisibility(View.INVISIBLE);
-                            if (holderView.shouldSwitchToLoopView) {
-                                holderView.switchedToLoopView = true;
+                        if (holderView.hasEnterAnimation) {
+                            if (holderView.hasLoopFrame()) {
+                                holderView.loopImageView.setVisibility(View.VISIBLE);
+                                holderView.enterImageView.setVisibility(View.INVISIBLE);
+                                if (holderView.shouldSwitchToLoopView) {
+                                    holderView.switchedToLoopView = true;
+                                }
+                            } else if (!holderView.switchedToLoopView) {
+                                holderView.enterImageView.setVisibility(View.VISIBLE);
                             }
                         }
                         holderView.invalidate();
@@ -1610,27 +1642,9 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         }
     }
 
-    public void onCustomEmojiWindowOpened() {
-        if (pullingDownBackAnimator != null) {
-            pullingDownBackAnimator.cancel();
-        }
-        pullingLeftOffset = 0f;
-        if (customReactionsContainer != null) {
-            customReactionsContainer.invalidate();
-        }
-        invalidate();
-    }
-
-
-    public void onCustomEmojiWindowClosing() {
-        if (pullingDownBackAnimator != null) {
-            pullingDownBackAnimator.cancel();
-        }
-        pullingLeftOffset = 0f;
-        if (customReactionsContainer != null) {
-            customReactionsContainer.invalidate();
-        }
-        invalidate();
+    public void resetReactionPull() {
+        cancelPullBack();
+        setPullingLeftOffset(0f);
     }
 
     public void clearRecentReactions() {
@@ -1676,7 +1690,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         isHiddenNextReaction = true;
         pressedReactionPosition = 0;
         pressedProgress = 0;
-        pullingLeftOffset = 0;
+        resetReactionPull();
         pressedReaction = null;
         clicked = false;
         AndroidUtilities.forEachViews(recyclerListView, view -> {
@@ -1836,6 +1850,13 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         public int position;
         public boolean waitingAnimation;
         public StarsReactionsSheet.Particles particles;
+
+        public boolean hasLoopFrame() {
+            final ImageReceiver receiver = loopImageView.getImageReceiver();
+            final RLottieDrawable lottie = receiver.getLottieAnimation();
+            final AnimatedFileDrawable animation = receiver.getAnimation();
+            return lottie != null && lottie.hasBitmap() || animation != null && animation.hasBitmap();
+        }
 
         Runnable playRunnable = new Runnable() {
             @Override
@@ -2401,6 +2422,9 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         if (type == TYPE_MESSAGE_EFFECTS) {
             NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.availableEffectsUpdate);
         }
+        if (onMenuReactionsReady != null && waitingLoadingChatId != 0) {
+            showReactionsForLoadedChat(MessagesController.getInstance(currentAccount).getChatFull(waitingLoadingChatId));
+        }
     }
 
     @Override
@@ -2416,16 +2440,30 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.chatInfoDidLoad) {
-            TLRPC.ChatFull chatFull = (TLRPC.ChatFull) args[0];
-            if (chatFull.id == waitingLoadingChatId && getVisibility() != View.VISIBLE && !(chatFull.available_reactions instanceof TLRPC.TL_chatReactionsNone)) {
-                setMessage(messageObject, null, true);
-                setVisibility(View.VISIBLE);
-                startEnterAnimation(false);
-            }
+            showReactionsForLoadedChat((TLRPC.ChatFull) args[0]);
         } else if (id == NotificationCenter.emojiLoaded) {
             invalidateEmojis();
         } else if (id == NotificationCenter.availableEffectsUpdate) {
             setMessage(messageObject, null, true);
+        }
+    }
+
+    private void showReactionsForLoadedChat(@Nullable TLRPC.ChatFull chatFull) {
+        final Runnable onReady = onMenuReactionsReady;
+        if (chatFull == null || chatFull.id != waitingLoadingChatId || getVisibility() == View.VISIBLE
+                || chatFull.available_reactions instanceof TLRPC.TL_chatReactionsNone
+                && (onReady == null || !chatFull.paid_reactions_available)) {
+            return;
+        }
+        setMessage(messageObject, null, true);
+        if (onReady != null && visibleReactionsList.isEmpty() && !showCustomEmojiReaction()) {
+            return;
+        }
+        setVisibility(View.VISIBLE);
+        if (onReady != null) {
+            onReady.run();
+        } else {
+            startEnterAnimation(false);
         }
     }
 

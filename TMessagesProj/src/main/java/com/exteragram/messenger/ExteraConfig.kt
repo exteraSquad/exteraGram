@@ -436,6 +436,7 @@ var showReportButton by BooleanPref(true)
 var showGenerateButton by BooleanPref(true)
 var showDetailsButton by BooleanPref(false)
 var groupMessageMenu by BooleanPref(true)
+var elevatedMessageMenu by BooleanPref(true)
 
 var cameraType by EnumPref(if (SharedConfig.getDevicePerformanceClass() == SharedConfig.PERFORMANCE_CLASS_HIGH) CameraType.CAMERA_X else CameraType.CAMERA_2)
 var extendedFramesPerSecond by BooleanPref(false)

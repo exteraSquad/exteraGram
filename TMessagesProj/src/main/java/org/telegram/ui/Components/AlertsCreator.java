@@ -1379,6 +1379,9 @@ public class AlertsCreator {
 
     public static void showBlockReportSpamReplyAlert(ChatActivity fragment, MessageObject messageObject, long peerId, Theme.ResourcesProvider resourcesProvider, Runnable hideDim) {
         if (fragment == null || fragment.getParentActivity() == null || messageObject == null) {
+            if (hideDim != null) {
+                hideDim.run();
+            }
             return;
         }
 
@@ -1386,6 +1389,9 @@ public class AlertsCreator {
         TLRPC.User user = peerId > 0 ? accountInstance.getMessagesController().getUser(peerId) : null;
         TLRPC.Chat chat = peerId < 0 ? accountInstance.getMessagesController().getChat(-peerId) : null;
         if (user == null && chat == null) {
+            if (hideDim != null) {
+                hideDim.run();
+            }
             return;
         }
         AlertDialog.Builder builder = new AlertDialog.Builder(fragment.getParentActivity(), resourcesProvider);
@@ -1458,7 +1464,9 @@ public class AlertsCreator {
         });
         builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
         AlertDialog dialog = builder.create();
-        fragment.showDialog(dialog);
+        if (fragment.showDialog(dialog) == null && hideDim != null) {
+            hideDim.run();
+        }
         TextView button = (TextView) dialog.getButton(DialogInterface.BUTTON_POSITIVE);
         if (button != null) {
             ThemeBind.textColor(button, Theme.key_text_RedBold);
@@ -7780,10 +7788,16 @@ public class AlertsCreator {
         final boolean isSavedMessages = mode == ChatActivity.MODE_SAVED;
         final boolean quickReplies = mode == ChatActivity.MODE_QUICK_REPLIES;
         if (fragment == null || user == null && chat == null && encryptedChat == null) {
+            if (hideDim != null) {
+                hideDim.run();
+            }
             return;
         }
         Activity activity = fragment.getParentActivity();
         if (activity == null) {
+            if (hideDim != null) {
+                hideDim.run();
+            }
             return;
         }
         int currentAccount = fragment.getCurrentAccount();
@@ -8341,7 +8355,9 @@ public class AlertsCreator {
             }
         });
         AlertDialog dialog = builder.create();
-        fragment.showDialog(dialog);
+        if (fragment.showDialog(dialog) == null && hideDim != null) {
+            hideDim.run();
+        }
         TextView positiveButton = (TextView) dialog.getButton(DialogInterface.BUTTON_POSITIVE);
         if (positiveButton != null) {
             ThemeBind.textColor(positiveButton, Theme.key_text_RedBold);

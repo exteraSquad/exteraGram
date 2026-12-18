@@ -17,6 +17,8 @@ import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.exteragram.messenger.messagemenu.ui.MenuUserListWidthHelper;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
@@ -249,6 +251,9 @@ public class ReactedUsersListView extends FrameLayout {
 
         adapter.notifyDataSetChanged();
         updateHeight();
+        if (getParent() instanceof ContainerLinerLayout) {
+            getParent().requestLayout();
+        }
         return this;
     }
 
@@ -315,6 +320,9 @@ public class ReactedUsersListView extends FrameLayout {
                     Collections.sort(userReactions, Comparator.comparingInt(o -> o.date <= 0 || o.reaction != null ? Integer.MIN_VALUE : -o.date));
 
                     adapter.notifyDataSetChanged();
+                    if (getParent() instanceof ContainerLinerLayout) {
+                        getParent().requestLayout();
+                    }
 
                     if (!isLoaded) {
                         ValueAnimator anim = ValueAnimator.ofFloat(0, 1).setDuration(150);
@@ -440,11 +448,16 @@ public class ReactedUsersListView extends FrameLayout {
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             int maxWidth = 0;
             RecyclerListView listView = null;
+            int cap = MeasureSpec.getSize(widthMeasureSpec);
+            cap = cap > 0 ? Math.min(cap, AndroidUtilities.dp(280)) : AndroidUtilities.dp(280);
             if (!hasHeader) {
                 for (int k = 0; k < getChildCount(); k++) {
                     if (getChildAt(k) instanceof ReactedUsersListView) {
-                        listView = ((ReactedUsersListView) getChildAt(k)).listView;
-                        if (listView.getAdapter().getItemCount() == listView.getChildCount()) {
+                        ReactedUsersListView reactedView = (ReactedUsersListView) getChildAt(k);
+                        listView = reactedView.listView;
+                        maxWidth = Math.max(maxWidth, MenuUserListWidthHelper.measureReactedListWidth(
+                                reactedView.currentAccount, cap, reactedView.userReactions, reactedView.showReactionPreview));
+                        if (maxWidth == 0 && listView.getAdapter().getItemCount() == listView.getChildCount()) {
                             int count = listView.getChildCount();
                             for (int i = 0; i < count; i++) {
                                 listView.getChildAt(i).measure(MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(1000), MeasureSpec.UNSPECIFIED), heightMeasureSpec);
@@ -457,19 +470,7 @@ public class ReactedUsersListView extends FrameLayout {
                     }
                 }
             }
-            int size = MeasureSpec.getSize(widthMeasureSpec);
-            if (size < AndroidUtilities.dp(240)) {
-                size = AndroidUtilities.dp(240);
-            }
-            if (size > AndroidUtilities.dp(280)) {
-                size = AndroidUtilities.dp(280);
-            }
-            if (size < 0) {
-                size = 0;
-            }
-            if (maxWidth != 0 && maxWidth < size) {
-                size = maxWidth;
-            }
+            int size = MenuUserListWidthHelper.resolveReactedContainerWidth(widthMeasureSpec, hasHeader, maxWidth);
             if (listView != null) {
                 for (int i = 0; i < listView.getChildCount(); i++) {
                     listView.getChildAt(i).measure(MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY), heightMeasureSpec);

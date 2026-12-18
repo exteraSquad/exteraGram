@@ -356,17 +356,25 @@ public class ScrimOptions extends Dialog {
     }
 
     public static void makeGlobalBlurBitmaps(Utilities.Callback2<Bitmap, Bitmap> bitmaps) {
+        makeGlobalBlurBitmaps(Theme.isCurrentThemeDark(), bitmaps);
+    }
+
+    public static void makeGlobalBlurBitmaps(boolean isDark, Utilities.Callback2<Bitmap, Bitmap> bitmaps) {
         AndroidUtilities.makeGlobalBlurBitmap(bitmap -> {
+            if (bitmap == null || bitmap.isRecycled()) {
+                bitmaps.run(null, null);
+                return;
+            }
             final ColorMatrix colorMatrixBg = new ColorMatrix();
-            AndroidUtilities.adjustSaturationColorMatrix(colorMatrixBg, Theme.isCurrentThemeDark() ? .04f : +.25f);
-            AndroidUtilities.adjustBrightnessColorMatrix(colorMatrixBg, Theme.isCurrentThemeDark() ? -.04f : -.07f);
+            AndroidUtilities.adjustSaturationColorMatrix(colorMatrixBg, isDark ? .04f : +.25f);
+            AndroidUtilities.adjustBrightnessColorMatrix(colorMatrixBg, isDark ? -.04f : -.07f);
             final Bitmap bitmapBg = AndroidUtilities.applyColorMatrix(bitmap, colorMatrixBg);
             bitmapBg.setHasAlpha(false);
 
             final ColorMatrix colorMatrixOptions = new ColorMatrix();
-            colorMatrixOptions.setSaturation(Theme.isCurrentThemeDark() ? 2 : 3);
-            if (!Theme.isCurrentThemeDark()) {
-                AndroidUtilities.adjustBrightnessColorMatrix(colorMatrixOptions, Theme.isCurrentThemeDark() ? -.2f : -.07f);
+            colorMatrixOptions.setSaturation(isDark ? 2 : 3);
+            if (!isDark) {
+                AndroidUtilities.adjustBrightnessColorMatrix(colorMatrixOptions, -.07f);
             }
             final Bitmap bitmapOptions = AndroidUtilities.applyColorMatrix(bitmap, colorMatrixOptions);
             bitmapOptions.setHasAlpha(false);
@@ -382,6 +390,10 @@ public class ScrimOptions extends Dialog {
             return;
         }
         AndroidUtilities.makeGlobalBlurBitmap(bitmap -> {
+            if (bitmap == null || bitmap.isRecycled()) {
+                bitmaps.run(null, null);
+                return;
+            }
             if (cutToContainer.getWidth() > 0 && cutToContainer.getHeight() > 0) {
                 int[] pos = new int[2];
                 cutToContainer.getLocationOnScreen(pos);

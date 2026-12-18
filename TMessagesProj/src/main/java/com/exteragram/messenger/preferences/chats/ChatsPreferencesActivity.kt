@@ -22,7 +22,6 @@ import android.text.Spanned
 import android.view.View
 import androidx.core.content.ContextCompat
 import com.exteragram.messenger.*
-import com.exteragram.messenger.ai.AiController
 import com.exteragram.messenger.ai.ui.activities.AiPreferencesActivity
 import com.exteragram.messenger.camera.CameraXSession
 import com.exteragram.messenger.preferences.BasePreferencesActivity
@@ -97,15 +96,6 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
         HIDE_SHARE_BUTTON,
         SHOW_RESULTS_BEFORE_VOTING,
         MESSAGE_MENU,
-        COPY_PHOTO,
-        SAVE,
-        REPEAT,
-        CLEAR,
-        HISTORY,
-        REPORT,
-        GENERATE,
-        DETAILS,
-        GROUP_MESSAGE_MENU,
         GROUPS,
         CHANNELS,
         PRIVATE_CHATS,
@@ -184,19 +174,6 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
         SwitchGroup(this, ChatsItem.QUICK_TRANSITIONS, R.string.QuickTransitions, linkAlias = "quickTransitions").apply {
             add(ChatsItem.QUICK_TRANSITION_FOR_CHANNELS, R.string.FilterChannels, ::quickTransitionForChannels)
             add(ChatsItem.QUICK_TRANSITION_FOR_TOPICS, R.string.Topics, ::quickTransitionForTopics)
-        }
-
-    private val messageMenu =
-        SwitchGroup(this, ChatsItem.MESSAGE_MENU, R.string.MessageMenu, linkAlias = "messageMenu").apply {
-            onChanged { parentLayout.rebuildFragments(0) }
-            add(ChatsItem.COPY_PHOTO, R.string.CopyPhoto, ::showCopyPhotoButton)
-            add(ChatsItem.SAVE, R.string.Save, ::showSaveMessageButton)
-            add(ChatsItem.REPEAT, R.string.Repeat, ::showRepeatMessageButton)
-            add(ChatsItem.CLEAR, R.string.Clear, ::showClearButton)
-            add(ChatsItem.HISTORY, R.string.MessageHistory, ::showHistoryButton)
-            add(ChatsItem.REPORT, R.string.ReportChat, ::showReportButton)
-            addIf({ AiController.canUseAI() }, ChatsItem.GENERATE, R.string.Generate, ::showGenerateButton)
-            add(ChatsItem.DETAILS, R.string.Details, ::showDetailsButton)
         }
 
     private val cameraSettings =
@@ -339,6 +316,7 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
 
         items.add(uButton(ChatsItem.AI, getString(R.string.AIChat), R.drawable.ai_chat, subtext = getString(R.string.AIChatInfo), linkAlias = "aiChat"))
         items.add(uButton(ChatsItem.INLINE_MATH_RESULT, getString(R.string.InlineMathResult), R.drawable.msg_calculator, subtext = getString(R.string.InlineMathResultInfo), linkAlias = "inlineMathResult"))
+        items.add(uButton(ChatsItem.MESSAGE_MENU, getString(R.string.MessageMenu), R.drawable.msg_list, subtext = getString(R.string.MessageMenuInfo), linkAlias = "messageMenu"))
         items.add(uButton(ChatsItem.CHAT_SETTINGS, getString(R.string.ChatSettings), R.drawable.msg_discussion, subtext = getString(R.string.ChatSettingsInfo), searchable = false, linkAlias = "chatSettings"))
         items.add(UItem.asShadow())
 
@@ -379,9 +357,7 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
         items.add(uCheck(ChatsItem.SHOW_FORWARDS_COUNT, getString(R.string.ShowForwardsCount), showForwardsCount, linkAlias = "showForwardsCount"))
         items.add(uCheck(ChatsItem.HIDE_SHARE_BUTTON, LocaleController.formatString(R.string.HideShareButton, getString(R.string.ShareFile)), hideShareButton, linkAlias = "hideShareButton"))
         items.add(uCheck(ChatsItem.SHOW_RESULTS_BEFORE_VOTING, getString(R.string.ShowPollResultsBeforeVoting), showResultsBeforeVoting, getString(R.string.ShowPollResultsBeforeVotingHint), linkAlias = "showResultsBeforeVoting"))
-        messageMenu.fill(items)
-        items.add(uCheck(ChatsItem.GROUP_MESSAGE_MENU, getString(R.string.GroupMessageMenu), groupMessageMenu, linkAlias = "groupMessageMenu"))
-        items.add(UItem.asShadow(getString(R.string.GroupMessageMenuInfo)))
+        items.add(UItem.asShadow())
 
         items.add(UItem.asHeader(getString(R.string.VoipCamera)))
         items.add(uCheck(ChatsItem.CAMERA_TYPE, getString(R.string.UseCameraX), cameraType == CameraType.CAMERA_X, linkAlias = "cameraType"))
@@ -421,6 +397,7 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
             ChatsItem.REPLY_ELEMENTS, ChatsItem.REPLY_COLORS, ChatsItem.REPLY_EMOJI, ChatsItem.REPLY_BACKGROUND -> replyElements.onClick(item)
             ChatsItem.AI -> presentFragment(AiPreferencesActivity())
             ChatsItem.INLINE_MATH_RESULT -> presentFragment(InlineResultsPreferencesActivity())
+            ChatsItem.MESSAGE_MENU -> presentFragment(MessageMenuPreferencesActivity())
             ChatsItem.CHAT_SETTINGS -> presentFragment(ThemeActivity(ThemeActivity.THEME_TYPE_BASIC))
             ChatsItem.UNLIMITED_RECENT_STICKERS ->
                 toggleBooleanSettingAndRefresh(item) { unlimitedRecentStickers = it }
@@ -489,8 +466,6 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
                 toggleBooleanSettingAndRefresh(item) { hideShareButton = it }
                 messagesPreviewCell?.refreshMessages()
             }
-            ChatsItem.MESSAGE_MENU, ChatsItem.COPY_PHOTO, ChatsItem.SAVE, ChatsItem.REPEAT, ChatsItem.CLEAR, ChatsItem.HISTORY, ChatsItem.REPORT, ChatsItem.GENERATE, ChatsItem.DETAILS -> messageMenu.onClick(item)
-            ChatsItem.GROUP_MESSAGE_MENU -> toggleBooleanSettingAndRefresh(item) { groupMessageMenu = it }
             ChatsItem.CAMERA_TYPE -> toggleBooleanSettingAndRefresh(item) { cameraType = if (it) CameraType.CAMERA_X else CameraType.CAMERA_2 }
             ChatsItem.CAMERA_SETTINGS, ChatsItem.DUAL_CAMERA, ChatsItem.EXTENDED_FRAMES_PER_SECOND, ChatsItem.CAMERA_STABILIZATION,
             ChatsItem.CAMERA_MIRROR_MODE, ChatsItem.START_WITH_WIDE_ANGLE_CAMERA -> cameraSettings.onClick(item)

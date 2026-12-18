@@ -40,6 +40,7 @@ public class SpoilerEffect2 {
 
     public static final int TYPE_DEFAULT = 0;
     public static final int TYPE_PREVIEW = 1;
+    public static final int TYPE_MESSAGE_MENU = 2;
 
     public final int type;
 
@@ -47,7 +48,7 @@ public class SpoilerEffect2 {
         return true;
     }
 
-    private static HashMap<Integer, SpoilerEffect2> instance;
+    private static final HashMap<Integer, SpoilerEffect2> instances = new HashMap<>();
     public static SpoilerEffect2 getInstance(View view) {
         return getInstance(TYPE_DEFAULT, view);
     }
@@ -60,16 +61,17 @@ public class SpoilerEffect2 {
         if (view == null || !supports()) {
             return null;
         }
-        if (instance == null) {
-            instance = new HashMap<>();
+        SpoilerEffect2 e = instances.get(type);
+        if (type == TYPE_MESSAGE_MENU && e != null && rootView != null && e.textureViewContainer.getParent() != rootView) {
+            e.destroy();
+            e = null;
         }
-        SpoilerEffect2 e = instance.get(type);
         if (e == null) {
             final int sz = getSize();
             if (rootView == null) {
                 return null;
             }
-            instance.put(type, e = new SpoilerEffect2(type, makeTextureViewContainer(rootView), sz, sz));
+            instances.put(type, e = new SpoilerEffect2(type, makeTextureViewContainer(rootView), sz, sz));
         }
         e.attach(view);
         return e;
@@ -88,16 +90,15 @@ public class SpoilerEffect2 {
     }
 
     public static void pause(boolean pause) {
-        if (instance == null) return;
-        for (SpoilerEffect2 s : instance.values()) {
+        for (SpoilerEffect2 s : instances.values()) {
             if (s.thread != null) s.thread.pause(pause);
         }
     }
 
     public static void pause(int type, boolean pause) {
-        if (instance == null) return;
-        for (SpoilerEffect2 s : instance.values()) {
-            if (s.type == type && s.thread != null) s.thread.pause(pause);
+        SpoilerEffect2 effect = instances.get(type);
+        if (effect != null && effect.thread != null) {
+            effect.thread.pause(pause);
         }
     }
 
@@ -229,8 +230,12 @@ public class SpoilerEffect2 {
     }
 
     private void destroy() {
+        if (destroyed) {
+            return;
+        }
         destroyed = true;
-        instance = null;
+        AndroidUtilities.cancelRunOnUIThread(checkDestroy);
+        instances.remove(type, this);
         if (thread != null) {
             thread.halt();
             thread = null;

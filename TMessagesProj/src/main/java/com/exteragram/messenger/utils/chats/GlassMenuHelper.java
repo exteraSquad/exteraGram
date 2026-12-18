@@ -30,13 +30,14 @@ import android.view.animation.AnimationUtils;
 
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.ColorUtils;
 
 import com.exteragram.messenger.ExteraConfig;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.AnimationNotificationsLocker;
-import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.R;
+import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 import org.telegram.ui.ActionBar.Theme;
@@ -66,7 +67,10 @@ public class GlassMenuHelper {
     private GlassMenuHelper() {
     }
 
-    public static void captureBlur(GlassSourceBitmap source, BlurredBackgroundDrawableViewFactory factory, View root) {
+    public static void captureBlur(int currentAccount, Theme.ResourcesProvider resourcesProvider, GlassSourceBitmap source, BlurredBackgroundDrawableViewFactory factory, View root) {
+        if (!BlurredBackgroundProviderImpl.checkBlurEnabled(currentAccount, resourcesProvider)) {
+            return;
+        }
         ScrimOptions.makeGlobalBlurBitmaps((bitmapBackground, bitmapMenu) -> {
             source.setBitmap(bitmapMenu);
             Blur3Utils.checkBitmapSourceMatrixScale(source, root);
@@ -75,18 +79,13 @@ public class GlassMenuHelper {
     }
 
     public static boolean isEnabled(Theme.ResourcesProvider resourcesProvider) {
-        return ExteraConfig.getGlassMessageMenu()
-                && BlurredBackgroundProviderImpl.checkBlurEnabled(resourcesProvider);
+        return ExteraConfig.getRoundedGlassMessageMenu()
+                || (ExteraConfig.getGlassMessageMenu() && BlurredBackgroundProviderImpl.checkBlurEnabled(resourcesProvider));
     }
 
     public static boolean isEnabled(int currentAccount, Theme.ResourcesProvider resourcesProvider) {
-        return ExteraConfig.getGlassMessageMenu()
-                && BlurredBackgroundProviderImpl.checkBlurEnabled(currentAccount, resourcesProvider);
-    }
-
-    public static boolean isRoundedGlass(int currentAccount, Theme.ResourcesProvider resourcesProvider) {
         return ExteraConfig.getRoundedGlassMessageMenu()
-                && BlurredBackgroundProviderImpl.checkBlurEnabled(currentAccount, resourcesProvider);
+                || (ExteraConfig.getGlassMessageMenu() && BlurredBackgroundProviderImpl.checkBlurEnabled(currentAccount, resourcesProvider));
     }
 
     public static int separatorColor(boolean glass, Theme.ResourcesProvider resourcesProvider) {
@@ -153,7 +152,7 @@ public class GlassMenuHelper {
     public static void applyToReusedMenu(BlurredBackgroundDrawableViewFactory factory, GlassSourceBitmap source, Theme.ResourcesProvider resourcesProvider, ActionBarPopupWindow.ActionBarPopupWindowLayout popupLayout, View root, boolean glass) {
         applyToReusedMenu(factory, resourcesProvider, popupLayout, glass);
         if (popupLayout != null && glass) {
-            captureBlur(source, factory, root);
+            captureBlur(UserConfig.selectedAccount, resourcesProvider, source, factory, root);
         }
     }
 
@@ -230,8 +229,8 @@ public class GlassMenuHelper {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
                 .setBackgroundColor((r, isDark) -> {
                     final int color = Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, r);
-                    if (!LiteMode.isEnabled(LiteMode.FLAG_CHAT_BLUR)) {
-                        return color;
+                    if (!BlurredBackgroundProviderImpl.checkBlurEnabled(r)) {
+                        return ColorUtils.setAlphaComponent(color, 255);
                     }
                     return Theme.multAlpha(color, isDark ? 0.85f : 0.825f);
                 })

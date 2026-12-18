@@ -34,6 +34,7 @@ import com.exteragram.messenger.preferences.appearance.AppearancePreferencesActi
 import com.exteragram.messenger.preferences.appearance.AppNavigationPreferencesActivity;
 import com.exteragram.messenger.preferences.chats.ChatsPreferencesActivity;
 import com.exteragram.messenger.preferences.chats.InlineResultsPreferencesActivity;
+import com.exteragram.messenger.preferences.chats.MessageMenuPreferencesActivity;
 import com.exteragram.messenger.preferences.chats.SwipeActionsPreferencesActivity;
 import com.exteragram.messenger.utils.text.LocaleUtils;
 
@@ -82,19 +83,20 @@ public class SettingsRegistry {
             Map.entry(PillStackPreferencesActivity.class, R.drawable.outline_header_search),
             Map.entry(FeedChannelsActivity.class, R.drawable.ic_feed),
             Map.entry(SwipeActionsPreferencesActivity.class, R.drawable.menu_reply),
-            Map.entry(InlineResultsPreferencesActivity.class, R.drawable.msg_calculator)
+            Map.entry(InlineResultsPreferencesActivity.class, R.drawable.msg_calculator),
+            Map.entry(MessageMenuPreferencesActivity.class, R.drawable.msg_list)
     );
 
     public static List<String> newFeatures = Collections.unmodifiableList(Stream.of(
             // Appearance
             "eventType",
             "fonts",
-            "glassMessageMenu",
             "Appearance-M3Styles-AttachToolbar",
             "Appearance-M3Styles-Settings",
 
             // Chats
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ? "hideKeyboardOnScroll" : null,
+            "glassMessageMenu",
             "elevatedMessageMenu",
             "inlineHighlights",
             "inlineNumberFormat",

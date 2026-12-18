@@ -45,6 +45,7 @@ public class ActionRow extends FrameLayout {
 
     private final FrameLayout buttonsView;
     private final List<ActionItem> currentItems = new ArrayList<>();
+    private final boolean animateButtons;
 
     public static class ActionItem {
         @DrawableRes
@@ -80,7 +81,12 @@ public class ActionRow extends FrameLayout {
     }
 
     public ActionRow(Context context, Theme.ResourcesProvider resourcesProvider, List<ActionItem> items) {
+        this(context, resourcesProvider, items, true);
+    }
+
+    public ActionRow(Context context, Theme.ResourcesProvider resourcesProvider, List<ActionItem> items, boolean animateButtons) {
         super(context);
+        this.animateButtons = animateButtons;
 
         buttonsView = new FrameLayout(context) {
             @Override
@@ -161,18 +167,18 @@ public class ActionRow extends FrameLayout {
         }
         button.setTag(item);
 
-        button.setAlpha(0f);
-        button.setTranslationX(dp(12));
-
         buttonsView.addView(button, LayoutHelper.createFrame(ITEM_SIZE_DP, ITEM_SIZE_DP, Gravity.LEFT | Gravity.TOP));
-
-        button.post(() -> button.animate()
-                .alpha(item.enabled ? 1f : 0.5f)
-                .translationX(0)
-                .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
-                .setStartDelay(100L + index * 35L)
-                .setDuration(400L)
-                .start());
+        if (animateButtons) {
+            button.setAlpha(0f);
+            button.setTranslationX(dp(12));
+            button.post(() -> button.animate()
+                    .alpha(item.enabled ? 1f : 0.5f)
+                    .translationX(0)
+                    .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
+                    .setStartDelay(100L + index * 35L)
+                    .setDuration(400L)
+                    .start());
+        }
     }
 
     public boolean isItemPresent(@DrawableRes int iconResId) {

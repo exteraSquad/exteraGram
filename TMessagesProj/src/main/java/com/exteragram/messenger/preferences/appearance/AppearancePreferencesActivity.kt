@@ -89,7 +89,6 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
         CUSTOM_THEMES,
         GLASS_OUTLINE_STYLE,
         HEADER_BLUR_STYLE,
-        GLASS_MESSAGE_MENU,
         NEW_CHAT_HEADER_STYLE,
         NEW_NAVIGATION_BAR_STYLE,
         NEW_FAB_STYLE,
@@ -106,7 +105,6 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
     private lateinit var tabCounterModes: Array<CharSequence>
     private lateinit var dividerStyles: Array<CharSequence>
     private lateinit var glassOutlineStyles: Array<CharSequence>
-    private lateinit var messageMenuStyles: Array<CharSequence>
     private val headerBlurStyles = HeaderBlurStyle.entries.filter { it != HeaderBlurStyle.PROGRESSIVE || Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU }
 
     private var avatarCornersPreviewCell: AvatarCornersPreviewCell? = null
@@ -161,11 +159,6 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
             getString(R.string.GlassOutlineGlare),
             getString(R.string.GlassOutlineSolid),
             getString(R.string.GlassOutlineHidden)
-        )
-        messageMenuStyles = arrayOf(
-            getString(R.string.Default),
-            getString(R.string.MessageMenuStyleFrosted),
-            getString(R.string.MessageMenuStyleGlass)
         )
     }
 
@@ -240,7 +233,6 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
 
         items.add(UItem.asHeader(getString(R.string.BlurOptions)))
         items.add(uButton(AppearanceItem.GLASS_OUTLINE_STYLE, getString(R.string.GlassOutlineStyle), value = glassOutlineStyles[glassOutlineStyle.ordinal], linkAlias = "glassOutlineStyle"))
-        items.addIf(LiteMode.isBlurSupported(), uButton(AppearanceItem.GLASS_MESSAGE_MENU, getString(R.string.MessageMenuStyle), value = messageMenuStyles[messageMenuStyle.ordinal], linkAlias = "glassMessageMenu"))
         items.addIf(LiteMode.isBlurSupported(), uButton(AppearanceItem.HEADER_BLUR_STYLE, getString(R.string.HeaderBlurStyle), value = getHeaderBlurStyleName(currentHeaderBlurStyle()), linkAlias = "headerBlurStyle"))
         items.add(UItem.asShadow())
     }
@@ -336,11 +328,6 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
                     parentLayout.rebuildFragments(0)
                     showBlurOffBulletin(R.string.HeaderBlurStyleBlurOff)
                 }
-            AppearanceItem.GLASS_MESSAGE_MENU ->
-                showListDialog(item, messageMenuStyles, getString(R.string.MessageMenuStyle), messageMenuStyle.ordinal) { i ->
-                    messageMenuStyle = MessageMenuStyle.entries[i]
-                    handleGlassMessageMenuChange()
-                }
             else -> {}
         }
     }
@@ -432,10 +419,6 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
             HeaderBlurStyle.FADE -> R.string.HeaderBlurFade
         }
     )
-
-    private fun handleGlassMessageMenuChange() {
-        if (glassMessageMenu) showBlurOffBulletin(R.string.GlassMessageMenuBlurOff)
-    }
 
     private fun showBlurOffBulletin(@StringRes text: Int) {
         if (SharedConfig.chatBlurEnabled() || !LiteMode.isBlurSupported()) return

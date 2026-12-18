@@ -5321,6 +5321,14 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         return pinchToZoomHelper.checkPinchToZoom(ev, this, photoImage, null, null, currentMessageObject, mediaSpoilerEffect2 == null ? 0 : mediaSpoilerEffect2.getAttachIndex(this));
     }
 
+    protected boolean isMenuPreview() {
+        return false;
+    }
+
+    protected float getBackgroundGradientY() {
+        return getY();
+    }
+
     private boolean checkTextSelection(MotionEvent event) {
         if (delegate == null) return false;
         TextSelectionHelper.ChatListTextSelectionHelper textSelectionHelper = delegate.getTextSelectionHelper();
@@ -5707,6 +5715,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         cell.isMegagroup = isMegagroup;
         cell.isForum = isForum;
         cell.isMonoForum = isMonoForum;
+        cell.isBotForum = isBotForum;
         cell.isForumGeneral = isForumGeneral;
         cell.isThreadChat = isThreadChat;
         cell.hasDiscussion = hasDiscussion;
@@ -5860,7 +5869,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             }
         }
 
-        final boolean reactionsVisible = intersect(reactionsLayoutInBubble.y, reactionsLayoutInBubble.y + reactionsLayoutInBubble.height, childPosition, childPosition + visibleHeight);
+        final boolean reactionsVisible = isMenuPreview()
+                || intersect(reactionsLayoutInBubble.y, reactionsLayoutInBubble.y + reactionsLayoutInBubble.height, childPosition, childPosition + visibleHeight);
         if (this.reactionsVisible != reactionsVisible) {
             this.reactionsVisible = reactionsVisible;
             invalidate();
@@ -6391,7 +6401,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         }
 
         transitionParams.onDetach();
-        if (MediaController.getInstance().isPlayingMessage(currentMessageObject)) {
+        if (MediaController.getInstance().isPlayingMessage(currentMessageObject) && Theme.getCurrentAudiVisualizerDrawable().getParentView() == this) {
             Theme.getCurrentAudiVisualizerDrawable().setParentView(null);
         }
 
@@ -8852,7 +8862,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                                 photoImage.setAllowDecodeSingleFrame(true);
                                 boolean autoDownload = false;
                                 if (MessageObject.isRoundVideoDocument(document)) {
-                                    photoImage.setRoundRadius(AndroidUtilities.roundMessageSize / 2);
+                                    photoImage.setRoundRadius(Math.max(AndroidUtilities.roundMessageSize, AndroidUtilities.roundPlayingMessageSize(isSideMenued, isCompactMode())) / 2);
                                     canChangeRadius = false;
                                     autoDownload = DownloadController.getInstance(currentAccount).canDownloadMedia(currentMessageObject);
                                 } else if (MessageObject.isGifDocument(document, messageObject.hasValidGroupId())) {
@@ -14073,7 +14083,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 drillHolePaint.setAlpha((int) (drillHolePaint.getAlpha() * getVideoTranscriptionProgress()));
                 canvas.drawCircle(photoImage.getCenterX(), photoImage.getCenterY(), photoImage.getImageWidth() / 2f, drillHolePaint);
             }
-            if (isRoundVideo && (
+            if (isRoundVideo && !isMenuPreview() && (
                 MediaController.getInstance().isPlayingMessage(currentMessageObject) &&
                 MediaController.getInstance().isVideoDrawingReady() &&
                 canvas.isHardwareAccelerated() &&
@@ -19137,7 +19147,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     h = view.getMeasuredHeight();
                 }
             }
-            drawable.setTop((int) ((fromParent ? getY() : getTop()) + parentViewTopOffset), w, h, (int) parentViewTopOffset, blurredViewTopOffset, blurredViewBottomOffset, pinnedTop, pinnedBottom || transitionParams.changePinnedBottomProgress != 1);
+            drawable.setTop((int) ((fromParent ? getBackgroundGradientY() : getTop()) + parentViewTopOffset), w, h, (int) parentViewTopOffset, blurredViewTopOffset, blurredViewBottomOffset, pinnedTop, pinnedBottom || transitionParams.changePinnedBottomProgress != 1);
             drawable.setBotButtonsBottom(hasInlineBotButtons());
         }
     }
@@ -19518,7 +19528,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             drawNamesLayout(canvas, 1f);
         }
 
-        if ((!autoPlayingMedia || !MediaController.getInstance().isPlayingMessageAndReadyToDraw(currentMessageObject) || isRoundVideo) && !transitionParams.animateBackgroundBoundsInner && !(currentMessageObject != null && currentMessageObject.preview)) {
+        if ((!autoPlayingMedia || isMenuPreview() || !MediaController.getInstance().isPlayingMessageAndReadyToDraw(currentMessageObject) || isRoundVideo) && !transitionParams.animateBackgroundBoundsInner && !(currentMessageObject != null && currentMessageObject.preview)) {
             drawOverlays(canvas);
         }
         if ((drawTime || !mediaBackground) && !forceNotDrawTime && !transitionParams.animateBackgroundBoundsInner && !(enterTransitionInProgress && !currentMessageObject.isVoice()) && (!currentMessageObject.isQuickReply() || currentMessageObject.isSendError())) {
@@ -20016,7 +20026,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                                 h = view.getMeasuredHeight();
                             }
                         }
-                        drawable.setTop((int) (getY() + parentViewTopOffset), w, h, (int) parentViewTopOffset, blurredViewTopOffset, blurredViewBottomOffset, pinnedTop, pinnedBottom);
+                        drawable.setTop((int) (getBackgroundGradientY() + parentViewTopOffset), w, h, (int) parentViewTopOffset, blurredViewTopOffset, blurredViewBottomOffset, pinnedTop, pinnedBottom);
                         drawable.setBotButtonsBottom(hasInlineBotButtons());
                         float alpha = !mediaBackground && !pinnedBottom ? transitionParams.changePinnedBottomProgress : (1f - transitionParams.changePinnedBottomProgress);
                         drawable.setAlpha((int) (255 * alpha));

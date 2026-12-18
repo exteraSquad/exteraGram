@@ -125,7 +125,7 @@ public final class ChatScreenshotExportBridge {
         if (chat.instantCameraView != null && chat.instantCameraView.getVisibility() == View.VISIBLE) {
             return true;
         }
-        if (chat.scrimPopupWindow != null && chat.scrimPopupWindow.isShowing()) {
+        if (chat.isMessageMenuShowing()) {
             return true;
         }
         return ContentPreviewViewer.hasInstance() && ContentPreviewViewer.getInstance().isVisible()

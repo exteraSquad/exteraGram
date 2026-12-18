@@ -23,6 +23,7 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.messagemenu.ui.MenuUserListWidthHelper;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ChatObject;
@@ -287,7 +288,8 @@ public class MessageSeenView extends FrameLayout implements Theme.Colorable {
         flickerLoadingView.animate().alpha(0f).setDuration(220).setListener(new HideViewAfterAnimation(flickerLoadingView)).start();
 
         if (listView != null && listView.getAdapter() != null) {
-//            listView.getAdapter().notifyDataSetChanged();
+            listView.getAdapter().notifyDataSetChanged();
+            listView.requestLayout();
         }
     }
 
@@ -307,7 +309,8 @@ public class MessageSeenView extends FrameLayout implements Theme.Colorable {
                     listViewTotalHeight = height;
                 }
 
-                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(listViewTotalHeight, MeasureSpec.EXACTLY));
+                int measuredWidth = MenuUserListWidthHelper.measureSeenListWidth(widthSpec, users, dates);
+                super.onMeasure(MeasureSpec.makeMeasureSpec(measuredWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(listViewTotalHeight, MeasureSpec.EXACTLY));
             }
         };
         listView.setLayoutManager(new LinearLayoutManager(getContext()));

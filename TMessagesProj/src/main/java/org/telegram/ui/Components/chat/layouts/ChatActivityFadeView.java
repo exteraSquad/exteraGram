@@ -26,18 +26,20 @@ import org.telegram.utils.glass.source.GlassSourceColor;
 import java.util.HashSet;
 
 public class ChatActivityFadeView extends View implements Theme.Colorable {
+    private static final PorterDuffXfermode SRC_ATOP = new PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP);
     private static final Paint scrimFadeMaskPaint = new Paint();
     private static final Paint scrimFadeDimPaint = new Paint();
     private static final Paint scrimViewDimPaint = new Paint();
     private static float scrimViewDimTop = Float.NaN, scrimViewDimBottom = Float.NaN;
 
     static {
-        final PorterDuffXfermode srcAtop = new PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP);
-        scrimFadeMaskPaint.setXfermode(srcAtop);
-        scrimFadeDimPaint.setXfermode(srcAtop);
+        scrimFadeMaskPaint.setXfermode(SRC_ATOP);
+        scrimFadeDimPaint.setXfermode(SRC_ATOP);
         scrimFadeDimPaint.setColor(Color.BLACK);
-        scrimViewDimPaint.setXfermode(srcAtop);
+        scrimViewDimPaint.setXfermode(SRC_ATOP);
     }
+
+    private final Paint contentFadeMaskPaint = new Paint();
 
     private BlurredBackgroundWithFadeDrawable fadeDrawableTop;
     private BlurredBackgroundWithFadeDrawable fadeDrawableBottom;
@@ -57,6 +59,7 @@ public class ChatActivityFadeView extends View implements Theme.Colorable {
 
     public ChatActivityFadeView(Context context) {
         super(context);
+        contentFadeMaskPaint.setXfermode(SRC_ATOP);
     }
 
     public void setTopFadeAnchor(View anchor) {
@@ -190,11 +193,11 @@ public class ChatActivityFadeView extends View implements Theme.Colorable {
         return new LinearGradient(0, y, 0, getMeasuredHeight(), new int[]{none, middle, edge}, new float[]{0, 0.18f, 1}, Shader.TileMode.CLAMP);
     }
 
-    private void drawOverlay(Canvas canvas) {
+    private void drawOverlay(Canvas canvas, boolean top, boolean bottom) {
         if (Color.alpha(overlayColor) == 0) {
             return;
         }
-        if (fadeZoneTop > 0 && fadeDrawableTop.getAlpha() > 0) {
+        if (top && fadeZoneTop > 0 && fadeDrawableTop.getAlpha() > 0) {
             if (overlayShaderTop == null) {
                 overlayShaderTop = createOverlayShader(true);
             }
@@ -202,7 +205,7 @@ public class ChatActivityFadeView extends View implements Theme.Colorable {
             overlayPaint.setAlpha(fadeDrawableTop.getAlpha());
             canvas.drawRect(0, 0, getMeasuredWidth(), fadeZoneTop, overlayPaint);
         }
-        if (fadeZoneBottom > 0) {
+        if (bottom && fadeZoneBottom > 0) {
             if (overlayShaderBottom == null) {
                 overlayShaderBottom = createOverlayShader(false);
             }
@@ -220,13 +223,21 @@ public class ChatActivityFadeView extends View implements Theme.Colorable {
     @Override
     protected void onDraw(@NonNull Canvas canvas) {
         super.onDraw(canvas);
+        drawFades(canvas, true, true);
+    }
+
+    private void drawFades(Canvas canvas, boolean top, boolean bottom) {
         if (Theme.isCompactMode(resourcesProvider)) {
-            drawCompactFades(canvas);
+            drawCompactFades(canvas, top, bottom);
         } else {
-            fadeDrawableTop.draw(canvas);
-            fadeDrawableBottom.draw(canvas);
+            if (top) {
+                fadeDrawableTop.draw(canvas);
+            }
+            if (bottom) {
+                fadeDrawableBottom.draw(canvas);
+            }
         }
-        drawOverlay(canvas);
+        drawOverlay(canvas, top, bottom);
     }
 
     // compact mode follows the design: the background fades out from the edges, through the middle color at 56% (theme keys)
@@ -235,7 +246,7 @@ public class ChatActivityFadeView extends View implements Theme.Colorable {
     private int compactShaderMiddle;
     private int compactShaderColor, compactShaderTopHeight, compactShaderBottomHeight, compactShaderHeight;
 
-    private void drawCompactFades(Canvas canvas) {
+    private void drawCompactFades(Canvas canvas, boolean top, boolean bottom) {
         final int color = Theme.getColor(Theme.key_chat_compact_fadeEdge);
         final int middle = Theme.getColor(Theme.key_chat_compact_fadeMiddle);
         final int h = getMeasuredHeight();
@@ -249,15 +260,56 @@ public class ChatActivityFadeView extends View implements Theme.Colorable {
             compactShaderTop = new LinearGradient(0, 0, 0, Math.max(1, fadeZoneTop), colors, new float[] { 0, .557f, 1 }, Shader.TileMode.CLAMP);
             compactShaderBottom = new LinearGradient(0, h, 0, h - Math.max(1, fadeZoneBottom), colors, new float[] { 0, .557f, 1 }, Shader.TileMode.CLAMP);
         }
-        if (fadeZoneTop > 0 && fadeDrawableTop.getAlpha() > 0) {
+        if (top && fadeZoneTop > 0 && fadeDrawableTop.getAlpha() > 0) {
             compactFadePaint.setShader(compactShaderTop);
             compactFadePaint.setAlpha(fadeDrawableTop.getAlpha());
             canvas.drawRect(0, 0, getMeasuredWidth(), fadeZoneTop, compactFadePaint);
         }
-        if (fadeZoneBottom > 0) {
+        if (bottom && fadeZoneBottom > 0) {
             compactFadePaint.setShader(compactShaderBottom);
             compactFadePaint.setAlpha(0xFF);
             canvas.drawRect(0, h - fadeZoneBottom, getMeasuredWidth(), h, compactFadePaint);
+        }
+    }
+
+    public boolean intersectsEdgeFade(float top, float bottom) {
+        if (getVisibility() != VISIBLE || bottom <= top) {
+            return false;
+        }
+        final boolean topIntersects = fadeZoneTop > 0 && fadeDrawableTop != null && fadeDrawableTop.getAlpha() > 0
+                && Math.max(top, topFadeOffset) < Math.min(bottom, getFadeZoneTop());
+        final boolean bottomIntersects = fadeZoneBottom > 0 && fadeDrawableBottom != null && fadeDrawableBottom.getAlpha() > 0
+                && Math.max(top, getMeasuredHeight() - fadeZoneBottom) < Math.min(bottom, getMeasuredHeight());
+        return topIntersects || bottomIntersects;
+    }
+
+    public void drawEdgeFadeOverContent(@NonNull Canvas canvas, float left, float top, float right, float bottom, float alpha) {
+        if (getVisibility() != VISIBLE || left >= right || top >= bottom) {
+            return;
+        }
+        final int layerAlpha = Math.round(0xFF * MathUtils.clamp(alpha, 0f, 1f));
+        if (layerAlpha <= 0) {
+            return;
+        }
+        contentFadeMaskPaint.setAlpha(layerAlpha);
+        if (fadeZoneTop > 0 && fadeDrawableTop != null && fadeDrawableTop.getAlpha() > 0) {
+            final float bandTop = Math.max(top, topFadeOffset);
+            final float bandBottom = Math.min(bottom, getFadeZoneTop());
+            if (bandTop < bandBottom) {
+                final int restoreTo = canvas.saveLayer(left, bandTop, right, bandBottom, contentFadeMaskPaint);
+                drawFades(canvas, true, false);
+                canvas.restoreToCount(restoreTo);
+            }
+        }
+        if (fadeZoneBottom > 0 && fadeDrawableBottom != null && fadeDrawableBottom.getAlpha() > 0) {
+            final int h = getMeasuredHeight();
+            final float bandTop = Math.max(top, h - fadeZoneBottom);
+            final float bandBottom = Math.min(bottom, h);
+            if (bandTop < bandBottom) {
+                final int restoreTo = canvas.saveLayer(left, bandTop, right, bandBottom, contentFadeMaskPaint);
+                drawFades(canvas, false, true);
+                canvas.restoreToCount(restoreTo);
+            }
         }
     }
 
