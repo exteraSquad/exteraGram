@@ -1028,6 +1028,8 @@
     <string name="CopyPhoto">复制图片</string>
     <string name="CopyFrame">复制帧</string>
     <string name="Repeat">复读</string>
+    <string name="RepeatWithoutAttribution">无引用复读</string>
+    <string name="InlineTranslationShowOriginal">显示原文</string>
     <string name="Subtitles">字幕</string>
     <string name="ChooseSubtitles">选择字幕</string>
     <string name="DisableSubtitles">关闭字幕</string>

@@ -19,10 +19,13 @@ import androidx.core.text.htmlEncode
 
 import com.exteragram.messenger.translator.core.HttpTranslator
 import com.exteragram.messenger.translator.core.TranslationError
+import com.exteragram.messenger.translator.core.TranslationPurpose
+import com.exteragram.messenger.translator.core.TranslationScope
 
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.FileLog
 import org.telegram.messenger.Utilities
+import org.telegram.messenger.UserConfig
 import org.telegram.tgnet.SerializedData
 import org.telegram.tgnet.TLRPC
 import org.xml.sax.Attributes
@@ -35,8 +38,9 @@ object FormattedTranslation {
         fun onResult(results: List<TLRPC.TL_textWithEntities?>, error: TranslationError?)
     }
 
-    private class Job(val dialogId: Long) {
+    private class Job(val scope: TranslationScope) {
         var cancelled = false
+        var finished = false
     }
 
     private class Segment(val text: String, val entities: List<Int>, val protected: Boolean)
@@ -50,19 +54,33 @@ object FormattedTranslation {
     @Suppress("SpellCheckingInspection")
     private const val PROTECTED_ATTRIBUTES = " translate=\"no\" class=\"notranslate\""
 
+    private val jobsLock = Any()
     private val jobs = HashSet<Job>()
 
-    internal fun cancel(dialogId: Long?) {
-        for (job in jobs) {
-            if (dialogId == null || job.dialogId == dialogId) {
-                job.cancelled = true
+    internal fun cancel(dialogId: Long?) = cancelScope(null, dialogId, null)
+
+    internal fun cancelScope(account: Int?, dialogId: Long?, purpose: Int?) {
+        synchronized(jobsLock) {
+            for (job in jobs) {
+                if (job.scope.matches(account, dialogId, purpose)) job.cancelled = true
             }
         }
     }
 
+    private fun isCancelled(job: Job): Boolean = synchronized(jobsLock) {
+        job.cancelled || job.finished || !job.scope.isCurrent()
+    }
+
     @JvmStatic
     fun translate(
+        dialogId: Long, input: List<TLRPC.TL_textWithEntities>, fromLang: String, toLang: String, translator: HttpTranslator, priority: Boolean, callback: Callback
+    ) = translate(UserConfig.selectedAccount, dialogId, TranslationPurpose.MANUAL, input, fromLang, toLang, translator, priority, callback)
+
+    @JvmStatic
+    fun translate(
+        account: Int,
         dialogId: Long,
+        purpose: Int,
         input: List<TLRPC.TL_textWithEntities>,
         fromLang: String,
         toLang: String,
@@ -70,15 +88,19 @@ object FormattedTranslation {
         priority: Boolean,
         callback: Callback
     ) {
+        val job = Job(TranslationScope(account, dialogId, purpose))
+        synchronized(jobsLock) { jobs.add(job) }
         AndroidUtilities.runOnUIThread {
+            if (isCancelled(job)) {
+                finish(job, List(input.size) { null }, TranslationError.Cancelled, callback)
+                return@runOnUIThread
+            }
             val sources = input.map { source ->
                 TLRPC.TL_textWithEntities().apply {
                     text = source.text
                     entities = ArrayList(source.entities)
                 }
             }
-            val job = Job(dialogId)
-            jobs.add(job)
             val useHtml = sources.any { it.entities.isNotEmpty() }
             Utilities.globalQueue.postRunnable {
                 val parts = try {
@@ -91,12 +113,12 @@ object FormattedTranslation {
                     return@postRunnable
                 }
                 AndroidUtilities.runOnUIThread enqueue@{
-                    if (job.cancelled) {
+                    if (isCancelled(job)) {
                         finish(job, sources.map { null }, TranslationError.Cancelled, callback)
                         return@enqueue
                     }
                     ChatTranslator.translate(
-                        dialogId, if (useHtml) parts.map { it.html } else sources.map { it.text ?: "" },
+                        account, dialogId, purpose, if (useHtml) parts.map { it.html } else sources.map { it.text ?: "" },
                         toLang, translator, fromLang, useHtml, priority
                     ) { results, error ->
                         Utilities.globalQueue.postRunnable {
@@ -157,8 +179,13 @@ object FormattedTranslation {
     }
 
     private fun finish(job: Job, results: List<TLRPC.TL_textWithEntities?>, error: TranslationError?, callback: Callback) {
-        jobs.remove(job)
-        callback.onResult(if (job.cancelled) results.map { null } else results, if (job.cancelled) TranslationError.Cancelled else error)
+        val cancelled = synchronized(jobsLock) {
+            if (job.finished) return
+            job.finished = true
+            jobs.remove(job)
+            job.cancelled || !job.scope.isCurrent()
+        }
+        callback.onResult(if (cancelled) results.map { null } else results, if (cancelled) TranslationError.Cancelled else error)
     }
 
     private fun split(message: Int, source: TLRPC.TL_textWithEntities, limit: Int): List<Part> {

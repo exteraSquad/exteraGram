@@ -20,30 +20,33 @@ import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.R
 import org.telegram.messenger.Utilities
+import org.telegram.messenger.UserConfig
 import org.telegram.tgnet.TLRPC
 import org.telegram.ui.Components.Bulletin
 import org.telegram.ui.Components.TranslateAlert2
 
 import com.exteragram.messenger.translator.core.HttpTranslator
 import com.exteragram.messenger.translator.core.TranslationError
+import com.exteragram.messenger.translator.core.TranslationPurpose
 
 object ChatTranslationBridge {
 
     private const val FAILURE_NOTICE_INTERVAL = 60 * 1000L
 
-    private val lastFailureNotice = HashMap<Long, Long>()
+    private val lastFailureNotice = HashMap<String, Long>()
 
     @JvmStatic
     fun translateMessages(
-        dialogId: Long,
-        isTranscription: Boolean,
-        ids: List<Int>,
-        sources: List<TLRPC.TL_textWithEntities>,
-        callbacks: List<Utilities.Callback4<Boolean, Int, TLRPC.TL_textWithEntities, String>>,
-        toLang: String,
-        onFinished: Runnable
+        dialogId: Long, isTranscription: Boolean, ids: List<Int>, sources: List<TLRPC.TL_textWithEntities>,
+        callbacks: List<Utilities.Callback4<Boolean, Int, TLRPC.TL_textWithEntities, String>>, toLang: String, onFinished: Runnable
+    ) = translateMessages(UserConfig.selectedAccount, dialogId, isTranscription, ids, sources, callbacks, toLang, onFinished)
+
+    @JvmStatic
+    fun translateMessages(
+        account: Int, dialogId: Long, isTranscription: Boolean, ids: List<Int>, sources: List<TLRPC.TL_textWithEntities>,
+        callbacks: List<Utilities.Callback4<Boolean, Int, TLRPC.TL_textWithEntities, String>>, toLang: String, onFinished: Runnable
     ) {
-        translate(dialogId, sources, toLang) { translated, cancelled ->
+        translate(account, dialogId, sources, toLang) { translated, cancelled ->
             if (!cancelled) {
                 for (i in callbacks.indices) {
                     callbacks[i].run(isTranscription, ids[i], translated?.getOrNull(i), toLang)
@@ -54,21 +57,21 @@ object ChatTranslationBridge {
     }
 
     @JvmStatic
-    fun translateTexts(
-        dialogId: Long,
-        sources: List<TLRPC.TL_textWithEntities>,
-        toLang: String,
-        onDone: Utilities.Callback<List<TLRPC.TL_textWithEntities>?>
-    ) {
-        translate(dialogId, sources, toLang) { translated, _ ->
+    fun translateTexts(dialogId: Long, sources: List<TLRPC.TL_textWithEntities>, toLang: String, onDone: Utilities.Callback<List<TLRPC.TL_textWithEntities>?>) =
+        translateTexts(UserConfig.selectedAccount, dialogId, sources, toLang, onDone)
+
+    @JvmStatic
+    fun translateTexts(account: Int, dialogId: Long, sources: List<TLRPC.TL_textWithEntities>, toLang: String, onDone: Utilities.Callback<List<TLRPC.TL_textWithEntities>?>) {
+        translate(account, dialogId, sources, toLang) { translated, _ ->
             onDone.run(translated?.filterNotNull()?.takeIf { it.size == sources.size })
         }
     }
 
+    private fun translate(dialogId: Long, sources: List<TLRPC.TL_textWithEntities>, toLang: String, onDone: (List<TLRPC.TL_textWithEntities?>?, Boolean) -> Unit) =
+        translate(UserConfig.selectedAccount, dialogId, sources, toLang, onDone)
+
     private fun translate(
-        dialogId: Long,
-        sources: List<TLRPC.TL_textWithEntities>,
-        toLang: String,
+        account: Int, dialogId: Long, sources: List<TLRPC.TL_textWithEntities>, toLang: String,
         onDone: (List<TLRPC.TL_textWithEntities?>?, Boolean) -> Unit
     ) {
         val translator = TranslatorUtils.getCurrentTranslator() as? HttpTranslator
@@ -76,25 +79,26 @@ object ChatTranslationBridge {
             onDone(null, false)
             return
         }
-        FormattedTranslation.translate(dialogId, sources, "auto", toLang, translator, false) { results, error ->
+        FormattedTranslation.translate(account, dialogId, TranslationPurpose.AUTO, sources, "auto", toLang, translator, false) { results, error ->
             val cancelled = error is TranslationError.Cancelled
             val translated = if (cancelled) null else List(sources.size) { i ->
                 results.getOrNull(i)?.let { received -> TranslateAlert2.preprocess(null, received) }
             }
             onDone(translated, cancelled)
             if (error != null && !cancelled) {
-                notifyFailure(dialogId, error)
+                notifyFailure(account, dialogId, error)
             }
         }
     }
 
-    private fun notifyFailure(dialogId: Long, error: TranslationError) {
+    private fun notifyFailure(account: Int, dialogId: Long, error: TranslationError) {
         val now = SystemClock.elapsedRealtime()
-        val last = lastFailureNotice[dialogId]
+        val key = "$account:$dialogId"
+        val last = lastFailureNotice[key]
         if (last != null && now - last < FAILURE_NOTICE_INTERVAL) {
             return
         }
-        lastFailureNotice[dialogId] = now
+        lastFailureNotice[key] = now
         NotificationCenter.getGlobalInstance().postNotificationName(
             NotificationCenter.showBulletin,
             Bulletin.TYPE_ERROR,

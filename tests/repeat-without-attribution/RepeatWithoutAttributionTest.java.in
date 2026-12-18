@@ -1,0 +1,383 @@
+package com.exteragram.messenger.translator;
+
+import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
+
+/** Production methods/blocks are inserted verbatim; Android/server boundaries are doubles. */
+public class RepeatWithoutAttributionTest {
+    static final int MODE_SCHEDULED = 1;
+    /* PRODUCTION_OPTIONS */
+    /* PRODUCTION_STATE */
+    int currentAccount = 1, chatMode, sends, hiddenPanels, helperResult, sentSchedule, alerts, slowChecks;
+    long dialog_id = -123, topicId, sentDialog, sentStars, sentMono;
+    boolean isTopic, isFinished, blocked, slowModeAllowed = true, waitingForSendingMessageLoad;
+    boolean allowChatActions = true, topicSendAllowed = true, currentUser;
+    Object themeDelegate, suggestion = new Object(), sentSuggestion;
+    String composerDraft = "unsent draft";
+    MessageObject composerReply = new MessageObject(900);
+    TLRPC.Chat currentChat = new TLRPC.Chat();
+    Object forumTopic = new Object();
+    MessageObject selectedObject = new MessageObject(10), thread, sentThread;
+    MessageObject.GroupedMessages selectedObjectGroup;
+    ArrayList<MessageObject> sentMessages;
+    boolean sentFromMyName, sentHideCaption, sentNotify;
+    final MessagesController controller = new MessagesController();
+    final SendHelper helper = new SendHelper();
+    final ChatAdapter chatAdapter = new ChatAdapter();
+
+    /* PRODUCTION_METHODS */
+
+    void buildRepeatMenu(MessageObject message, ArrayList<String> items, ArrayList<Integer> options, ArrayList<Integer> icons) {
+        boolean noforwards = isPeerNoForwards() || message.messageOwner.noforwards;
+        /* PRODUCTION_MENU */
+    }
+    void dispatchRepeatOption(int option) {
+        switch (option) {
+            /* PRODUCTION_DISPATCH */
+            default: throw new AssertionError("Unexpected option");
+        }
+    }
+    static List<Integer> visibleOptions(ArrayList<String> items, ArrayList<Integer> options, ArrayList<Integer> icons, ActionRow actionRow) {
+        List<Integer> visible = new ArrayList<>();
+        for (int i = 0; i < items.size(); i++) {
+            /* PRODUCTION_DEDUP */
+            visible.add(options.get(i));
+        }
+        return visible;
+    }
+    ArrayList<Integer> menu() {
+        ArrayList<String> items = new ArrayList<>();
+        ArrayList<Integer> options = new ArrayList<>(), icons = new ArrayList<>();
+        buildRepeatMenu(selectedObject, items, options, icons);
+        check(items.size() == options.size() && items.size() == icons.size(), "parallel menu lists");
+        return options;
+    }
+
+    static int assertions, cases, failures;
+    static void check(boolean ok, String label) { assertions++; if (!ok) throw new AssertionError(label); }
+    static void runCase(String name, Runnable body) {
+        reset(); cases++;
+        try { body.run(); System.out.println("PASS " + name); }
+        catch (Throwable error) { failures++; System.out.println("FAIL " + name + ": " + error); }
+    }
+    static void reset() { SystemClock.now = 100_000; AndroidUtilities.queue.clear(); AlertsCreator.reset(); ExteraConfig.repeat = true; }
+    static void advance(long millis) { SystemClock.now += millis; AndroidUtilities.drain(); }
+    static RepeatWithoutAttributionTest topic() {
+        RepeatWithoutAttributionTest t = new RepeatWithoutAttributionTest();
+        t.currentChat.forum = true; t.isTopic = true; t.topicId = 42; t.thread = new MessageObject(42); return t;
+    }
+    static void reject(String name, Consumer<RepeatWithoutAttributionTest> mutate) {
+        runCase("eligibility: " + name, () -> {
+            RepeatWithoutAttributionTest t = new RepeatWithoutAttributionTest(); mutate.accept(t);
+            t.processRepeatWithoutAttribution();
+            check(t.sends == 0 && AlertsCreator.calls == 0, "reject before confirmation");
+        });
+    }
+    static void lateReject(String name, Consumer<RepeatWithoutAttributionTest> mutate) {
+        runCase("paid revalidation: " + name, () -> {
+            RepeatWithoutAttributionTest t = new RepeatWithoutAttributionTest();
+            t.processRepeatWithoutAttribution(); Consumer<Long> callback = AlertsCreator.pending;
+            mutate.accept(t); callback.accept(7L);
+            check(t.sends == 0, "late callback rejected");
+            check(t.repeatWithoutAttributionInFlight.isEmpty(), "invalid callback releases operation");
+        });
+    }
+    public static void main(String[] args) {
+        runCase("album snapshot, server ID order, attribution flags and original payload", () -> {
+            RepeatWithoutAttributionTest t = new RepeatWithoutAttributionTest();
+            MessageObject a = new MessageObject(20), b = new MessageObject(19), c = new MessageObject(21);
+            a.messageOwner.message = "original caption"; a.messageText = "translated display";
+            t.selectedObjectGroup = new MessageObject.GroupedMessages();
+            t.selectedObjectGroup.messages.addAll(Arrays.asList(c, a, b));
+            ArrayList<MessageObject> originalGroup = new ArrayList<>(t.selectedObjectGroup.messages);
+            t.processRepeatWithoutAttribution(); Consumer<Long> callback = AlertsCreator.pending;
+            check(t.selectedObjectGroup.messages.equals(originalGroup), "source album order unchanged");
+            check(AlertsCreator.count == 3 && AlertsCreator.account == 1 && AlertsCreator.dialog == -123, "paid count and captured destination");
+            t.selectedObject = new MessageObject(99); t.selectedObjectGroup.messages.clear(); callback.accept(7L); callback.accept(7L);
+            check(t.sends == 1 && t.sentMessages.equals(Arrays.asList(b,a,c)), "snapshot survives selection replacement and duplicate callback");
+            check(t.sentFromMyName && !t.sentHideCaption && t.sentNotify && t.sentSchedule == 0, "drop_author=true, hideCaption=false, notify and immediate send");
+            check(t.sentDialog == -123 && t.sentStars == 7 && t.sentThread == null && t.sentMono == 0, "group routing and payment");
+            check(t.sentMessages.get(1).messageOwner.message.equals("original caption"), "original caption survives");
+            check(t.composerDraft.equals("unsent draft") && t.composerReply.id == 900 && t.hiddenPanels == 0, "composer draft/reply preserved");
+            check(t.sentSuggestion == t.suggestion, "helper suggestion forwarded");
+        });
+        runCase("no-cost confirmation is synchronous and returns false", () -> {
+            AlertsCreator.deferred = false;
+            RepeatWithoutAttributionTest t = new RepeatWithoutAttributionTest(); t.dispatchRepeatOption(OPTION_REPEAT_WITHOUT_ATTRIBUTION);
+            check(t.sends == 1 && t.sentStars == 0, "synchronous free send");
+            check(t.repeatWithoutAttributionInFlight.isEmpty() && AndroidUtilities.queue.isEmpty(), "no stale in-flight map or timeout for synchronous path");
+        });
+        runCase("topic root captured without composer reply", () -> {
+            RepeatWithoutAttributionTest t = topic(); t.processRepeatWithoutAttribution(); MessageObject captured = t.thread;
+            t.thread = new MessageObject(42); AlertsCreator.pending.accept(0L);
+            check(t.sentThread == captured && t.sentThread != t.composerReply && t.sentDialog == t.dialog_id, "captured topic root");
+        });
+        runCase("duplicate clicks suppressed pending and for 1200ms; deliberate repeat allowed", () -> {
+            RepeatWithoutAttributionTest t = new RepeatWithoutAttributionTest();
+            t.processRepeatWithoutAttribution(); Consumer<Long> first = AlertsCreator.pending;
+            t.processRepeatWithoutAttribution(); check(AlertsCreator.calls == 1, "pending duplicate has no second dialog");
+            first.accept(3L); t.processRepeatWithoutAttribution(); check(t.sends == 1 && AlertsCreator.calls == 1, "immediate duplicate suppressed");
+            advance(1199); t.processRepeatWithoutAttribution(); check(AlertsCreator.calls == 1, "1199ms still suppressed");
+            advance(1); t.processRepeatWithoutAttribution(); check(AlertsCreator.calls == 2, "1200ms accepts deliberate repeat");
+            AlertsCreator.pending.accept(4L); first.accept(9L); check(t.sends == 2 && t.sentStars == 4, "new send works, old callback cannot repeat");
+        });
+        runCase("cancelled payment times out; old generation cannot remove replacement", () -> {
+            RepeatWithoutAttributionTest t = new RepeatWithoutAttributionTest();
+            t.processRepeatWithoutAttribution(); Consumer<Long> cancelled = AlertsCreator.pending;
+            check(AndroidUtilities.queue.size() == 1, "timeout is delayed, not immediate");
+            advance(29999); t.processRepeatWithoutAttribution(); check(AlertsCreator.calls == 1, "cancelled payment remains guarded before deadline");
+            advance(1); check(t.repeatWithoutAttributionInFlight.isEmpty(), "30 second expiry releases cancelled confirmation");
+            t.processRepeatWithoutAttribution(); Consumer<Long> replacement = AlertsCreator.pending;
+            cancelled.accept(1L); check(t.sends == 0 && t.repeatWithoutAttributionInFlight.size() == 1, "late old callback rejected without consuming new token");
+            replacement.accept(2L); check(t.sends == 1 && t.sentStars == 2, "replacement still sends");
+        });
+        runCase("expired confirmation cannot send even without replacement", () -> {
+            RepeatWithoutAttributionTest t = new RepeatWithoutAttributionTest(); t.processRepeatWithoutAttribution();
+            Consumer<Long> callback = AlertsCreator.pending; advance(30000); callback.accept(7L); check(t.sends == 0, "late expired payment rejected");
+        });
+        runCase("previous timeout cannot clear newer pending generation", () -> {
+            RepeatWithoutAttributionTest t = new RepeatWithoutAttributionTest(); t.processRepeatWithoutAttribution(); AlertsCreator.pending.accept(0L);
+            advance(1200); t.processRepeatWithoutAttribution(); Consumer<Long> callback = AlertsCreator.pending;
+            advance(28800); check(t.repeatWithoutAttributionInFlight.size() == 1, "first timer preserves newer token");
+            callback.accept(0L); check(t.sends == 2, "second operation survives old timeout");
+        });
+        runCase("distinct source IDs and source dialogs have independent duplicate keys", () -> {
+            RepeatWithoutAttributionTest t = new RepeatWithoutAttributionTest(); t.processRepeatWithoutAttribution(); Consumer<Long> first = AlertsCreator.pending;
+            t.selectedObject = new MessageObject(11); t.processRepeatWithoutAttribution(); Consumer<Long> second = AlertsCreator.pending;
+            t.selectedObject = new MessageObject(10); t.selectedObject.sourceDialog = -777; t.processRepeatWithoutAttribution(); Consumer<Long> third = AlertsCreator.pending;
+            check(AlertsCreator.calls == 3, "different source operations allowed"); first.accept(0L); second.accept(0L); third.accept(0L); check(t.sends == 3, "each distinct operation sends once");
+        });
+        runCase("stale last-sent entries pruned after five seconds", () -> {
+            RepeatWithoutAttributionTest t = new RepeatWithoutAttributionTest(); t.processRepeatWithoutAttribution(); AlertsCreator.pending.accept(0L);
+            advance(5001); t.selectedObject = new MessageObject(11); t.processRepeatWithoutAttribution(); check(t.repeatWithoutAttributionLastSent.isEmpty(), "old duplicate history pruned");
+        });
+        lateReject("account switch", t -> t.currentAccount = 2);
+        lateReject("destination switch", t -> t.dialog_id = -999);
+        lateReject("topic switch", t -> t.topicId = 99);
+        lateReject("fragment finished", t -> t.isFinished = true);
+        lateReject("message deleted", t -> t.selectedObject.deleted = true);
+        lateReject("source now protected", t -> t.controller.noForwards = true);
+        lateReject("send permission revoked", t -> t.blocked = true);
+        lateReject("original text edited", t -> t.selectedObject.messageOwner.message = "edited");
+        lateReject("source entities edited", t -> t.selectedObject.messageOwner.entities = "bold");
+        lateReject("source media version changed", t -> t.selectedObject.messageOwner.mediaVersion++);
+        lateReject("message source account changed", t -> t.selectedObject.currentAccount = 9);
+        runCase("display translation does not invalidate original source snapshot", () -> {
+            RepeatWithoutAttributionTest t = new RepeatWithoutAttributionTest(); t.processRepeatWithoutAttribution(); t.selectedObject.messageText = "new translated display";
+            AlertsCreator.pending.accept(0L); check(t.sends == 1, "sourceVersion excludes display-only text");
+        });
+        runCase("slow mode rechecked by real forwarding method", () -> {
+            RepeatWithoutAttributionTest t = new RepeatWithoutAttributionTest(); t.processRepeatWithoutAttribution(); t.slowModeAllowed = false; AlertsCreator.pending.accept(0L);
+            check(t.sends == 0 && t.slowChecks == 2, "late slow mode prevents actual send");
+        });
+        runCase("send error preserves composer and clears waiting asynchronously", () -> {
+            RepeatWithoutAttributionTest t = new RepeatWithoutAttributionTest(); t.helperResult = 1; t.processRepeatWithoutAttribution(); AlertsCreator.pending.accept(0L);
+            check(t.waitingForSendingMessageLoad, "waiting starts before UI cleanup"); AndroidUtilities.drain();
+            check(!t.waitingForSendingMessageLoad && t.hiddenPanels == 0 && t.alerts == 1, "error callback clears waiting but retains composer");
+            check(t.composerDraft.equals("unsent draft") && t.composerReply.id == 900, "error preserves draft/reply");
+        });
+        runCase("ordinary forward overloads keep existing composer cleanup", () -> {
+            RepeatWithoutAttributionTest t = new RepeatWithoutAttributionTest(); t.helperResult = 1; t.thread = new MessageObject(42);
+            t.forwardMessages(t.single(), false, true, false, 8, 7L); AndroidUtilities.drain();
+            check(t.sentDialog == -123 && t.sentStars == 7 && t.sentThread == t.thread && t.hiddenPanels == 1, "six-argument overload routes existing thread and error cleanup");
+            check(!t.sentFromMyName && t.sentHideCaption && !t.sentNotify && t.sentSchedule == 8, "ordinary forwarding parameters unchanged");
+            t.forwardMessages(t.single(), false, false, true, 0, -999L, 9L); AndroidUtilities.drain(); check(t.sentDialog == -999 && t.sentStars == 9 && t.hiddenPanels == 2, "explicit destination overload");
+        });
+        runCase("empty forward input exits without sending", () -> {
+            RepeatWithoutAttributionTest t = new RepeatWithoutAttributionTest(); t.forwardMessages(null,true,false,true,0,0L); t.forwardMessages(new ArrayList<>(),true,false,true,0,0L); check(t.sends == 0, "null and empty forwarding ignored");
+        });
+        reject("no selection", t -> t.selectedObject = null);
+        reject("private chat", t -> t.currentChat = null);
+        reject("scheduled mode", t -> t.chatMode = MODE_SCHEDULED);
+        reject("send blocked", t -> t.blocked = true);
+        reject("slow mode", t -> t.slowModeAllowed = false);
+        reject("MonoForum", t -> t.currentChat.mono = true);
+        reject("broadcast", t -> t.currentChat.broadcast = true);
+        reject("not a chat member", t -> t.currentChat.notInChat = true);
+        reject("chat sending forbidden", t -> t.currentChat.send = false);
+        reject("protected peer", t -> t.controller.noForwards = true);
+        reject("forum all-messages view", t -> t.currentChat.forum = true);
+        reject("zero server ID", t -> t.selectedObject.id = 0);
+        reject("negative server ID", t -> t.selectedObject.id = -1);
+        reject("pending send", t -> t.selectedObject.messageOwner.send_state = 1);
+        reject("null owner", t -> t.selectedObject.messageOwner = null);
+        reject("wrong account", t -> t.selectedObject.currentAccount = 2);
+        reject("deleted source", t -> t.selectedObject.deleted = true);
+        reject("message noforwards", t -> t.selectedObject.messageOwner.noforwards = true);
+        reject("non-forwardable", t -> t.selectedObject.forwardable = false);
+        reject("secret media", t -> t.selectedObject.secret = true);
+        reject("one-time voice", t -> t.selectedObject.voiceOnce = true);
+        reject("one-time round video", t -> t.selectedObject.roundOnce = true);
+        reject("ephemeral content", t -> t.selectedObject.ephemeral = true);
+        reject("expired story", t -> t.selectedObject.expiredStory = true);
+        reject("story mention", t -> t.selectedObject.type = MessageObject.TYPE_STORY_MENTION);
+        reject("paid media", t -> t.selectedObject.type = MessageObject.TYPE_PAID_MEDIA);
+        reject("extended media preview", t -> t.selectedObject.extended = true);
+        reject("widget", t -> t.selectedObject.messageOwner.media = new TLRPC.TL_messageMediaWidget());
+        reject("service action", t -> t.selectedObject.messageOwner.action = new Object());
+        String[] kinds = {"sticker","animatedSticker","gif","game","photo","video","music","voice","round","document","poll","todo","plain"};
+        for (String kind : kinds) reject("permission " + kind, t -> {
+            t.currentChat.denied.add(kind.equals("animatedSticker") || kind.equals("gif") || kind.equals("game") ? "sticker" : kind.equals("todo") ? "poll" : kind);
+            t.selectedObject.kind = kind; t.selectedObject.type = kind.equals("plain") ? 0 : 50;
+            if (kind.equals("document")) t.selectedObject.messageOwner.media = new TLRPC.TL_messageMediaDocument();
+            if (kind.equals("todo")) t.selectedObject.messageOwner.media = new TLRPC.TL_messageMediaToDo();
+        });
+        runCase("valid media types and empty service action remain allowed", () -> {
+            for (String kind : kinds) {
+                RepeatWithoutAttributionTest t = new RepeatWithoutAttributionTest(); t.selectedObject.kind = kind; t.selectedObject.messageOwner.action = new TLRPC.TL_messageActionEmpty();
+                check(t.canRepeatWithoutAttribution(t.single()), "allowed media " + kind);
+            }
+        });
+        runCase("album rejects duplicate IDs, mixed source dialogs and restricted members", () -> {
+            RepeatWithoutAttributionTest t = new RepeatWithoutAttributionTest(); t.selectedObjectGroup = new MessageObject.GroupedMessages();
+            MessageObject a = new MessageObject(11), b = new MessageObject(12); t.selectedObjectGroup.messages.addAll(Arrays.asList(a,b));
+            b.voiceOnce = true; check(!t.canRepeatWithoutAttribution(t.getMessagesForRepeatWithoutAttribution(null,t.selectedObjectGroup)), "restricted member rejects whole album");
+            t.processRepeatWithoutAttribution(); check(AlertsCreator.calls == 0, "no partial album confirmation");
+            b.voiceOnce = false; b.id = 11; check(!t.canRepeatWithoutAttribution(t.getMessagesForRepeatWithoutAttribution(null,t.selectedObjectGroup)), "duplicate IDs rejected");
+            b.id = 12; b.sourceDialog = -999; check(!t.canRepeatWithoutAttribution(t.getMessagesForRepeatWithoutAttribution(null,t.selectedObjectGroup)), "mixed source dialogs rejected");
+        });
+        runCase("album order changes keep operation identity and later-member edit invalidates snapshot", () -> {
+            RepeatWithoutAttributionTest t = new RepeatWithoutAttributionTest(); t.selectedObjectGroup = new MessageObject.GroupedMessages();
+            MessageObject a = new MessageObject(20), b = new MessageObject(19); t.selectedObjectGroup.messages.addAll(Arrays.asList(a,b));
+            t.processRepeatWithoutAttribution(); Consumer<Long> callback = AlertsCreator.pending;
+            Collections.reverse(t.selectedObjectGroup.messages); t.processRepeatWithoutAttribution();
+            check(AlertsCreator.calls == 1, "display-order change cannot bypass duplicate key");
+            a.messageOwner.message = "later member edited"; callback.accept(0L);
+            check(t.sends == 0 && t.repeatWithoutAttributionInFlight.isEmpty(), "non-first source edit cancels whole album");
+            t.processRepeatWithoutAttribution(); AlertsCreator.pending.accept(0L); check(t.sends == 1, "fresh snapshot after edit can repeat");
+        });
+        runCase("album permission revoked after confirmation rejects entire group", () -> {
+            RepeatWithoutAttributionTest t = new RepeatWithoutAttributionTest(); t.selectedObjectGroup = new MessageObject.GroupedMessages();
+            MessageObject photo = new MessageObject(11); photo.kind = "photo"; photo.type = 50;
+            t.selectedObjectGroup.messages.addAll(Arrays.asList(t.selectedObject,photo)); t.processRepeatWithoutAttribution();
+            t.currentChat.denied.add("photo"); AlertsCreator.pending.accept(0L); check(t.sends == 0, "all album permissions rechecked");
+        });
+        runCase("topic closing during paid confirmation prevents send", () -> {
+            RepeatWithoutAttributionTest t = topic(); t.processRepeatWithoutAttribution(); t.topicSendAllowed = false;
+            AlertsCreator.pending.accept(0L); check(t.sends == 0, "topic permission rechecked after payment");
+        });
+        runCase("forum requires nonzero topic, root and topic permission", () -> {
+            RepeatWithoutAttributionTest t = topic(); check(t.canRepeatWithoutAttribution(t.single()), "valid topic allowed");
+            t.topicId = 0; check(!t.canRepeatWithoutAttribution(t.single()), "zero topic rejected"); t.topicId = 42; t.thread = null;
+            check(!t.canRepeatWithoutAttribution(t.single()), "missing root rejected"); t.thread = new MessageObject(42); t.topicSendAllowed = false;
+            check(!t.canRepeatWithoutAttribution(t.single()), "closed topic rejected");
+        });
+        runCase("old/new repeat menus coexist and legacy toggle only hides old item", () -> {
+            RepeatWithoutAttributionTest t = new RepeatWithoutAttributionTest();
+            check(t.menu().equals(new ArrayList<>(Arrays.asList(OPTION_REPEAT_WITHOUT_ATTRIBUTION, OPTION_REPEAT))), "distinct old/new options visible");
+            ExteraConfig.repeat = false; check(t.menu().equals(new ArrayList<>(Arrays.asList(OPTION_REPEAT_WITHOUT_ATTRIBUTION))), "new repeat independent of legacy setting");
+            ExteraConfig.repeat = true; t.blocked = true; check(!t.menu().contains(OPTION_REPEAT_WITHOUT_ATTRIBUTION), "new menu applies permission guard");
+            check(OPTION_REPEAT != OPTION_REPEAT_WITHOUT_ATTRIBUTION, "distinct option IDs");
+        });
+        runCase("menu forum routing and restrictions use actual guard", () -> {
+            RepeatWithoutAttributionTest t = topic(); check(t.menu().contains(OPTION_REPEAT_WITHOUT_ATTRIBUTION), "topic menu visible");
+            t.topicSendAllowed = false; check(!t.menu().contains(OPTION_REPEAT_WITHOUT_ATTRIBUTION), "closed topic new menu hidden");
+            t = new RepeatWithoutAttributionTest(); t.controller.noForwards = true; check(!t.menu().contains(OPTION_REPEAT_WITHOUT_ATTRIBUTION), "protected chat new menu hidden");
+        });
+        runCase("ActionRow real icon filtering preserves both repeat items", () -> {
+            RepeatWithoutAttributionTest t = new RepeatWithoutAttributionTest();
+            ArrayList<String> items = new ArrayList<>(Arrays.asList("forward")); ArrayList<Integer> options = new ArrayList<>(Arrays.asList(700)), icons = new ArrayList<>(Arrays.asList(R.drawable.msg_forward));
+            t.buildRepeatMenu(t.selectedObject,items,options,icons);
+            ActionRow row = new ActionRow();
+            row.updateItems(Arrays.asList(new ActionRow.ActionItem(R.drawable.msg_forward,true,null),new ActionRow.ActionItem(12,false,null)),null);
+            check(row.isItemPresent(R.drawable.msg_forward), "real row contains forward icon");
+            check(!row.isItemPresent(R.drawable.msg_repeat), "row has no repeat icon");
+            check(visibleOptions(items,options,icons,row).equals(Arrays.asList(OPTION_REPEAT_WITHOUT_ATTRIBUTION,OPTION_REPEAT)), "icon dedup removes forward and retains old/new repeat");
+            check(visibleOptions(items,options,icons,null).size() == 3, "ungrouped menu preserves all items");
+            check(row.isItemPresent(new ActionRow.ActionItem(R.drawable.msg_forward,false,null)), "actual ActionItem equals is icon-based");
+        });
+        runCase("ActionRow capacity and enabled priority use actual selection", () -> {
+            ActionRow row = new ActionRow(); List<ActionRow.ActionItem> items = new ArrayList<>();
+            items.add(new ActionRow.ActionItem(1,false,null)); for(int i=2;i<=6;i++)items.add(new ActionRow.ActionItem(i,true,null));
+            row.updateItems(items,null); check(row.currentItems.size()==4 && !row.isItemPresent(1) && !row.isItemPresent(6), "four enabled items take priority");
+            check(row.isItemPresent(2) && row.isItemPresent(5), "selected enabled icons exposed");
+        });
+        System.out.println("RepeatWithoutAttribution: " + cases + " cases, " + assertions + " assertions, " + failures + " failures");
+        if (failures != 0) throw new AssertionError(failures + " failed cases");
+    }
+
+    ArrayList<MessageObject> single() { return new ArrayList<>(Collections.singletonList(selectedObject)); }
+    boolean canSendMessage() { return !blocked; }
+    boolean isForumInViewAsMessagesMode() { return currentChat != null && currentChat.forum && !isTopic; }
+    boolean isPeerNoForwards() { return controller.noForwards; }
+    boolean canSendMessageToTopic(Object topic) { return topic != null && topicSendAllowed; }
+    long getTopicId() { return topicId; }
+    MessageObject getThreadMessage() { return thread; }
+    boolean checkSlowModeAlert() { slowChecks++; return slowModeAllowed; }
+    SendHelper getSendMessagesHelper() { return helper; }
+    MessagesController getMessagesController() { return controller; }
+    long getSendMonoForumPeerId() { return 0; }
+    Object getSendMessageSuggestionParams() { return suggestion; }
+    void hideFieldPanel(boolean animated) { hiddenPanels++; composerReply=null; composerDraft=""; }
+    class SendHelper {
+        int sendMessage(ArrayList<MessageObject> messages,long id,boolean fromMyName,boolean hideCaption,boolean notify,int schedule,int period,MessageObject root,int timestamp,long stars,long mono,Object suggestion) {
+            sends++; sentMessages=messages; sentDialog=id; sentFromMyName=fromMyName; sentHideCaption=hideCaption; sentNotify=notify; sentThread=root; sentStars=stars; sentSchedule=schedule; sentMono=mono; sentSuggestion=suggestion; return helperResult;
+        }
+    }
+    static class ChatAdapter { void checkRemoveBotForumRowsStartThreadRow(boolean value) {} }
+    static class MessagesController { boolean noForwards; boolean isPeerNoForwards(long id) { return noForwards; } }
+    static class SystemClock { static long now; static long uptimeMillis() { return now; } }
+    static class TextUtils { static boolean equals(CharSequence a,CharSequence b) { return Objects.equals(a==null?null:a.toString(),b==null?null:b.toString()); } }
+    static class AndroidUtilities {
+        static final List<Scheduled> queue=new ArrayList<>(); static long order;
+        static class Scheduled { long at,seq; Runnable callback; Scheduled(Runnable r,long at){this.callback=r;this.at=at;seq=order++;} }
+        static void runOnUIThread(Runnable callback) { runOnUIThread(callback,0); }
+        static void runOnUIThread(Runnable callback,long delay) { queue.add(new Scheduled(callback,SystemClock.now+delay)); }
+        static void drain() { while(true){ Scheduled next=queue.stream().filter(e->e.at<=SystemClock.now).min(Comparator.comparingLong((Scheduled e)->e.at).thenComparingLong(e->e.seq)).orElse(null); if(next==null)return; queue.remove(next); next.callback.run(); } }
+    }
+    static class AlertsCreator {
+        static Consumer<Long> pending; static boolean deferred; static int calls,count,account; static long dialog;
+        static void reset(){pending=null;deferred=true;calls=0;count=0;}
+        static boolean ensurePaidMessageConfirmation(int a,long d,int c,Consumer<Long> callback){calls++;account=a;dialog=d;count=c;pending=callback;if(!deferred)callback.accept(0L);return deferred;}
+        static void showSendMediaAlert(int result,RepeatWithoutAttributionTest activity,Object theme){activity.alerts++;}
+    }
+    static class TLRPC {
+        static class Chat { boolean mono,broadcast,forum,notInChat; boolean send=true; Set<String> denied=new HashSet<>(); }
+        static class TL_messageActionEmpty {} static class TL_messageMediaWidget {} static class TL_messageMediaDocument {} static class TL_messageMediaToDo {}
+    }
+    static class ChatObject {
+        static boolean isMonoForum(TLRPC.Chat c){return c!=null&&c.mono;} static boolean isChannelAndNotMegaGroup(TLRPC.Chat c){return c!=null&&c.broadcast;}
+        static boolean isNotInChat(TLRPC.Chat c){return c.notInChat;} static boolean canSendMessages(TLRPC.Chat c){return c.send;} static boolean isForum(TLRPC.Chat c){return c.forum;}
+        static boolean allowed(TLRPC.Chat c,String kind){return !c.denied.contains(kind);}
+        static boolean canSendPhoto(TLRPC.Chat c){return allowed(c,"photo");} static boolean canSendStickers(TLRPC.Chat c){return allowed(c,"sticker");}
+        static boolean canSendVideo(TLRPC.Chat c){return allowed(c,"video");} static boolean canSendMusic(TLRPC.Chat c){return allowed(c,"music");}
+        static boolean canSendVoice(TLRPC.Chat c){return allowed(c,"voice");} static boolean canSendRoundVideo(TLRPC.Chat c){return allowed(c,"round");}
+        static boolean canSendDocument(TLRPC.Chat c){return allowed(c,"document");} static boolean canSendPolls(TLRPC.Chat c){return allowed(c,"poll");} static boolean canSendPlain(TLRPC.Chat c){return allowed(c,"plain");}
+    }
+    static class MessageObject {
+        static final int MESSAGE_SEND_STATE_SENT=0,TYPE_TEXT=0,TYPE_STORY_MENTION=1,TYPE_PAID_MEDIA=2,TYPE_PHONE_CALL=3,TYPE_GIFT_PREMIUM=4,TYPE_GIFT_PREMIUM_CHANNEL=5,TYPE_SUGGEST_PHOTO=6;
+        int id,currentAccount=1,type; long sourceDialog=-123;
+        boolean deleted,secret,voiceOnce,roundOnce,ephemeral,expiredStory,extended,forwardable=true,sponsored,blurred,live,wallpaper;
+        String messageText="display",kind="plain"; Owner messageOwner=new Owner();
+        MessageObject(int id){this.id=id;} int getId(){return id;} long getDialogId(){return sourceDialog;}
+        boolean canForwardMessage(){return forwardable&&!messageOwner.noforwards;} boolean isSecretMedia(){return secret;} boolean isVoiceOnce(){return voiceOnce;} boolean isRoundOnce(){return roundOnce;} boolean isEphemeral(){return ephemeral;} boolean isExpiredStory(){return expiredStory;} boolean hasExtendedMediaPreview(){return extended;}
+        boolean isSticker(){return kind.equals("sticker");} boolean isAnimatedSticker(){return kind.equals("animatedSticker");} boolean isGif(){return kind.equals("gif");} boolean isGame(){return kind.equals("game");} boolean isPhoto(){return kind.equals("photo");} boolean isVideo(){return kind.equals("video");} boolean isMusic(){return kind.equals("music");} boolean isVoice(){return kind.equals("voice");} boolean isRoundVideo(){return kind.equals("round");} boolean isPoll(){return kind.equals("poll");}
+        boolean isSponsored(){return sponsored;} boolean needDrawBluredPreview(){return blurred;} boolean isLiveLocation(){return live;} boolean isWallpaperAction(){return wallpaper;}
+        static class Owner { int send_state,editDate,mediaVersion; boolean noforwards; Object media,action; String message="original",entities=""; }
+        static class GroupedMessages { final ArrayList<MessageObject> messages=new ArrayList<>(); }
+    }
+    static class ExteraConfig { static boolean repeat=true; static boolean getShowRepeatMessageButton(){return repeat;} }
+    static class UserObject { static boolean isUserSelf(boolean currentUser){return currentUser;} }
+    static class ChatUtils { static ChatUtils getInstance(){return new ChatUtils();} MessageObject getMessageForRepeat(MessageObject m,MessageObject.GroupedMessages g){return m;} boolean hasMediaForRepeat(MessageObject m){return !m.kind.equals("plain");} }
+    static class LocaleController { static String getString(int id){return "resource-"+id;} }
+    static class R { static class string {static final int RepeatWithoutAttribution=10,Repeat=11;} static class drawable {static final int msg_repeat=50,msg_forward=60;} }
+    @interface DrawableRes {} @interface Nullable {}
+    static class View { Object tag; Object getTag(){return tag;} interface OnClickListener {void onClick(View v);} interface OnLongClickListener {boolean onLongClick(View v);} }
+    static class ImageView extends View {}
+    static class FrameLayout { List<View> children=new ArrayList<>(); void removeAllViews(){children.clear();} int getChildCount(){return children.size();} View getChildAt(int i){return children.get(i);} }
+    static class Theme {static class ResourcesProvider{}}
+    static class ActionRow {
+        final FrameLayout buttonsView=new FrameLayout(); final List<ActionItem> currentItems=new ArrayList<>();
+        Object getContext(){return null;} void addImageButton(Object context,Theme.ResourcesProvider provider,FrameLayout buttons,ActionItem item,int index){ImageView image=new ImageView();image.tag=item;buttons.children.add(image);}
+        /* PRODUCTION_ROW_ITEM */
+        /* PRODUCTION_ROW_METHODS */
+    }
+}
+
+/** Boundary double: exercises source-version invalidation, not production serialization. */
+class InlineTranslationController {
+    static String sourceVersion(RepeatWithoutAttributionTest.MessageObject m) {
+        return m.messageOwner.message+"|"+m.messageOwner.editDate+"|"+m.messageOwner.entities+"|"+m.messageOwner.mediaVersion;
+    }
+}

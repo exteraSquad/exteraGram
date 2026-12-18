@@ -158,6 +158,7 @@ class GeneralPreferencesActivity : BasePreferencesActivity() {
                 showListDialog(item, translationProviders, getString(R.string.TranslationProvider), translationProvider) { i ->
                     translationProvider = i
                     TranslatorUtils.ensureTargetLanguageCompatibleWithProvider()
+                    com.exteragram.messenger.translator.InlineTranslationController.onConfigurationChanged()
                     parentLayout.rebuildFragments(0)
                 }
             GeneralItem.TRANSLATION_TARGET_LANGUAGE ->

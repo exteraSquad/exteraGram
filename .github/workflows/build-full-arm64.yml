@@ -1,0 +1,136 @@
+name: Build full universal APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_code_base:
+        description: "APP_VERSION_CODE base; output versionCode = base * 10 + 9"
+        required: false
+        default: "7304"
+      application_id:
+        description: "Leave empty to keep com.exteragram.messenger; set a different id to install alongside the official build"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  # Telegram application credentials, identical to the ones shipped in the
+  # official exteraGram release. These are public values baked into every
+  # official APK, not secrets.
+  TELEGRAM_APP_ID: "12935793"
+  TELEGRAM_APP_HASH: "a2926e8cbd01ded5bed25b48cf622927"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - name: Checkout with submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK packages
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          installed=""
+          for pkg in "platforms;android-37.0" "platforms;android-37"; do
+            if sdkmanager "$pkg" > /dev/null 2>&1; then installed="$pkg"; break; fi
+          done
+          if [ -z "$installed" ]; then
+            echo "Could not install an API 37 platform package." >&2
+            sdkmanager --list | grep -E "platforms;android-3[5-9]" || true
+            exit 1
+          fi
+          echo "Installed $installed"
+          sdkmanager "build-tools;36.0.0" "ndk;29.0.14206865" "cmake;3.22.1" > /dev/null
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Write local configuration
+        env:
+          KEYSTORE_BASE64:   ${{ secrets.KEYSTORE_BASE64 }}
+          KEY_ALIAS:         ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD:      ${{ secrets.KEY_PASSWORD }}
+          STORE_PASSWORD:    ${{ secrets.STORE_PASSWORD }}
+          VERSION_CODE_BASE: ${{ inputs.version_code_base }}
+          APPLICATION_ID:    ${{ inputs.application_id }}
+        run: |
+          set -euo pipefail
+          missing=""
+          for name in KEYSTORE_BASE64 KEY_ALIAS KEY_PASSWORD STORE_PASSWORD; do
+            if [ -z "${!name:-}" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "Missing required repository secrets:$missing" >&2
+            exit 1
+          fi
+          mkdir -p TMessagesProj/config
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > TMessagesProj/config/exteraGram.jks
+          cat > API_KEYS <<EOF
+          APP_ID = ${TELEGRAM_APP_ID}
+          APP_HASH = "${TELEGRAM_APP_HASH}"
+          MAPS_V2_API =
+
+          SIGNING_KEY_PASSWORD = ${KEY_PASSWORD}
+          SIGNING_KEY_ALIAS = ${KEY_ALIAS}
+          SIGNING_KEY_STORE_PASSWORD = ${STORE_PASSWORD}
+          EOF
+          echo "sdk.dir=${ANDROID_SDK_ROOT}" > local.properties
+          sed -i "s/^APP_VERSION_CODE=.*/APP_VERSION_CODE=${VERSION_CODE_BASE}/" gradle.properties
+          grep -q "^APP_VERSION_CODE=${VERSION_CODE_BASE}$" gradle.properties
+          if [ -n "${APPLICATION_ID:-}" ]; then
+            sed -i "s/^APP_PACKAGE=.*/APP_PACKAGE=${APPLICATION_ID}/" gradle.properties
+            grep -q "^APP_PACKAGE=${APPLICATION_ID}$" gradle.properties
+            echo "applicationId overridden to ${APPLICATION_ID}"
+          fi
+
+      - name: Build full universal ARM APK
+        run: ./gradlew --no-daemon --console=plain --max-workers=2 :TMessagesProj:assembleFullAfatDebug
+
+      - name: Verify APK version, ABI and signature
+        run: |
+          set -euo pipefail
+          APK=$(find TMessagesProj/build/outputs/apk -name '*.apk' -type f | head -1)
+          if [ -z "$APK" ]; then echo "No APK produced." >&2; exit 1; fi
+          AAPT="$ANDROID_SDK_ROOT/build-tools/36.0.0/aapt2"
+          "$AAPT" dump badging "$APK" | grep -E "^package:|^native-code:" || true
+          ACTUAL=$("$AAPT" dump badging "$APK" | sed -nE "s/.*versionCode='([0-9]+)'.*/\1/p" | head -1)
+          EXPECTED=$(( ${{ inputs.version_code_base }} * 10 + 9 ))
+          echo "versionCode actual=$ACTUAL expected=$EXPECTED"
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "versionCode does not match the expected universal value." >&2
+            exit 1
+          fi
+          for abi in armeabi-v7a arm64-v8a; do
+            if ! "$AAPT" dump badging "$APK" | grep -q "$abi"; then
+              echo "Missing ABI $abi in the universal build." >&2
+              exit 1
+            fi
+          done
+          java -jar "$ANDROID_SDK_ROOT/build-tools/36.0.0/lib/apksigner.jar" verify --print-certs "$APK"
+          sha256sum "$APK"
+          echo "APK_PATH=$APK" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exteraGram-full-universal
+          path: ${{ env.APK_PATH }}
+          if-no-files-found: error
+          retention-days: 30

@@ -1886,6 +1886,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     private int lastRepliesCount;
     private float selectedBackgroundProgress;
     private boolean lastTranslated;
+    private long lastTranslationPresentationVersion;
 
     public float viewTop;
     public int backgroundHeight;
@@ -6697,6 +6698,17 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     public MultiLayoutTypingAnimator botDraftTypingAnimator;
 
     private void setMessageContent(MessageObject messageObject, MessageObject.GroupedMessages groupedMessages, boolean bottomNear, boolean topNear, boolean firstInChat, boolean lastInChatList) {
+        // A recycled cell can receive another MessageObject instance for a message
+        // with a manual display choice. Resolve that choice before measuring media
+        // groups, captions and the bubble, rather than storing it on the old cell.
+        messageObject.updateTranslation(false);
+        if (groupedMessages != null) {
+            for (MessageObject groupedMessage : groupedMessages.messages) {
+                if (groupedMessage != messageObject) {
+                    groupedMessage.updateTranslation(false);
+                }
+            }
+        }
         boolean widePostsEnabled = WidePosts.isEnabledFor(messageObject);
         boolean widePostsChanged = widePosts != widePostsEnabled;
         widePosts = widePostsEnabled;
@@ -6751,7 +6763,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 lastPostAuthor != messageObject.messageOwner.post_author ||
                 wasPinned != isPinned ||
                 newReply != lastReplyMessage ||
-                messageObject.translated != lastTranslated;
+                messageObject.translated != lastTranslated ||
+                messageObject.getTranslationPresentationVersion() != lastTranslationPresentationVersion;
         boolean groupChanged = groupedMessages != currentMessagesGroup;
         boolean pollChanged = false;
 
@@ -6898,6 +6911,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             linkPreviewY = 0;
             factCheckY = 0;
             lastTranslated = messageObject.translated;
+            lastTranslationPresentationVersion = messageObject.getTranslationPresentationVersion();
             lastSendState = messageObject.messageOwner.send_state;
             lastDeleteDate = messageObject.messageOwner.destroyTime;
             lastViewsCount = messageObject.messageOwner.views;
@@ -14902,9 +14916,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             lastVisibleBlockNum = textLayoutBlocks.size();
         }
 
-        final TranslateController translateController = MessagesController.getInstance(currentAccount).getTranslateController();
-        final boolean translating = translateController.isTranslating(currentMessageObject);
-        final boolean shouldTranslate = currentMessageObject != null && TranslateController.isTranslatable(currentMessageObject) && translateController.isTranslatingDialog(currentMessageObject.getDialogId());
+        final boolean translating = currentMessageObject != null && currentMessageObject.isTranslationLoading();
+        final boolean shouldTranslate = translating || currentMessageObject != null && currentMessageObject.shouldDisplayTranslation();
         final boolean shouldSummarize = currentMessageObject != null && currentMessageObject.messageOwner.summarizedOpen;
         final boolean isFinal = shouldTranslate == (currentMessageObject != null && currentMessageObject.translated) && shouldSummarize == (currentMessageObject != null && currentMessageObject.summarized);
         if (origin == !isFinal) {

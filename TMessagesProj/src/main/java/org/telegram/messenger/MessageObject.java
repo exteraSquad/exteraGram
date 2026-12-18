@@ -51,6 +51,7 @@ import androidx.collection.LongSparseArray;
 import androidx.core.graphics.ColorUtils;
 
 import com.exteragram.messenger.icons.SvgDocumentPreview;
+import com.exteragram.messenger.translator.InlineTranslationController;
 import com.exteragram.messenger.utils.text.LocaleUtils;
 import com.exteragram.messenger.utils.chats.WidePosts;
 
@@ -3828,79 +3829,114 @@ public class MessageObject {
 
     public boolean translated = false;
     public boolean summarized = false;
+
+    private Object translationPresentation;
+    private String translationPresentationText;
+    private ArrayList<TLRPC.MessageEntity> translationPresentationEntities;
+    private String translationPresentationLanguage;
+    private boolean translationPresentationInitialized;
+    private long translationPresentationVersion;
+
+    public long getTranslationPresentationVersion() {
+        return translationPresentationVersion;
+    }
+
+    public int getTranslationDisplayMode() {
+        return InlineTranslationController.getInstance(currentAccount).getDisplayMode(this);
+    }
+
+    /** Whether translation is wanted; the result may still be loading. */
+    public boolean shouldDisplayTranslation() {
+        final int mode = getTranslationDisplayMode();
+        if (mode != InlineTranslationController.FOLLOW) {
+            return mode == InlineTranslationController.TRANSLATED;
+        }
+        final TranslateController controller = MessagesController.getInstance(currentAccount).getTranslateController();
+        return TranslateController.isTranslatable(this) && controller.isTranslatingDialog(getDialogId()) &&
+            !controller.isTranslateDialogHidden(getDialogId());
+    }
+
+    public boolean isTranslationLoading() {
+        final InlineTranslationController controller = InlineTranslationController.getInstance(currentAccount);
+        return controller.isLoading(this) || getTranslationDisplayMode() == InlineTranslationController.FOLLOW &&
+            MessagesController.getInstance(currentAccount).getTranslateController().isTranslating(this);
+    }
+
     public boolean updateTranslation(boolean force) {
         if (messageOwner != null && LocaleUtils.parseCustomEmojis(messageOwner.message, messageOwner.entities) && !force) {
             force = true;
         }
         boolean replyUpdated = replyMessageObject != null && replyMessageObject != this && replyMessageObject.updateTranslation(force);
-        TranslateController translateController = MessagesController.getInstance(currentAccount).getTranslateController();
+        if (messageOwner == null) {
+            return replyUpdated;
+        }
+        final InlineTranslationController inlineController = InlineTranslationController.getInstance(currentAccount);
+        final boolean resultChanged = inlineController.applyTo(this);
+        final int displayMode = inlineController.getDisplayMode(this);
+        final TranslateController translateController = MessagesController.getInstance(currentAccount).getTranslateController();
+        final boolean wantsTranslation = shouldDisplayTranslation();
+        final boolean manualTranslation = displayMode == InlineTranslationController.TRANSLATED;
         final TLRPC.TL_textWithEntities translatedText = messageOwner != null ? (messageOwner.voiceTranscriptionOpen ? messageOwner.translatedVoiceTranscription : messageOwner.translatedText) : null;
         final TLRPC.TL_textWithEntities summarizedText = messageOwner != null && messageOwner.summarizedOpen ? messageOwner.summaryText : null;
         final TLRPC.TL_textWithEntities summarizeTranslatedText = messageOwner != null && messageOwner.summarizedOpen ? messageOwner.translatedSummaryText : null;
-        if (
-            summarizeTranslatedText != null &&
-            messageOwner != null &&
-            messageOwner.summarizedOpen &&
-            TranslateController.isSummarizable(this) &&
-            TranslateController.isTranslatable(this) &&
-            translateController.isTranslatingDialog(getDialogId()) &&
-            !translateController.isTranslateDialogHidden(getDialogId()) &&
-            TextUtils.equals(translateController.getDialogTranslateTo(getDialogId()), messageOwner.translatedSummaryLanguage)
-        ) {
-            if (summarized && translated) {
-                return replyUpdated || false;
-            }
-            summarized = true;
-            translated = true;
-            applyNewText(summarizeTranslatedText.text);
-            generateCaption();
-            return replyUpdated || true;
-        } else if (
-            messageOwner != null &&
-            messageOwner.summarizedOpen &&
-            TranslateController.isSummarizable(this) &&
-            summarizedText != null
-        ) {
-            if (summarized && !translated) {
-                return replyUpdated || false;
-            }
-            summarized = true;
-            translated = false;
-            applyNewText(summarizedText.text);
-            generateCaption();
-            return replyUpdated || true;
-        } else if (
-            messageOwner != null &&
-            TranslateController.isTranslatable(this) &&
-            translateController.isTranslatingDialog(getDialogId()) &&
-            !translateController.isTranslateDialogHidden(getDialogId()) &&
-            (translatedText != null || messageOwner.translatedPoll != null || messageOwner.translatedRichMessage != null) &&
-            TextUtils.equals(translateController.getDialogTranslateTo(getDialogId()), messageOwner.translatedToLanguage)
-        ) {
-            if (translated && !summarized) {
-                return replyUpdated || false;
-            }
-            translated = true;
-            summarized = false;
-            if (type == TYPE_ARTICLE) {
-                generateLayout(null);
-            } else if (translatedText != null) {
-                applyNewText(translatedText.text);
-                generateCaption();
-            }
-            return replyUpdated || true;
-        } else if (messageOwner != null && (force || translated || summarized)) {
-            translated = false;
-            summarized = false;
-            if (type == TYPE_ARTICLE) {
-                generateLayout(null);
-            } else {
-                applyNewText(messageOwner.message);
-                generateCaption();
-            }
-            return replyUpdated || true;
+        final boolean nextSummarized = messageOwner.summarizedOpen && summarizedText != null && TranslateController.isSummarizable(this);
+        final boolean nextTranslated;
+        final TLRPC.TL_textWithEntities displayText;
+        final Object presentation;
+        final String language;
+        if (nextSummarized) {
+            nextTranslated = wantsTranslation && summarizeTranslatedText != null && !TextUtils.isEmpty(summarizeTranslatedText.text) &&
+                (manualTranslation || TextUtils.equals(translateController.getDialogTranslateTo(getDialogId()), messageOwner.translatedSummaryLanguage));
+            displayText = nextTranslated ? summarizeTranslatedText : summarizedText;
+            presentation = displayText;
+            language = nextTranslated ? messageOwner.translatedSummaryLanguage : null;
+        } else {
+            nextTranslated = wantsTranslation &&
+                (translatedText != null && !TextUtils.isEmpty(translatedText.text) || messageOwner.translatedPoll != null || messageOwner.translatedRichMessage != null) &&
+                (manualTranslation || TextUtils.equals(translateController.getDialogTranslateTo(getDialogId()), messageOwner.translatedToLanguage));
+            displayText = nextTranslated ? translatedText : null;
+            presentation = !nextTranslated ? null : type == TYPE_ARTICLE ? messageOwner.translatedRichMessage :
+                isPoll() ? messageOwner.translatedPoll : displayText;
+            language = nextTranslated ? messageOwner.translatedToLanguage : null;
         }
-        return replyUpdated || false;
+        final String text = displayText != null ? displayText.text : messageOwner.message;
+        final ArrayList<TLRPC.MessageEntity> entities = displayText != null ? displayText.entities : messageOwner.entities;
+        final boolean presentationChanged = translationPresentationInitialized && (
+            translationPresentation != presentation || !TextUtils.equals(translationPresentationText, text) ||
+            translationPresentationEntities != entities || !TextUtils.equals(translationPresentationLanguage, language));
+        final boolean displayChanged = translated != nextTranslated || summarized != nextSummarized;
+        translationPresentationInitialized = true;
+        translationPresentation = presentation;
+        translationPresentationText = text;
+        translationPresentationEntities = entities;
+        translationPresentationLanguage = language;
+        final boolean captionStyleChanged = caption != null &&
+            (captionFontSize != Theme.chat_msgTextPaint.getTextSize() || captionDensity != AndroidUtilities.density);
+        if (!force && !resultChanged && !presentationChanged && !displayChanged && !captionStyleChanged) {
+            return replyUpdated;
+        }
+        translated = nextTranslated;
+        summarized = nextSummarized;
+        // A new result can keep the same translated/summarized flags. Invalidate the
+        // content caches too, otherwise captions and RecyclerView heights stay stale.
+        caption = null;
+        cachedTextHeight = null;
+        cachedApproximateHeight = null;
+        textLayoutBlocks = null;
+        layoutCreated = false;
+        ++translationPresentationVersion;
+        forceUpdate = true;
+        if (type == TYPE_ARTICLE) {
+            generateLayout(null);
+        } else if (!TextUtils.isEmpty(text)) {
+            applyNewText(text);
+        } else if (displayChanged) {
+            // Polls and voice messages need not have a body. Keep their normal
+            // media label in reply/dialog previews when toggling translation.
+            updateMessageText();
+        }
+        generateCaption();
+        return true;
     }
 
     // links, link previews and bot buttons of incoming messages are hidden in chats with report spam bar until we write there
@@ -7812,6 +7848,11 @@ public class MessageObject {
         CharSequence text = translated && messageOwner.translatedVoiceTranscription != null ? messageOwner.translatedVoiceTranscription.text : messageOwner.voiceTranscription;
         if (!TextUtils.isEmpty(text)) {
             text = Emoji.replaceEmoji(text, Theme.chat_msgTextPaint.getFontMetricsInt(), false);
+            if (translated && messageOwner.translatedVoiceTranscription != null) {
+                final ArrayList<TLRPC.MessageEntity> entities = messageOwner.translatedVoiceTranscription.entities;
+                text = replaceAnimatedEmoji(text, entities, Theme.chat_msgTextPaint.getFontMetricsInt(), false);
+                addEntitiesToText(text, entities, isOutOwner(), true, false, false);
+            }
         }
         return text;
     }
@@ -7854,6 +7895,10 @@ public class MessageObject {
     private boolean captionTranslated;
     private boolean captionLinksHidden;
     private boolean captionSummarized;
+    private String captionSourceText;
+    private ArrayList<TLRPC.MessageEntity> captionSourceEntities;
+    private float captionFontSize;
+    private float captionDensity;
 
     public void generateExplanation() {
         if (type != TYPE_POLL) {
@@ -7882,14 +7927,6 @@ public class MessageObject {
     public void generateCaption() {
         if (isRoundVideo()) return;
         final boolean hideLinks = shouldHideLinks();
-        if (caption != null &&
-            (translated && (messageOwner.translatedText != null || summarized && messageOwner.translatedSummaryText != null)) == captionTranslated &&
-            summarized == captionSummarized &&
-            hideLinks == captionLinksHidden
-        ) {
-            return;
-        }
-        captionLinksHidden = hideLinks;
         String text = messageOwner.message;
         ArrayList<TLRPC.MessageEntity> entities = messageOwner.entities;
         boolean forceManualEntities = false;
@@ -7903,8 +7940,10 @@ public class MessageObject {
                 entities = new ArrayList<>();
             }
         } else if (hasExtendedMedia()) {
-            text = messageOwner.message = messageOwner.media.description;
+            text = messageOwner.media.description;
         }
+        final boolean wasCaptionTranslated = captionTranslated;
+        final boolean wasCaptionSummarized = captionSummarized;
         if (messageOwner.translatedSummaryText != null && summarized && translated) {
             captionSummarized = true;
             captionTranslated = true;
@@ -7924,6 +7963,19 @@ public class MessageObject {
             captionSummarized = false;
             captionTranslated = false;
         }
+        final float fontSize = Theme.chat_msgTextPaint.getTextSize();
+        if (caption != null && captionTranslated == wasCaptionTranslated && captionSummarized == wasCaptionSummarized &&
+            hideLinks == captionLinksHidden && TextUtils.equals(captionSourceText, text) && captionSourceEntities == entities &&
+            captionFontSize == fontSize && captionDensity == AndroidUtilities.density) {
+            return;
+        }
+        caption = null;
+        captionLinksHidden = hideLinks;
+        captionSourceText = text;
+        captionSourceEntities = entities;
+        captionFontSize = fontSize;
+        captionDensity = AndroidUtilities.density;
+        cachedApproximateHeight = null;
         if (!isMediaEmpty() && !(getMedia(messageOwner) instanceof TLRPC.TL_messageMediaGame) && !TextUtils.isEmpty(text)) {
             caption = Emoji.replaceEmoji(text, Theme.chat_msgTextPaint.getFontMetricsInt(), false);
             caption = replaceAnimatedEmoji(caption, entities, Theme.chat_msgTextPaint.getFontMetricsInt(), false);
@@ -9026,6 +9078,8 @@ public class MessageObject {
     }
 
     public void generateLayout(TLRPC.User fromUser) {
+        cachedTextHeight = null;
+        cachedApproximateHeight = null;
         if (type == TYPE_ARTICLE) {
             final int maxWidth = getMaxMessageTextWidth();
             if (richLayout == null || messageOwner != null && richLayout.needsUpdate(getDisplayRichMessage(), maxWidth)) {

@@ -1,0 +1,375 @@
+package org.telegram.messenger;
+
+import java.util.*;
+import java.util.function.Consumer;
+
+public class AutoTranslationTest {
+    static int assertions;
+    static void check(boolean value, String label) { assertions++; if (!value) throw new AssertionError(label); }
+    static void reset() {
+        AndroidUtilities.queue.clear(); ChatTranslationBridge.jobs.clear(); TranslateAlert2.alternatives.clear();
+        ChatTranslator.cancellations.clear(); ChatTranslator.onCancelAutoAccount = null; TelegramAiReplacement.jobs.clear(); TelegramAiReplacement.enabled = false;
+        TranslatorUtils.provider = new Object(); TranslatorUtils.http = true; NotificationCenter.notices = 0; NotificationCenter.instances.clear();
+    }
+    static MessageObject message(int account, long dialog, int id) { return new MessageObject(account, dialog, id); }
+    static void body(TranslateController c, MessageObject m) {
+        c.pushToTranslate(m, c.language, (voice, id, text, lang) -> {
+            if (voice) m.messageOwner.translatedVoiceTranscription = text; else m.messageOwner.translatedText = text;
+            m.messageOwner.translatedToLanguage = lang; c.writes++; c.notifications++;
+        });
+    }
+    static void poll(TranslateController c, MessageObject m) {
+        c.pushPollToTranslate(m, c.language, (id, text, lang) -> {
+            m.messageOwner.translatedPoll = text; m.messageOwner.translatedToLanguage = lang; c.writes++; c.notifications++;
+        });
+    }
+    static void rich(TranslateController c, MessageObject m) {
+        c.pushRichMessageToTranslate(m, c.language, (id, text, lang) -> {
+            m.messageOwner.translatedRichMessage = text; m.messageOwner.translatedToLanguage = lang; c.writes++; c.notifications++;
+        });
+    }
+    static void summary(TranslateController c, MessageObject m, String language) {
+        c.pushToSummarize(m, language, text -> {
+            if (language == null) m.messageOwner.summaryText = text; else m.messageOwner.translatedSummaryText = text;
+            c.writes++; c.notifications++;
+        });
+    }
+    static void editedBodyAndGeneration() {
+        reset(); TranslateController c = new TranslateController(0); MessageObject m = message(0, 10, 1);
+        body(c, m); body(c, m); AndroidUtilities.flush(); check(ChatTranslationBridge.jobs.size() == 1, "same request deduplicates");
+        BridgeJob old = ChatTranslationBridge.jobs.get(0); m.messageOwner.message = "edited"; m.messageOwner.edit_date++;
+        c.invalidateTranslation(m); body(c, m); AndroidUtilities.flush(); BridgeJob fresh = ChatTranslationBridge.jobs.get(1);
+        old.complete("old"); check(c.writes == 0 && m.messageOwner.translatedText == null, "edited old result never writes or notifies");
+        check(c.loadingTranslations.contains(1) && c.autoTranslationRequests.size() == 1, "old completion cannot clear new generation");
+        fresh.complete("fresh"); check(c.writes == 1 && c.notifications == 1 && "fresh".equals(m.messageOwner.translatedText.text), "new generation commits once");
+        old.complete("again"); check(c.writes == 1, "repeated stale completion ignored");
+        check(!c.loadingTranslations.contains(1), "current completion releases loading");
+        check(ChatTranslator.cancellations.isEmpty(), "single message edit does not cancel entire dialog");
+    }
+    static void snapshotsAndReplacementObjects() {
+        reset(); TranslateController c = new TranslateController(0); MessageObject m = message(0, 10, 2);
+        body(c,m); AndroidUtilities.flush(); m.messageOwner.entities.add("new-entity"); ChatTranslationBridge.jobs.get(0).complete("old");
+        check(c.writes == 0, "entity-only source edit rejected without explicit invalidate");
+        body(c,m); AndroidUtilities.flush(); MessageObject replacement = message(0,10,2); replacement.messageOwner.message = "new owner";
+        c.messagesController.dialogMessage.put(10L,new ArrayList<>(List.of(replacement))); ChatTranslationBridge.jobs.get(1).complete("old-owner");
+        check(c.writes == 0 && replacement.messageOwner.translatedText == null, "same-id edited replacement blocks persistence from old object");
+        c.messagesController.dialogMessage.clear(); body(c,m); AndroidUtilities.flush(); m.currentAccount = 1; ChatTranslationBridge.jobs.get(2).complete("wrong-account");
+        check(c.writes == 0, "mutated message account rejected");
+    }
+    static void languageProviderAndLifecycle() {
+        reset(); TranslateController c = new TranslateController(0); MessageObject m = message(0,10,3);
+        body(c,m); AndroidUtilities.flush(); BridgeJob old = ChatTranslationBridge.jobs.get(0);
+        c.cancelTranslations(10); c.language = "de"; body(c,m); AndroidUtilities.flush(); BridgeJob fresh = ChatTranslationBridge.jobs.get(1);
+        fresh.complete("de"); old.complete("fr"); check("de".equals(m.messageOwner.translatedText.text) && c.writes == 1, "old language cannot overwrite newer result");
+        body(c,m); AndroidUtilities.flush(); BridgeJob oldProvider = ChatTranslationBridge.jobs.get(2);
+        TranslatorUtils.provider = new Object(); body(c,m); AndroidUtilities.flush(); BridgeJob newProvider = ChatTranslationBridge.jobs.get(3);
+        oldProvider.complete("old-provider"); check(c.writes == 1 && c.loadingTranslations.contains(3), "old provider cannot write or release newer loading");
+        newProvider.complete("new-provider"); check(c.writes == 2, "current provider result accepted");
+        body(c,m); AndroidUtilities.flush(); BridgeJob logout = ChatTranslationBridge.jobs.get(4); c.cleanup();
+        body(c,m); AndroidUtilities.flush(); BridgeJob login = ChatTranslationBridge.jobs.get(5); logout.complete("logout");
+        check(c.writes == 2 && c.loadingTranslations.contains(3), "logout lifecycle fences old callback after new request"); login.complete("login");
+        check(c.writes == 3 && ChatTranslator.cancellations.contains("account:0"), "cleanup cancels all purposes only for current account");
+    }
+    static void pendingEditAndDialogIsolation() {
+        reset(); TranslateController c = new TranslateController(0); MessageObject a = message(0,10,4), b = message(0,20,4);
+        body(c,a); body(c,b); c.clearMessageTranslationState(a); a.messageOwner.message = "edited before send"; body(c,a); AndroidUtilities.flush();
+        check(ChatTranslationBridge.jobs.size() == 2, "queued single edit preserves other dialog and immediately requeues");
+        for (BridgeJob job : ChatTranslationBridge.jobs) job.complete(job.dialog == 10 ? "a-new" : "b");
+        check(c.writes == 2 && "a-new".equals(a.messageOwner.translatedText.text) && "b".equals(b.messageOwner.translatedText.text), "same-id dialogs are independent");
+        TranslateController other = new TranslateController(1); MessageObject x = message(1,10,4); body(other,x); AndroidUtilities.flush();
+        c.cancelAllTranslations(); ChatTranslationBridge.jobs.get(2).complete("other-account");
+        check(other.writes == 1 && ChatTranslationBridge.jobs.get(2).account == 1, "account reaches HTTP API and other account remains valid");
+        check(ChatTranslator.cancellations.contains("auto-account:0"), "cancel all targets current auto account");
+    }
+    static void pollVoiceRichAndSummary() {
+        reset(); TranslateController c = new TranslateController(0); MessageObject p = message(0,10,5); p.media = new TLRPC.TL_messageMediaPoll();
+        ((TLRPC.TL_messageMediaPoll)p.media).text.question = text("question");
+        p.messageOwner.translatedPoll = new PollText(); p.messageOwner.translatedPoll.question = text("old-language"); p.messageOwner.translatedToLanguage = "de";
+        poll(c,p); AndroidUtilities.flush(); BridgeJob old = ChatTranslationBridge.jobs.get(0);
+        check(old.sources.size() == 1 && "question".equals(old.sources.get(0).text), "poll cannot reuse translated question from different language");
+        ((TLRPC.TL_messageMediaPoll)p.media).text.question.text = "edited question"; old.complete("stale"); check(c.writes == 0, "poll edited payload rejects callback");
+        poll(c,p); AndroidUtilities.flush(); ChatTranslationBridge.jobs.get(1).complete("new question"); check(c.writes == 1, "fresh poll commits");
+        MessageObject v = message(0,10,6); v.messageOwner.voiceTranscription = "voice"; v.messageOwner.voiceTranscriptionOpen = v.messageOwner.voiceTranscriptionFinal = true;
+        body(c,v); AndroidUtilities.flush(); v.messageOwner.voiceTranscription = "voice edit"; ChatTranslationBridge.jobs.get(2).complete("old voice");
+        check(c.writes == 1 && v.messageOwner.translatedVoiceTranscription == null, "voice transcription edit rejects callback");
+        TranslatorUtils.http = false; MessageObject r = message(0,10,7); r.messageOwner.rich_message = new TL_iv.RichMessage("rich");
+        rich(c,r); AndroidUtilities.flush(); r.messageOwner.rich_message.text = "rich edit"; c.connection.complete(0,richResult("stale"),null);
+        check(c.writes == 1 && r.messageOwner.translatedRichMessage == null, "rich source edit rejects native callback");
+        c.translating = false; MessageObject s = message(0,10,8); s.messageOwner.summarizedOpen = true; summary(c,s,null);
+        s.messageOwner.message = "summary source edit"; c.connection.complete(1,text("stale summary"),null);
+        check(c.writes == 1 && s.messageOwner.summaryText == null, "summary edit rejects native callback");
+        summary(c,s,null); c.connection.complete(2,text("fresh summary"),null); check(c.writes == 2, "fresh summary commits before snapshot changes");
+        c.translating = true; summary(c,s,c.language); c.language = "de"; c.connection.complete(3,text("wrong summary language"),null);
+        check(c.writes == 2 && s.messageOwner.translatedSummaryText == null, "translated summary target is guarded");
+        TelegramAiReplacement.enabled = true; c.translating = false; s.messageOwner.summaryText = null; summary(c,s,null);
+        c.clearMessageTranslationState(s); TelegramAiReplacement.jobs.get(0).run(text("late AI summary")); check(c.writes == 2, "AI summary clear rejects callback");
+    }
+    static void nativeFallbackAndStaleErrors() {
+        reset(); TranslatorUtils.http = false; TranslateController c = new TranslateController(0); MessageObject m = message(0,10,9);
+        body(c,m); AndroidUtilities.flush(); c.connection.complete(0,null,new Error("TRANSLATIONS_DISABLED_ALT"));
+        check(c.autoTranslationRequests.size() == 1 && c.loadingTranslations.contains(9), "native fallback retains callback generation");
+        TranslateAlert2.alternatives.get(0).run("fallback",false); check(c.writes == 1, "async fallback succeeds after native response returns");
+        body(c,m); AndroidUtilities.flush(); c.cancelTranslations(10); c.language = "de"; body(c,m); AndroidUtilities.flush();
+        int notices = NotificationCenter.notices; c.connection.complete(1,null,new Error("TO_LANG_INVALID"));
+        check(c.translating && NotificationCenter.notices == notices && c.loadingTranslations.contains(9), "stale error cannot disable new language or remove loading");
+        c.connection.complete(2,result("de native"),null); check(c.writes == 2 && "de native".equals(m.messageOwner.translatedText.text), "fresh native result commits");
+        c.messagesController.translationsAutoEnabled = "alternative"; body(c,m); AndroidUtilities.flush();
+        c.clearMessageTranslationState(m); body(c,m); AndroidUtilities.flush(); TranslateAlert2.alternatives.get(1).run("late",false);
+        check(c.writes == 2 && c.loadingTranslations.contains(9), "direct alternative path guards old callback");
+        TranslateAlert2.alternatives.get(2).run("fresh alt",false); check(c.writes == 3, "direct alternative current generation commits");
+    }
+    static void validAliasesAndNativeKinds() {
+        reset(); TranslatorUtils.http = false; TranslateController c = new TranslateController(0); c.translating = false;
+        MessageObject screen = message(0,10,10), canonical = message(0,10,10); screen.messageOwner.summarizedOpen = true;
+        c.messagesController.dialogMessage.put(10L,new ArrayList<>(List.of(canonical))); summary(c,screen,null);
+        c.connection.complete(0,text("legitimate summary"),null); check(c.writes == 1, "canonical display flags do not reject valid summary");
+        c.translating = true; screen.messageOwner.summarizedOpen = false; screen.messageOwner.voiceTranscriptionOpen = screen.messageOwner.voiceTranscriptionFinal = true;
+        screen.messageOwner.voiceTranscription = "voice source"; body(c,screen); AndroidUtilities.flush(); c.connection.complete(1,result("legitimate voice"),null);
+        check(c.writes == 2, "canonical missing local transcription does not reject valid voice");
+        body(c,screen); AndroidUtilities.flush(); canonical.messageOwner.message = "server edit"; c.connection.complete(2,result("stale alias"),null);
+        check(c.writes == 2, "canonical raw edit still rejects voice from stale screen object");
+        c.messagesController.dialogMessage.clear(); MessageObject p = message(0,10,11); p.media = new TLRPC.TL_messageMediaPoll();
+        ((TLRPC.TL_messageMediaPoll)p.media).text.question = text("poll source"); poll(c,p); AndroidUtilities.flush(); c.connection.complete(3,result("native poll"),null);
+        check(c.writes == 3 && "native poll".equals(p.messageOwner.translatedPoll.question.text), "native poll valid callback commits");
+        MessageObject r = message(0,10,12); r.messageOwner.rich_message = new TL_iv.RichMessage("rich source"); rich(c,r); AndroidUtilities.flush(); c.connection.complete(4,richResult("native rich"),null);
+        check(c.writes == 4 && "native rich".equals(r.messageOwner.translatedRichMessage.text), "rich valid callback commits");
+        TelegramAiReplacement.enabled = true; c.translating = false; MessageObject a = message(0,10,13); a.messageOwner.summarizedOpen = true; summary(c,a,null);
+        TelegramAiReplacement.jobs.get(0).run(text("AI summary")); check(c.writes == 5 && "AI summary".equals(a.messageOwner.summaryText.text), "AI summary valid callback commits");
+    }
+    static void synchronousCancellation() {
+        reset(); TranslateController c = new TranslateController(0); MessageObject m = message(0,10,14);
+        body(c,m); AndroidUtilities.flush(); BridgeJob old = ChatTranslationBridge.jobs.get(0);
+        ChatTranslator.onCancelAutoAccount = () -> old.complete("synchronous cancellation"); c.cancelAllTranslations();
+        check(c.writes == 0 && c.notifications == 0, "cancel invalidates before synchronous cancellation callback");
+        check(c.autoTranslationRequests.isEmpty() && c.loadingTranslations.isEmpty(), "cancel clears requests and loading");
+    }
+    static void deletedModelsRejectLateResults() {
+        reset(); TranslateController c = new TranslateController(0); MessageObject m = message(0,10,20);
+        body(c,m); AndroidUtilities.flush(); m.deleted = true; ChatTranslationBridge.jobs.get(0).complete("deleted body");
+        check(c.writes == 0 && c.notifications == 0 && m.messageOwner.translatedText == null, "deleted held model rejects late HTTP result");
+        check(c.autoTranslationRequests.isEmpty() && c.loadingTranslations.isEmpty(), "deleted result releases only its generation");
+        body(c,m); AndroidUtilities.flush(); check(ChatTranslationBridge.jobs.size() == 1, "already deleted model cannot start another request");
+        MessageObject screen = message(0,10,21), canonical = message(0,10,21); body(c,screen); AndroidUtilities.flush(); canonical.deleted = true;
+        c.messagesController.dialogMessage.put(10L,new ArrayList<>(List.of(canonical))); ChatTranslationBridge.jobs.get(1).complete("deleted alias");
+        check(c.writes == 0 && screen.messageOwner.translatedText == null, "deleted canonical alias rejects stale screen callback");
+        c.messagesController.dialogMessage.clear(); TranslatorUtils.http = false; MessageObject nativeMessage = message(0,10,22); body(c,nativeMessage); AndroidUtilities.flush();
+        nativeMessage.deleted = true; int notices = NotificationCenter.notices; c.connection.complete(0,null,new Error("TO_LANG_INVALID"));
+        check(c.writes == 0 && c.translating && notices == NotificationCenter.notices, "deleted native error cannot disable dialog or notify");
+        MessageObject r = message(0,10,23); r.messageOwner.rich_message = new TL_iv.RichMessage("rich"); rich(c,r); AndroidUtilities.flush(); r.deleted = true; c.connection.complete(1,richResult("deleted rich"),null);
+        check(c.writes == 0 && r.messageOwner.translatedRichMessage == null, "deleted rich model rejects native result");
+        c.translating = false; MessageObject s = message(0,10,24); s.messageOwner.summarizedOpen = true; summary(c,s,null); s.deleted = true; c.connection.complete(2,text("deleted summary"),null);
+        check(c.writes == 0 && s.messageOwner.summaryText == null, "deleted summary model rejects native result");
+        TelegramAiReplacement.enabled = true; MessageObject a = message(0,10,25); a.messageOwner.summarizedOpen = true; summary(c,a,null); a.deleted = true; TelegramAiReplacement.jobs.get(0).run(text("deleted AI summary"));
+        check(c.writes == 0 && a.messageOwner.summaryText == null, "deleted summary model rejects AI result");
+        c.translating = true; TelegramAiReplacement.enabled = false; TranslatorUtils.http = true; MessageObject queued = message(0,10,26); body(c,queued); queued.deleted = true; AndroidUtilities.flush();
+        check(ChatTranslationBridge.jobs.size() == 2 && c.autoTranslationRequests.isEmpty(), "deleted queued request is discarded before dispatch");
+    }
+    static MessageObject channelMessage(int account, long channel, int id) {
+        MessageObject m = message(account,-channel,id); m.messageOwner.peer_id = new TLRPC.Peer(); m.messageOwner.peer_id.channel_id = channel; return m;
+    }
+    static void deletionNotificationsInvalidateOnlyMatchingMessages() {
+        reset(); TranslateController c = new TranslateController(0), otherAccount = new TranslateController(1);
+        MessageObject deleted = channelMessage(0,10,30), survivor = channelMessage(0,10,31), otherChannel = channelMessage(0,11,30), privateMessage = message(0,99,30), otherUser = channelMessage(1,10,30);
+        body(c,deleted); body(c,survivor); body(c,otherChannel); body(c,privateMessage); body(otherAccount,otherUser); AndroidUtilities.flush();
+        check(NotificationCenter.getInstance(0).observers.contains(c), "constructor helper registers account deletion observer");
+        ArrayList<Integer> ids = new ArrayList<>(List.of(30));
+        c.didReceivedNotification(NotificationCenter.messagesDeleted,1,ids,10L,false);
+        NotificationCenter.getInstance(0).postNotificationName(NotificationCenter.messagesDeleted,ids,10L,true);
+        NotificationCenter.getInstance(0).postNotificationName(NotificationCenter.messagesDeleted,ids,12L,false);
+        check(c.autoTranslationRequests.size() == 4 && otherAccount.autoTranslationRequests.size() == 1, "other account channel and scheduled deletion notifications cannot invalidate regular requests");
+        NotificationCenter.getInstance(0).postNotificationName(NotificationCenter.messagesDeleted,ids,10L,false);
+        check(deleted.deleted && c.autoTranslationRequests.size() == 3 && !survivor.deleted && !otherChannel.deleted && !otherUser.deleted, "deletion notification invalidates one matching channel message immediately");
+        for (BridgeJob job : ChatTranslationBridge.jobs) job.complete("surviving response");
+        check(c.writes == 3 && c.notifications == 3 && otherAccount.writes == 1 && deleted.messageOwner.translatedText == null, "in-flight batch peers and other account still commit after one message deletion");
+        check(ChatTranslator.cancellations.isEmpty(), "message deletion never cancels entire dialog or account transport");
+        check(c.autoTranslationRequests.isEmpty() && c.loadingTranslations.isEmpty(), "all surviving callbacks release their own generations");
+    }
+    static void queuedDeletionAndReplacementGeneration() {
+        reset(); TranslateController c = new TranslateController(0); MessageObject deleted = message(0,10,40), survivor = message(0,10,41);
+        body(c,deleted); body(c,survivor); NotificationCenter.getInstance(0).postNotificationName(NotificationCenter.messagesDeleted,new ArrayList<>(List.of(40)),0L,false);
+        AndroidUtilities.flush(); check(ChatTranslationBridge.jobs.size() == 1 && ChatTranslationBridge.jobs.get(0).ids.equals(new ArrayList<>(List.of(41))), "queued deletion removes only matching parallel batch entries");
+        ChatTranslationBridge.jobs.get(0).complete("survivor"); check(c.writes == 1 && deleted.messageOwner.translatedText == null, "queued survivor remains valid");
+        MessageObject detached = message(0,10,42); body(c,detached); AndroidUtilities.flush(); BridgeJob old = ChatTranslationBridge.jobs.get(1);
+        NotificationCenter.getInstance(0).postNotificationName(NotificationCenter.messagesDeleted,new ArrayList<>(List.of(42)),0L,false);
+        check(detached.deleted && c.autoTranslationRequests.isEmpty() && !c.loadingTranslations.contains(42), "notification invalidates detached held model before callback");
+        MessageObject replacement = message(0,10,42); body(c,replacement); AndroidUtilities.flush(); old.complete("old deleted generation");
+        check(c.writes == 1 && c.loadingTranslations.contains(42), "deleted old generation cannot write or clear replacement loading");
+        ChatTranslationBridge.jobs.get(2).complete("replacement"); check(c.writes == 2 && "replacement".equals(replacement.messageOwner.translatedText.text), "new generation commits after old deletion");
+        MessageObject regular = message(0,10,43), scheduledAlias = message(0,10,43); scheduledAlias.scheduled = scheduledAlias.deleted = true;
+        c.messagesController.dialogMessage.put(10L,new ArrayList<>(List.of(scheduledAlias))); body(c,regular); AndroidUtilities.flush(); ChatTranslationBridge.jobs.get(3).complete("regular");
+        check(c.writes == 3, "deleted scheduled alias cannot poison a regular-message identity");
+    }
+    static boolean conflictingCanonicalLocalSource(int variant, boolean nativeVoice, boolean aiSummary) {
+        reset(); TranslatorUtils.http = !nativeVoice; TelegramAiReplacement.enabled = aiSummary;
+        TranslateController c = new TranslateController(0); MessageObject screen = message(0,10,50), canonical = message(0,10,50);
+        c.messagesController.dialogMessage.put(10L,new ArrayList<>(List.of(canonical)));
+        if (variant < 2) {
+            screen.messageOwner.summarizedOpen = true;
+            screen.messageOwner.summaryText = text("old summary"); canonical.messageOwner.summaryText = text("old summary");
+            summary(c,screen,c.language);
+            if (variant == 0) canonical.messageOwner.summaryText = text("new canonical summary");
+            else canonical.messageOwner.summaryText.entities.add("canonical entity");
+        } else {
+            screen.messageOwner.voiceTranscriptionOpen = screen.messageOwner.voiceTranscriptionFinal = canonical.messageOwner.voiceTranscriptionFinal = true;
+            screen.messageOwner.voiceTranscription = canonical.messageOwner.voiceTranscription = "old transcript";
+            screen.messageOwner.voiceTranscriptionId = canonical.messageOwner.voiceTranscriptionId = 70;
+            body(c,screen); AndroidUtilities.flush();
+            if (variant == 2) canonical.messageOwner.voiceTranscription = "new canonical transcript";
+            else if (variant == 3) canonical.messageOwner.voiceTranscriptionFinal = false;
+            else canonical.messageOwner.voiceTranscriptionId = 71;
+        }
+        check(!com.exteragram.messenger.translator.InlineTranslationController.canCopyTranslationPayload(screen,canonical), "actual production guard rejects canonical source conflict variant " + variant);
+        if (variant < 2) {
+            if (aiSummary) TelegramAiReplacement.jobs.get(0).run(text("late summary"));
+            else c.connection.complete(0,text("late summary"),null);
+        } else if (nativeVoice) c.connection.complete(0,result("late transcript"),null);
+        else ChatTranslationBridge.jobs.get(0).complete("late transcript");
+        check(c.autoTranslationRequests.isEmpty() && c.loadingSummarizations.isEmpty() && c.loadingTranscriptionTranslations.isEmpty(), "conflicting canonical completion releases its generation variant " + variant);
+        return c.writes != 0 || c.notifications != 0 || screen.messageOwner.translatedSummaryText != null || screen.messageOwner.translatedVoiceTranscription != null;
+    }
+    static void canonicalNonemptyLocalSourcesRejectLateCallbacks() {
+        ArrayList<String> accepted = new ArrayList<>();
+        String[] names = {"summary text", "summary entities", "HTTP transcript text", "HTTP transcript final", "HTTP transcript id"};
+        for (int i = 0; i < names.length; i++) if (conflictingCanonicalLocalSource(i,false,false)) accepted.add(names[i]);
+        if (conflictingCanonicalLocalSource(2,true,false)) accepted.add("native transcript text");
+        if (conflictingCanonicalLocalSource(0,false,true)) accepted.add("AI summary text");
+        check(accepted.isEmpty(), "late canonical local-source conflicts must not persist or notify: " + accepted);
+    }
+    static void compatibleCanonicalLocalSourcesStillCommit() {
+        for (int variant = 0; variant < 6; variant++) {
+            reset(); TranslateController c = new TranslateController(0); MessageObject screen = message(0,10,51), canonical = message(0,10,51);
+            c.messagesController.dialogMessage.put(10L,new ArrayList<>(List.of(canonical)));
+            if (variant < 2) {
+                screen.messageOwner.summarizedOpen = true; screen.messageOwner.summaryText = text("same summary");
+                if (variant == 1) canonical.messageOwner.summaryText = text("same summary");
+                summary(c,screen,c.language); c.connection.complete(0,text("valid translated summary"),null);
+            } else {
+                screen.messageOwner.voiceTranscriptionOpen = screen.messageOwner.voiceTranscriptionFinal = true;
+                screen.messageOwner.voiceTranscription = "same transcript"; screen.messageOwner.voiceTranscriptionId = variant == 5 ? 0 : 70;
+                if (variant != 2) {
+                    canonical.messageOwner.voiceTranscription = "same transcript"; canonical.messageOwner.voiceTranscriptionFinal = true;
+                    canonical.messageOwner.voiceTranscriptionId = variant == 4 ? 0 : 70;
+                }
+                body(c,screen); AndroidUtilities.flush(); ChatTranslationBridge.jobs.get(0).complete("valid translated transcript");
+            }
+            check(c.writes == 1 && c.notifications == 1, "different open flags or missing canonical source remains legal variant " + variant);
+        }
+    }
+    public static void main(String[] args) {
+        editedBodyAndGeneration(); snapshotsAndReplacementObjects(); languageProviderAndLifecycle(); pendingEditAndDialogIsolation(); pollVoiceRichAndSummary(); nativeFallbackAndStaleErrors(); validAliasesAndNativeKinds(); synchronousCancellation(); deletedModelsRejectLateResults(); deletionNotificationsInvalidateOnlyMatchingMessages(); queuedDeletionAndReplacementGeneration(); compatibleCanonicalLocalSourcesStillCommit(); canonicalNonemptyLocalSourcesRejectLateCallbacks();
+        System.out.println("Auto translation regressions: " + assertions + " assertions passed (actual production methods)");
+    }
+
+    static class TranslateController implements NotificationCenter.NotificationCenterDelegate {
+        final int currentAccount; final MessagesController messagesController = new MessagesController(); final ConnectionsManager connection = new ConnectionsManager();
+        String language = "fr"; boolean translating = true; int writes,notifications; long lastSummaryErrorBulletinTime;
+        static final int MAX_SYMBOLS_PER_REQUEST = 25000, MAX_MESSAGES_PER_REQUEST = 20, GROUPING_TRANSLATIONS_TIMEOUT = 80, SUMMARY_ERROR_BULLETIN_INTERVAL = 5000;
+        final Set<Integer> loadingTranslations = new HashSet<>(), loadingTranscriptionTranslations = new HashSet<>();
+        final HashSet<Integer> loadingSummarizations = new HashSet<>();
+        final HashMap<Long,ArrayList<PendingTranslation>> pendingTranslations = new HashMap<>(), pendingTranscriptionsTranslations = new HashMap<>();
+        final HashMap<Long,ArrayList<PendingPollTranslation>> pendingPollTranslations = new HashMap<>();
+        final HashMap<Long,ArrayList<PendingRichTranslation>> pendingRichTranslations = new HashMap<>();
+        final HashMap<Long,HashMap<Integer,MessageObject>> keptReplyMessageObjects = new HashMap<>();
+        final Map<Long,Object> translatingDialogs = new HashMap<>(), translatableDialogMessages = new HashMap<>(), translateDialogLanguage = new HashMap<>(), detectedDialogLanguage = new HashMap<>();
+        final Set<Long> translatableDialogs = new HashSet<>(), hideTranslateDialogs = new HashSet<>();
+        TranslateController(int account) { currentAccount = account; ConnectionsManager.instances.put(account,connection); observeAutoTranslationDeletions(); }
+        MessagesController getMessagesController(){return messagesController;} ConnectionsManager getConnectionsManager(){return connection;}
+        boolean isTranslatingDialog(long dialog){return translating;} boolean isTranslateDialogHidden(long dialog){return false;} boolean isFeatureAvailable(long dialog){return true;}
+        String getDialogTranslateTo(long dialog){return language;} String normalizeLanguage(String language){return TranslatorUtils.normalizeLanguageCode(language);}
+        void toggleTranslatingDialog(long dialog,boolean enabled){translating=enabled;if(!enabled)cancelTranslations(dialog);}
+        void updateMessageCustomParams(long dialog,MessageObject message){} void resetTranslatingDialogsCache(){}
+        /* PRODUCTION_METHODS */
+    }
+
+    @interface Nullable {}
+    public static class MessageObject {
+        public int currentAccount; final long dialog; final int id; public TLRPC.Message messageOwner = new TLRPC.Message();
+        boolean deleted, scheduled; MessageObject replyMessageObject; CharSequence caption,messageText; TLRPC.MessageMedia media;
+        MessageObject(int account,long dialog,int id){currentAccount=account;this.dialog=dialog;this.id=id;}
+        public int getId(){return id;} public long getDialogId(){return dialog;} boolean updateTranslation(boolean force){return false;}
+        static TLRPC.MessageMedia getMedia(MessageObject message){return message.media;}
+        public String originalVersion(){
+            if(messageOwner==null)return null; TLRPC.Message m=messageOwner;
+            String payload=m.message+":"+m.entities;
+            if(m.rich_message!=null)payload += ":rich:"+m.rich_message.text;
+            if(media instanceof TLRPC.TL_messageMediaPoll p)payload += ":poll:"+(p.text.question==null?"":p.text.question.text)+p.text.answers.size();
+            return m.edit_date+":"+payload;
+        }
+        public String version(){
+            if(messageOwner==null)return null; TLRPC.Message m=messageOwner;
+            String payload=m.message+":"+m.entities;
+            if(m.rich_message!=null)payload="rich:"+m.rich_message.text;
+            else if(media instanceof TLRPC.TL_messageMediaPoll p)payload="poll:"+(p.text.question==null?"":p.text.question.text)+p.text.answers.size();
+            else if(m.voiceTranscriptionOpen&&m.voiceTranscriptionFinal)payload="voice:"+m.voiceTranscription;
+            else if(m.summarizedOpen&&m.summaryText!=null)payload="summary:"+m.summaryText.text;
+            return m.edit_date+":"+m.summarizedOpen+":"+m.voiceTranscriptionOpen+":"+m.voiceTranscriptionFinal+":"+payload;
+        }
+    }
+    public static class TLRPC {
+        static class Peer {long channel_id;}
+        public static class Message { Peer peer_id; public String message="body",voiceTranscription,translatedToLanguage,translatedSummaryLanguage,originalLanguage,summary_from_language; public long voiceTranscriptionId; int edit_date; public boolean summarizedOpen,voiceTranscriptionOpen,voiceTranscriptionFinal; ArrayList<Object> entities=new ArrayList<>(); public TL_textWithEntities translatedText,translatedVoiceTranscription,summaryText,translatedSummaryText; PollText translatedPoll; TL_iv.RichMessage rich_message,translatedRichMessage; }
+        public static class TL_textWithEntities extends TLObject {public String text;public ArrayList<Object> entities=new ArrayList<>();}
+        static class MessageMedia extends TLObject {}
+        static class TL_messageMediaPoll extends MessageMedia {PollText text=new PollText();}
+        static class PollAnswer {TL_textWithEntities text; byte[] option;}
+        static class TL_pollAnswer extends PollAnswer {}
+        static class TL_messages_translateText extends TLObject {int flags;Object peer;ArrayList<Integer> id;String to_lang;ArrayList<TL_textWithEntities> text=new ArrayList<>();}
+        static class TL_messages_translateRichMessage extends TLObject {int flags;Object peer;ArrayList<Integer> id;String to_lang;}
+        static class TL_messages_summarizeText extends TLObject {int flags,id;Object peer;String to_lang;}
+        static class TL_messages_translateResult extends TLObject {ArrayList<TL_textWithEntities> result=new ArrayList<>();}
+        static class TL_messages_translatedRichMessage extends TLObject {ArrayList<TL_iv.RichMessage> result=new ArrayList<>();}
+    }
+    static class TLObject {static final int FLAG_0=1;}
+    static class TL_iv {static class RichMessage extends TLObject {String text;RichMessage(String text){this.text=text;}}}
+    static class PollText {
+        TLRPC.TL_textWithEntities question,solution;ArrayList<TLRPC.PollAnswer> answers=new ArrayList<>();
+        static PollText fromPoll(TLRPC.TL_messageMediaPoll p){return p.text;} int length(){return question==null?0:question.text.length();}
+    }
+    static class Pair<A,B>{final A first;final B second;Pair(A a,B b){first=a;second=b;}}
+    static class Utilities {interface Callback<T>{void run(T value);}interface Callback2<A,B>{void run(A a,B b);}interface Callback3<A,B,C>{void run(A a,B b,C c);}interface Callback4<A,B,C,D>{void run(A a,B b,C c,D d);}}
+    static class AndroidUtilities {
+        static final ArrayList<Runnable> queue=new ArrayList<>(); static void runOnUIThread(Runnable r){r.run();}static void runOnUIThread(Runnable r,int delay){queue.add(r);}
+        static void cancelRunOnUIThread(Runnable r){queue.remove(r);}static void flush(){while(!queue.isEmpty()){ArrayList<Runnable> batch=new ArrayList<>(queue);queue.clear();for(Runnable r:batch)r.run();}}
+    }
+    static class TranslatorUtils {static Object provider=new Object();static boolean http=true;static Object getCurrentTranslator(){return provider;}static boolean isAlternativeProvider(){return http;}static String normalizeLanguageCode(String s){return s==null?null:s.toLowerCase().replace('_','-');}}
+    static class ChatTranslator {static Runnable onCancelAutoAccount;static final List<String> cancellations=new ArrayList<>();static void cancelAuto(int a,long d){cancellations.add("auto:"+a+":"+d);}static void cancelAutoAccount(int a){cancellations.add("auto-account:"+a);if(onCancelAutoAccount!=null)onCancelAutoAccount.run();}static void cancelAccount(int a){cancellations.add("account:"+a);}}
+    static class BridgeJob {
+        int account;long dialog;boolean voice;ArrayList<Integer> ids;ArrayList<TLRPC.TL_textWithEntities> sources;ArrayList<Utilities.Callback4<Boolean,Integer,TLRPC.TL_textWithEntities,String>> callbacks;String language;Runnable done;Utilities.Callback<List<TLRPC.TL_textWithEntities>> textDone;
+        void complete(String output){if(callbacks!=null){for(int i=0;i<callbacks.size();i++)callbacks.get(i).run(voice,ids.get(i),text(output),language);done.run();}else{ArrayList<TLRPC.TL_textWithEntities> result=new ArrayList<>();for(int i=0;i<sources.size();i++)result.add(text(output));textDone.run(result);}}
+    }
+    static class ChatTranslationBridge {
+        static final ArrayList<BridgeJob> jobs=new ArrayList<>();
+        static void translateMessages(int account,long dialog,boolean voice,ArrayList<Integer> ids,ArrayList<TLRPC.TL_textWithEntities> sources,ArrayList<Utilities.Callback4<Boolean,Integer,TLRPC.TL_textWithEntities,String>> callbacks,String lang,Runnable done){BridgeJob j=new BridgeJob();j.account=account;j.dialog=dialog;j.voice=voice;j.ids=new ArrayList<>(ids);j.sources=new ArrayList<>(sources);j.callbacks=new ArrayList<>(callbacks);j.language=lang;j.done=done;jobs.add(j);}
+        static void translateTexts(int account,long dialog,ArrayList<TLRPC.TL_textWithEntities> sources,String lang,Utilities.Callback<List<TLRPC.TL_textWithEntities>> done){BridgeJob j=new BridgeJob();j.account=account;j.dialog=dialog;j.sources=new ArrayList<>(sources);j.language=lang;j.textDone=done;jobs.add(j);}
+    }
+    static class Error {String text;Error(String text){this.text=text;}}
+    static class ConnectionsManager {
+        static final Map<Integer,ConnectionsManager> instances=new HashMap<>();ArrayList<Utilities.Callback2<TLObject,Error>> requests=new ArrayList<>();static ConnectionsManager getInstance(int a){return instances.get(a);}
+        int sendRequest(TLObject req,Utilities.Callback2<TLObject,Error> callback){requests.add(callback);return requests.size();}
+        void sendRequestTyped(TLRPC.TL_messages_summarizeText req,Consumer<Runnable> scheduler,Utilities.Callback2<TLRPC.TL_textWithEntities,Error> callback){sendRequest(req,(res,err)->scheduler.accept(()->callback.run((TLRPC.TL_textWithEntities)res,err)));}
+        void cancelRequest(int id,boolean notify){}void complete(int i,TLObject res,Error error){requests.get(i).run(res,error);}
+    }
+    static class MessagesController {String translationsAutoEnabled="telegram";Map<Long,ArrayList<MessageObject>> dialogMessage=new HashMap<>();Object getInputPeer(long d){return d;}static MessagesController getInstance(int a){return new MessagesController();}}
+    static class TelegramAiReplacement {static boolean enabled;static final ArrayList<Utilities.Callback<TLRPC.TL_textWithEntities>> jobs=new ArrayList<>();static boolean replacesSummaries(int a){return enabled;}static void summarize(String s,String lang,Utilities.Callback<TLRPC.TL_textWithEntities> cb,Utilities.Callback2<Integer,String> error){jobs.add(cb);}}
+    static class TranslateAlert2 {static final ArrayList<Utilities.Callback2<String,Boolean>> alternatives=new ArrayList<>();static TLRPC.TL_textWithEntities preprocess(TLRPC.TL_textWithEntities src,TLRPC.TL_textWithEntities dst){return dst;}static void alternativeTranslate(String s,String from,String to,Utilities.Callback2<String,Boolean> cb){alternatives.add(cb);}}
+    public static class TextUtils {public static boolean equals(CharSequence a,CharSequence b){return Objects.equals(a,b);}public static boolean isEmpty(CharSequence s){return s==null||s.length()==0;}}
+    static class NotificationCenter {
+        interface NotificationCenterDelegate {void didReceivedNotification(int id,int account,Object... args);}
+        static int notices; static final int messageTranslated=1,showBulletin=2,messagesDeleted=3; static final Map<Integer,NotificationCenter> instances=new HashMap<>();
+        final int account; final Set<NotificationCenterDelegate> observers=new LinkedHashSet<>(); NotificationCenter(int account){this.account=account;}
+        static NotificationCenter getInstance(int account){return instances.computeIfAbsent(account,NotificationCenter::new);}static NotificationCenter getGlobalInstance(){return getInstance(-1);}
+        void addObserver(NotificationCenterDelegate observer,int event){if(event==messagesDeleted)observers.add(observer);}
+        void postNotificationName(int event,Object... args){notices++;if(event==messagesDeleted)for(NotificationCenterDelegate observer:new ArrayList<>(observers))observer.didReceivedNotification(event,account,args);}
+    }
+    static class FileLog {static void d(String s){}}
+    static class BaseFragment {void presentFragment(Object fragment){}}static class LaunchActivity {static BaseFragment getSafeLastFragment(){return null;}}
+    static class AiController {static void showErrorBulletin(BaseFragment f,int c,String m){}}
+    static class PremiumPreviewFragment {PremiumPreviewFragment(String s){}}
+    static class Bulletin {static final int TYPE_ERROR=1,DURATION_PROLONG=2;}
+    static class BulletinFactory {static BulletinFactory of(BaseFragment f){return new BulletinFactory();}BulletinFactory createSimpleBulletin(int icon,String title,String action,Runnable callback){return this;}BulletinFactory setDuration(int d){return this;}void show(boolean animated){}}
+    static class R {static class raw{static int star_premium_2=1;}static class string{static int SummaryLimit=1,SummaryLimitUpgrade=2,TranslationFailedAlert1=3,TranslationFailedAlert2=4;}}
+    static String getString(int id){return "message";}
+    static TLRPC.TL_textWithEntities text(String s){TLRPC.TL_textWithEntities t=new TLRPC.TL_textWithEntities();t.text=s;return t;}
+    static TLRPC.TL_messages_translateResult result(String s){TLRPC.TL_messages_translateResult r=new TLRPC.TL_messages_translateResult();r.result.add(text(s));return r;}
+    static TLRPC.TL_messages_translatedRichMessage richResult(String s){TLRPC.TL_messages_translatedRichMessage r=new TLRPC.TL_messages_translatedRichMessage();r.result.add(new TL_iv.RichMessage(s));return r;}
+}

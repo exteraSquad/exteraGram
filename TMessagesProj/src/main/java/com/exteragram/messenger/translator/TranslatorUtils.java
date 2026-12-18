@@ -25,7 +25,6 @@ import com.exteragram.messenger.translator.core.TranslationError;
 import com.exteragram.messenger.translator.core.HttpTranslator;
 import com.exteragram.messenger.translator.providers.GoogleTranslator;
 import com.exteragram.messenger.translator.providers.TelegramTranslator;
-import com.exteragram.messenger.utils.chats.ChatUtils;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LanguageDetector;
@@ -353,6 +352,7 @@ public class TranslatorUtils {
 
         ExteraConfig.setTargetLang(targetLanguage);
         ExteraConfig.getEditor().putString("targetLang", targetLanguage).apply();
+        InlineTranslationController.onConfigurationChanged();
 
         if (!MessagesController.getGlobalMainSettings().getBoolean("translate_button_restricted_languages_changed", false)) {
             MessagesController.getGlobalMainSettings().edit().remove("translate_button_restricted_languages").apply();
@@ -451,97 +451,93 @@ public class TranslatorUtils {
     }
 
     private static final int DETECTED_LANGUAGES_LIMIT = 200;
-    private static final LinkedHashMap<String, String> detectedLanguages = new LinkedHashMap<>(16, .75f, true) {
+    private static final class DetectedLanguageKey {
+        final int account, id;
+        final long dialog, lifecycle;
+        final String source;
+        DetectedLanguageKey(MessageObject message) {
+            account = message.currentAccount;
+            dialog = message.getDialogId();
+            id = message.getId();
+            lifecycle = InlineTranslationController.getInstance(account).getLifecycleGeneration();
+            source = InlineTranslationController.sourceVersion(message);
+        }
+        @Override public boolean equals(Object other) {
+            if (!(other instanceof DetectedLanguageKey)) return false;
+            DetectedLanguageKey key = (DetectedLanguageKey) other;
+            return account == key.account && dialog == key.dialog && id == key.id && lifecycle == key.lifecycle && java.util.Objects.equals(source, key.source);
+        }
+        @Override public int hashCode() { return java.util.Objects.hash(account, dialog, id, lifecycle, source); }
+    }
+    private static final LinkedHashMap<DetectedLanguageKey, String> detectedLanguages = new LinkedHashMap<>(16, .75f, true) {
         @Override
-        protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
+        protected boolean removeEldestEntry(Map.Entry<DetectedLanguageKey, String> eldest) {
             return size() > DETECTED_LANGUAGES_LIMIT;
         }
     };
 
     @Nullable
     public static String getDetectedLanguage(MessageObject message) {
-        if (message == null) {
-            return null;
-        }
-        if (message.messageOwner != null && !TextUtils.isEmpty(message.messageOwner.originalLanguage)) {
-            return message.messageOwner.originalLanguage;
-        }
-        return detectedLanguages.get(detectedLanguageKey(message));
+        return getDetectedLanguage(message, null);
+    }
+
+    @Nullable
+    public static String getDetectedLanguage(MessageObject message, MessageObject.GroupedMessages group) {
+        MessageObject source = InlineTranslationController.resolveSource(message, group);
+        if (source == null || source.messageOwner == null || source.deleted) return null;
+        // originalLanguage has no source-version metadata and can survive message edits.
+        // Only a detection bound to this exact original payload is safe for action filtering.
+        return detectedLanguages.get(new DetectedLanguageKey(source));
     }
 
     public static boolean isMessageLanguageRestricted(MessageObject message) {
-        String language = getDetectedLanguage(message);
+        return isMessageLanguageRestricted(message, null);
+    }
+
+    public static boolean isMessageLanguageRestricted(MessageObject message, MessageObject.GroupedMessages group) {
+        String language = getDetectedLanguage(message, group);
         return language != null && !TranslateController.UNKNOWN_LANGUAGE.equals(language) && isRestrictedLanguage(language);
     }
 
     public static void detectMessageLanguage(MessageObject message, MessageObject.GroupedMessages group, Utilities.Callback<String> done) {
-        if (message == null) {
-            if (done != null) {
-                done.run(null);
-            }
+        MessageObject source = InlineTranslationController.resolveSource(message, group);
+        if (source == null || source.messageOwner == null || source.deleted) {
+            if (done != null) done.run(null);
             return;
         }
-        String cached = getDetectedLanguage(message);
+        String cached = getDetectedLanguage(source);
         if (cached != null) {
-            if (done != null) {
-                done.run(cached);
-            }
+            if (done != null) done.run(cached);
             return;
         }
-        CharSequence text = ChatUtils.getInstance().getMessageText(message, group);
+        String text = InlineTranslationController.sourceText(source);
         if (TextUtils.isEmpty(text) || !LanguageDetector.hasSupport()) {
-            if (done != null) {
-                done.run(null);
-            }
+            if (done != null) done.run(null);
             return;
         }
-        String key = detectedLanguageKey(message);
-        LanguageDetector.detectLanguage(text.toString(), language -> AndroidUtilities.runOnUIThread(() -> {
+        DetectedLanguageKey key = new DetectedLanguageKey(source);
+        LanguageDetector.detectLanguage(text, language -> AndroidUtilities.runOnUIThread(() -> {
+            if (!isCurrentDetectedSource(message, group, key)) return;
             String detected = TextUtils.isEmpty(language) ? TranslateController.UNKNOWN_LANGUAGE : language;
             detectedLanguages.put(key, detected);
-            if (done != null) {
-                done.run(detected);
-            }
+            if (done != null) done.run(detected);
         }), err -> AndroidUtilities.runOnUIThread(() -> {
-            if (done != null) {
-                done.run(null);
-            }
+            if (isCurrentDetectedSource(message, group, key) && done != null) done.run(null);
         }));
     }
 
-    private static String detectedLanguageKey(MessageObject message) {
-        return message.getDialogId() + ":" + message.getId();
+    private static boolean isCurrentDetectedSource(MessageObject message, MessageObject.GroupedMessages group, DetectedLanguageKey key) {
+        MessageObject source = InlineTranslationController.resolveSource(message, group);
+        return source != null && source.messageOwner != null && !source.deleted && key.equals(new DetectedLanguageKey(source));
     }
+
 
     public static void translateWithAlert(MessageObject selectedObject, MessageObject.GroupedMessages selectedObjectGroup, TLRPC.InputPeer peer, int msgId, BaseFragment fragment) {
-        if (selectedObject == null || fragment == null || fragment.getContext() == null) {
+        if (selectedObject == null) {
             return;
         }
-
-        ChatActivity chatActivity = fragment instanceof ChatActivity ? (ChatActivity) fragment : null;
-
-        Utilities.CallbackReturn<URLSpan, Boolean> onLinkPress = link -> {
-            if (chatActivity != null) {
-                chatActivity.didPressMessageUrl(link, false, selectedObject, null);
-            }
-            return true;
-        };
-
-        ArrayList<TLRPC.MessageEntity> entities = selectedObject.messageOwner != null ? selectedObject.messageOwner.entities : null;
-        CharSequence text = ChatUtils.getInstance().getMessageText(selectedObject, selectedObjectGroup);
-        detectMessageLanguage(selectedObject, selectedObjectGroup, lang -> {
-            if (fragment.getContext() == null) {
-                return;
-            }
-            String fromLang = TranslateController.UNKNOWN_LANGUAGE.equals(lang) ? null : lang;
-            TranslateAlert2.showAlert(fragment.getContext(), fragment, UserConfig.selectedAccount, peer, msgId, false, fromLang, TranslateAlert2.getToLanguage(), text, entities, false, onLinkPress, () -> {
-                if (chatActivity != null) {
-                    chatActivity.dimBehindView(false);
-                }
-            });
-        });
+        InlineTranslationController.getInstance(selectedObject.currentAccount).toggle(selectedObject, selectedObjectGroup);
     }
-
     public static void translateWithDefault(CharSequence text, TLRPC.InputPeer peer, int msgId, String toLang, ArrayList<TLRPC.MessageEntity> entities, TranslateCallback callback) {
         String resolvedToLang = getResolvedTargetLanguageCode(toLang);
         TLRPC.TL_messages_translateText req = new TLRPC.TL_messages_translateText();

@@ -1012,6 +1012,9 @@ public class ChatActivity extends BaseFragment implements
     private SparseArray<MessageObject> waitingForReplies = new SparseArray<>();
     private LongSparseArray<ArrayList<MessageObject>> polls = new LongSparseArray<>();
     private LongSparseArray<MessageObject.GroupedMessages> groupedMessagesMap = new LongSparseArray<>();
+    private final HashMap<String, Long> repeatWithoutAttributionInFlight = new HashMap<>();
+    private final HashMap<String, Long> repeatWithoutAttributionLastSent = new HashMap<>();
+    private long repeatWithoutAttributionGeneration;
     private int[] maxMessageId = new int[]{Integer.MAX_VALUE, Integer.MAX_VALUE};
     private int[] minMessageId = new int[]{Integer.MIN_VALUE, Integer.MIN_VALUE};
     private int[] maxDate = new int[]{Integer.MIN_VALUE, Integer.MIN_VALUE};
@@ -1260,7 +1263,11 @@ public class ChatActivity extends BaseFragment implements
             final boolean allowed = switch (action) {
                 case REPLY -> canReply;
                 case REACTION -> quickReaction != null && canReactToMessage(message);
-                case TRANSLATE -> (available & 1L << action.actionId) != 0 && !TranslatorUtils.isMessageLanguageRestricted(message);
+                case TRANSLATE -> {
+                    final MessageObject.GroupedMessages group = getValidGroupedMessage(message);
+                    final com.exteragram.messenger.translator.InlineTranslationController inline = com.exteragram.messenger.translator.InlineTranslationController.getInstance(currentAccount);
+                    yield (available & 1L << action.actionId) != 0 && (inline.showsTranslation(message, group) || !TranslatorUtils.isMessageLanguageRestricted(message, group));
+                }
                 default -> (available & 1L << action.actionId) != 0;
             };
             if (allowed) {
@@ -1270,9 +1277,11 @@ public class ChatActivity extends BaseFragment implements
         if (quickReaction != null && result.contains(SwipeAction.REACTION)) {
             swipeActionsHelper.setReaction(currentAccount, quickReaction.emojicon, quickReaction.documentId);
         }
-        if (result.contains(SwipeAction.TRANSLATE) && TranslatorUtils.getDetectedLanguage(message) == null) {
-            TranslatorUtils.detectMessageLanguage(message, getValidGroupedMessage(message), language -> {
-                if (swipeActionsHelper != null && getSlidingMessageObject() == message && TranslatorUtils.isMessageLanguageRestricted(message)) {
+        final MessageObject.GroupedMessages translationGroup = getValidGroupedMessage(message);
+        final com.exteragram.messenger.translator.InlineTranslationController inline = com.exteragram.messenger.translator.InlineTranslationController.getInstance(currentAccount);
+        if (result.contains(SwipeAction.TRANSLATE) && !inline.showsTranslation(message, translationGroup) && TranslatorUtils.getDetectedLanguage(message, translationGroup) == null) {
+            TranslatorUtils.detectMessageLanguage(message, translationGroup, language -> {
+                if (swipeActionsHelper != null && getSlidingMessageObject() == message && !inline.showsTranslation(message, translationGroup) && TranslatorUtils.isMessageLanguageRestricted(message, translationGroup)) {
                     swipeActionsHelper.remove(SwipeAction.TRANSLATE);
                 }
             });
@@ -1497,6 +1506,7 @@ public class ChatActivity extends BaseFragment implements
     private final static int OPTION_IMPORT_SETTINGS = 207;
     private final static int OPTION_PLUGINS_ITEMS = 208;
     private final static int OPTION_GO_TO_POST = 209;
+    private final static int OPTION_REPEAT_WITHOUT_ATTRIBUTION = 210;
 
     private final Client client = new Client.Builder().build();
 
@@ -2349,7 +2359,7 @@ public class ChatActivity extends BaseFragment implements
         if (messageObject.canDeleteMessage(chatMode == MODE_SCHEDULED, currentChat) && (threadMessageObjects == null || !threadMessageObjects.contains(messageObject)) && !(messageObject.messageOwner != null && messageObject.messageOwner.action instanceof TLRPC.TL_messageActionTopicCreate)) {
             actions |= 1L << DoubleTapUtils.ACTION_DELETE;
         }
-        if (!protectedContent && !messageObject.isAnimatedEmoji() && !messageObject.isDice() && ChatUtils.getInstance().getMessageText(messageObject, messageGroup) != null) {
+        if (!protectedContent && com.exteragram.messenger.translator.InlineTranslationController.getInstance(currentAccount).canTranslate(messageObject, messageGroup)) {
             actions |= 1L << DoubleTapUtils.ACTION_TRANSLATE;
         }
         return actions;
@@ -15780,6 +15790,10 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private void forwardMessages(ArrayList<MessageObject> arrayList, boolean fromMyName, boolean hideCaption, boolean notify, int scheduleDate, long id, long payStars) {
+        forwardMessages(arrayList, fromMyName, hideCaption, notify, scheduleDate, id, payStars, getThreadMessage(), false);
+    }
+
+    private void forwardMessages(ArrayList<MessageObject> arrayList, boolean fromMyName, boolean hideCaption, boolean notify, int scheduleDate, long id, long payStars, MessageObject thread, boolean preserveComposer) {
         if (arrayList == null || arrayList.isEmpty()) {
             return;
         }
@@ -15792,12 +15806,14 @@ public class ChatActivity extends BaseFragment implements
                 chatAdapter.checkRemoveBotForumRowsStartThreadRow(true);
             }
         }
-        int result = getSendMessagesHelper().sendMessage(arrayList, id, fromMyName, hideCaption, notify, scheduleDate, 0, getThreadMessage(), -1, payStars, getSendMonoForumPeerId(), getSendMessageSuggestionParams());
+        int result = getSendMessagesHelper().sendMessage(arrayList, id, fromMyName, hideCaption, notify, scheduleDate, 0, thread, -1, payStars, getSendMonoForumPeerId(), getSendMessageSuggestionParams());
         AlertsCreator.showSendMediaAlert(result, this, themeDelegate);
         if (result != 0) {
             AndroidUtilities.runOnUIThread(() -> {
                 waitingForSendingMessageLoad = false;
-                hideFieldPanel(true);
+                if (!preserveComposer) {
+                    hideFieldPanel(true);
+                }
             });
         }
     }
@@ -26914,6 +26930,9 @@ public class ChatActivity extends BaseFragment implements
             updateTranslateItemVisibility();
         } else if (id == NotificationCenter.messageTranslated) {
             final MessageObject messageObject = (MessageObject) args[0];
+            if (account != currentAccount || messageObject.currentAccount != currentAccount) {
+                return;
+            }
             final boolean summary = args.length > 1 && (boolean) args[1];
             MessageObject updateObject = messageObject;
             if (isFeedSearch()) {
@@ -27326,16 +27345,38 @@ public class ChatActivity extends BaseFragment implements
         return chatListView.getMeasuredHeight() - v.getBottom() - chatListView.getPaddingBottom();
     }
 
+    private static boolean copyTranslationPayload(MessageObject source, MessageObject target, boolean force) {
+        if (source == null || target == null || source.messageOwner == null || target.messageOwner == null
+                || source.currentAccount != target.currentAccount || source.getDialogId() != target.getDialogId() || source.getId() != target.getId()) {
+            return false;
+        }
+        if (!com.exteragram.messenger.translator.InlineTranslationController.canCopyTranslationPayload(source, target)) {
+            return false;
+        }
+        target.messageOwner.translatedText = source.messageOwner.translatedText;
+        target.messageOwner.translatedToLanguage = source.messageOwner.translatedToLanguage;
+        if (TextUtils.isEmpty(target.messageOwner.voiceTranscription)) {
+            target.messageOwner.voiceTranscription = source.messageOwner.voiceTranscription;
+            target.messageOwner.voiceTranscriptionFinal = source.messageOwner.voiceTranscriptionFinal;
+            target.messageOwner.voiceTranscriptionId = source.messageOwner.voiceTranscriptionId;
+        }
+        target.messageOwner.translatedVoiceTranscription = source.messageOwner.translatedVoiceTranscription;
+        target.messageOwner.translatedPoll = source.messageOwner.translatedPoll;
+        target.messageOwner.translatedRichMessage = source.messageOwner.translatedRichMessage;
+        target.messageOwner.summaryText = source.messageOwner.summaryText;
+        target.messageOwner.translatedSummaryText = source.messageOwner.translatedSummaryText;
+        target.messageOwner.translatedSummaryLanguage = source.messageOwner.translatedSummaryLanguage;
+        return target.updateTranslation(force);
+    }
+
     private boolean updateMessageTranslation(MessageObject messageObject, boolean scroll) {
         if (messageObject == null || messageObject.messageOwner == null) {
             return false;
         }
         boolean updated = false;
         for (MessageObject pinnedMessageObject : pinnedMessageObjects.values()) {
-            if (pinnedMessageObject != null && pinnedMessageObject.getId() == messageObject.getId()) {
-                pinnedMessageObject.messageOwner.translatedText = messageObject.messageOwner.translatedText;
-                pinnedMessageObject.messageOwner.translatedToLanguage = messageObject.messageOwner.translatedToLanguage;
-                if (pinnedMessageObject.updateTranslation(true)) {
+            if (pinnedMessageObject != null && pinnedMessageObject.getId() == messageObject.getId() && pinnedMessageObject.getDialogId() == messageObject.getDialogId()) {
+                if (copyTranslationPayload(messageObject, pinnedMessageObject, true)) {
                     updatePinnedMessageView(true, 1);
                     updated = true;
                 }
@@ -27354,13 +27395,8 @@ public class ChatActivity extends BaseFragment implements
                     continue;
                 }
                 boolean update = false;
-                if (cellMessageObject.getId() == messageObject.getId()) {
-                    cellMessageObject.messageOwner.translatedText = messageObject.messageOwner.translatedText;
-                    cellMessageObject.messageOwner.translatedToLanguage = messageObject.messageOwner.translatedToLanguage;
-                    cellMessageObject.messageOwner.summaryText = messageObject.messageOwner.summaryText;
-                    cellMessageObject.messageOwner.translatedSummaryText = messageObject.messageOwner.translatedSummaryText;
-                    cellMessageObject.messageOwner.translatedSummaryLanguage = messageObject.messageOwner.translatedSummaryLanguage;
-                    if (cellMessageObject.updateTranslation(false)) {
+                if (cellMessageObject.getId() == messageObject.getId() && cellMessageObject.getDialogId() == messageObject.getDialogId()) {
+                    if (copyTranslationPayload(messageObject, cellMessageObject, false)) {
                         update = true;
                         ArrayList<Integer> dependentMessages = replyMessageOwners.get(cellMessageObject.getId());
                         if (dependentMessages != null) {
@@ -27379,11 +27415,7 @@ public class ChatActivity extends BaseFragment implements
                     groupChecked.add(group.groupId);
                 }
                 if (cellMessageObject.replyMessageObject != null && cellMessageObject.replyMessageObject.getId() == messageObject.getId() && cellMessageObject.replyMessageObject.getDialogId() == messageObject.getDialogId()) {
-                    cellMessageObject.replyMessageObject.messageOwner.translatedText = messageObject.messageOwner.translatedText;
-                    cellMessageObject.replyMessageObject.messageOwner.translatedToLanguage = messageObject.messageOwner.translatedToLanguage;
-                    cellMessageObject.replyMessageObject.messageOwner.translatedSummaryText = messageObject.messageOwner.translatedSummaryText;
-                    cellMessageObject.replyMessageObject.messageOwner.translatedSummaryLanguage = messageObject.messageOwner.translatedSummaryLanguage;
-                    if (cellMessageObject.replyMessageObject.updateTranslation(false)) {
+                    if (copyTranslationPayload(messageObject, cellMessageObject.replyMessageObject, false)) {
                         update = true;
                     }
                 }
@@ -27423,9 +27455,7 @@ public class ChatActivity extends BaseFragment implements
                 MessageObject cellMessageObject = cell.getMessageObject();
                 boolean update = false;
                 if (cellMessageObject != null && messageIds.contains(cellMessageObject.getId()) && cellMessageObject.replyMessageObject != null && cellMessageObject.replyMessageObject.getId() == translatedReplyMessageObject.getId()) {
-                    cellMessageObject.replyMessageObject.messageOwner.translatedText = translatedReplyMessageObject.messageOwner.translatedText;
-                    cellMessageObject.replyMessageObject.messageOwner.translatedToLanguage = translatedReplyMessageObject.messageOwner.translatedToLanguage;
-                    if (cellMessageObject.replyMessageObject.updateTranslation(false)) {
+                    if (copyTranslationPayload(translatedReplyMessageObject, cellMessageObject.replyMessageObject, false)) {
                         update = true;
                     }
                 }
@@ -34755,166 +34785,20 @@ public class ChatActivity extends BaseFragment implements
                         return handleContextMenuLongClick(options.get(i));
                     });
                     if (option == OPTION_TRANSLATE) {
-                        final boolean translateEnabled = getMessagesController().getTranslateController().isContextTranslateEnabled();
-                        String toLang = TranslateAlert2.getToLanguage();
-                        int[] messageIdToTranslate = new int[] { message.getId() };
-                        final CharSequence finalMessageText = message.getMessageTextToTranslate(groupedMessages, messageIdToTranslate);
-                        Utilities.CallbackReturn<URLSpan, Boolean> onLinkPress = (link) -> {
-                            didPressMessageUrl(link, false, selectedObject, v instanceof ChatMessageCell ? (ChatMessageCell) v : null);
-                            return true;
-                        };
-                        TLRPC.InputPeer inputPeer = selectedObject != null && (selectedObject.isPoll() || selectedObject.isVoiceTranscriptionOpen() || selectedObject.isSponsored() || selectedObject.scheduled || chatMode == MODE_QUICK_REPLIES) ? null : getInputPeerForMessageRequest(message);
-//                        final boolean shouldTranslateByText = selectedObject != null && (selectedObject.isPoll() || selectedObject.isVoiceTranscriptionOpen() || selectedObject.isSponsored() || selectedObject.scheduled || chatMode == MODE_QUICK_REPLIES);
-                        final TL_iv.RichMessage richMessageToTranslate = selectedObject != null && selectedObject.type == MessageObject.TYPE_ARTICLE && selectedObject.messageOwner != null ? selectedObject.messageOwner.rich_message : null;
-                        if (richMessageToTranslate != null) {
-                            final String fromLang = selectedObject.messageOwner.originalLanguage;
-                            cell.setVisibility(View.VISIBLE);
-                            cell.setOnClickListener(e -> {
-                                if (selectedObject == null || i >= options.size() || getParentActivity() == null) {
-                                    return;
-                                }
-                                TranslateAlert2 alert = TranslateAlert2.showAlert(getParentActivity(), this, currentAccount, inputPeer, messageIdToTranslate[0], fromLang, toLang, richMessageToTranslate, noforwardsOrPaidMedia, onLinkPress, () -> dimBehindView(false));
-                                alert.setDimBehind(false);
-                                closeMenu(false);
-
-                                int hintCount = MessagesController.getNotificationsSettings(currentAccount).getInt("dialog_show_translate_count" + getDialogId(), 5);
-                                if (hintCount > 0) {
-                                    hintCount--;
-                                    MessagesController.getNotificationsSettings(currentAccount).edit().putInt("dialog_show_translate_count" + getDialogId(), hintCount).apply();
-                                    updateTopPanel(true);
-                                }
-                            });
-                        } else if (selectedObject != null && selectedObject.messageOwner != null && selectedObject.messageOwner.originalLanguage != null) {
-                            waitForLangDetection.set(false);
-                            String fromLang = selectedObject.messageOwner.originalLanguage;
-                            cell.setVisibility(
-                                    fromLang != null && (!TextUtils.equals(TranslatorUtils.primaryLanguageOf(fromLang), TranslatorUtils.primaryLanguageOf(toLang)) || fromLang.equals(TranslateController.UNKNOWN_LANGUAGE)) && (
-                                            translateEnabled && !TranslatorUtils.isRestrictedLanguage(fromLang) ||
-                                                    (currentChat != null && (currentChat.has_link || ChatObject.isPublic(currentChat)) || selectedObject.messageOwner.fwd_from != null) && ("uk".equals(fromLang) || "ru".equals(fromLang))
-                                    ) ? View.VISIBLE : View.GONE
-                            );
-                            cell.setOnClickListener(e -> {
-                                if (selectedObject == null || i >= options.size() || getParentActivity() == null) {
-                                    return;
-                                }
-
-                                String toLangValue = fromLang != null && fromLang.equals(toLang) ? toLang : toLang;
-                                ArrayList<TLRPC.MessageEntity> entities = selectedObject != null && selectedObject.messageOwner != null ? selectedObject.messageOwner.entities : null;
-                                TranslateAlert2 alert = TranslateAlert2.showAlert(getParentActivity(), this, currentAccount, inputPeer, messageIdToTranslate[0], selectedObject.summarized, fromLang, toLang, finalMessageText, entities, noforwardsOrPaidMedia, onLinkPress, () -> dimBehindView(false));
-                                alert.setDimBehind(false);
-                                closeMenu(false);
-
-//                                final TranslateAlert3 alert =
-//                                    new TranslateAlert3(getContext(), resourceProvider)
-//                                        .setText(fromLang, finalMessageText)
-//                                        .setMessage(dialog_id, shouldTranslateByText ? 0 : messageIdToTranslate[0], selectedObject.summarized)
-//                                        .setToLanguage(fromLang != null && fromLang.equals(toLang) ? toLangDefault : toLang)
-//                                        .setNoforwards(noforwardsOrPaidMedia)
-//                                        .setOnLinkPress(onLinkPress);
-//                                alert.setOnDismissListener(() -> dimBehindView(false));
-//                                alert.setDimBehind(false);
-//                                alert.show();
-//                                closeMenu(false);
-
-                                int hintCount = MessagesController.getNotificationsSettings(currentAccount).getInt("dialog_show_translate_count" + getDialogId(), 5);
-                                if (hintCount > 0) {
-                                    hintCount--;
-                                    MessagesController.getNotificationsSettings(currentAccount).edit().putInt("dialog_show_translate_count" + getDialogId(), hintCount).apply();
-                                    updateTopPanel(true);
-                                }
-                            });
-                        } else if (LanguageDetector.hasSupport()) {
-                            final String[] fromLang = {null};
-                            cell.setVisibility(View.GONE);
-                            waitForLangDetection.set(true);
-                            LanguageDetector.detectLanguage(
-                                    finalMessageText.toString(),
-                                    (String lang) -> {
-                                        fromLang[0] = lang;
-                                        if (fromLang[0] != null && (!TextUtils.equals(TranslatorUtils.primaryLanguageOf(fromLang[0]), TranslatorUtils.primaryLanguageOf(toLang)) || fromLang[0].equals(TranslateController.UNKNOWN_LANGUAGE)) && (
-                                                translateEnabled && !TranslatorUtils.isRestrictedLanguage(fromLang[0]) ||
-                                                        (currentChat != null && (currentChat.has_link || ChatObject.isPublic(currentChat)) || selectedObject.messageOwner.fwd_from != null) && ("uk".equals(fromLang[0]) || "ru".equals(fromLang[0]))
-                                        )) {
-                                            cell.setVisibility(View.VISIBLE);
-                                        }
-                                        waitForLangDetection.set(false);
-                                        if (onLangDetectionDone.get() != null) {
-                                            onLangDetectionDone.get().run();
-                                            onLangDetectionDone.set(null);
-                                        }
-                                    },
-                                    (Exception e) -> {
-                                        FileLog.e("mlkit: failed to detect language in message");
-                                        waitForLangDetection.set(false);
-                                        if (onLangDetectionDone.get() != null) {
-                                            onLangDetectionDone.get().run();
-                                            onLangDetectionDone.set(null);
-                                        }
-                                    }
-                            );
-                            cell.setOnClickListener(e -> {
-                                if (selectedObject == null || i >= options.size() || getParentActivity() == null) {
-                                    return;
-                                }
-                                ArrayList<TLRPC.MessageEntity> entities = selectedObject != null && selectedObject.messageOwner != null ? selectedObject.messageOwner.entities : null;
-                                TranslateAlert2 alert = TranslateAlert2.showAlert(getParentActivity(), this, currentAccount, inputPeer, messageIdToTranslate[0], selectedObject.summarized, fromLang[0], toLang, finalMessageText, entities, noforwardsOrPaidMedia, onLinkPress, () -> dimBehindView(false));
-                                alert.setDimBehind(false);
-                                closeMenu(false);
-
-//                                final TranslateAlert3 alert =
-//                                    new TranslateAlert3(getContext(), resourceProvider)
-//                                        .setText(fromLang[0], finalMessageText)
-//                                        .setMessage(dialog_id, shouldTranslateByText ? 0 : messageIdToTranslate[0], selectedObject.summarized)
-//                                        .setToLanguage(fromLang[0] != null && fromLang[0].equals(toLang) ? toLangDefault : toLang)
-//                                        .setNoforwards(noforwardsOrPaidMedia)
-//                                        .setOnLinkPress(onLinkPress);
-//                                alert.setOnDismissListener(() -> dimBehindView(false));
-//                                alert.setDimBehind(false);
-//                                alert.show();
-//                                closeMenu(false);
-
-                                int hintCount = MessagesController.getNotificationsSettings(currentAccount).getInt("dialog_show_translate_count" + getDialogId(), 5);
-                                if (hintCount > 0) {
-                                    hintCount--;
-                                    MessagesController.getNotificationsSettings(currentAccount).edit().putInt("dialog_show_translate_count" + getDialogId(), hintCount).apply();
-                                    updateTopPanel(true);
-                                }
-                            });
-                            cell.postDelayed(() -> {
-                                if (onLangDetectionDone.get() != null) {
-                                    onLangDetectionDone.getAndSet(null).run();
-                                }
-                            }, 250);
-                        } else if (translateEnabled) {
-                            cell.setOnClickListener(e -> {
-                                if (selectedObject == null || i >= options.size() || getParentActivity() == null) {
-                                    return;
-                                }
-
-                                TranslateAlert2 alert = TranslateAlert2.showAlert(getParentActivity(), this, currentAccount, inputPeer, messageIdToTranslate[0], selectedObject.summarized, "und", toLang, finalMessageText, null, noforwardsOrPaidMedia, onLinkPress, () -> dimBehindView(false));
-                                alert.setDimBehind(false);
-                                closeMenu(false);
-
-//                                final TranslateAlert3 alert = new TranslateAlert3(getContext(), getResourceProvider())
-//                                    .setMessage(dialog_id, shouldTranslateByText ? 0 : messageIdToTranslate[0], selectedObject.summarized)
-//                                    .setText(finalMessageText)
-//                                    .setNoforwards(noforwardsOrPaidMedia)
-//                                    .setOnLinkPress(onLinkPress);
-//                                alert.setOnDismissListener(() ->  dimBehindView(false));
-//                                alert.setDimBehind(false);
-//                                alert.show();
-//                                closeMenu(false);
-
-                                int hintCount = MessagesController.getNotificationsSettings(currentAccount).getInt("dialog_show_translate_count" + getDialogId(), 5);
-                                if (hintCount > 0) {
-                                    hintCount--;
-                                    MessagesController.getNotificationsSettings(currentAccount).edit().putInt("dialog_show_translate_count" + getDialogId(), hintCount).apply();
-                                    updateTopPanel(true);
-                                }
-                            });
-                        } else {
-                            cell.setVisibility(View.GONE);
-                        }
+                        final MessageObject translationMessage = selectedObject;
+                        final MessageObject.GroupedMessages translationGroup = selectedObjectGroup;
+                        final com.exteragram.messenger.translator.InlineTranslationController inline =
+                            com.exteragram.messenger.translator.InlineTranslationController.getInstance(currentAccount);
+                        final boolean restoreOriginal = inline.showsTranslation(translationMessage, translationGroup);
+                        cell.setTextAndIcon(LocaleController.getString(restoreOriginal ? R.string.InlineTranslationShowOriginal : R.string.TranslateMessage), R.drawable.msg_translate);
+                        cell.setOnClickListener(view -> {
+                            closeMenu(true);
+                            if (restoreOriginal) {
+                                inline.showOriginal(inline.resolve(translationMessage, translationGroup));
+                            } else {
+                                inline.translate(inline.resolve(translationMessage, translationGroup));
+                            }
+                        });
                     } else if (option == OPTION_DETAILS) {
                         MessageDetailsPopupWrapper messageDetailsPopup = new MessageDetailsPopupWrapper(ChatActivity.this, popupLayout.getSwipeBack(), selectedObject, getResourceProvider()) {
                             @Override
@@ -36434,6 +36318,10 @@ public class ChatActivity extends BaseFragment implements
                 processRepeatMessage(false);
                 break;
             }
+            case OPTION_REPEAT_WITHOUT_ATTRIBUTION: {
+                processRepeatWithoutAttribution();
+                break;
+            }
             case OPTION_COPY_PHOTO: {
                 ChatUtils.getInstance().addMessageToClipboard(selectedObject, () -> {
                     if (BulletinFactory.canShowBulletin(ChatActivity.this)) {
@@ -37588,6 +37476,120 @@ public class ChatActivity extends BaseFragment implements
             }
         }
         return false;
+    }
+
+    private ArrayList<MessageObject> getMessagesForRepeatWithoutAttribution(MessageObject message, MessageObject.GroupedMessages group) {
+        final ArrayList<MessageObject> messages = new ArrayList<>();
+        if (group != null) {
+            messages.addAll(group.messages);
+        } else if (message != null) {
+            messages.add(message);
+        }
+        // Albums are stored in display order; forwarding expects increasing server IDs.
+        messages.sort(Comparator.comparingInt(MessageObject::getId));
+        return messages;
+    }
+
+    private boolean canRepeatWithoutAttribution(ArrayList<MessageObject> messages) {
+        if (messages.isEmpty() || currentChat == null || chatMode != 0 || !canSendMessage()
+                || ChatObject.isMonoForum(currentChat) || ChatObject.isChannelAndNotMegaGroup(currentChat)
+                || ChatObject.isNotInChat(currentChat) || !ChatObject.canSendMessages(currentChat)
+                || isForumInViewAsMessagesMode() || isPeerNoForwards()) {
+            return false;
+        }
+        if (ChatObject.isForum(currentChat) && (!isTopic || getTopicId() == 0 || getThreadMessage() == null
+                || !canSendMessageToTopic(forumTopic))) {
+            return false;
+        }
+        final HashSet<Integer> ids = new HashSet<>();
+        final long sourceDialogId = messages.get(0).getDialogId();
+        for (MessageObject message : messages) {
+            if (message == null || message.messageOwner == null || message.currentAccount != currentAccount
+                    || message.getId() <= 0 || !ids.add(message.getId()) || message.getDialogId() != sourceDialogId
+                    || message.deleted || message.messageOwner.send_state != MessageObject.MESSAGE_SEND_STATE_SENT
+                    || !message.canForwardMessage() || message.isSecretMedia() || message.isVoiceOnce() || message.isRoundOnce()
+                    || message.isEphemeral() || message.isExpiredStory() || message.type == MessageObject.TYPE_STORY_MENTION
+                    || message.type == MessageObject.TYPE_PAID_MEDIA || message.hasExtendedMediaPreview()
+                    || message.messageOwner.media instanceof TLRPC.TL_messageMediaWidget
+                    || message.messageOwner.action != null && !(message.messageOwner.action instanceof TLRPC.TL_messageActionEmpty)
+                    || getMessagesController().isPeerNoForwards(message.getDialogId())) {
+                return false;
+            }
+            // Check every album member up front so a restricted item cannot split the album.
+            final boolean sticker = message.isSticker() || message.isAnimatedSticker() || message.isGif() || message.isGame();
+            if (sticker && !ChatObject.canSendStickers(currentChat)
+                    || message.isPhoto() && !message.isVideo() && !sticker && !ChatObject.canSendPhoto(currentChat)
+                    || message.isVideo() && !ChatObject.canSendVideo(currentChat)
+                    || message.isMusic() && !ChatObject.canSendMusic(currentChat)
+                    || message.isVoice() && !ChatObject.canSendVoice(currentChat)
+                    || message.isRoundVideo() && !ChatObject.canSendRoundVideo(currentChat)
+                    || message.messageOwner.media instanceof TLRPC.TL_messageMediaDocument && !sticker && !ChatObject.canSendDocument(currentChat)
+                    || (message.isPoll() || message.messageOwner.media instanceof TLRPC.TL_messageMediaToDo) && !ChatObject.canSendPolls(currentChat)
+                    || message.type == MessageObject.TYPE_TEXT && !ChatObject.canSendPlain(currentChat)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void processRepeatWithoutAttribution() {
+        // Snapshot the source messages and destination before an optional paid-message confirmation.
+        final ArrayList<MessageObject> messages = getMessagesForRepeatWithoutAttribution(selectedObject, selectedObjectGroup);
+        if (!canRepeatWithoutAttribution(messages) || !checkSlowModeAlert()) {
+            return;
+        }
+        final int account = currentAccount;
+        final long targetDialogId = dialog_id;
+        final long targetTopicId = getTopicId();
+        final MessageObject thread = getThreadMessage();
+        final ArrayList<String> sourceVersions = new ArrayList<>(messages.size());
+        final StringBuilder operationKeyBuilder = new StringBuilder().append(account).append(':').append(targetDialogId).append(':').append(targetTopicId);
+        for (MessageObject message : messages) {
+            operationKeyBuilder.append('/').append(message.getDialogId()).append(':').append(message.getId());
+            sourceVersions.add(com.exteragram.messenger.translator.InlineTranslationController.sourceVersion(message));
+        }
+        final String operationKey = operationKeyBuilder.toString();
+        final long now = SystemClock.uptimeMillis();
+        repeatWithoutAttributionLastSent.entrySet().removeIf(entry -> now - entry.getValue() > 5000L);
+        final Long lastSent = repeatWithoutAttributionLastSent.get(operationKey);
+        if (repeatWithoutAttributionInFlight.containsKey(operationKey) || lastSent != null && now - lastSent < 1200L) {
+            return;
+        }
+        final long operationToken = ++repeatWithoutAttributionGeneration;
+        repeatWithoutAttributionInFlight.put(operationKey, operationToken);
+        final AtomicBoolean sent = new AtomicBoolean();
+        final boolean confirmationPending = AlertsCreator.ensurePaidMessageConfirmation(account, targetDialogId, messages.size(), payStars -> {
+            if (!sent.compareAndSet(false, true)) {
+                return;
+            }
+            final Long activeToken = repeatWithoutAttributionInFlight.get(operationKey);
+            if (activeToken == null || activeToken.longValue() != operationToken) {
+                return;
+            }
+            repeatWithoutAttributionInFlight.remove(operationKey);
+            if (isFinished || currentAccount != account || dialog_id != targetDialogId || getTopicId() != targetTopicId
+                    || !canRepeatWithoutAttribution(messages)) {
+                return;
+            }
+            for (int i = 0; i < messages.size(); i++) {
+                if (!TextUtils.equals(sourceVersions.get(i), com.exteragram.messenger.translator.InlineTranslationController.sourceVersion(messages.get(i)))) {
+                    return;
+                }
+            }
+            final long sentAt = SystemClock.uptimeMillis();
+            repeatWithoutAttributionLastSent.put(operationKey, sentAt);
+            // Stable server IDs keep displayed translations/summaries out of the payload.
+            // drop_author=true, drop_media_captions=false; only the topic root is a reply target.
+            forwardMessages(messages, true, false, true, 0, targetDialogId, payStars, thread, true);
+        });
+        if (confirmationPending) {
+            AndroidUtilities.runOnUIThread(() -> {
+                final Long activeToken = repeatWithoutAttributionInFlight.get(operationKey);
+                if (activeToken != null && activeToken.longValue() == operationToken) {
+                    repeatWithoutAttributionInFlight.remove(operationKey);
+                }
+            }, 30000L);
+        }
     }
 
     public boolean processRepeatMessage(boolean longClick) {
@@ -49573,7 +49575,7 @@ public class ChatActivity extends BaseFragment implements
                     options.add(OPTION_PIN);
                     icons.add(R.drawable.msg_pin);
                 }
-                if (selectedObject != null && !selectedObject.isEphemeral() && selectedObject.contentType == 0 && ((!TextUtils.isEmpty(selectedObject.getMessageTextToTranslate(groupedMessages, null)) && !selectedObject.isAnimatedEmoji() && !selectedObject.isDice()) || (selectedObject.type == MessageObject.TYPE_ARTICLE && selectedObject.messageOwner != null && selectedObject.messageOwner.rich_message != null && !selectedObject.translated))) {
+                if (com.exteragram.messenger.translator.InlineTranslationController.getInstance(currentAccount).canTranslate(selectedObject, groupedMessages)) {
                     items.add(LocaleController.getString(R.string.TranslateMessage));
                     options.add(OPTION_TRANSLATE);
                     icons.add(R.drawable.msg_translate);
@@ -49963,6 +49965,12 @@ public class ChatActivity extends BaseFragment implements
                         icons.add(R.drawable.msg_saved);
                     }
                 }
+                if (canRepeatWithoutAttribution(getMessagesForRepeatWithoutAttribution(selectedObject, selectedObjectGroup))) {
+                    items.add(LocaleController.getString(R.string.RepeatWithoutAttribution));
+                    options.add(OPTION_REPEAT_WITHOUT_ATTRIBUTION);
+                    // Keep this out of ActionRow's icon-based forward-item deduplication.
+                    icons.add(R.drawable.msg_repeat);
+                }
                 if (ExteraConfig.getShowRepeatMessageButton()) {
                     if (!selectedObject.isSponsored() && chatMode != MODE_SCHEDULED && (!selectedObject.needDrawBluredPreview() || selectedObject.hasExtendedMediaPreview()) &&
                             !selectedObject.isLiveLocation() && selectedObject.type != MessageObject.TYPE_PHONE_CALL &&
@@ -50013,7 +50021,7 @@ public class ChatActivity extends BaseFragment implements
                         icons.add(R.drawable.msg_cancel);
                     }
                 }
-                if (selectedObject != null && !selectedObject.isEphemeral() && selectedObject.contentType == 0 && ((!TextUtils.isEmpty(selectedObject.getMessageTextToTranslate(selectedObjectGroup, null)) && !selectedObject.isAnimatedEmoji() && !selectedObject.isDice()) || (selectedObject.type == MessageObject.TYPE_ARTICLE && selectedObject.messageOwner != null && selectedObject.messageOwner.rich_message != null && !selectedObject.translated))) {
+                if (com.exteragram.messenger.translator.InlineTranslationController.getInstance(currentAccount).canTranslate(selectedObject, selectedObjectGroup)) {
                     items.add(LocaleController.getString(R.string.TranslateMessage));
                     options.add(OPTION_TRANSLATE);
                     icons.add(R.drawable.msg_translate);

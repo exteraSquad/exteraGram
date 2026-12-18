@@ -1256,6 +1256,8 @@
     <string name="CopyPhoto">Copy Photo</string>
     <string name="CopyFrame">Copy Frame</string>
     <string name="Repeat">Repeat</string>
+    <string name="RepeatWithoutAttribution">Repeat without attribution</string>
+    <string name="InlineTranslationShowOriginal">Show original</string>
     <string name="Subtitles">Subtitles</string>
     <string name="ChooseSubtitles">Choose Subtitles</string>
     <string name="DisableSubtitles">Disable Subtitles</string>

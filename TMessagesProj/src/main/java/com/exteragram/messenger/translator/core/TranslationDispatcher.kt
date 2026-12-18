@@ -23,9 +23,20 @@ import okhttp3.Response
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.FileLog
 import org.telegram.messenger.Utilities
+import org.telegram.messenger.UserConfig
+
+
 
 import java.io.IOException
 import kotlin.math.min
+
+object TranslationPurpose {
+    const val AUTO = 0
+    const val INLINE = 1
+    const val MANUAL = 2
+}
+
+
 
 object TranslationDispatcher {
 
@@ -35,7 +46,7 @@ object TranslationDispatcher {
 
     private class Job(
         val translator: HttpTranslator,
-        val tag: Long,
+        val scope: TranslationScope,
         val texts: List<String>,
         val fromLang: String,
         val toLang: String,
@@ -58,6 +69,7 @@ object TranslationDispatcher {
 
     private val lock = Any()
     private val gates = HashMap<String, Gate>()
+    private val pendingDeliveries = HashSet<Job>()
 
     private fun gateOf(translator: HttpTranslator): Gate =
         gates.getOrPut(translator.javaClass.name) {
@@ -74,14 +86,29 @@ object TranslationDispatcher {
         priority: Boolean = false,
         html: Boolean = false,
         completion: Completion
+    ) = enqueue(translator, UserConfig.selectedAccount, tag, TranslationPurpose.MANUAL, texts, fromLang, toLang, priority, html, completion)
+
+    @JvmStatic
+    fun enqueue(
+        translator: HttpTranslator,
+        account: Int,
+        dialogId: Long,
+        purpose: Int,
+        texts: List<String>,
+        fromLang: String,
+        toLang: String,
+        priority: Boolean = false,
+        html: Boolean = false,
+        completion: Completion
     ) {
+        val job = Job(translator, TranslationScope(account, dialogId, purpose), texts, fromLang, toLang, html, completion)
         if (texts.isEmpty()) {
-            AndroidUtilities.runOnUIThread { completion.onDone(emptyList(), null) }
+            synchronized(lock) { pendingDeliveries.add(job) }
+            AndroidUtilities.runOnUIThread { deliver(job, emptyList(), null) }
             return
         }
         val gate = synchronized(lock) {
             val gate = gateOf(translator)
-            val job = Job(translator, tag, texts, fromLang, toLang, html, completion)
             if (priority) gate.queue.addFirst(job) else gate.queue.addLast(job)
             gate
         }
@@ -89,7 +116,11 @@ object TranslationDispatcher {
     }
 
     @JvmStatic
-    fun cancel(tag: Long) = cancelMatching { it.tag == tag }
+    fun cancel(tag: Long) = cancelMatching { it.scope.dialogId == tag }
+
+    @JvmStatic
+    fun cancelScope(account: Int?, dialogId: Long?, purpose: Int?) =
+        cancelMatching { it.scope.matches(account, dialogId, purpose) }
 
     @JvmStatic
     fun cancelAll() = cancelMatching { true }
@@ -108,6 +139,9 @@ object TranslationDispatcher {
                         job.call?.let { aborted.add(it) }
                     }
                 }
+            }
+            for (job in pendingDeliveries) {
+                if (matches(job)) job.cancelled = true
             }
         }
         aborted.forEach { it.cancel() }
@@ -239,18 +273,24 @@ object TranslationDispatcher {
     }
 
     private fun finish(gate: Gate, job: Job, texts: List<String>?, error: TranslationError?) {
-        val cancelled = synchronized(lock) {
+        synchronized(lock) {
             gate.running.remove(job)
             job.call = null
-            job.cancelled
+            pendingDeliveries.add(job)
         }
-        AndroidUtilities.runOnUIThread {
-            if (cancelled) {
-                job.completion.onDone(null, TranslationError.Cancelled)
-            } else {
-                job.completion.onDone(texts, error)
-            }
-        }
+        AndroidUtilities.runOnUIThread { deliver(job, texts, error) }
         Utilities.globalQueue.postRunnable { pump(gate) }
+    }
+
+    private fun deliver(job: Job, texts: List<String>?, error: TranslationError?) {
+        val cancelled = synchronized(lock) {
+            pendingDeliveries.remove(job)
+            job.cancelled || !job.scope.isCurrent()
+        }
+        if (cancelled) {
+            job.completion.onDone(null, TranslationError.Cancelled)
+        } else {
+            job.completion.onDone(texts, error)
+        }
     }
 }
