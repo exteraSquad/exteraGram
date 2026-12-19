@@ -10,6 +10,7 @@ package org.telegram.messenger;
 
 import com.exteragram.messenger.ExteraConfig;
 import android.os.SystemClock;
+import android.text.TextUtils;
 
 import org.telegram.messenger.utils.ImmutableByteArrayOutputStream;
 import org.telegram.tgnet.ConnectionsManager;
@@ -1054,14 +1055,16 @@ public class FileLoadOperation {
             }
         }
         boolean finalFileExist = cacheFileFinalReady = cacheFileFinal.exists();
-        if (finalFileExist && (parentObject instanceof TLRPC.TL_theme || (totalBytesCount != 0 && !ungzip && totalBytesCount != cacheFileFinal.length())) && !delegate.isLocallyCreatedFile(cacheFileFinal.toString())) {
+        if (finalFileExist && pathSaveData != null && (!TextUtils.equals(storeFileName, fileName) || delegate.hasAnotherRefOnFile(cacheFileFinal.toString()))) {
+            finalFileExist = cacheFileFinalReady = false;
+        } else if (finalFileExist && (parentObject instanceof TLRPC.TL_theme || (totalBytesCount != 0 && !ungzip && totalBytesCount != cacheFileFinal.length())) && !delegate.isLocallyCreatedFile(cacheFileFinal.toString())) {
             if (BuildVars.LOGS_ENABLED) {
                 FileLog.d("debug_loading: delete existing file cause file size mismatch " + cacheFileFinal.getName() + " totalSize=" + totalBytesCount + " existingFileSize=" + cacheFileFinal.length());
             }
             if (!delegate.hasAnotherRefOnFile(cacheFileFinal.toString())) {
                 cacheFileFinal.delete();
             }
-            finalFileExist = false;
+            finalFileExist = cacheFileFinalReady = false;
         }
 
 
