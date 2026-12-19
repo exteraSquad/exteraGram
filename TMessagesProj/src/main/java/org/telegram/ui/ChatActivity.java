@@ -3869,7 +3869,7 @@ public class ChatActivity extends BaseFragment implements
                                     (!selectedView.getMessageObject().isVoiceTranscriptionOpen() || chatActivity.chatActivityEnterView != null && chatActivity.chatActivityEnterView.getVisibility() == View.VISIBLE) && !selectedView.getMessageObject().isInvoice() &&
                                             (selectedView.getMessageObject().richLayout == null || RichQuote.canQuote(selectedView.getMessageObject())) && !chatActivity.textSelectionHelper.isDescription
                             ) &&
-                            !chatActivity.getMessagesController().getTranslateController().isTranslatingDialog(chatActivity.dialog_id) &&
+                            !chatActivity.getMessagesController().getTranslateController().isTranslatingDialog(chatActivity.getTranslateDialogId()) &&
                             !UserObject.isService(chatActivity.dialog_id) &&
                             (!noforwards || (chatActivity.getCurrentChat() == null || ChatObject.canWriteToChat(chatActivity.getCurrentChat())))
             );
@@ -10384,17 +10384,20 @@ public class ChatActivity extends BaseFragment implements
             return;
         }
 
-        createTopPanel();
+        if (!isFeedSearch()) {
+            createTopPanel();
+        }
         if (topPanelLayout == null) {
             return;
         }
-        translateButton = new TranslateButton(getContext(), this, themeDelegate) {
+        final long translateDialogId = getTranslateDialogId();
+        translateButton = new TranslateButton(getContext(), currentAccount, translateDialogId, this, themeDelegate) {
             @Override
             protected void onButtonClick() {
-                if (TranslationProviders.isChatTranslationUnlocked(currentAccount, getDialogId())) {
-                    getMessagesController().getTranslateController().toggleTranslatingDialog(getDialogId());
+                if (TranslationProviders.isChatTranslationUnlocked(currentAccount, translateDialogId)) {
+                    getMessagesController().getTranslateController().toggleTranslatingDialog(translateDialogId);
                 } else {
-                    MessagesController.getNotificationsSettings(currentAccount).edit().putInt("dialog_show_translate_count" + getDialogId(), 14).commit();
+                    MessagesController.getNotificationsSettings(currentAccount).edit().putInt("dialog_show_translate_count" + translateDialogId, 14).commit();
                     showDialog(new PremiumFeatureBottomSheet(ChatActivity.this, PremiumPreviewFragment.PREMIUM_FEATURE_TRANSLATIONS, false));
                 }
                 updateTopPanel(true);
@@ -10402,7 +10405,7 @@ public class ChatActivity extends BaseFragment implements
 
             @Override
             protected void onCloseClick() {
-                MessagesController.getNotificationsSettings(currentAccount).edit().putInt("dialog_show_translate_count" + getDialogId(), 140).commit();
+                MessagesController.getNotificationsSettings(currentAccount).edit().putInt("dialog_show_translate_count" + translateDialogId, 140).commit();
                 updateTopPanel(true);
             }
         };
@@ -12335,7 +12338,8 @@ public class ChatActivity extends BaseFragment implements
         if (translateItem == null) {
             return;
         }
-        translateItem.setVisibility(getMessagesController().getTranslateController().isTranslateDialogHidden(getDialogId()) && getMessagesController().getTranslateController().isDialogTranslatable(getDialogId()) ? View.VISIBLE : View.GONE);
+        final long translateDialogId = getTranslateDialogId();
+        translateItem.setVisibility(getMessagesController().getTranslateController().isTranslateDialogHidden(translateDialogId) && getMessagesController().getTranslateController().isDialogTranslatable(translateDialogId) ? View.VISIBLE : View.GONE);
     }
 
     private Animator infoTopViewAnimator;
@@ -14007,6 +14011,10 @@ public class ChatActivity extends BaseFragment implements
 
     public long getDialogId() {
         return dialog_id;
+    }
+
+    private long getTranslateDialogId() {
+        return isFeedSearch() ? TranslateController.FEED_DIALOG_ID : getDialogId();
     }
     public int getDialogFolderId() {
         return dialogFolderId;
@@ -21587,6 +21595,9 @@ public class ChatActivity extends BaseFragment implements
                         messagesSearchAdapter.notifyDataSetChanged();
                     }
                     updateSearchListEmptyView();
+                    if (chatListView != null && getMessagesController().getTranslateController().isTranslatingDialog(getTranslateDialogId())) {
+                        chatListView.post(() -> checkTranslation(true));
+                    }
                 }
 
                 @Override
@@ -21682,6 +21693,8 @@ public class ChatActivity extends BaseFragment implements
                 feedController.clear();
             }
             firstMessagesLoaded = false;
+            getMessagesController().getTranslateController().resetFeedTranslatableIfIdle();
+            updateTopPanel(true);
             return;
         }
         showMessagesSearchListView(false);
@@ -21698,6 +21711,8 @@ public class ChatActivity extends BaseFragment implements
         }
         updateSearchListEmptyView();
         hashtagSearchEmptyView.showProgress(feedController.getStore().getVisibleCount() == 0);
+        getMessagesController().getTranslateController().resetFeedTranslatableIfIdle();
+        updateTopPanel(true);
         firstLoadMessages();
     }
 
@@ -24269,6 +24284,10 @@ public class ChatActivity extends BaseFragment implements
         }
         if (isFeedSearch()) {
             feedIntegration().onMessagesLoaded();
+            updateTopPanel(true);
+            if (chatListView != null) {
+                chatListView.post(() -> checkTranslation(true));
+            }
         }
     }
 
@@ -26830,7 +26849,7 @@ public class ChatActivity extends BaseFragment implements
             }
         } else if (id == NotificationCenter.dialogTranslate) {
             final long dialogId = (long) args[0];
-            if (getDialogId() != dialogId) {
+            if (getTranslateDialogId() != dialogId) {
                 return;
             }
 
@@ -26857,7 +26876,7 @@ public class ChatActivity extends BaseFragment implements
                                 }
                             }
                         }
-                        MessageObject.GroupedMessages group = groupedMessagesMap.get(messageObject.getGroupId());
+                        MessageObject.GroupedMessages group = messageObject != null ? groupedMessagesMap.get(messageObject.getGroupId()) : null;
                         if (group != null && !groupChecked.contains(group.groupId)) {
                             for (int j = 0; j < group.messages.size(); ++j) {
                                 MessageObject groupMessageObject = group.messages.get(j);
@@ -26868,11 +26887,11 @@ public class ChatActivity extends BaseFragment implements
                             groupChecked.add(group.groupId);
                         }
                         if (messageObject != null && messageObject.replyMessageObject != null) {
-                            MessageObject translatedReplyMessageObject = getMessagesController().getTranslateController().findReplyMessageObject(dialogId, messageObject.replyMessageObject.getId());
+                            MessageObject translatedReplyMessageObject = getMessagesController().getTranslateController().findReplyMessageObject(messageObject.replyMessageObject.getDialogId(), messageObject.replyMessageObject.getId());
                             if (translatedReplyMessageObject != null) {
                                 messageObject.replyMessageObject.messageOwner.translatedText = translatedReplyMessageObject.messageOwner.translatedText;
                                 messageObject.replyMessageObject.messageOwner.translatedToLanguage = translatedReplyMessageObject.messageOwner.translatedToLanguage;
-                                if (messageObject.replyMessageObject.updateTranslation(true)) {
+                                if (messageObject.replyMessageObject.updateTranslation(true, dialogId)) {
                                     update = true;
                                 }
                             }
@@ -26918,10 +26937,13 @@ public class ChatActivity extends BaseFragment implements
             MessageObject updateObject = messageObject;
             if (isFeedSearch()) {
                 updateObject = getMessageObjectForUpdate(messageObject.getDialogId(), messageObject.getId());
-                if (updateObject == null) {
+                if (updateObject != null) {
+                    FeedMessageUtils.copyTranslationState(messageObject, updateObject);
+                } else if (FeedController.getInstance(currentAccount).hasMessagesForDialog(messageObject.getDialogId())) {
+                    updateObject = messageObject;
+                } else {
                     return;
                 }
-                FeedMessageUtils.copyTranslationState(messageObject, updateObject);
             } else if (getDialogId() != messageObject.getDialogId()) {
                 return;
             }
@@ -26949,7 +26971,7 @@ public class ChatActivity extends BaseFragment implements
             }
         } else if (id == NotificationCenter.dialogIsTranslatable) {
             final long dialogId = (long) args[0];
-            if (getDialogId() != dialogId) {
+            if (getTranslateDialogId() != dialogId) {
                 return;
             }
 
@@ -27356,6 +27378,9 @@ public class ChatActivity extends BaseFragment implements
                 boolean update = false;
                 if (cellMessageObject.getId() == messageObject.getId()) {
                     cellMessageObject.messageOwner.translatedText = messageObject.messageOwner.translatedText;
+                    cellMessageObject.messageOwner.translatedVoiceTranscription = messageObject.messageOwner.translatedVoiceTranscription;
+                    cellMessageObject.messageOwner.translatedPoll = messageObject.messageOwner.translatedPoll;
+                    cellMessageObject.messageOwner.translatedRichMessage = messageObject.messageOwner.translatedRichMessage;
                     cellMessageObject.messageOwner.translatedToLanguage = messageObject.messageOwner.translatedToLanguage;
                     cellMessageObject.messageOwner.summaryText = messageObject.messageOwner.summaryText;
                     cellMessageObject.messageOwner.translatedSummaryText = messageObject.messageOwner.translatedSummaryText;
@@ -27378,12 +27403,12 @@ public class ChatActivity extends BaseFragment implements
                     }
                     groupChecked.add(group.groupId);
                 }
-                if (cellMessageObject.replyMessageObject != null && cellMessageObject.replyMessageObject.getId() == messageObject.getId() && cellMessageObject.replyMessageObject.getDialogId() == messageObject.getDialogId()) {
+                if (cellMessageObject.replyMessageObject != null && cellMessageObject.replyMessageObject.getId() == messageObject.getFeedRealId() && cellMessageObject.replyMessageObject.getDialogId() == messageObject.getDialogId()) {
                     cellMessageObject.replyMessageObject.messageOwner.translatedText = messageObject.messageOwner.translatedText;
                     cellMessageObject.replyMessageObject.messageOwner.translatedToLanguage = messageObject.messageOwner.translatedToLanguage;
                     cellMessageObject.replyMessageObject.messageOwner.translatedSummaryText = messageObject.messageOwner.translatedSummaryText;
                     cellMessageObject.replyMessageObject.messageOwner.translatedSummaryLanguage = messageObject.messageOwner.translatedSummaryLanguage;
-                    if (cellMessageObject.replyMessageObject.updateTranslation(false)) {
+                    if (cellMessageObject.replyMessageObject.updateTranslation(false, getTranslateDialogId())) {
                         update = true;
                     }
                 }
@@ -27425,7 +27450,7 @@ public class ChatActivity extends BaseFragment implements
                 if (cellMessageObject != null && messageIds.contains(cellMessageObject.getId()) && cellMessageObject.replyMessageObject != null && cellMessageObject.replyMessageObject.getId() == translatedReplyMessageObject.getId()) {
                     cellMessageObject.replyMessageObject.messageOwner.translatedText = translatedReplyMessageObject.messageOwner.translatedText;
                     cellMessageObject.replyMessageObject.messageOwner.translatedToLanguage = translatedReplyMessageObject.messageOwner.translatedToLanguage;
-                    if (cellMessageObject.replyMessageObject.updateTranslation(false)) {
+                    if (cellMessageObject.replyMessageObject.updateTranslation(false, getTranslateDialogId())) {
                         update = true;
                     }
                 }
@@ -27451,48 +27476,98 @@ public class ChatActivity extends BaseFragment implements
     private Runnable checkTranslationRunnable = () -> {
         lastTranslationCheck = System.currentTimeMillis();
         if (chatListView != null && chatAdapter != null) {
-            int minId = Integer.MAX_VALUE, maxId = Integer.MIN_VALUE;
-            for (int i = 0; i < chatListView.getChildCount(); ++i) {
-                View child = chatListView.getChildAt(i);
-                if (child instanceof ChatMessageCell) {
-                    ChatMessageCell cell = (ChatMessageCell) child;
-                    if (cell.getCurrentMessagesGroup() != null) {
-                        for (int j = 0; j < cell.getCurrentMessagesGroup().messages.size(); ++j) {
-                            final int mid = cell.getCurrentMessagesGroup().messages.get(j).getId();
+            if (isFeedSearch()) {
+                int minIndex = Integer.MAX_VALUE, maxIndex = Integer.MIN_VALUE;
+                for (int i = 0; i < chatListView.getChildCount(); ++i) {
+                    View child = chatListView.getChildAt(i);
+                    if (child instanceof ChatMessageCell) {
+                        int adapterPos = chatListView.getChildAdapterPosition(child);
+                        if (adapterPos == RecyclerView.NO_POSITION) {
+                            continue;
+                        }
+                        int index = adapterPos - chatAdapter.messagesStartRow;
+                        if (index >= 0 && index < messages.size()) {
+                            minIndex = Math.min(minIndex, index);
+                            maxIndex = Math.max(maxIndex, index);
+                        }
+                    }
+                }
+                if (minIndex <= maxIndex) {
+                    int onScreenStart = Math.max(0, minIndex - 7);
+                    int onScreenEnd = Math.min(messages.size() - 1, maxIndex + 7);
+                    ArrayList<Long> groupsChecked = new ArrayList<>();
+                    TranslateController translateController = getMessagesController().getTranslateController();
+                    for (int pass = 0; pass < 2; ++pass) {
+                        boolean onScreen = pass == 0;
+                        for (int i = onScreen ? onScreenStart : 0; i <= (onScreen ? onScreenEnd : messages.size() - 1); ++i) {
+                            if (!onScreen && i >= onScreenStart && i <= onScreenEnd) {
+                                continue;
+                            }
+                            MessageObject messageObject = messages.get(i);
+                            if (messageObject == null) {
+                                continue;
+                            }
+                            MessageObject.GroupedMessages group = groupedMessagesMap.get(messageObject.getGroupId());
+                            if (group != null) {
+                                if (!groupsChecked.contains(group.groupId)) {
+                                    for (int j = 0; j < group.messages.size(); ++j) {
+                                        MessageObject messageObject1 = group.messages.get(j);
+                                        if (messageObject1 != null) {
+                                            translateController.checkTranslation(messageObject1, onScreen);
+                                        }
+                                    }
+                                    groupsChecked.add(group.groupId);
+                                }
+                            } else {
+                                translateController.checkTranslation(messageObject, onScreen);
+                            }
+                        }
+                    }
+                }
+            } else {
+                int minId = Integer.MAX_VALUE, maxId = Integer.MIN_VALUE;
+                for (int i = 0; i < chatListView.getChildCount(); ++i) {
+                    View child = chatListView.getChildAt(i);
+                    if (child instanceof ChatMessageCell) {
+                        ChatMessageCell cell = (ChatMessageCell) child;
+                        if (cell.getCurrentMessagesGroup() != null) {
+                            for (int j = 0; j < cell.getCurrentMessagesGroup().messages.size(); ++j) {
+                                final int mid = cell.getCurrentMessagesGroup().messages.get(j).getId();
+                                minId = Math.min(minId, mid);
+                                maxId = Math.max(maxId, mid);
+                            }
+                        } else if (cell.getMessageObject() != null) {
+                            final int mid = cell.getMessageObject().getId();
                             minId = Math.min(minId, mid);
                             maxId = Math.max(maxId, mid);
                         }
-                    } else if (cell.getMessageObject() != null) {
-                        final int mid = cell.getMessageObject().getId();
-                        minId = Math.min(minId, mid);
-                        maxId = Math.max(maxId, mid);
                     }
                 }
-            }
 
-            if (minId <= maxId) {
-                ArrayList<Long> groupsChecked = new ArrayList<>();
-                for (int i = 0; i < messages.size(); ++i) {
-                    MessageObject messageObject = messages.get(i);
-                    MessageObject.GroupedMessages group = groupedMessagesMap.get(messageObject.getGroupId());
-                    if (group != null) {
-                        if (!groupsChecked.contains(group.groupId)) {
-                            for (int j = 0; j < group.messages.size(); ++j) {
-                                MessageObject messageObject1 = group.messages.get(j);
-                                if (messageObject1 != null) {
-                                    final int mid = messageObject1.getId();
-                                    getMessagesController().getTranslateController().checkTranslation(
-                                            messageObject1, mid >= minId - 7 && mid <= maxId + 7
-                                    );
+                if (minId <= maxId) {
+                    ArrayList<Long> groupsChecked = new ArrayList<>();
+                    for (int i = 0; i < messages.size(); ++i) {
+                        MessageObject messageObject = messages.get(i);
+                        MessageObject.GroupedMessages group = groupedMessagesMap.get(messageObject.getGroupId());
+                        if (group != null) {
+                            if (!groupsChecked.contains(group.groupId)) {
+                                for (int j = 0; j < group.messages.size(); ++j) {
+                                    MessageObject messageObject1 = group.messages.get(j);
+                                    if (messageObject1 != null) {
+                                        final int mid = messageObject1.getId();
+                                        getMessagesController().getTranslateController().checkTranslation(
+                                                messageObject1, mid >= minId - 7 && mid <= maxId + 7
+                                        );
+                                    }
                                 }
+                                groupsChecked.add(group.groupId);
                             }
-                            groupsChecked.add(group.groupId);
+                        } else {
+                            final int mid = messageObject.getId();
+                            getMessagesController().getTranslateController().checkTranslation(
+                                    messageObject, mid >= minId - 7 && mid <= maxId + 7
+                            );
                         }
-                    } else {
-                        final int mid = messageObject.getId();
-                        getMessagesController().getTranslateController().checkTranslation(
-                                messageObject, mid >= minId - 7 && mid <= maxId + 7
-                        );
                     }
                 }
             }
@@ -31737,6 +31812,24 @@ public class ChatActivity extends BaseFragment implements
 
     public void updateTopPanel(boolean animated) {
         checkLinksHidden();
+        if (isFeedSearch()) {
+            if (topPanelLayout == null) {
+                return;
+            }
+            final long translateDialogId = getTranslateDialogId();
+            TranslateController translateController = getMessagesController().getTranslateController();
+            boolean showTranslate = !searching && (TranslationProviders.isChatTranslationUnlocked(currentAccount, translateDialogId) && translateController.isDialogTranslatable(translateDialogId) && !translateController.isTranslateDialogHidden(translateDialogId) || DEBUG_TOP_PANELS);
+            if (showTranslate) {
+                createTranslateButton();
+                if (translateButton != null) {
+                    translateButton.updateText();
+                }
+            }
+            if (translateButton != null) {
+                topPanelLayout.setViewVisible(translateButton, showTranslate, animated);
+            }
+            return;
+        }
         if (chatMode != 0 && chatMode != MODE_SUGGESTIONS || topPanelLayout == null) {
             return;
         }
@@ -32562,8 +32655,12 @@ public class ChatActivity extends BaseFragment implements
 
         paused = false;
         pausedOnLastMessage = false;
-        if (isFeedSearch() && feedIntegration != null) {
-            feedIntegration.onHostResumed();
+        if (isFeedSearch()) {
+            if (feedIntegration != null) {
+                feedIntegration.onHostResumed();
+            }
+            updateTopPanel(false);
+            checkTranslation(true);
         }
         checkScrollForLoad(false);
         if (wasPaused) {

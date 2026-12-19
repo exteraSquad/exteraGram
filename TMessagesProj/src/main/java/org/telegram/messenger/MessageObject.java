@@ -3829,10 +3829,14 @@ public class MessageObject {
     public boolean translated = false;
     public boolean summarized = false;
     public boolean updateTranslation(boolean force) {
+        return updateTranslation(force, TranslateController.getDialogIdForMessage(this));
+    }
+
+    public boolean updateTranslation(boolean force, long translateDialogId) {
         if (messageOwner != null && LocaleUtils.parseCustomEmojis(messageOwner.message, messageOwner.entities) && !force) {
             force = true;
         }
-        boolean replyUpdated = replyMessageObject != null && replyMessageObject != this && replyMessageObject.updateTranslation(force);
+        boolean replyUpdated = replyMessageObject != null && replyMessageObject != this && replyMessageObject.updateTranslation(force, translateDialogId);
         TranslateController translateController = MessagesController.getInstance(currentAccount).getTranslateController();
         final TLRPC.TL_textWithEntities translatedText = messageOwner != null ? (messageOwner.voiceTranscriptionOpen ? messageOwner.translatedVoiceTranscription : messageOwner.translatedText) : null;
         final TLRPC.TL_textWithEntities summarizedText = messageOwner != null && messageOwner.summarizedOpen ? messageOwner.summaryText : null;
@@ -3843,9 +3847,10 @@ public class MessageObject {
             messageOwner.summarizedOpen &&
             TranslateController.isSummarizable(this) &&
             TranslateController.isTranslatable(this) &&
-            translateController.isTranslatingDialog(getDialogId()) &&
-            !translateController.isTranslateDialogHidden(getDialogId()) &&
-            TextUtils.equals(translateController.getDialogTranslateTo(getDialogId()), messageOwner.translatedSummaryLanguage)
+            translateController.isTranslatingDialog(translateDialogId) &&
+            !translateController.isTranslateDialogHidden(translateDialogId) &&
+            !translateController.isMessageTranslationSkipped(this, translateDialogId) &&
+            TextUtils.equals(translateController.getDialogTranslateTo(translateDialogId), messageOwner.translatedSummaryLanguage)
         ) {
             if (summarized && translated) {
                 return replyUpdated || false;
@@ -3872,10 +3877,11 @@ public class MessageObject {
         } else if (
             messageOwner != null &&
             TranslateController.isTranslatable(this) &&
-            translateController.isTranslatingDialog(getDialogId()) &&
-            !translateController.isTranslateDialogHidden(getDialogId()) &&
+            translateController.isTranslatingDialog(translateDialogId) &&
+            !translateController.isTranslateDialogHidden(translateDialogId) &&
+            !translateController.isMessageTranslationSkipped(this, translateDialogId) &&
             (translatedText != null || messageOwner.translatedPoll != null || messageOwner.translatedRichMessage != null) &&
-            TextUtils.equals(translateController.getDialogTranslateTo(getDialogId()), messageOwner.translatedToLanguage)
+            TextUtils.equals(translateController.getDialogTranslateTo(translateDialogId), messageOwner.translatedToLanguage)
         ) {
             if (translated && !summarized) {
                 return replyUpdated || false;

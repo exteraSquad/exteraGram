@@ -43,7 +43,9 @@ import com.exteragram.messenger.utils.ui.tabs.MainTabsUiHelper;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.TranslateController;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
@@ -70,6 +72,7 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
 
     private final static int feed_settings = 75;
     private final static int feed_mark_read = 76;
+    private final static int feed_translate = 77;
     private final static long CATEGORY_FADE_OUT_MS = 120;
     private final static long CATEGORY_FADE_IN_MS = 280;
     private final static int NO_PENDING_CATEGORY = -1;
@@ -156,6 +159,8 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
         viewportFullyVisible = !hasMainTabs;
         NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.didReceiveNewMessages);
         NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.feedNeedReload);
+        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.dialogTranslate);
+        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.dialogIsTranslatable);
         FeedController.getInstance(currentAccount).activateSelectedTimeline();
         lastConfigGeneration = FeedConfig.getInstance(currentAccount).getGeneration();
         lastSelectedCategoryId = FeedController.getInstance(currentAccount).getActiveTimelineId();
@@ -177,6 +182,8 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
         Bulletin.removeDelegate(this);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.didReceiveNewMessages);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.feedNeedReload);
+        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.dialogTranslate);
+        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.dialogIsTranslatable);
         super.onFragmentDestroy();
     }
 
@@ -229,6 +236,10 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
                 chatContainer.chatActivity.onFeedChannelsChanged(needsReload);
             }
             updateFeedSubtitle();
+        } else if (id == NotificationCenter.dialogTranslate || id == NotificationCenter.dialogIsTranslatable) {
+            if (args.length > 0 && args[0] instanceof Long && (Long) args[0] == TranslateController.FEED_DIALOG_ID) {
+                updateFeedTranslateActionBarItem();
+            }
         }
     }
 
@@ -380,6 +391,7 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
         }
         resumedOnce = true;
         updateFeedSubtitle();
+        updateFeedTranslateActionBarItem();
     }
 
     @Override
@@ -487,6 +499,11 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
             return;
         }
         ActionBarMenu menu = chatActionBar.createMenu();
+        if (menu.getItem(feed_translate) == null) {
+            ActionBarMenuItem translateItem = menu.addItem(feed_translate, R.drawable.msg_translate, chatContainer.chatActivity.themeDelegate);
+            translateItem.setContentDescription(LocaleController.getString(R.string.TranslateMessage));
+            translateItem.setVisibility(View.GONE);
+        }
         if (menu.getItem(feed_mark_read) == null) {
             ActionBarMenuItem markReadItem = menu.addItem(feed_mark_read, R.drawable.msg_markread, chatContainer.chatActivity.themeDelegate);
             markReadItem.setContentDescription(LocaleController.getString(R.string.MarkAllAsRead));
@@ -503,6 +520,17 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
             @Override
             public void onItemClick(int id) {
                 if (id == -1 && hasMainTabs && !chatActionBar.isActionModeShowed()) {
+                    return;
+                }
+                if (id == feed_translate) {
+                    TranslateController translateController = MessagesController.getInstance(currentAccount).getTranslateController();
+                    translateController.setHideTranslateDialog(TranslateController.FEED_DIALOG_ID, false, true);
+                    if (!translateController.toggleTranslatingDialog(TranslateController.FEED_DIALOG_ID, true)) {
+                        if (chatContainer != null && chatContainer.chatActivity != null) {
+                            chatContainer.chatActivity.updateTopPanel(true);
+                        }
+                    }
+                    updateFeedTranslateActionBarItem();
                     return;
                 }
                 if (id == feed_mark_read) {
@@ -523,6 +551,25 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
                 return chatClickListener == null || chatClickListener.canOpenMenu();
             }
         });
+        updateFeedTranslateActionBarItem();
+    }
+
+    private void updateFeedTranslateActionBarItem() {
+        if (chatContainer == null || chatContainer.chatActivity == null) {
+            return;
+        }
+        ActionBar chatActionBar = chatContainer.chatActivity.getActionBar();
+        if (chatActionBar == null) {
+            return;
+        }
+        ActionBarMenuItem translateItem = chatActionBar.createMenu().getItem(feed_translate);
+        if (translateItem == null) {
+            return;
+        }
+        TranslateController translateController = MessagesController.getInstance(currentAccount).getTranslateController();
+        boolean visible = translateController.isTranslateDialogHidden(TranslateController.FEED_DIALOG_ID)
+                && translateController.isDialogTranslatable(TranslateController.FEED_DIALOG_ID);
+        translateItem.setVisibility(visible ? View.VISIBLE : View.GONE);
     }
 
     private void applyFloatingWindowLayout() {
@@ -657,6 +704,7 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
             FeedController.getInstance(currentAccount).activateSelectedTimeline();
         }
         updateFeedSubtitle();
+        updateFeedTranslateActionBarItem();
     }
 
     private void hideCategory(FeedConfig.Category category) {

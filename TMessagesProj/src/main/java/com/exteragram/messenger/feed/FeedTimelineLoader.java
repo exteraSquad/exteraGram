@@ -21,6 +21,7 @@ import androidx.collection.LongSparseArray;
 import org.telegram.SQLite.SQLiteCursor;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.FileLog;
+import org.telegram.messenger.MessageCustomParamsHelper;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.NativeByteBuffer;
@@ -343,7 +344,7 @@ final class FeedTimelineLoader {
     }
 
     private int loadChunk(MessagesStorage storage, String idList, int safeDate, OlderPage page, ArrayList<Long> usersToLoad, ArrayList<Long> chatsToLoad) throws Exception {
-        StringBuilder query = new StringBuilder("SELECT data, mid, date, uid FROM messages_v2 WHERE uid IN (");
+        StringBuilder query = new StringBuilder("SELECT data, mid, date, uid, custom_params FROM messages_v2 WHERE uid IN (");
         query.append(idList).append(") AND mid > 0");
         if (safeDate > 0) {
             query.append(" AND date >= ").append(safeDate);
@@ -471,7 +472,7 @@ final class FeedTimelineLoader {
             MessagesStorage storage = MessagesStorage.getInstance(currentAccount);
             ArrayList<Long> usersToLoad = new ArrayList<>();
             ArrayList<Long> chatsToLoad = new ArrayList<>();
-            StringBuilder query = new StringBuilder("SELECT data, mid, date, uid FROM messages_v2 WHERE uid IN (");
+            StringBuilder query = new StringBuilder("SELECT data, mid, date, uid, custom_params FROM messages_v2 WHERE uid IN (");
             query.append(TextUtils.join(",", ids)).append(") AND mid > 0");
             appendCursorBound(query, cursor, false, false);
             query.append(" ORDER BY date ASC, uid ASC, mid ASC LIMIT ").append(NEWER_LIMIT);
@@ -511,7 +512,7 @@ final class FeedTimelineLoader {
             MessagesStorage storage = MessagesStorage.getInstance(currentAccount);
             ArrayList<Long> usersToLoad = new ArrayList<>();
             ArrayList<Long> chatsToLoad = new ArrayList<>();
-            StringBuilder query = new StringBuilder("SELECT data, mid, date, uid FROM messages_v2 WHERE uid IN (");
+            StringBuilder query = new StringBuilder("SELECT data, mid, date, uid, custom_params FROM messages_v2 WHERE uid IN (");
             query.append(TextUtils.join(",", dialogIds)).append(") AND mid > 0");
             appendCursorBound(query, newest, true, true);
             appendCursorBound(query, oldest, false, true);
@@ -557,7 +558,7 @@ final class FeedTimelineLoader {
             return;
         }
         SQLiteCursor cursor = storage.getDatabase().queryFinalized(
-                "SELECT data, mid, date, uid FROM messages_v2 WHERE uid = " + tail.dialog_id
+                "SELECT data, mid, date, uid, custom_params FROM messages_v2 WHERE uid = " + tail.dialog_id
                         + " AND mid > 0 AND mid < " + tail.id
                         + " ORDER BY date DESC, mid DESC LIMIT 9");
         try {
@@ -592,6 +593,16 @@ final class FeedTimelineLoader {
         message.id = cursor.intValue(1);
         message.date = cursor.intValue(2);
         message.dialog_id = cursor.longValue(3);
+        NativeByteBuffer customParams = cursor.byteBufferValue(4);
+        if (customParams != null) {
+            try {
+                MessageCustomParamsHelper.readLocalParams(message, customParams);
+            } catch (Exception e) {
+                FileLog.e(e);
+            } finally {
+                customParams.reuse();
+            }
+        }
         return message;
     }
 
