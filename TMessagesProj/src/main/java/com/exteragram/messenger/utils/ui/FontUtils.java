@@ -57,11 +57,18 @@ public class FontUtils {
     private static final int WEIGHT_EXTRA_BOLD = 800;
     public static final String SANS_SERIF = "sans-serif";
     private static final String SANS_SERIF_MEDIUM = "sans-serif-medium";
-    private static final Field PENDING_TYPEFACE = findPendingTypefaceField();
-    private static final Typeface SYSTEM_SANS = resolvePending(Typeface.create(SANS_SERIF, Typeface.NORMAL));
-    private static final Typeface SYSTEM_SANS_MEDIUM = resolvePending(Typeface.create(SANS_SERIF_MEDIUM, Typeface.NORMAL));
-    private static final Typeface SYSTEM_SANS_BLACK = resolvePending(Typeface.create("sans-serif-black", Typeface.NORMAL));
-    private static final Typeface SYSTEM_SANS_CONDENSED = resolvePending(Typeface.create("sans-serif-condensed", Typeface.NORMAL));
+    private static final Field PENDING_TYPEFACE = findInstanceField(Typeface.class, "mPendingTypeface", Build.VERSION_CODES.BAKLAVA);
+    private static final Field TYPEFACE_EXT = findInstanceField(Typeface.class, "mTypefaceExt", Build.VERSION_CODES.Q);
+    private static final Method TYPEFACE_EXT_IS_SYSTEM = findTypefaceExtMethod("isSystemTypeface");
+    private static final Method TYPEFACE_EXT_SET_SYSTEM = findTypefaceExtMethod("setSystemTypeface", boolean.class);
+    private static final Class<?> OPLUS_FONT_UTILS = findOplusFontClass();
+    private static final Field OPLUS_REPLACE_FONT = findOplusFontField("sReplaceFont");
+    private static final Field OPLUS_CHECK_CTS = findOplusFontField("sIsCheckCTS");
+    private static final Field OPLUS_FLIP_FONT_USED = findOplusFontField("isFlipFontUsed");
+    private static final Typeface SYSTEM_SANS = resolveSystemFamily(SANS_SERIF);
+    private static final Typeface SYSTEM_SANS_MEDIUM = resolveSystemFamily(SANS_SERIF_MEDIUM);
+    private static final Typeface SYSTEM_SANS_BLACK = resolveSystemFamily("sans-serif-black");
+    private static final Typeface SYSTEM_SANS_CONDENSED = resolveSystemFamily("sans-serif-condensed");
     private static final String SYSTEM_FALLBACK_FAMILY = "extera-system-sans";
     private static final String VENDOR_TEST_TEXT = "Rag";
     private static final String CONFIG_BODY_FONT = "config_bodyFontFamily";
@@ -83,6 +90,8 @@ public class FontUtils {
     private static Typeface vendorSansMedium;
     private static boolean systemFallbackChecked;
     private static boolean systemFallbackRegistered;
+    private static volatile Typeface systemPreviewRegular;
+    private static volatile Typeface systemPreviewMedium;
     private static Typeface systemEmojiTypeface;
 
     static {
@@ -120,6 +129,9 @@ public class FontUtils {
     }
 
     public static boolean isMediumWeightSupported() {
+        if (ExteraConfig.getFontMode() != FontMode.SYSTEM) {
+            return true;
+        }
         if (mediumWeightSupported == null) {
             synchronized (FontUtils.class) {
                 if (mediumWeightSupported == null) {
@@ -132,6 +144,9 @@ public class FontUtils {
     }
 
     public static boolean isItalicSupported() {
+        if (ExteraConfig.getFontMode() != FontMode.SYSTEM) {
+            return true;
+        }
         if (italicSupported == null) {
             synchronized (FontUtils.class) {
                 if (italicSupported == null) {
@@ -327,16 +342,28 @@ public class FontUtils {
         }
 
         Typeface base = getBaseSystemTypeface();
+        Typeface result;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            return Typeface.create(base, weight, italic);
+            result = Typeface.create(base, weight, italic);
+        } else if (weight >= WEIGHT_BOLD) {
+            result = Typeface.create(base, italic ? Typeface.BOLD_ITALIC : Typeface.BOLD);
+        } else if (italic) {
+            result = Typeface.create(base, Typeface.ITALIC);
+        } else {
+            result = base;
         }
-        if (weight >= WEIGHT_BOLD) {
-            return Typeface.create(base, italic ? Typeface.BOLD_ITALIC : Typeface.BOLD);
+        if (base == SYSTEM_SANS) {
+            setOplusSystemTypeface(result, true);
         }
-        if (italic) {
-            return Typeface.create(base, Typeface.ITALIC);
+        return result;
+    }
+
+    private static Typeface createSystemStyled(Typeface family, int style) {
+        Typeface typeface = Typeface.create(family, style);
+        if (family == SYSTEM_SANS || family == SYSTEM_SANS_MEDIUM || family == SYSTEM_SANS_BLACK || family == SYSTEM_SANS_CONDENSED) {
+            setOplusSystemTypeface(typeface, true);
         }
-        return base;
+        return typeface;
     }
 
     private static Typeface resolveSansTypeface(int weight, boolean italic) {
@@ -350,11 +377,11 @@ public class FontUtils {
         Typeface base = getBaseSystemTypeface();
 
         if (weight >= WEIGHT_EXTRA_BOLD) {
-            Typeface black = Typeface.create(SYSTEM_SANS_BLACK, italic ? Typeface.ITALIC : Typeface.NORMAL);
+            Typeface black = createSystemStyled(SYSTEM_SANS_BLACK, italic ? Typeface.ITALIC : Typeface.NORMAL);
             if (differsFromRegular(black, italic)) {
                 return black;
             }
-            return Typeface.create(base, italic ? Typeface.BOLD_ITALIC : Typeface.BOLD);
+            return createSystemStyled(base, italic ? Typeface.BOLD_ITALIC : Typeface.BOLD);
         }
 
         if (weight >= WEIGHT_MEDIUM) {
@@ -366,21 +393,21 @@ public class FontUtils {
                     }
                 }
             }
-            Typeface medium = Typeface.create(SYSTEM_SANS_MEDIUM, italic ? Typeface.ITALIC : Typeface.NORMAL);
+            Typeface medium = createSystemStyled(SYSTEM_SANS_MEDIUM, italic ? Typeface.ITALIC : Typeface.NORMAL);
             if (differsFromRegular(medium, italic)) {
                 return medium;
             }
-            return Typeface.create(base, italic ? Typeface.BOLD_ITALIC : Typeface.BOLD);
+            return createSystemStyled(base, italic ? Typeface.BOLD_ITALIC : Typeface.BOLD);
         }
 
-        return Typeface.create(base, italic ? Typeface.ITALIC : Typeface.NORMAL);
+        return createSystemStyled(base, italic ? Typeface.ITALIC : Typeface.NORMAL);
     }
 
     public static Typeface getSystemTypeface(String assetPath) {
         return switch (assetPath) {
             case AndroidUtilities.TYPEFACE_ROBOTO_MONO -> Typeface.MONOSPACE;
             case AndroidUtilities.TYPEFACE_ROBOTO_CONDENSED_BOLD ->
-                    Typeface.create(SYSTEM_SANS_CONDENSED, Typeface.BOLD);
+                    createSystemStyled(SYSTEM_SANS_CONDENSED, Typeface.BOLD);
             case AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM_ITALIC ->
                     resolveSansTypeface(WEIGHT_MEDIUM, true);
             case AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM ->
@@ -393,6 +420,28 @@ public class FontUtils {
                     resolveSansTypeface(WEIGHT_EXTRA_BOLD, false);
             default -> null;
         };
+    }
+
+    public static Typeface getSystemPreviewTypeface(String assetPath) {
+        if (AndroidUtilities.TYPEFACE_ROBOTO_REGULAR.equals(assetPath)) {
+            Typeface cached = systemPreviewRegular;
+            if (cached != null) {
+                return cached;
+            }
+            cached = getSystemTypeface(assetPath);
+            systemPreviewRegular = cached;
+            return cached;
+        }
+        if (AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM.equals(assetPath)) {
+            Typeface cached = systemPreviewMedium;
+            if (cached != null) {
+                return cached;
+            }
+            cached = getSystemTypeface(assetPath);
+            systemPreviewMedium = cached;
+            return cached;
+        }
+        return getSystemTypeface(assetPath);
     }
 
     public static File getSystemEmojiFontPath() {
@@ -545,16 +594,33 @@ public class FontUtils {
     }
 
     public static void applyDefaultTypeface() {
+        boolean system = ExteraConfig.getFontMode() == FontMode.SYSTEM;
+        if (hasOplusFontOverride()) {
+            if (system) {
+                setOplusFontReplacement(true);
+            }
+            if (system || systemPreviewRegular == null) {
+                captureOplusSystemPreviews();
+            }
+            if (!system) {
+                setOplusFontReplacement(false);
+            }
+        }
+        mediumWeightSupported = null;
+        italicSupported = null;
         Typeface regular = resolvePending(AndroidUtilities.regular());
         Typeface medium = resolvePending(AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM));
         if (regular == null || medium == null) {
             return;
         }
         Typeface bold, italic, boldItalic;
-        if (ExteraConfig.getFontMode() == FontMode.SYSTEM) {
+        if (system) {
             bold = Typeface.create(regular, Typeface.BOLD);
             italic = Typeface.create(regular, Typeface.ITALIC);
             boldItalic = Typeface.create(regular, Typeface.BOLD_ITALIC);
+            setOplusSystemTypeface(bold, true);
+            setOplusSystemTypeface(italic, true);
+            setOplusSystemTypeface(boldItalic, true);
         } else {
             bold = medium;
             italic = resolvePending(AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_ITALIC));
@@ -576,12 +642,18 @@ public class FontUtils {
         try {
             Typeface defaultTypeface = setStaticTypeface("DEFAULT", regular);
             Typeface defaultBold = setStaticTypeface("DEFAULT_BOLD", bold);
-            setStaticTypeface("SANS_SERIF", regular);
+            Typeface sansSerif = setStaticTypeface("SANS_SERIF", regular);
+            setOplusSystemTypeface(defaultTypeface, system);
+            setOplusSystemTypeface(defaultBold, system);
+            setOplusSystemTypeface(sansSerif, system);
             Field defaults = Typeface.class.getDeclaredField("sDefaults");
             defaults.setAccessible(true);
             defaults.set(null, new Typeface[]{defaultTypeface, defaultBold, italic, boldItalic});
-            if (!setPending(getSystemFamilies().get(SANS_SERIF), regular)) {
+            Typeface systemSans = getSystemFamilies().get(SANS_SERIF);
+            if (!setPending(systemSans, regular)) {
                 putSystemFamily(SANS_SERIF, regular);
+            } else {
+                setOplusSystemTypeface(systemSans, system);
             }
             putSystemFamily(SANS_SERIF_MEDIUM, medium);
         } catch (Throwable e) {
@@ -636,21 +708,163 @@ public class FontUtils {
         return typeface;
     }
 
-    private static Field findPendingTypefaceField() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) {
+    private static Field findInstanceField(Class<?> clazz, String name, int minSdk) {
+        if (Build.VERSION.SDK_INT < minSdk) {
             return null;
         }
         try {
-            for (Field field : HiddenApiBypass.getInstanceFields(Typeface.class)) {
-                if ("mPendingTypeface".equals(field.getName())) {
-                    field.setAccessible(true);
-                    return field;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                for (Field field : HiddenApiBypass.getInstanceFields(clazz)) {
+                    if (name.equals(field.getName())) {
+                        field.setAccessible(true);
+                        return field;
+                    }
                 }
+            } else {
+                Field field = clazz.getDeclaredField(name);
+                field.setAccessible(true);
+                return field;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static Field findStaticField(Class<?> clazz, String name) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                for (Field field : HiddenApiBypass.getStaticFields(clazz)) {
+                    if (name.equals(field.getName())) {
+                        field.setAccessible(true);
+                        return field;
+                    }
+                }
+            } else {
+                Field field = clazz.getDeclaredField(name);
+                field.setAccessible(true);
+                return field;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static Class<?> findOplusFontClass() {
+        for (String name : new String[]{"com.oplus.util.OplusBaseFontUtils", "com.oplus.util.OplusFontUtils"}) {
+            try {
+                return Class.forName(name);
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    private static Field findOplusFontField(String name) {
+        return OPLUS_FONT_UTILS != null ? findStaticField(OPLUS_FONT_UTILS, name) : null;
+    }
+
+    private static Method findTypefaceExtMethod(String name, Class<?>... parameterTypes) {
+        if (TYPEFACE_EXT == null) {
+            return null;
+        }
+        Class<?> extType = TYPEFACE_EXT.getType();
+        try {
+            Method method = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                    ? HiddenApiBypass.getDeclaredMethod(extType, name, parameterTypes)
+                    : extType.getDeclaredMethod(name, parameterTypes);
+            method.setAccessible(true);
+            return method;
+        } catch (Throwable ignored) {
+            try {
+                Method method = extType.getMethod(name, parameterTypes);
+                method.setAccessible(true);
+                return method;
+            } catch (Throwable ignored2) {
+                return null;
+            }
+        }
+    }
+
+    private static Typeface resolveSystemFamily(String family) {
+        Typeface created = Typeface.create(family, Typeface.NORMAL);
+        Typeface resolved = resolvePending(created);
+        if (resolved != created && isOplusSystemTypeface(created)) {
+            setOplusSystemTypeface(resolved, true);
+        }
+        return resolved;
+    }
+
+    private static boolean hasOplusFontOverride() {
+        return OPLUS_REPLACE_FONT != null || OPLUS_CHECK_CTS != null;
+    }
+
+    private static void setOplusFontReplacement(boolean enabled) {
+        try {
+            if (OPLUS_REPLACE_FONT != null) {
+                OPLUS_REPLACE_FONT.setBoolean(null, enabled);
+            }
+            if (OPLUS_CHECK_CTS != null) {
+                OPLUS_CHECK_CTS.setBoolean(null, !enabled);
             }
         } catch (Throwable e) {
             FileLog.e(e);
         }
-        return null;
+    }
+
+    private static boolean isOplusFlipFontUsed() {
+        if (OPLUS_FLIP_FONT_USED == null) {
+            return false;
+        }
+        try {
+            return OPLUS_FLIP_FONT_USED.getBoolean(null);
+        } catch (Throwable e) {
+            FileLog.e(e);
+            return false;
+        }
+    }
+
+    private static void captureOplusSystemPreviews() {
+        Paint paint = new Paint();
+        paint.setTypeface(SYSTEM_SANS);
+        Typeface regular = paint.getTypeface();
+        Typeface mediumSource = isOplusFlipFontUsed()
+                ? createSystemStyled(SYSTEM_SANS, Typeface.BOLD)
+                : SYSTEM_SANS_MEDIUM;
+        paint.setTypeface(mediumSource);
+        Typeface medium = paint.getTypeface();
+        if (regular != null) {
+            systemPreviewRegular = regular;
+        }
+        if (medium != null) {
+            systemPreviewMedium = medium;
+        }
+    }
+
+    private static boolean isOplusSystemTypeface(Typeface typeface) {
+        if (TYPEFACE_EXT == null || TYPEFACE_EXT_IS_SYSTEM == null || typeface == null) {
+            return false;
+        }
+        try {
+            Object ext = TYPEFACE_EXT.get(typeface);
+            return ext != null && Boolean.TRUE.equals(TYPEFACE_EXT_IS_SYSTEM.invoke(ext));
+        } catch (Throwable e) {
+            FileLog.e(e);
+            return false;
+        }
+    }
+
+    private static void setOplusSystemTypeface(Typeface typeface, boolean system) {
+        if (TYPEFACE_EXT == null || TYPEFACE_EXT_SET_SYSTEM == null || typeface == null) {
+            return;
+        }
+        try {
+            Object ext = TYPEFACE_EXT.get(typeface);
+            if (ext != null) {
+                TYPEFACE_EXT_SET_SYSTEM.invoke(ext, system);
+            }
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
     }
 
     @SuppressWarnings("unchecked")

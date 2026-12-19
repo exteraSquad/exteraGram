@@ -51,8 +51,8 @@ internal object FontUi {
     private const val ADD_ICON_LEFT = 20
 
     val builtInTypeface: Typeface by lazy { FontUtils.getFontFromAssets(AndroidUtilities.TYPEFACE_ROBOTO_REGULAR) }
-    val systemTypeface: Typeface by lazy { FontUtils.getSystemTypeface(AndroidUtilities.TYPEFACE_ROBOTO_REGULAR) }
-    val systemMediumTypeface: Typeface by lazy { FontUtils.getSystemTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM) }
+    val systemTypeface: Typeface get() = FontUtils.getSystemPreviewTypeface(AndroidUtilities.TYPEFACE_ROBOTO_REGULAR)
+    val systemMediumTypeface: Typeface get() = FontUtils.getSystemPreviewTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM)
 
     fun stylesLabel(variable: Boolean, count: Int): String =
         if (variable) getString(R.string.FontVariable) else LocaleController.formatPluralString("FontStyles", count)

@@ -152,6 +152,7 @@ import com.google.android.gms.tasks.Task;
 
 import com.exteragram.messenger.DividerStyle;
 import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.FontMode;
 import com.exteragram.messenger.pdf.ui.PdfViewerActivity;
 import com.exteragram.messenger.proxy.ProxyController;
 import com.exteragram.messenger.utils.system.SystemUtils;
@@ -276,7 +277,7 @@ public class AndroidUtilities {
 
     public static Typeface bold() {
         if (mediumTypeface == null) {
-            if (SharedConfig.useSystemBoldFont && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            if (SharedConfig.useSystemBoldFont && ExteraConfig.getFontMode() == FontMode.BUILT_IN && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 mediumTypeface = FontUtils.getSystemTypeface(TYPEFACE_ROBOTO_MEDIUM);
             } else {
                 mediumTypeface = getTypeface(TYPEFACE_ROBOTO_MEDIUM);
