@@ -251,10 +251,12 @@ public final class FeedMessageUtils {
         if (source == null || target == null || source == target || source.messageOwner == null || target.messageOwner == null) {
             return;
         }
+        target.messageOwner.originalLanguage = source.messageOwner.originalLanguage;
         target.messageOwner.translatedText = source.messageOwner.translatedText;
         target.messageOwner.translatedToLanguage = source.messageOwner.translatedToLanguage;
         target.messageOwner.translatedVoiceTranscription = source.messageOwner.translatedVoiceTranscription;
         target.messageOwner.translatedPoll = source.messageOwner.translatedPoll;
+        target.messageOwner.translatedRichMessage = source.messageOwner.translatedRichMessage;
         target.messageOwner.summaryText = source.messageOwner.summaryText;
         target.messageOwner.summarizedOpen = source.messageOwner.summarizedOpen;
         target.messageOwner.translatedSummaryText = source.messageOwner.translatedSummaryText;
@@ -336,6 +338,13 @@ public final class FeedMessageUtils {
         message.originalLanguage = source.originalLanguage;
         message.translatedToLanguage = source.translatedToLanguage;
         message.translatedText = source.translatedText;
+        message.translatedVoiceTranscription = source.translatedVoiceTranscription;
+        message.translatedPoll = source.translatedPoll;
+        message.translatedRichMessage = source.translatedRichMessage;
+        message.summaryText = source.summaryText;
+        message.summarizedOpen = source.summarizedOpen;
+        message.translatedSummaryText = source.translatedSummaryText;
+        message.translatedSummaryLanguage = source.translatedSummaryLanguage;
         message.replyStory = source.replyStory;
         message.quick_reply_shortcut = source.quick_reply_shortcut;
         message.reactions_are_possible = source.reactions_are_possible;
