@@ -27,6 +27,7 @@ public final class MessageCopyUtils {
         if (source == null || target == null || source == target || source.messageOwner == null || target.messageOwner == null) {
             return;
         }
+        target.messageOwner.originalLanguage = source.messageOwner.originalLanguage;
         target.messageOwner.translatedText = source.messageOwner.translatedText;
         target.messageOwner.translatedToLanguage = source.messageOwner.translatedToLanguage;
         target.messageOwner.translatedVoiceTranscription = source.messageOwner.translatedVoiceTranscription;

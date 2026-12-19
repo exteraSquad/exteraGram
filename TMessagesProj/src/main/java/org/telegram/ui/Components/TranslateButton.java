@@ -29,6 +29,7 @@ import android.widget.TextView;
 
 //import com.google.mlkit.nl.translate.TranslateLanguage;
 
+import com.exteragram.messenger.feed.FeedTranslationHelper;
 import com.exteragram.messenger.translator.TranslationProviders;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -354,11 +355,13 @@ public class TranslateButton extends FrameLayout implements Theme.Colorable {
             TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
             final boolean isChannel = chat != null && ChatObject.isChannelAndNotMegaGroup(chat);
             final CharSequence message = AndroidUtilities.replaceTags(
-                isChannel ?
-                    getString(R.string.TranslationBarHiddenForChannel) :
-                    chat != null ?
-                        getString(R.string.TranslationBarHiddenForGroup) :
-                        getString(R.string.TranslationBarHiddenForChat)
+                FeedTranslationHelper.isFeedDialog(dialogId) ?
+                    getString(R.string.TranslationBarHiddenForFeed) :
+                    isChannel ?
+                        getString(R.string.TranslationBarHiddenForChannel) :
+                        chat != null ?
+                            getString(R.string.TranslationBarHiddenForGroup) :
+                            getString(R.string.TranslationBarHiddenForChat)
             );
             BulletinFactory.of(fragment).createSimpleBulletin(R.raw.msg_translate, message, getString(R.string.UndoNoCaps), () -> {
                 translateController.setHideTranslateDialog(dialogId, false);

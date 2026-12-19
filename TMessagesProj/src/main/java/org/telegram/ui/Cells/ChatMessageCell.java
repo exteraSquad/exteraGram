@@ -107,6 +107,7 @@ import com.exteragram.messenger.api.dto.BadgeDTO;
 import com.exteragram.messenger.badges.BadgesController;
 import com.exteragram.messenger.components.BlendedReplyFileText;
 import com.exteragram.messenger.feed.FeedMessageUtils;
+import com.exteragram.messenger.feed.FeedTranslationHelper;
 import com.exteragram.messenger.icons.SvgDocumentPreview;
 import com.exteragram.messenger.inline.ui.HighlightSpan;
 import com.exteragram.messenger.inline.ui.HighlightUiHelper;
@@ -15178,8 +15179,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         }
 
         final TranslateController translateController = MessagesController.getInstance(currentAccount).getTranslateController();
+        final long translateDialogId = FeedTranslationHelper.getDialogIdForMessage(currentMessageObject);
         final boolean translating = translateController.isTranslating(currentMessageObject);
-        final boolean shouldTranslate = currentMessageObject != null && TranslateController.isTranslatable(currentMessageObject) && translateController.isTranslatingDialog(currentMessageObject.getDialogId());
+        final boolean shouldTranslate = currentMessageObject != null && TranslateController.isTranslatable(currentMessageObject) && translateController.isTranslatingDialog(translateDialogId) && !FeedTranslationHelper.isMessageTranslationSkipped(translateController, currentMessageObject, translateDialogId);
         final boolean shouldSummarize = currentMessageObject != null && currentMessageObject.messageOwner.summarizedOpen;
         final boolean isFinal = shouldTranslate == (currentMessageObject != null && currentMessageObject.translated) && shouldSummarize == (currentMessageObject != null && currentMessageObject.summarized);
         if (origin == !isFinal) {

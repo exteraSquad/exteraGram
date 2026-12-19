@@ -40,6 +40,7 @@ import com.exteragram.messenger.config.BottomNavigationBar;
 import com.exteragram.messenger.feed.FeedController;
 import com.exteragram.messenger.feed.FeedConfig;
 import com.exteragram.messenger.feed.FeedRecommendations;
+import com.exteragram.messenger.feed.FeedTranslationHelper;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -51,7 +52,9 @@ import com.exteragram.messenger.utils.ui.tabs.MainTabsUiHelper;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.TranslateController;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
@@ -91,6 +94,7 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
     private final static int feed_other = 79;
     private final static int feed_refresh = 80;
     private final static int feed_other_settings = 81;
+    private final static int feed_translate = 82;
     private final static long SEARCH_DELAY_MS = 400;
     private final static long CATEGORY_FADE_OUT_MS = 120;
     private final static long CATEGORY_FADE_IN_MS = 280;
@@ -108,6 +112,7 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
     private ActionBarMenuItem settingsItem;
     private ActionBarMenuItem searchItem;
     private ActionBarMenuItem otherItem;
+    private ActionBarMenuItem translateItem;
     private boolean recommendationsShown;
     private boolean searchOpen;
     private Runnable searchRunnable;
@@ -202,6 +207,8 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
         viewportFullyVisible = !hasMainTabs;
         NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.didReceiveNewMessages);
         NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.feedNeedReload);
+        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.dialogTranslate);
+        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.dialogIsTranslatable);
         FeedController.getInstance(currentAccount).restoreRecommendationsMode();
         FeedController.getInstance(currentAccount).activateSelectedTimeline();
         lastConfigGeneration = FeedConfig.getInstance(currentAccount).getGeneration();
@@ -231,6 +238,8 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
         Bulletin.removeDelegate(this);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.didReceiveNewMessages);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.feedNeedReload);
+        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.dialogTranslate);
+        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.dialogIsTranslatable);
         super.onFragmentDestroy();
     }
 
@@ -275,6 +284,7 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
         settingsItem = null;
         searchItem = null;
         otherItem = null;
+        translateItem = null;
         searchOpen = false;
         headerAvatarShift = 0;
     }
@@ -329,6 +339,10 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
                 chatContainer.chatActivity.onFeedChannelsChanged(needsReload);
             }
             updateFeedSubtitle();
+        } else if (id == NotificationCenter.dialogTranslate || id == NotificationCenter.dialogIsTranslatable) {
+            if (args.length > 0 && args[0] instanceof Long && (Long) args[0] == FeedTranslationHelper.FEED_DIALOG_ID) {
+                updateFeedTranslateActionBarItem();
+            }
         }
     }
 
@@ -481,6 +495,7 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
         }
         resumedOnce = true;
         updateModeUi(false);
+        updateFeedTranslateActionBarItem();
         maybeShowInterestsPrompt();
     }
 
@@ -599,6 +614,11 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
             return;
         }
         ActionBarMenu menu = chatActionBar.createMenu();
+        if (menu.getItem(feed_translate) == null) {
+            ActionBarMenuItem item = menu.addItem(feed_translate, R.drawable.msg_translate, chatContainer.chatActivity.themeDelegate);
+            item.setContentDescription(LocaleController.getString(R.string.TranslateMessage));
+            item.setVisibility(View.GONE);
+        }
         if (menu.getItem(feed_mark_read) == null) {
             ActionBarMenuItem markReadItem = menu.addItem(feed_mark_read, R.drawable.msg_markread, chatContainer.chatActivity.themeDelegate);
             markReadItem.setContentDescription(LocaleController.getString(R.string.MarkAllAsRead));
@@ -667,6 +687,7 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
         settingsItem = menu.getItem(feed_settings);
         searchItem = menu.getItem(feed_search);
         otherItem = menu.getItem(feed_other);
+        translateItem = menu.getItem(feed_translate);
         updateHeaderButtons(false);
         if (hasMainTabs) {
             applyMainTabsHeaderLayout();
@@ -676,6 +697,17 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
             @Override
             public void onItemClick(int id) {
                 if (id == -1 && hasMainTabs && !chatActionBar.isActionModeShowed()) {
+                    return;
+                }
+                if (id == feed_translate) {
+                    TranslateController translateController = MessagesController.getInstance(currentAccount).getTranslateController();
+                    translateController.setHideTranslateDialog(FeedTranslationHelper.FEED_DIALOG_ID, false, true);
+                    if (!translateController.toggleTranslatingDialog(FeedTranslationHelper.FEED_DIALOG_ID, true)) {
+                        if (chatContainer != null && chatContainer.chatActivity != null) {
+                            chatContainer.chatActivity.updateTopPanel(true);
+                        }
+                    }
+                    updateFeedTranslateActionBarItem();
                     return;
                 }
                 if (id == feed_mark_read) {
@@ -707,6 +739,18 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
                 return chatClickListener == null || chatClickListener.canOpenMenu();
             }
         });
+        updateFeedTranslateActionBarItem();
+    }
+
+    private void updateFeedTranslateActionBarItem() {
+        if (translateItem == null || headerButtonsAnimator != null) {
+            return;
+        }
+        TranslateController translateController = MessagesController.getInstance(currentAccount).getTranslateController();
+        boolean visible = !searchOpen
+                && translateController.isTranslateDialogHidden(FeedTranslationHelper.FEED_DIALOG_ID)
+                && translateController.isDialogTranslatable(FeedTranslationHelper.FEED_DIALOG_ID);
+        translateItem.setVisibility(visible ? View.VISIBLE : View.GONE);
     }
 
     private void applyFloatingWindowLayout() {
@@ -841,6 +885,7 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
             FeedController.getInstance(currentAccount).activateSelectedTimeline();
         }
         updateFeedSubtitle();
+        updateFeedTranslateActionBarItem();
     }
 
     private void hideCategory(FeedConfig.Category category) {
@@ -1087,6 +1132,11 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
         collectHeaderButton(settingsItem, !recommendations, hide, show);
         collectHeaderButton(searchItem, recommendations && !searching, hide, show);
         collectHeaderButton(otherItem, recommendations && !searching, hide, show);
+        TranslateController translateController = MessagesController.getInstance(currentAccount).getTranslateController();
+        boolean showTranslate = !searching
+                && translateController.isTranslateDialogHidden(FeedTranslationHelper.FEED_DIALOG_ID)
+                && translateController.isDialogTranslatable(FeedTranslationHelper.FEED_DIALOG_ID);
+        collectHeaderButton(translateItem, showTranslate, hide, show);
         if (headerButtonsAnimator != null) {
             ValueAnimator animator = headerButtonsAnimator;
             headerButtonsAnimator = null;
@@ -1146,6 +1196,7 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
                     view.setVisibility(View.VISIBLE);
                     setHeaderButtonState(view, 1f);
                 }
+                updateFeedTranslateActionBarItem();
             }
         });
         animator.setDuration(340);
@@ -1348,6 +1399,7 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
         chatContainer.chatActivity.avatarContainer.setOnClickListener(v -> showModeMenu());
         chatContainer.chatActivity.avatarContainer.getAvatarImageView().setOnClickListener(v -> showModeMenu());
         updateFeedSubtitle();
+        updateFeedTranslateActionBarItem();
     }
 
     private void setHeaderTitle(CharSequence title, boolean animated) {

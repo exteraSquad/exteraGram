@@ -1374,6 +1374,7 @@
     <string name="FeedAllChannelsExcluded">Все каналы исключены из ленты.</string>
     <string name="FeedMarkAllReadConfirm">Отметить все посты в каналах ленты прочитанными? Они также будут отмечены прочитанными в исходных каналах.</string>
     <string name="FeedMarkAllReadDone">Все посты отмечены прочитанными</string>
+    <string name="TranslationBarHiddenForFeed">Панель перевода скрыта для ленты.</string>
     <string name="FeedIncludeArchived">Показывать чаты из архива</string>
     <string name="FeedIncludeArchivedInfo">Также добавлять в ленту каналы из архивированных чатов.</string>
     <string name="FeedHideChannel">Скрыть из ленты</string>

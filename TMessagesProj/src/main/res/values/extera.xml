@@ -1423,6 +1423,7 @@
     <string name="FeedAllChannelsExcluded">All channels are excluded from the feed.</string>
     <string name="FeedMarkAllReadConfirm">Mark all posts in your feed channels as read? This will also mark them as read in the original channels.</string>
     <string name="FeedMarkAllReadDone">All posts marked as read</string>
+    <string name="TranslationBarHiddenForFeed">Translation bar is now hidden for the feed.</string>
     <string name="FeedIncludeArchived">Show Chats From Archive</string>
     <string name="FeedIncludeArchivedInfo">Also include channels from your archived chats in the feed.</string>
     <string name="FeedHideChannel">Hide from Feed</string>
