@@ -778,6 +778,15 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
         this.previewRadius = previewRadius;
     }
 
+    public void refreshMonetPreviews() {
+        for (int a = 0, count = getChildCount(); a < count; a++) {
+            View child = getChildAt(a);
+            if (child instanceof InnerThemeView inner && inner.themeInfo != null && inner.themeInfo.isMonet()) {
+                inner.applyTheme();
+            }
+        }
+    }
+
     public void setDrawDivider(boolean draw) {
         drawDivider = draw;
     }

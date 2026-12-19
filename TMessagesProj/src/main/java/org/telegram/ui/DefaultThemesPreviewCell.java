@@ -349,7 +349,11 @@ public class DefaultThemesPreviewCell extends LinearLayout implements Theme.Colo
         }
         if (adapter.items != null) {
             for (int i = 0; i < adapter.items.size(); i++) {
-                adapter.items.get(i).themeIndex = themeIndex;
+                ChatThemeBottomSheet.ChatThemeItem item = adapter.items.get(i);
+                item.themeIndex = themeIndex;
+                if (item.chatTheme.monet) {
+                    item.chatTheme.loadPreviewColors(parentFragment.getCurrentAccount());
+                }
             }
             adapter.notifyItemRangeChanged(0, adapter.items.size());
         }

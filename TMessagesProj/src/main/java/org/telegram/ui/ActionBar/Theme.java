@@ -6380,6 +6380,10 @@ public class Theme {
     }
 
     public static void refreshMonetColors() {
+        refreshMonetColors(true);
+    }
+
+    public static void refreshMonetColors(boolean notify) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || themes == null) {
             return;
         }
@@ -6390,7 +6394,9 @@ public class Theme {
             }
             MonetAccentHelper.refresh(themeInfo);
         }
-        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.themeListUpdated);
+        if (notify) {
+            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.themeListUpdated);
+        }
     }
 
     public static ThemeInfo getActiveTheme() {

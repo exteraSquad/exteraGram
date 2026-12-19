@@ -250,7 +250,7 @@ public class GlassMenuHelper {
 
     public static BlurredBackgroundProvider scrimMenuBackground(Theme.ResourcesProvider resourcesProvider) {
         return (ExteraConfig.getRoundedGlassMessageMenu() ? scrimMenuGlassWithRim(resourcesProvider) : scrimMenuGlass(resourcesProvider))
-                .setShadowColor(0x26000000, 0)
+                .setShadowColor(0x26000000, 0x40000000)
                 .setShadowLayer(dpf2(4f), 0, 0)
                 .setShadowAlwaysVisible()
                 .build();

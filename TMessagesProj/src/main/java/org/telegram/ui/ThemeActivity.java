@@ -53,11 +53,13 @@ import androidx.recyclerview.widget.DefaultItemAnimator;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.appicons.AppIcon;
 import com.exteragram.messenger.appicons.AppIconController;
 import com.exteragram.messenger.appicons.AppIconPreviewDrawable;
 import com.exteragram.messenger.appicons.AppIconPreviewLoader;
 import com.exteragram.messenger.appicons.ui.AppIconsActivity;
+import com.exteragram.messenger.utils.ui.MonetUtils;
 import com.exteragram.messenger.utils.ui.ThemePreviewUiHelper;
 
 import org.telegram.messenger.BuildVars;
@@ -111,6 +113,7 @@ import org.telegram.ui.Components.PermissionRequest;
 import org.telegram.ui.Components.RLottieDrawable;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.SeekBarView;
+import org.telegram.ui.Components.SlideChooseView;
 import org.telegram.ui.Components.ShareAlert;
 import org.telegram.ui.Components.SimpleThemeDescription;
 import org.telegram.ui.Components.SwipeGestureSettingsView;
@@ -221,6 +224,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private int themeListRow2;
     private int browseThemesRow;
     private int themeAccentListRow;
+    private int monetBrightnessRow;
     private int themeInfoRow;
     @Keep
     private int pauseOnRecordRow;
@@ -655,6 +659,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         int oldRowCount = rowCount;
 
         int prevThemeAccentListRow = themeAccentListRow;
+        int prevMonetBrightnessRow = monetBrightnessRow;
         int prevEditThemeRow = editThemeRow;
         int prevRaiseToSpeakRow = raiseToSpeakRow;
 
@@ -680,6 +685,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         themeListRow2 = -1;
         browseThemesRow = -1;
         themeAccentListRow = -1;
+        monetBrightnessRow = -1;
         themeInfoRow = -1;
         preferedHeaderRow = -1;
         automaticHeaderRow = -1;
@@ -764,11 +770,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             themeHeaderRow = rowCount++;
             themeListRow = rowCount++;
             hasThemeAccents = Theme.getCurrentTheme().hasAccentColors();
+            final boolean hasMonetBrightness = MonetUtils.isSupported() && Theme.isCurrentThemeMonet() && Theme.isCurrentThemeDark();
             if (themesHorizontalListCell != null) {
-                themesHorizontalListCell.setDrawDivider(hasThemeAccents);
+                themesHorizontalListCell.setDrawDivider(hasThemeAccents || hasMonetBrightness);
             }
             if (hasThemeAccents) {
                 themeAccentListRow = rowCount++;
+            }
+            if (hasMonetBrightness) {
+                monetBrightnessRow = rowCount++;
             }
             bubbleRadiusInfoRow = rowCount++;
 
@@ -860,12 +870,17 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (Theme.selectedAutoNightType != Theme.AUTO_NIGHT_TYPE_NONE) {
                 preferedHeaderRow = rowCount++;
                 themeListRow = rowCount++;
-                hasThemeAccents = Theme.getCurrentNightTheme().hasAccentColors();
+                Theme.ThemeInfo nightTheme = Theme.getCurrentNightTheme();
+                hasThemeAccents = nightTheme.hasAccentColors();
+                final boolean hasMonetBrightness = MonetUtils.isSupported() && nightTheme.isMonet() && nightTheme.isDark();
                 if (themesHorizontalListCell != null) {
-                    themesHorizontalListCell.setDrawDivider(hasThemeAccents);
+                    themesHorizontalListCell.setDrawDivider(hasThemeAccents || hasMonetBrightness);
                 }
                 if (hasThemeAccents) {
                     themeAccentListRow = rowCount++;
+                }
+                if (hasMonetBrightness) {
+                    monetBrightnessRow = rowCount++;
                 }
                 themeInfoRow = rowCount++;
             }
@@ -882,13 +897,36 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 } else {
                     if (prevThemeAccentListRow == -1 && themeAccentListRow != -1) {
                         listAdapter.notifyItemInserted(themeAccentListRow);
+                        if (prevMonetBrightnessRow != -1) {
+                            prevMonetBrightnessRow++;
+                        }
+                        if (prevEditThemeRow != -1) {
+                            prevEditThemeRow++;
+                        }
                     } else if (prevThemeAccentListRow != -1 && themeAccentListRow == -1) {
                         listAdapter.notifyItemRemoved(prevThemeAccentListRow);
+                        if (prevMonetBrightnessRow != -1) {
+                            prevMonetBrightnessRow--;
+                        }
                         if (prevEditThemeRow != -1) {
                             prevEditThemeRow--;
                         }
                     } else if (themeAccentListRow != -1) {
                         listAdapter.notifyItemChanged(themeAccentListRow);
+                    }
+
+                    if (prevMonetBrightnessRow == -1 && monetBrightnessRow != -1) {
+                        listAdapter.notifyItemInserted(monetBrightnessRow);
+                        if (prevEditThemeRow != -1) {
+                            prevEditThemeRow++;
+                        }
+                    } else if (prevMonetBrightnessRow != -1 && monetBrightnessRow == -1) {
+                        listAdapter.notifyItemRemoved(prevMonetBrightnessRow);
+                        if (prevEditThemeRow != -1) {
+                            prevEditThemeRow--;
+                        }
+                    } else if (monetBrightnessRow != -1) {
+                        listAdapter.notifyItemChanged(monetBrightnessRow);
                     }
 
                     if (prevEditThemeRow == -1 && editThemeRow != -1) {
@@ -2257,6 +2295,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private final static int TYPE_DEFAULT_THEMES_PREVIEW = 17;
         private final static int TYPE_SAVE_TO_GALLERY = 19;
         private final static int TYPE_CHOOSE_COLOR = 21;
+        private final static int TYPE_MONET_BRIGHTNESS = 22;
 
         private Context mContext;
         private boolean first = true;
@@ -2456,6 +2495,26 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         }
                     };
                     break;
+                case TYPE_MONET_BRIGHTNESS: {
+                    SlideChooseView cell = new SlideChooseView(mContext);
+                    cell.setCallback(index -> {
+                        if (index != ExteraConfig.getMonetDarkBrightness()) {
+                            ExteraConfig.setMonetDarkBrightness(index);
+                            Theme.refreshMonetColors(false);
+                            if (themesHorizontalListCell != null) {
+                                themesHorizontalListCell.refreshMonetPreviews();
+                            }
+                            if (themeListRow2 >= 0) {
+                                listAdapter.notifyItemChanged(themeListRow2);
+                            }
+                            if (Theme.isCurrentThemeMonet() && Theme.isCurrentThemeDark()) {
+                                Theme.applyTheme(Theme.getActiveTheme(), false, Theme.isCurrentThemeNight());
+                            }
+                        }
+                    });
+                    view = cell;
+                    break;
+                }
                 case TYPE_TEXT_CHECK:
                     view = new TextCheckCell(mContext);
                     break;
@@ -2486,7 +2545,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                             ThemeActivity.this.updateRows(false);
                         }
                     };
-                    themesHorizontalListCell.setDrawDivider(hasThemeAccents);
+                    themesHorizontalListCell.setDrawDivider(hasThemeAccents || monetBrightnessRow != -1);
                     ThemePreviewUiHelper.applySectionCorners(themesHorizontalListCell);
                     themesHorizontalListCell.setFocusable(false);
                     view = themesHorizontalListCell;
@@ -2792,6 +2851,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     cell.setProgress(Theme.autoNightBrighnessThreshold);
                     break;
                 }
+                case TYPE_MONET_BRIGHTNESS: {
+                    SlideChooseView cell = (SlideChooseView) holder.itemView;
+                    cell.setOptions(ExteraConfig.getMonetDarkBrightness(), MonetUtils.DARK_BRIGHTNESS_LABELS);
+                    break;
+                }
                 case TYPE_TEXT_CHECK: {
                     TextCheckCell textCheckCell = (TextCheckCell) holder.itemView;
                     if (position == scheduleLocationRow) {
@@ -2958,6 +3022,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 return TYPE_HEADER;
             } else if (position == automaticBrightnessRow) {
                 return TYPE_BRIGHTNESS;
+            } else if (position == monetBrightnessRow) {
+                return TYPE_MONET_BRIGHTNESS;
             } else if (position == scheduleLocationRow || position == sendByEnterRow ||
                     position == raiseToSpeakRow || position == raiseToListenRow || position == pauseOnRecordRow ||
                     position == directShareRow || position == pauseOnMediaRow || position == nextMediaTapRow || position == sensitiveContentRow) {
@@ -3002,7 +3068,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     public ArrayList<ThemeDescription> getThemeDescriptions() {
         ArrayList<ThemeDescription> themeDescriptions = new ArrayList<>();
 
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_CELLBACKGROUNDCOLOR, new Class[]{TextSettingsCell.class, TextCheckCell.class, HeaderCell.class, BrightnessControlCell.class, ThemeTypeCell.class, TextSizeCell.class, BubbleRadiusCell.class, ChatListCell.class, NotificationsCheckCell.class, ThemesHorizontalListCell.class, TintRecyclerListView.class, TextCell.class, PeerColorActivity.ChangeNameColorCell.class, SwipeGestureSettingsView.class, DefaultThemesPreviewCell.class}, null, null, null, Theme.key_windowBackgroundWhite));
+        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_CELLBACKGROUNDCOLOR, new Class[]{TextSettingsCell.class, TextCheckCell.class, HeaderCell.class, BrightnessControlCell.class, SlideChooseView.class, ThemeTypeCell.class, TextSizeCell.class, BubbleRadiusCell.class, ChatListCell.class, NotificationsCheckCell.class, ThemesHorizontalListCell.class, TintRecyclerListView.class, TextCell.class, PeerColorActivity.ChangeNameColorCell.class, SwipeGestureSettingsView.class, DefaultThemesPreviewCell.class}, null, null, null, Theme.key_windowBackgroundWhite));
 
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_LISTGLOWCOLOR, null, null, null, null, Theme.key_actionBarDefault));
 
@@ -3092,6 +3158,17 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     DefaultThemesPreviewCell cell = (DefaultThemesPreviewCell) listView.getChildAt(i);
                     cell.updateDayNightMode();
                 }
+            }
+        }
+    }
+
+    @Override
+    public void onThemeColorsChanged() {
+        super.onThemeColorsChanged();
+        if (currentType == THEME_TYPE_THEMES_BROWSER) {
+            final boolean hasMonetBrightness = MonetUtils.isSupported() && Theme.isCurrentThemeMonet() && Theme.isCurrentThemeDark();
+            if (hasMonetBrightness != (monetBrightnessRow != -1)) {
+                updateRows(false);
             }
         }
     }

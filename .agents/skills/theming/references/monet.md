@@ -19,9 +19,9 @@ Built-in Monet themes are added only on Android S+:
 
 | Theme name | Asset | Scheme | Preview background | Preview incoming | Preview outgoing |
 |---|---|---|---|---|---|
-| `Monet Light` | `monet_light.attheme` | light | `surfaceContainer` | `surfaceBright` | `a1_600` |
-| `Monet Dark` | `monet_dark.attheme` | dark | `surfaceContainer` | `surfaceBright` | `a1_200` |
-| `Monet Black` | `monet_black.attheme` | dark | `mBlack` | `surfaceContainer` | `a1_200` |
+| `Monet Light` | `monet_light.attheme` | light | `surfaceContainer` | `surfaceBright` | `a1_200(s=70)` |
+| `Monet Dark` | `monet_dark.attheme` | dark | `surfaceContainer` | `surfaceContainerHighest` | `primaryContainer` |
+| `Monet Black` | `monet_black.attheme` | dark | `mBlack` | `surfaceContainer` | `primaryContainer` |
 
 Preview colors live in `MonetAccentHelper.refreshPreviewColors`.
 
@@ -97,17 +97,17 @@ How the themes use the roles:
 | App background, cells (`windowBackgroundWhite`) | `surfaceBright` | `surfaceContainerHighest` | `surfaceContainerLow` |
 | Page behind cells (`windowBackgroundGray`) | `surfaceContainer` | `surfaceContainer` | `mBlack` |
 | Chat background | `surfaceContainer` | `surfaceContainer` | `mBlack` |
-| Incoming bubble | `surfaceBright` | `surfaceBright` | `surfaceContainer` |
+| Incoming bubble | `surfaceBright` | `surfaceContainerHighest` | `surfaceContainer` |
 | Fields inset into a surface | `surfaceContainerHigh` | `surfaceContainer` | `surfaceContainer` |
-| Outgoing bubble | `a1_600` with `a1_50` text, `a1_100` accents and `a3_100` links | `a1_200` with `a1_900` text, `a1_800` accents and `a3_700` links | same |
-| Menus | `surfaceBright` | `surfaceBright` | `surfaceContainerHigh` |
+| Outgoing bubble | `a1_200(s=70)` with `onPrimaryFixed` text, `onPrimaryFixedVariant` accents and `a3_700` links | `primaryContainer` with `onPrimaryContainer` text, `primary` accents and `a3_200` links | same |
+| Menus | `surfaceContainerLowest` | `surfaceBright` | `surfaceContainerHighest` |
 | Chat list | `surfaceContainer` | `surfaceContainer` | `mBlack` |
 
 The chat list takes `windowBackgroundGray` on Monet themes through `MonetUtils.dialogsBackgroundKey()` (`DialogsActivity`, `DialogCell`, `MainTabsActivity`).
 | Sheets and dialogs | `surfaceContainerLow` | `surfaceContainerHigh` | `surfaceContainerLow` |
 | Text | `onSurface`, `onSurfaceVariant` (secondary text and hints) | same | same |
 | Filled buttons, FAB, counters | `primary` with `onPrimary` | same | same |
-| Links | `tertiary` | `a3_300`, `a3_200` on the outgoing bubble | same |
+| Links | `tertiary`, `a3_700` on the outgoing bubble | `a3_300`, `a3_200` on the outgoing bubble | same |
 | Destructive | `error` | same | same |
 
 `outline` is for borders, switch tracks and inactive icons only: as text it stays near 3:1. Dark `tertiary` is

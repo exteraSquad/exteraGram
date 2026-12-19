@@ -44,12 +44,18 @@ public class BlurredBackgroundProviderImpl {
         return topPanel(resourcesProvider, Theme.key_windowBackgroundWhite);
     }
 
+    public static BlurredBackgroundProvider dialogsTopPanel(Theme.ResourcesProvider resourcesProvider) {
+        return topPanel(resourcesProvider, -1);
+    }
+
     public static BlurredBackgroundProvider topPanel(Theme.ResourcesProvider resourcesProvider, int backgroundColorKey) {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
             .setBackgroundColor((r, isDark) -> {
                 final float alpha = LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.76f;
-                final int colorBg = Theme.getColor(backgroundColorKey, r);
-                final int colorTarget = Theme.getColor(Theme.key_glass_targetMainTopPanel, r);
+                final int colorBg = Theme.getColor(backgroundColorKey < 0 ? MonetUtils.dialogsBackgroundKey() : backgroundColorKey, r);
+                final int colorTarget = backgroundColorKey < 0
+                    ? GlassUiHelper.dialogsSearchFieldColor(r)
+                    : Theme.getColor(Theme.key_glass_targetMainTopPanel, r);
                 return solveSrcColor(colorBg, colorTarget, alpha);
             })
             .setStrokeColorTop(0x11000000, 0x06FFFFFF)

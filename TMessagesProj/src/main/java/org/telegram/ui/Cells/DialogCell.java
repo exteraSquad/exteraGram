@@ -669,6 +669,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     private int gramTransferLeft;
     private LayerDrawable gramTransferDrawable;
     private int gramTransferColor;
+    private int gramTransferStarColor;
     private boolean drawCount2 = true;
     private int countTop;
     private int countLeft;
@@ -4932,10 +4933,17 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 if (gramTransferDrawable == null) {
                     gramTransferDrawable = (LayerDrawable) ContextCompat.getDrawable(getContext(), R.drawable.dialog_gram_transfer).mutate();
                 }
-                final int color = Theme.getColor(isCounterMuted()
+                final boolean muted = isCounterMuted();
+                final int color = Theme.getColor(muted
                     ? Theme.key_chats_unreadCounterMuted : Theme.key_chats_unreadCounter, resourcesProvider);
                 if (gramTransferColor != color) {
                     gramTransferDrawable.getDrawable(0).setColorFilter(new PorterDuffColorFilter(gramTransferColor = color, PorterDuff.Mode.SRC_IN));
+                }
+                final int starColor = Theme.isCurrentThemeMonet(resourcesProvider)
+                    ? (muted ? MonetUtils.mutedCounterTextColor(resourcesProvider) : Theme.getColor(Theme.key_chats_unreadCounterText, resourcesProvider))
+                    : Color.WHITE;
+                if (gramTransferStarColor != starColor) {
+                    gramTransferDrawable.getDrawable(1).setColorFilter(new PorterDuffColorFilter(gramTransferStarColor = starColor, PorterDuff.Mode.SRC_IN));
                 }
                 final int top = countTop + (dp(BADGE_SIZE) - dp(28)) / 2;
                 gramTransferDrawable.setBounds(gramTransferLeft, top, gramTransferLeft + dp(28), top + dp(28));

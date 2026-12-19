@@ -54,7 +54,10 @@ public class BottomPagesView extends View {
     protected void onDraw(Canvas canvas) {
         float d = AndroidUtilities.dp(5);
         if (colorKey >= 0) {
-            paint.setColor((Theme.getColor(colorKey) & 0x00ffffff) | 0xb4000000);
+            int color = colorKey == Theme.key_chats_unreadCounterMuted && Theme.isCurrentThemeMonet()
+                    ? Theme.getColor(Theme.key_checkboxSquareUnchecked)
+                    : Theme.getColor(colorKey);
+            paint.setColor((color & 0x00ffffff) | 0xb4000000);
         } else {
             paint.setColor(Theme.getCurrentTheme().isDark() ? 0xff555555 : 0xffbbbbbb);
         }
