@@ -1041,6 +1041,8 @@ public class AnimatedEmojiSpan extends ReplacementSpan {
         if (fontMetricsInt != null) {
             animatedEmojiSpan.size = span.size;
         }
+        animatedEmojiSpan.standard = span.standard;
+        animatedEmojiSpan.invert = span.invert;
         animatedEmojiSpan.local = span.local;
         animatedEmojiSpan.fromEmojiKeyboard = span.fromEmojiKeyboard;
         animatedEmojiSpan.isAdded = span.isAdded;

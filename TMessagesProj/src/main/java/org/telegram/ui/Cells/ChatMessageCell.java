@@ -18140,43 +18140,33 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     } else if (MessageObject.getMedia(messageObject.replyMessageObject) instanceof TLRPC.TL_messageMediaInvoice) {
                         stringFinalText = Emoji.replaceEmoji(MessageObject.getMedia(messageObject.replyMessageObject).title, textPaint.getFontMetricsInt(), false);
                         stringFinalText = TextUtils.ellipsize(stringFinalText, textPaint, maxWidth, TextUtils.TruncateAt.END);
-                    } else if (messageObject.replyMessageObject != null && !TextUtils.isEmpty(messageObject.replyMessageObject.caption)) {
-                        String mess = messageObject.replyMessageObject.caption.toString();
-                        if (mess.length() > 150) {
-                            mess = mess.substring(0, 150);
+                    } else if (messageObject.replyMessageObject != null && (!TextUtils.isEmpty(messageObject.replyMessageObject.caption) || !TextUtils.isEmpty(messageObject.replyMessageObject.messageText))) {
+                        MessageObject reply = messageObject.replyMessageObject;
+                        boolean useCaption = !TextUtils.isEmpty(reply.caption);
+                        CharSequence source = useCaption ? reply.caption : reply.messageText;
+                        CharSequence mess = source.length() > 150 ? source.subSequence(0, 150) : source;
+                        Paint.FontMetricsInt metrics = textPaint.getFontMetricsInt();
+                        if (useCaption) {
+                            mess = mess.toString().replace('\n', ' ');
+                        } else {
+                            mess = new SpannableStringBuilder(AnimatedEmojiSpan.cloneSpans(mess, -1, metrics));
+                            mess = AndroidUtilities.removeSpans(mess, QuoteSpan.class);
+                            mess = AndroidUtilities.removeSpans(mess, QuoteSpan.QuoteStyleSpan.class);
+                            mess = AndroidUtilities.replaceNewLines(mess);
                         }
-                        mess = mess.replace('\n', ' ');
-                        stringFinalText = Emoji.replaceEmoji(mess, textPaint.getFontMetricsInt(), true);
-                        if (messageObject.replyMessageObject.messageOwner != null && messageObject.replyMessageObject.messageOwner.entities != null) {
-                            var newEntities = new ArrayList<>(messageObject.replyMessageObject.messageOwner.entities);
+                        stringFinalText = Emoji.replaceEmoji(mess, metrics, false);
+                        var replyEntities = reply.getEntities();
+                        if (useCaption && !reply.summarized && reply.messageOwner != null && reply.messageOwner.voiceTranscriptionOpen) {
+                            replyEntities = reply.translated && reply.messageOwner.translatedText != null ? reply.messageOwner.translatedText.entities : reply.messageOwner.entities;
+                        }
+                        if (replyEntities != null) {
+                            var newEntities = new ArrayList<>(replyEntities);
                             LocaleUtils.parseCustomEmojis(stringFinalText, newEntities);
-                            stringFinalText = MessageObject.replaceAnimatedEmoji(stringFinalText, newEntities, textPaint.getFontMetricsInt(), true);
-                        }
-                        stringFinalText = TextUtils.ellipsize(stringFinalText, textPaint, maxWidth, TextUtils.TruncateAt.END);
-                        if (stringFinalText instanceof Spannable && messageObject.replyMessageObject.messageOwner != null) {
-                            MediaDataController.addTextStyleRuns(messageObject.replyMessageObject.messageOwner.entities, messageObject.replyMessageObject.caption, (Spannable) stringFinalText);
-                            stringFinalText = TextUtils.ellipsize(stringFinalText, textPaint, maxWidth, TextUtils.TruncateAt.END);
-                        }
-                    } else if (messageObject.replyMessageObject != null && messageObject.replyMessageObject.messageText != null && messageObject.replyMessageObject.messageText.length() > 0) {
-                        CharSequence mess = messageObject.replyMessageObject.messageText;
-                        if (mess.length() > 150) {
-                            mess = mess.subSequence(0, 150);
-                        }
-                        if (!(mess instanceof SpannableStringBuilder)) {
-                            mess = new SpannableStringBuilder(mess);
-                        }
-                        mess = AndroidUtilities.removeSpans(mess, QuoteSpan.class);
-                        mess = AndroidUtilities.removeSpans(mess, QuoteSpan.QuoteStyleSpan.class);
-                        mess = AndroidUtilities.replaceNewLines(mess);
-                        stringFinalText = Emoji.replaceEmoji(mess, textPaint.getFontMetricsInt(), true);
-                        if (messageObject.replyMessageObject.messageOwner != null && messageObject.replyMessageObject.messageOwner.entities != null) {
-                            var newEntities = new ArrayList<>(messageObject.replyMessageObject.messageOwner.entities);
-                            LocaleUtils.parseCustomEmojis(stringFinalText, newEntities);
-                            stringFinalText = MessageObject.replaceAnimatedEmoji(stringFinalText, newEntities, textPaint.getFontMetricsInt(), true);
+                            stringFinalText = MessageObject.replaceAnimatedEmoji(stringFinalText, newEntities, metrics, true);
                         }
                         stringFinalText = TextUtils.ellipsize(stringFinalText, textPaint, maxWidth, TextUtils.TruncateAt.END);
                         if (stringFinalText instanceof Spannable) {
-                            MediaDataController.addTextStyleRuns(messageObject.replyMessageObject, (Spannable) stringFinalText);
+                            MediaDataController.addTextStyleRuns(replyEntities, source, (Spannable) stringFinalText);
                             stringFinalText = TextUtils.ellipsize(stringFinalText, textPaint, maxWidth, TextUtils.TruncateAt.END);
                         }
                     }
