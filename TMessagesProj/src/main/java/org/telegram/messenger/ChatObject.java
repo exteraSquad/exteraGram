@@ -18,7 +18,7 @@ import android.util.SparseArray;
 import androidx.annotation.IntDef;
 import androidx.collection.LongSparseArray;
 
-
+import com.exteragram.messenger.voip.GroupCallVolume;
 
 import org.telegram.messenger.utils.tlutils.TlUtils;
 import org.telegram.messenger.voip.Instance;
@@ -588,7 +588,7 @@ public class ChatObject {
 
         private void setParticiapantsVolume() {
             VoIPService voIPService = VoIPService.getSharedInstance();
-            if (voIPService != null && voIPService.getAccount() == currentAccount.getCurrentAccount() && voIPService.getChat() != null && voIPService.getChat().id == -chatId) {
+            if (voIPService != null && voIPService.groupCall == this && voIPService.getGroupCallVolume() != null) {
                 voIPService.setParticipantsVolume();
             }
         }
@@ -1068,6 +1068,8 @@ public class ChatObject {
             boolean changedOrAdded = false;
             boolean speakingUpdated = false;
 
+            VoIPService service = VoIPService.getSharedInstance();
+            GroupCallVolume volumeSession = service != null && service.groupCall == this ? service.getGroupCallVolume() : null;
             long selfId = getSelfId();
             long time = SystemClock.elapsedRealtime();
             long justJoinedId = 0;
@@ -1207,6 +1209,9 @@ public class ChatObject {
                     if (pid == selfId && participant.active_date == 0 && (participant.can_self_unmute || !participant.muted)) {
                         participant.active_date = currentAccount.getConnectionsManager().getCurrentTime();
                     }
+                    if (pid != selfId && volumeSession != null) {
+                        volumeSession.reapply(service, pid);
+                    }
                     changedOrAdded = true;
                     updated = true;
                 }
@@ -1247,7 +1252,7 @@ public class ChatObject {
             if (oldVideo == null || newVideo == null) {
                 return true;
             }
-            if (!TextUtils.equals(oldVideo.endpoint, newVideo.endpoint)) {
+            if (oldVideo.audio_source != newVideo.audio_source || !TextUtils.equals(oldVideo.endpoint, newVideo.endpoint)) {
                 return false;
             }
             if (oldVideo.source_groups.size() != newVideo.source_groups.size()) {

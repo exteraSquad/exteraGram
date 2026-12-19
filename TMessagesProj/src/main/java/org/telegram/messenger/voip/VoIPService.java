@@ -98,7 +98,7 @@ import android.widget.Toast;
 import androidx.annotation.Nullable;
 
 import com.exteragram.messenger.notifications.LiveCallNotification;
-
+import com.exteragram.messenger.voip.GroupCallVolume;
 import org.json.JSONObject;
 import org.telegram.messenger.AccountInstance;
 import org.telegram.messenger.AndroidUtilities;
@@ -279,6 +279,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 
 	public TL_phone.PhoneCall privateCall;
 	public ChatObject.Call groupCall;
+	private GroupCallVolume groupCallVolume = new GroupCallVolume(false);
 
     public TL_phone.PhoneCall getPrivateCall() {
         return privateCall;
@@ -2267,6 +2268,9 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		if (groupCall == null) {
 			return;
 		}
+		if (getGroupCallVolume() != null) {
+			resetGroupCallVolume(groupCallVolume.localOnly);
+		}
 		groupCallPeer = peer;
 		groupCall.setSelfPeer(groupCallPeer);
 		TLRPC.ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(groupCall.chatId);
@@ -3230,7 +3234,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 					p = groupCall.participantsByPresentationSources.get(unknown[a]);
 				}
 			}
-			if (p == null || MessageObject.getPeerId(p.peer) == selfId || p.source == 0) {
+			if (p == null || MessageObject.getPeerId(p.peer) == selfId || !GroupCallVolume.hasAudioSource(p)) {
 				continue;
 			}
 			if (participants == null) {
@@ -3243,11 +3247,11 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 
 			for (int a = 0, N = participants.size(); a < N; a++) {
 				RequestedParticipant p = participants.get(a);
-				if (p.participant.muted_by_you) {
-					tgVoip[CAPTURE_DEVICE_CAMERA].setVolume(p.audioSsrc, 0);
-				} else {
-					tgVoip[CAPTURE_DEVICE_CAMERA].setVolume(p.audioSsrc, ChatObject.getParticipantVolume(p.participant) / 10000.0);
+				boolean applied = groupCallVolume.reapply(this, p.userId);
+				if (applied && (p.audioSsrc == p.participant.source || p.participant.presentation != null && p.audioSsrc == p.participant.presentation.audio_source)) {
+					continue;
 				}
+				tgVoip[CAPTURE_DEVICE_CAMERA].setVolume(p.audioSsrc, getPlaybackVolume(p.participant) / 10000.0);
 			}
 		}
 	}
@@ -3628,19 +3632,61 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		}
 	}
 
+	public GroupCallVolume getGroupCallVolume() {
+		return chat != null && groupCall != null && groupCall.call != null && !groupCall.isScheduled()
+				&& !isConference() && !isRtmpStreamCall() ? groupCallVolume : null;
+	}
+
+	private void resetGroupCallVolume(boolean localOnly) {
+		groupCallVolume = groupCallVolume.reset(localOnly, groupCall, tgVoip[CAPTURE_DEVICE_CAMERA]);
+		for (int i = 0; i < groupCall.participants.size(); i++) {
+			groupCallVolume.reapply(this, groupCall.participants.keyAt(i));
+		}
+	}
+
+	public void toggleLocalVolume() {
+		if (getGroupCallVolume() == null) {
+			return;
+		}
+		resetGroupCallVolume(!groupCallVolume.localOnly);
+		NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.groupCallUpdated, groupCall.chatId, groupCall.call.id, false);
+	}
+
+	public static boolean isMutedForMe(TLRPC.GroupCallParticipant participant) {
+		if (participant == null) {
+			return false;
+		}
+		VoIPService service = getSharedInstance();
+		if (participant.muted_by_you || service == null || service.getGroupCallVolume() == null) {
+			return participant.muted_by_you;
+		}
+		long peerId = MessageObject.getPeerId(participant.peer);
+		return service.groupCallVolume.isMuted(peerId) && (service.groupCall.participants.get(peerId) == participant
+				|| service.groupCall.currentSpeakingPeers.get(peerId) == participant);
+	}
+
+	public static boolean isMutedForMe(ChatObject.Call call, long peerId) {
+		VoIPService service = getSharedInstance();
+		if (service == null || service.groupCall != call || service.getGroupCallVolume() == null) {
+			return false;
+		}
+		TLRPC.GroupCallParticipant participant = call.participants.get(peerId, call.currentSpeakingPeers.get(peerId));
+		return service.groupCallVolume.isMuted(peerId) || participant != null && participant.muted_by_you;
+	}
+
+	public int getPlaybackVolume(TLRPC.GroupCallParticipant participant) {
+		if (participant.muted_by_you) {
+			return 0;
+		}
+		int volume = ChatObject.getParticipantVolume(participant);
+		return getGroupCallVolume() == null ? volume : groupCallVolume.get(MessageObject.getPeerId(participant.peer), volume);
+	}
+
 	public void setParticipantsVolume() {
 		NativeInstance instance = tgVoip[CAPTURE_DEVICE_CAMERA];
 		if (instance != null) {
 			for (int a = 0, N = groupCall.participants.size(); a < N; a++) {
-				TLRPC.GroupCallParticipant participant = groupCall.participants.valueAt(a);
-				if (participant.self || participant.source == 0 || !participant.can_self_unmute && participant.muted) {
-					continue;
-				}
-				if (participant.muted_by_you) {
-					setParticipantVolume(participant, 0);
-				} else {
-					setParticipantVolume(participant, ChatObject.getParticipantVolume(participant));
-				}
+				groupCallVolume.applyParticipant(this, groupCall.participants.valueAt(a), groupCall.participants.keyAt(a));
 			}
 		}
 	}
@@ -3653,9 +3699,14 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 			}
 			return;
 		}
-		tgVoip[CAPTURE_DEVICE_CAMERA].setVolume(participant.source, volume / 10000.0);
+		if (participant.source != 0) {
+			tgVoip[CAPTURE_DEVICE_CAMERA].setVolume(participant.source, volume / 10000.0);
+		}
 		if (participant.presentation != null && participant.presentation.audio_source != 0) {
 			tgVoip[CAPTURE_DEVICE_CAMERA].setVolume(participant.presentation.audio_source, volume / 10000.0);
+		}
+		if (getGroupCallVolume() != null && GroupCallVolume.hasAudioSource(participant)) {
+			groupCallVolume.onVolumeApplied(participant, volume);
 		}
 	}
 
@@ -3998,6 +4049,10 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 
 	public void editCallMember(TLObject object, Boolean mute, Boolean muteVideo, Integer volume, Boolean raiseHand, Runnable onComplete) {
 		if (object == null || groupCall == null) {
+			return;
+		}
+		GroupCallVolume session = getGroupCallVolume();
+		if (session != null && session.blocksEdit(object, mute, volume)) {
 			return;
 		}
 		TL_phone.editGroupCallParticipant req = new TL_phone.editGroupCallParticipant();

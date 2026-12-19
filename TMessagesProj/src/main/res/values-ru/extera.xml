@@ -726,6 +726,11 @@
     <string name="SwipeToPip">Картинка-в-картинке по свайпу</string>
     <string name="UnmuteWithVolumeButtons">Включение звука кнопками громкости</string>
     <string name="UnmuteWithVolumeButtonsInfo">Нажатие кнопки громкости будет включать звук в видео вместо изменения системной громкости.</string>
+    <string name="VoipLocalVolume">Звук только у меня</string>
+    <string name="VoipLocalVolumeHint">Громкость и отключение звука действуют только на этом устройстве</string>
+    <string name="VoipAdminVolumeHint">Изменения могут затронуть других участников</string>
+    <string name="VoipSyncedVolumeHint">Изменения отправляются в Telegram</string>
+    <string name="VoipResetVolume">Сбросить громкость</string>
 
     <!-- Плагины -->
     <string name="PluginsNotSupported">Установка плагинов доступна только в **Full**-версии **exteraGram**.</string>

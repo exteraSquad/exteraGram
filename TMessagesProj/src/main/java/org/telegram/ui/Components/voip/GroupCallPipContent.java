@@ -190,7 +190,7 @@ public class GroupCallPipContent implements PipContent {
         for (int i = 0; i < call.currentSpeakingPeers.size(); i++) {
             final TLRPC.GroupCallParticipant participant = call.currentSpeakingPeers.valueAt(i);
             final long peerId = call.currentSpeakingPeers.keyAt(i);
-            if (participant == null || peerId == selfId) {
+            if (participant == null || peerId == selfId || VoIPService.isMutedForMe(call, peerId)) {
                 continue;
             }
             if (best == 0 || participant.lastSpeakTime > bestTime) {
@@ -622,7 +622,7 @@ public class GroupCallPipContent implements PipContent {
             final long avatarPeerId;
             if (speakerId != 0) {
                 avatarPeerId = speakerId;
-            } else if (lastSpeakerId != 0 && call.participants.get(lastSpeakerId) != null) {
+            } else if (lastSpeakerId != 0 && call.participants.get(lastSpeakerId) != null && !VoIPService.isMutedForMe(call, lastSpeakerId)) {
                 avatarPeerId = lastSpeakerId;
             } else if (service.getChat() != null) {
                 avatarPeerId = -service.getChat().id;
@@ -1135,7 +1135,7 @@ public class GroupCallPipContent implements PipContent {
                 showPeer(service.getAccount(), peerId);
             }
             final TLRPC.GroupCallParticipant participant = call.participants.get(peerId);
-            final boolean isSpeaking = participant != null && call.currentSpeakingPeers.get(peerId, null) != null;
+            final boolean isSpeaking = participant != null && call.currentSpeakingPeers.get(peerId, null) != null && !VoIPService.isMutedForMe(call, peerId);
             avatarView.setSpeaking(isSpeaking, isSpeaking ? participant.amplitude : 0f);
             if (speaking != isSpeaking) {
                 speaking = isSpeaking;

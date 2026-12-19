@@ -116,7 +116,7 @@ public class GroupCallStatusIcon {
             return;
         }
         boolean changed;
-        boolean newMutedByMe = participant.muted_by_you && !participant.self;
+        boolean newMutedByMe = VoIPService.isMutedForMe(participant) && !participant.self;
         boolean newMuted;
         boolean hasVoice;
         if (SystemClock.elapsedRealtime() - participant.lastVoiceUpdateTime < 500) {
