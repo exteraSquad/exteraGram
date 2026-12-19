@@ -6432,7 +6432,7 @@ public class MessagesStorage extends BaseController {
                 }
                 message.voiceTranscriptionFinal = isFinal;
                 message.voiceTranscriptionId = transcriptionId;
-                message.voiceTranscription = text;
+                MessageCustomParamsHelper.setVoiceTranscription(message, text);
                 message.voiceTranscriptionLocal = false;
                 message.voiceTranscriptionWords = null;
 
@@ -6478,7 +6478,7 @@ public class MessagesStorage extends BaseController {
                 message.voiceTranscriptionFinal = saveFromMessage.voiceTranscriptionFinal;
                 message.voiceTranscriptionForce = saveFromMessage.voiceTranscriptionForce;
                 message.voiceTranscriptionId = saveFromMessage.voiceTranscriptionId;
-                message.voiceTranscription = text;
+                MessageCustomParamsHelper.setVoiceTranscription(message, text);
                 message.voiceTranscriptionLocal = saveFromMessage.voiceTranscriptionLocal;
                 message.voiceTranscriptionWords = saveFromMessage.voiceTranscriptionWords;
 
@@ -6537,7 +6537,7 @@ public class MessagesStorage extends BaseController {
                         MessageCustomParamsHelper.readLocalParams(message, data);
                         data.reuse();
                         if (!message.voiceTranscriptionLocal) continue;
-                        message.voiceTranscription = null;
+                        MessageCustomParamsHelper.setVoiceTranscription(message, null);
                         message.voiceTranscriptionWords = null;
                         message.voiceTranscriptionLocal = false;
                         message.voiceTranscriptionOpen = false;
@@ -6591,13 +6591,17 @@ public class MessagesStorage extends BaseController {
     }
 
     public void updateMessageCustomParams(long dialogId, TLRPC.Message saveFromMessage, int messageId) {
+        updateMessageCustomParams(dialogId, messageId, message -> MessageCustomParamsHelper.copyParams(saveFromMessage, message));
+    }
+
+    void updateMessageCustomParams(long dialogId, int messageId, Utilities.Callback<TLRPC.Message> update) {
         final int realMessageId = resolveFeedMessageId(dialogId, messageId);
         storageQueue.postRunnable(() -> {
             SQLitePreparedStatement state = null;
             try {
                 database.beginTransaction();
                 TLRPC.Message message = getMessageWithCustomParamsOnlyInternal(realMessageId, dialogId);
-                MessageCustomParamsHelper.copyParams(saveFromMessage, message);
+                update.run(message);
 
                 for (int i = 0; i < 2; i++) {
                     if (i == 0) {

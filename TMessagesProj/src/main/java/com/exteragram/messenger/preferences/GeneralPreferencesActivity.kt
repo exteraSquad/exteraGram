@@ -156,8 +156,7 @@ class GeneralPreferencesActivity : BasePreferencesActivity() {
             GeneralItem.SHOW_TRANSLATE_CHAT_BUTTON -> handleChatTranslateClick(item)
             GeneralItem.TRANSLATION_PROVIDERS ->
                 showListDialog(item, translationProviders, getString(R.string.TranslationProvider), translationProvider) { i ->
-                    translationProvider = i
-                    TranslatorUtils.ensureTargetLanguageCompatibleWithProvider()
+                    TranslatorUtils.setTranslationProvider(i)
                     parentLayout.rebuildFragments(0)
                 }
             GeneralItem.TRANSLATION_TARGET_LANGUAGE ->

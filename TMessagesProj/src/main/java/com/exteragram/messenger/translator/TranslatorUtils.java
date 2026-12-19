@@ -350,6 +350,7 @@ public class TranslatorUtils {
             targetLanguage = TARGET_LANG_FOLLOW_APP;
         }
 
+        boolean changed = !TextUtils.equals(targetLanguage, ExteraConfig.getTargetLang());
         ExteraConfig.setTargetLang(targetLanguage);
         ExteraConfig.getEditor().putString("targetLang", targetLanguage).apply();
 
@@ -363,6 +364,9 @@ public class TranslatorUtils {
                 } catch (Exception ignore) {
                 }
             }
+        }
+        if (changed) {
+            notifyTranslationSettingsChanged(false);
         }
     }
 
@@ -387,6 +391,23 @@ public class TranslatorUtils {
             }
         }
         return false;
+    }
+
+    public static void setTranslationProvider(int provider) {
+        if (ExteraConfig.getTranslationProvider() == provider) {
+            return;
+        }
+        ExteraConfig.setTranslationProvider(provider);
+        ensureTargetLanguageCompatibleWithProvider();
+        notifyTranslationSettingsChanged(true);
+    }
+
+    private static void notifyTranslationSettingsChanged(boolean providerChanged) {
+        for (int i = 0; i < UserConfig.MAX_ACCOUNT_COUNT; i++) {
+            if (UserConfig.getInstance(i).isClientActivated()) {
+                MessagesController.getInstance(i).getTranslateController().onTranslationSettingsChanged(providerChanged);
+            }
+        }
     }
 
     public static void ensureTargetLanguageCompatibleWithProvider() {
@@ -557,6 +578,10 @@ public class TranslatorUtils {
     }
 
     public static void translateWithDefault(CharSequence text, TLRPC.InputPeer peer, int msgId, String toLang, ArrayList<TLRPC.MessageEntity> entities, TranslateCallback callback) {
+        translateWithDefault(UserConfig.selectedAccount, text, peer, msgId, toLang, entities, callback);
+    }
+
+    public static void translateWithDefault(int account, CharSequence text, TLRPC.InputPeer peer, int msgId, String toLang, ArrayList<TLRPC.MessageEntity> entities, TranslateCallback callback) {
         String resolvedToLang = getResolvedTargetLanguageCode(toLang);
         TLRPC.TL_messages_translateText req = new TLRPC.TL_messages_translateText();
         TLRPC.TL_textWithEntities textWithEntities = new TLRPC.TL_textWithEntities();
@@ -581,7 +606,7 @@ public class TranslatorUtils {
         }
         req.to_lang = lang;
 
-        int reqId = ConnectionsManager.getInstance(UserConfig.selectedAccount).sendRequest(req, (res, err) -> {
+        int reqId = ConnectionsManager.getInstance(account).sendRequestOnUIThread(req, (res, err) -> {
             if (err != null && "TRANSLATIONS_DISABLED_ALT".equalsIgnoreCase(err.text)) {
                 GoogleTranslator.getInstance().translate(textWithEntities.text, "auto", resolvedToLang, entities, callback);
             } else if (res instanceof TLRPC.TL_messages_translateResult tr &&
@@ -593,16 +618,14 @@ public class TranslatorUtils {
                 TLRPC.TL_textWithEntities preprocessedText = TranslateAlert2.preprocess(textWithEntities, translatedTextWithEntities);
                 String translatedText = preprocessedText != null && preprocessedText.text != null ? preprocessedText.text : translatedTextWithEntities.text;
                 if (TextUtils.isEmpty(translatedText)) {
-                    AndroidUtilities.runOnUIThread(callback::onFailed);
+                    callback.onFailed();
                     return;
                 }
-                AndroidUtilities.runOnUIThread(() -> {
-                    callback.onSuccess(tr, err);
-                    callback.onSuccess(preprocessedText != null ? preprocessedText : translatedTextWithEntities);
-                    callback.onSuccess(translatedText);
-                });
+                callback.onSuccess(tr, err);
+                callback.onSuccess(preprocessedText != null ? preprocessedText : translatedTextWithEntities);
+                callback.onSuccess(translatedText);
             } else {
-                AndroidUtilities.runOnUIThread(callback::onFailed);
+                callback.onFailed();
             }
         });
 

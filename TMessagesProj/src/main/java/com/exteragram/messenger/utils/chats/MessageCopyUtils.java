@@ -14,6 +14,8 @@
 
 package com.exteragram.messenger.utils.chats;
 
+import android.text.TextUtils;
+
 import org.telegram.messenger.MessageCustomParamsHelper;
 import org.telegram.messenger.MessageObject;
 import org.telegram.tgnet.TLRPC;
@@ -28,15 +30,44 @@ public final class MessageCopyUtils {
             return;
         }
         target.messageOwner.originalLanguage = source.messageOwner.originalLanguage;
-        target.messageOwner.translatedText = source.messageOwner.translatedText;
-        target.messageOwner.translatedToLanguage = source.messageOwner.translatedToLanguage;
-        target.messageOwner.translatedVoiceTranscription = source.messageOwner.translatedVoiceTranscription;
-        target.messageOwner.translatedPoll = source.messageOwner.translatedPoll;
-        target.messageOwner.translatedRichMessage = source.messageOwner.translatedRichMessage;
+        copyTranslationResult(source.messageOwner, target.messageOwner, false);
         target.messageOwner.summaryText = source.messageOwner.summaryText;
         target.messageOwner.summarizedOpen = source.messageOwner.summarizedOpen;
         target.messageOwner.translatedSummaryText = source.messageOwner.translatedSummaryText;
         target.messageOwner.translatedSummaryLanguage = source.messageOwner.translatedSummaryLanguage;
+    }
+
+    public static boolean sameTranslationMessage(MessageObject first, MessageObject second) {
+        return first != null && second != null && first.messageOwner != null && second.messageOwner != null &&
+                first.getDialogId() == second.getDialogId() && first.getFeedRealId() == second.getFeedRealId() &&
+                sameTranslationSource(first.messageOwner, second.messageOwner);
+    }
+
+    public static boolean sameTranslationSource(TLRPC.Message first, TLRPC.Message second) {
+        return first != null && second != null && first.edit_date == second.edit_date && TextUtils.equals(first.message, second.message);
+    }
+
+    public static void copyTranslationResult(TLRPC.Message source, TLRPC.Message target, boolean merge) {
+        if (source == null || target == null || source == target) {
+            return;
+        }
+        if (merge && source.translatedToLanguage != null && !sameTranslationSource(source, target)) {
+            return;
+        }
+        boolean reset = !merge || source.translatedToLanguage == null || !TextUtils.equals(source.translatedToLanguage, target.translatedToLanguage);
+        if (reset || source.translatedText != null) {
+            target.translatedText = source.translatedText;
+        }
+        if (reset || source.translatedVoiceTranscription != null) {
+            if (TextUtils.equals(source.voiceTranscription, target.voiceTranscription)) {
+                target.translatedVoiceTranscription = source.translatedVoiceTranscription;
+            } else if (reset) {
+                target.translatedVoiceTranscription = null;
+            }
+        }
+        target.translatedToLanguage = source.translatedToLanguage;
+        target.translatedPoll = source.translatedPoll;
+        target.translatedRichMessage = source.translatedRichMessage;
     }
 
     public static TLRPC.TL_message copyMessage(TLRPC.Message source) {

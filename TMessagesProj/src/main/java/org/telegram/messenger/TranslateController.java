@@ -968,6 +968,7 @@ public class TranslateController extends BaseController {
         messageObject.messageOwner.translatedText = null;
         messageObject.messageOwner.translatedVoiceTranscription = null;
         messageObject.messageOwner.translatedPoll = null;
+        messageObject.messageOwner.translatedRichMessage = null;
         messageObject.messageOwner.summaryText = null;
         messageObject.messageOwner.translatedSummaryText = null;
         messageObject.messageOwner.translatedSummaryLanguage = null;
@@ -1057,6 +1058,7 @@ public class TranslateController extends BaseController {
         messageObject.messageOwner.translatedText = null;
         messageObject.messageOwner.translatedVoiceTranscription = null;
         messageObject.messageOwner.translatedPoll = null;
+        messageObject.messageOwner.translatedRichMessage = null;
         messageObject.messageOwner.translatedToLanguage = null;
         messageObject.messageOwner.summaryText = null;
         messageObject.messageOwner.translatedSummaryText = null;
@@ -1263,12 +1265,12 @@ public class TranslateController extends BaseController {
             req.flags |= TLObject.FLAG_0;
             req.to_lang = normalizeLanguage(language);
         }
-        ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> {
-            if (res != null) {
-                loadingSummarizations.remove(id);
-                callback.run(res);
-            } else if (err != null) {
-                if ("SUMMARY_FLOOD_PREMIUM".equalsIgnoreCase(err.text)) {
+        getConnectionsManager().sendRequestOnUIThread(req, (res, err) -> {
+            loadingSummarizations.remove(id);
+            if (res instanceof TLRPC.TL_textWithEntities text) {
+                callback.run(text);
+            } else {
+                if (err != null && "SUMMARY_FLOOD_PREMIUM".equalsIgnoreCase(err.text)) {
                     final BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
                     if (lastFragment != null) {
                         BulletinFactory.of(lastFragment)
@@ -1279,7 +1281,6 @@ public class TranslateController extends BaseController {
                             .show(true);
                     }
                 }
-                loadingSummarizations.remove(id);
                 callback.run(null);
             }
         });
@@ -1335,6 +1336,7 @@ public class TranslateController extends BaseController {
     private abstract static class BasePendingTranslation {
         Runnable runnable;
         long stateDialogId;
+        final int provider = ExteraConfig.getTranslationProvider();
         ArrayList<Integer> messageIds = new ArrayList<>();
         String language;
         int delay = GROUPING_TRANSLATIONS_TIMEOUT;
@@ -1388,7 +1390,7 @@ public class TranslateController extends BaseController {
                 pendingTranslation.stateDialogId = stateDialogId;
             } else {
                 pendingTranslation = dialogPendingTranslations.get(dialogPendingTranslations.size() - 1);
-                if (pendingTranslation.stateDialogId != stateDialogId || (pendingTranslation.language != null && !TextUtils.equals(pendingTranslation.language, language))) {
+                if (pendingTranslation.stateDialogId != stateDialogId || pendingTranslation.provider != ExteraConfig.getTranslationProvider() || (pendingTranslation.language != null && !TextUtils.equals(pendingTranslation.language, language))) {
                     dialogPendingTranslations.add(pendingTranslation = new PendingTranslation());
                     pendingTranslation.stateDialogId = stateDialogId;
                 }
@@ -1438,6 +1440,11 @@ public class TranslateController extends BaseController {
                             pendingTranslations.remove(dialogId);
                         }
                     }
+                }
+
+                if (pendingTranslation1.provider != ExteraConfig.getTranslationProvider()) {
+                    releaseLoadingTranslations(dialogId, pendingTranslation1.messageIds, loadingTranslations);
+                    return;
                 }
 
                 if (TranslatorUtils.isAlternativeProvider()) {
@@ -1501,7 +1508,7 @@ public class TranslateController extends BaseController {
                 }
                 req.to_lang = normalizeLanguage(pendingTranslation1.language);
 
-                final int reqId = getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+                final int reqId = getConnectionsManager().sendRequestOnUIThread(req, (res, err) -> {
                     final ArrayList<Integer> ids;
                     final ArrayList<Utilities.Callback4<Boolean, Integer, TLRPC.TL_textWithEntities, String>> callbacks;
                     final ArrayList<TLRPC.TL_textWithEntities> texts;
@@ -1511,6 +1518,10 @@ public class TranslateController extends BaseController {
                         callbacks = pendingTranslation1.callbacks;
                         texts = pendingTranslation1.messageTexts;
                         toLanguage = pendingTranslation1.language;
+                    }
+                    if (pendingTranslation1.provider != ExteraConfig.getTranslationProvider()) {
+                        releaseLoadingTranslations(dialogId, ids, loadingTranslations);
+                        return;
                     }
                     if (res instanceof TLRPC.TL_messages_translateResult) {
                         ArrayList<TLRPC.TL_textWithEntities> translated = ((TLRPC.TL_messages_translateResult) res).result;
@@ -1548,7 +1559,7 @@ public class TranslateController extends BaseController {
                         }
                     }
                     releaseLoadingTranslations(dialogId, ids, loadingTranslations);
-                }));
+                });
                 synchronized (TranslateController.this) {
                     pendingTranslation1.reqId = reqId;
                 }
@@ -1690,7 +1701,7 @@ public class TranslateController extends BaseController {
                 pendingTranslation.stateDialogId = stateDialogId;
             } else {
                 pendingTranslation = dialogPendingTranslations.get(dialogPendingTranslations.size() - 1);
-                if (pendingTranslation.stateDialogId != stateDialogId || (pendingTranslation.language != null && !TextUtils.equals(pendingTranslation.language, language))) {
+                if (pendingTranslation.stateDialogId != stateDialogId || pendingTranslation.provider != ExteraConfig.getTranslationProvider() || (pendingTranslation.language != null && !TextUtils.equals(pendingTranslation.language, language))) {
                     dialogPendingTranslations.add(pendingTranslation = new PendingPollTranslation());
                     pendingTranslation.stateDialogId = stateDialogId;
                 }
@@ -1739,7 +1750,17 @@ public class TranslateController extends BaseController {
                     }
                 }
 
+                if (pendingTranslation1.provider != ExteraConfig.getTranslationProvider()) {
+                    releaseLoadingTranslations(dialogId, pendingTranslation1.messageIds, loadingTranslations);
+                    return;
+                }
+
                 final ArrayList<TLRPC.TL_textWithEntities> pollSources = collectPollSources(pendingTranslation1);
+
+                if (pendingTranslation1.provider != ExteraConfig.getTranslationProvider()) {
+                    releaseLoadingTranslations(dialogId, pendingTranslation1.messageIds, loadingTranslations);
+                    return;
+                }
 
                 if (TranslatorUtils.isAlternativeProvider()) {
                     ChatTranslationBridge.translateTexts(pendingTranslation1.stateDialogId, pollSources, normalizeLanguage(pendingTranslation1.language), translated -> {
@@ -1760,12 +1781,16 @@ public class TranslateController extends BaseController {
                 req.text = pollSources;
                 req.to_lang = normalizeLanguage(pendingTranslation1.language);
 
-                final int reqId = getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+                final int reqId = getConnectionsManager().sendRequestOnUIThread(req, (res, err) -> {
                     final ArrayList<Integer> ids;
                     final ArrayList<Utilities.Callback3<Integer, PollText, String>> callbacks;
                     synchronized (TranslateController.this) {
                         ids = pendingTranslation1.messageIds;
                         callbacks = pendingTranslation1.callbacks;
+                    }
+                    if (pendingTranslation1.provider != ExteraConfig.getTranslationProvider()) {
+                        releaseLoadingTranslations(dialogId, ids, loadingTranslations);
+                        return;
                     }
                     if (res instanceof TLRPC.TL_messages_translateResult) {
                         applyPollTranslations(pendingTranslation1, ((TLRPC.TL_messages_translateResult) res).result);
@@ -1781,7 +1806,7 @@ public class TranslateController extends BaseController {
                         }
                     }
                     releaseLoadingTranslations(dialogId, ids, loadingTranslations);
-                }));
+                });
                 synchronized (TranslateController.this) {
                     pendingTranslation1.reqId = reqId;
                 }
@@ -1900,7 +1925,7 @@ public class TranslateController extends BaseController {
                 pendingTranslation.stateDialogId = stateDialogId;
             } else {
                 pendingTranslation = dialogPendingTranslations.get(dialogPendingTranslations.size() - 1);
-                if (pendingTranslation.stateDialogId != stateDialogId || (pendingTranslation.language != null && !TextUtils.equals(pendingTranslation.language, language))) {
+                if (pendingTranslation.stateDialogId != stateDialogId || pendingTranslation.provider != ExteraConfig.getTranslationProvider() || (pendingTranslation.language != null && !TextUtils.equals(pendingTranslation.language, language))) {
                     dialogPendingTranslations.add(pendingTranslation = new PendingRichTranslation());
                     pendingTranslation.stateDialogId = stateDialogId;
                 }
@@ -1938,18 +1963,27 @@ public class TranslateController extends BaseController {
                     }
                 }
 
+                if (pendingTranslation1.provider != ExteraConfig.getTranslationProvider()) {
+                    releaseLoadingTranslations(dialogId, pendingTranslation1.messageIds, loadingTranslations);
+                    return;
+                }
+
                 final TLRPC.TL_messages_translateRichMessage req = new TLRPC.TL_messages_translateRichMessage();
                 req.flags |= TLObject.FLAG_0;
                 req.peer = getMessagesController().getInputPeer(dialogId);
                 req.id = new ArrayList<>(pendingTranslation1.realMessageIds);
                 req.to_lang = normalizeLanguage(pendingTranslation1.language);
 
-                final int reqId = getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+                final int reqId = getConnectionsManager().sendRequestOnUIThread(req, (res, err) -> {
                     final ArrayList<Integer> ids;
                     final ArrayList<Utilities.Callback3<Integer, TL_iv.RichMessage, String>> callbacks;
                     synchronized (TranslateController.this) {
                         ids = pendingTranslation1.messageIds;
                         callbacks = pendingTranslation1.callbacks;
+                    }
+                    if (pendingTranslation1.provider != ExteraConfig.getTranslationProvider()) {
+                        releaseLoadingTranslations(dialogId, ids, loadingTranslations);
+                        return;
                     }
                     if (res instanceof TLRPC.TL_messages_translatedRichMessage) {
                         final ArrayList<TL_iv.RichMessage> translated = ((TLRPC.TL_messages_translatedRichMessage) res).result;
@@ -1969,7 +2003,7 @@ public class TranslateController extends BaseController {
                         }
                     }
                     releaseLoadingTranslations(dialogId, ids, loadingTranslations);
-                }));
+                });
                 synchronized (TranslateController.this) {
                     pendingTranslation1.reqId = reqId;
                 }
@@ -2023,6 +2057,31 @@ public class TranslateController extends BaseController {
             }
         }
         return false;
+    }
+
+    public void onTranslationSettingsChanged(boolean providerChanged) {
+        HashSet<Long> dialogs = new HashSet<>();
+        synchronized (this) {
+            for (int i = 0; i < translatingDialogs.size(); i++) {
+                long dialogId = translatingDialogs.keyAt(i);
+                if (translatingDialogs.valueAt(i) && (providerChanged || translateDialogLanguage.get(dialogId) == null)) {
+                    dialogs.add(dialogId);
+                }
+            }
+            for (long dialogId : dialogs) {
+                cancelPendingLocked(pendingTranslations, loadingTranslations, dialogId);
+                cancelPendingLocked(pendingTranscriptionsTranslations, loadingTranscriptionTranslations, dialogId);
+                cancelPendingLocked(pendingPollTranslations, loadingTranslations, dialogId);
+                cancelPendingLocked(pendingRichTranslations, loadingTranslations, dialogId);
+            }
+        }
+        if (providerChanged) {
+            ChatTranslator.clearCache();
+        }
+        for (long dialogId : dialogs) {
+            ChatTranslator.cancel(dialogId);
+            getNotificationCenter().postNotificationName(NotificationCenter.dialogTranslate, dialogId, isTranslatingDialog(dialogId));
+        }
     }
 
     public void cancelAllTranslations() {

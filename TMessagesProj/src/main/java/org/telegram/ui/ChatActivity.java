@@ -243,6 +243,7 @@ import org.telegram.messenger.LocationController;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.SendMessageChatArguments;
+import org.telegram.messenger.MessageCustomParamsHelper;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagePreviewParams;
 import org.telegram.messenger.MessageSuggestionParams;
@@ -26490,7 +26491,7 @@ public class ChatActivity extends BaseFragment implements
                 }
                 if (messageObject != null) {
                     if (transcriptionText != null && messageObject.messageOwner != null) {
-                        messageObject.messageOwner.voiceTranscription = transcriptionText;
+                        MessageCustomParamsHelper.setVoiceTranscription(messageObject.messageOwner, transcriptionText);
                     }
                     if (args.length > 3 && args[3] != null) {
                         messageObject.messageOwner.voiceTranscriptionOpen = (Boolean) args[3];
@@ -26501,6 +26502,9 @@ public class ChatActivity extends BaseFragment implements
 
                     int index = messages.indexOf(messageObject);
                     if (index >= 0 && index < messages.size()) {
+                        if (messageObject.messageOwner.voiceTranscriptionOpen && messageObject.messageOwner.voiceTranscriptionFinal) {
+                            checkTranslation(false);
+                        }
                         int position = index + chatAdapter.messagesStartRow;
                         chatAdapter.updateRowAtPosition(position);
                         if (args.length > 3 && args[3] != null || messageObject.messageOwner.voiceTranscriptionOpen) {
@@ -26584,6 +26588,9 @@ public class ChatActivity extends BaseFragment implements
                 if (!feedObjects.isEmpty()) {
                     doOnIdle(() -> {
                         replaceMessageObjects(feedObjects, 0, false);
+                        if (getMessagesController().getTranslateController().isTranslatingDialog(getTranslateDialogId())) {
+                            checkTranslation(false);
+                        }
                         if (messagesSearchAdapter != null) {
                             messagesSearchAdapter.notifyDataSetChanged();
                         }
@@ -26597,6 +26604,9 @@ public class ChatActivity extends BaseFragment implements
             int loadIndex = did == dialog_id ? 0 : 1;
             doOnIdle(() -> {
                 replaceMessageObjects(messageObjects, loadIndex, false);
+                if (getMessagesController().getTranslateController().isTranslatingDialog(did)) {
+                    checkTranslation(false);
+                }
             });
         } else if (id == NotificationCenter.notificationsSettingsUpdated) {
             updateTitleIcons();
@@ -37312,7 +37322,7 @@ public class ChatActivity extends BaseFragment implements
             }
             case OPTION_CLEAR_FROM_CACHE: {
                 if (selectedObject.isVoice() && selectedObject.messageOwner != null && !TextUtils.isEmpty(selectedObject.messageOwner.voiceTranscription) && selectedObject.messageOwner != null && selectedObject.messageOwner.voiceTranscriptionId != 0 && selectedObject.messageOwner.voiceTranscriptionOpen) {
-                    selectedObject.messageOwner.voiceTranscription = null;
+                    MessageCustomParamsHelper.setVoiceTranscription(selectedObject.messageOwner, null);
                     selectedObject.messageOwner.voiceTranscriptionId = 0;
                     selectedObject.messageOwner.voiceTranscriptionFinal = false;
                     TranscribeButton.showOffTranscribe(selectedObject);

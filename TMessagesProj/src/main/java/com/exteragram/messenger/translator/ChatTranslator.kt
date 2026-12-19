@@ -29,6 +29,9 @@ object ChatTranslator {
     }
 
     private const val CACHE_LIMIT = 300
+    @Volatile
+    internal var cacheGeneration = 0L
+        private set
 
     private val cache = object : LinkedHashMap<String, String>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: Map.Entry<String, String>) = size > CACHE_LIMIT
@@ -45,12 +48,12 @@ object ChatTranslator {
 
     @JvmStatic
     fun translate(dialogId: Long, texts: List<String>, toLang: String, current: BaseTranslator, callback: Callback) {
-        translate(dialogId, texts, toLang, current, "auto", false, false, callback)
+        translate(dialogId, texts, toLang, current, "auto", false, false, cacheGeneration, callback)
     }
 
     internal fun translate(
         dialogId: Long, texts: List<String>, toLang: String, current: BaseTranslator,
-        fromLang: String, html: Boolean, priority: Boolean, callback: Callback
+        fromLang: String, html: Boolean, priority: Boolean, generation: Long, callback: Callback
     ) {
         if (current !is HttpTranslator) {
             AndroidUtilities.runOnUIThread {
@@ -107,7 +110,7 @@ object ChatTranslator {
                 }
                 remaining--
                 if (remaining == 0) {
-                    assemble(translator, fromLang, toLang, html, texts, pieces, results)
+                    assemble(translator, fromLang, toLang, html, texts, pieces, results, generation)
                     callback.onResult(results.toList(), firstError)
                 }
             }
@@ -128,7 +131,10 @@ object ChatTranslator {
 
     @JvmStatic
     fun clearCache() {
-        synchronized(cache) { cache.clear() }
+        synchronized(cache) {
+            cacheGeneration++
+            cache.clear()
+        }
     }
 
     internal fun invalidate(translator: BaseTranslator, fromLang: String, toLang: String, text: String) {
@@ -142,7 +148,8 @@ object ChatTranslator {
         html: Boolean,
         texts: List<String>,
         pieces: List<Piece>,
-        results: Array<String?>
+        results: Array<String?>,
+        generation: Long
     ) {
         val joined = StringBuilder()
         var index = 0
@@ -173,7 +180,11 @@ object ChatTranslator {
                 }
                 val value = joined.toString()
                 results[messageIndex] = value
-                synchronized(cache) { cache[cacheKey(translator, fromLang, toLang, html, texts[messageIndex])] = value }
+                synchronized(cache) {
+                    if (generation == cacheGeneration) {
+                        cache[cacheKey(translator, fromLang, toLang, html, texts[messageIndex])] = value
+                    }
+                }
             }
             index = end
         }

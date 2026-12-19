@@ -1,5 +1,7 @@
 package org.telegram.messenger;
 
+import android.text.TextUtils;
+
 import org.telegram.tgnet.InputSerializedData;
 import org.telegram.tgnet.NativeByteBuffer;
 import org.telegram.tgnet.OutputSerializedData;
@@ -12,6 +14,13 @@ public class MessageCustomParamsHelper {
     private static boolean isCommentEncryptionPreparing(TLRPC.Message message) {
         return message.action instanceof TLRPC.TL_messageActionGramTransfer
                 && ((TLRPC.TL_messageActionGramTransfer) message.action).comment_encrypted_preparing;
+    }
+
+    public static void setVoiceTranscription(TLRPC.Message message, String text) {
+        if (!TextUtils.equals(message.voiceTranscription, text)) {
+            message.translatedVoiceTranscription = null;
+        }
+        message.voiceTranscription = text;
     }
 
     public static boolean isEmpty(TLRPC.Message message) {

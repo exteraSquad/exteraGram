@@ -70,7 +70,12 @@ object FormattedTranslation {
         priority: Boolean,
         callback: Callback
     ) {
+        val generation = ChatTranslator.cacheGeneration
         AndroidUtilities.runOnUIThread {
+            if (generation != ChatTranslator.cacheGeneration) {
+                callback.onResult(input.map { null }, TranslationError.Cancelled)
+                return@runOnUIThread
+            }
             val sources = input.map { source ->
                 TLRPC.TL_textWithEntities().apply {
                     text = source.text
@@ -97,7 +102,7 @@ object FormattedTranslation {
                     }
                     ChatTranslator.translate(
                         dialogId, if (useHtml) parts.map { it.html } else sources.map { it.text ?: "" },
-                        toLang, translator, fromLang, useHtml, priority
+                        toLang, translator, fromLang, useHtml, priority, generation
                     ) { results, error ->
                         Utilities.globalQueue.postRunnable {
                             var failure = error

@@ -434,6 +434,33 @@ public class ConnectionsManager extends BaseController {
     }
 
 
+    private interface RequestDelegateWithLocalErrors extends RequestDelegate {
+    }
+
+    private static void reportLocalRequestFailure(RequestDelegate callback) {
+        if (callback instanceof RequestDelegateWithLocalErrors) {
+            Utilities.stageQueue.postRunnable(() -> callback.run(null, null));
+        }
+    }
+
+    public int sendRequestOnUIThread(TLObject request, RequestDelegate callback) {
+        return sendRequest(request, (RequestDelegateWithLocalErrors) (response, error) -> {
+            if (response != null) {
+                response.disableFree = true;
+            }
+            AndroidUtilities.runOnUIThread(() -> {
+                try {
+                    callback.run(response, error);
+                } finally {
+                    if (response != null) {
+                        response.disableFree = false;
+                        response.freeResources();
+                    }
+                }
+            });
+        });
+    }
+
     public int sendRequest(TLObject object, RequestDelegate completionBlock) {
         return sendRequest(object, completionBlock, null, 0);
     }
@@ -532,6 +559,7 @@ public class ConnectionsManager extends BaseController {
                                 throw e2;
                             }
                             FileLog.fatal(e2);
+                            reportLocalRequestFailure(onComplete);
                             return;
                         }
                     } else if (errorText != null) {
@@ -593,8 +621,9 @@ public class ConnectionsManager extends BaseController {
                     });
                 } catch (Exception e) {
                     FileLog.e(e);
+                    reportLocalRequestFailure(onComplete);
                 }
-            }, onQuickAck, onWriteToSocket);
+            }, onQuickAck, onWriteToSocket, onComplete);
             int downloadSize = 0;
             // Only FileLoadOperation opts in. Live call segments retain their existing scheduling.
             if ((flags & RequestFlagDownloadByteBudget) != 0 && (connectionType & 0xffff) == ConnectionTypeDownload) {
@@ -609,6 +638,8 @@ public class ConnectionsManager extends BaseController {
             native_sendRequest(currentAccount, buffer.address, flags, datacenterId, connectionType, immediate, requestToken, downloadSize);
         } catch (Exception e) {
             FileLog.e(e);
+            requestCallbacks.remove(requestToken);
+            reportLocalRequestFailure(onComplete);
         }
     }
 
@@ -618,6 +649,7 @@ public class ConnectionsManager extends BaseController {
         public QuickAckDelegate onQuickAck;
         public WriteToSocketDelegate onWriteToSocket;
         public Runnable onCancelled;
+        public RequestDelegateWithLocalErrors localErrors;
         public RequestCallbacks(RequestDelegateInternal onComplete, QuickAckDelegate onQuickAck, WriteToSocketDelegate onWriteToSocket) {
             this.onComplete = onComplete;
             this.onQuickAck = onQuickAck;
@@ -625,8 +657,12 @@ public class ConnectionsManager extends BaseController {
         }
     }
 
-    private void listen(int requestToken, RequestDelegateInternal onComplete, QuickAckDelegate onQuickAck, WriteToSocketDelegate onWriteToSocket) {
-        requestCallbacks.put(requestToken, new RequestCallbacks(onComplete, onQuickAck, onWriteToSocket));
+    private void listen(int requestToken, RequestDelegateInternal onComplete, QuickAckDelegate onQuickAck, WriteToSocketDelegate onWriteToSocket, RequestDelegate delegate) {
+        RequestCallbacks callbacks = new RequestCallbacks(onComplete, onQuickAck, onWriteToSocket);
+        if (delegate instanceof RequestDelegateWithLocalErrors localErrors) {
+            callbacks.localErrors = localErrors;
+        }
+        requestCallbacks.put(requestToken, callbacks);
 //        FileLog.d("{rc} listen(" + currentAccount + ", " + requestToken + "): " + requestCallbacks.size() + " requests' callbacks");
     }
 
@@ -644,6 +680,9 @@ public class ConnectionsManager extends BaseController {
         ConnectionsManager connectionsManager = getInstance(currentAccount);
         if (connectionsManager == null) return;
         RequestCallbacks callbacks = connectionsManager.requestCallbacks.get(requestToken);
+        if (callbacks != null && callbacks.localErrors != null) {
+            reportLocalRequestFailure(callbacks.localErrors);
+        }
         if (cancelled) {
             if (callbacks != null) {
                 if (callbacks.onCancelled != null) {

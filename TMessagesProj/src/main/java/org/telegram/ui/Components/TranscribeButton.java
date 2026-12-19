@@ -32,6 +32,7 @@ import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.FileLog;
+import org.telegram.messenger.MessageCustomParamsHelper;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
@@ -821,6 +822,7 @@ public class TranscribeButton {
             if (transcribeOperationsByDialogPosition != null) {
                 transcribeOperationsByDialogPosition.remove((Integer) reqInfoHash(messageObject));
             }
+            MessageCustomParamsHelper.setVoiceTranscription(messageObject.messageOwner, text);
             messageObject.messageOwner.voiceTranscriptionFinal = true;
             messageObject.messageOwner.voiceTranscriptionLocal = false;
             messageObject.messageOwner.voiceTranscriptionWords = null;
@@ -925,7 +927,7 @@ public class TranscribeButton {
             transcribeOperationsById.remove(owner.voiceTranscriptionId);
         }
         // its update (by this id) no longer finds the message
-        owner.voiceTranscription = null;
+        MessageCustomParamsHelper.setVoiceTranscription(owner, null);
         owner.voiceTranscriptionWords = null;
         owner.voiceTranscriptionId = 0;
         owner.voiceTranscriptionFinal = false;
@@ -1024,7 +1026,7 @@ public class TranscribeButton {
                 if (!done) {
                     if (TextUtils.isEmpty(text)) return;
                     // the pieces so far: shown with the loading dots (not final), stored only at the end
-                    owner.voiceTranscription = text;
+                    MessageCustomParamsHelper.setVoiceTranscription(owner, text);
                     owner.voiceTranscriptionWords = words;
                     owner.voiceTranscriptionLocal = true;
                     owner.voiceTranscriptionFinal = false;
@@ -1037,7 +1039,7 @@ public class TranscribeButton {
                     if (transcribeOperationsByDialogPosition != null) {
                         transcribeOperationsByDialogPosition.remove((Integer) reqInfoHash(messageObject));
                     }
-                    owner.voiceTranscription = text;
+                    MessageCustomParamsHelper.setVoiceTranscription(owner, text);
                     owner.voiceTranscriptionWords = words.length > 0 ? words : null;
                     owner.voiceTranscriptionLocal = true;
                     owner.voiceTranscriptionFinal = true;
@@ -1116,7 +1118,7 @@ public class TranscribeButton {
         for (MessageObject m : new MessageObject[] {running, messageObject}) {
             final TLRPC.Message owner = m.messageOwner;
             if (owner != null && owner.voiceTranscriptionLocal && !owner.voiceTranscriptionFinal) {
-                owner.voiceTranscription = null;
+                MessageCustomParamsHelper.setVoiceTranscription(owner, null);
                 owner.voiceTranscriptionWords = null;
                 owner.voiceTranscriptionLocal = false;
                 owner.voiceTranscriptionOpen = false;
@@ -1157,7 +1159,7 @@ public class TranscribeButton {
             FileLog.d("local transcription of msg_id=" + messageObject.getId() + ": unknown language, no words");
         }
         final TLRPC.Message owner = messageObject.messageOwner;
-        owner.voiceTranscription = "";
+        MessageCustomParamsHelper.setVoiceTranscription(owner, "");
         owner.voiceTranscriptionWords = null;
         owner.voiceTranscriptionLocal = true;
         owner.voiceTranscriptionFinal = true;
