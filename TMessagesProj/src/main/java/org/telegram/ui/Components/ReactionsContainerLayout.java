@@ -566,6 +566,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         for (int i = 0; i < recyclerListView.getChildCount(); i++) {
             View child = recyclerListView.getChildAt(i);
             if (child instanceof ReactionHolderView) {
+                child.invalidate();
                 ((ReactionHolderView) child).loopImageView.invalidate();
             }
         }
@@ -1904,19 +1905,15 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
                 @Override
                 protected void dispatchDraw(Canvas canvas) {
                     super.dispatchDraw(canvas);
-                    if (imageReceiver.getLottieAnimation() != null && !waitingAnimation) {
-                        imageReceiver.getLottieAnimation().start();
-                    }
-                    if (shouldSwitchToLoopView && !switchedToLoopView && imageReceiver.getLottieAnimation() != null && imageReceiver.getLottieAnimation().isLastFrame() && loopImageView.imageReceiver.getLottieAnimation() != null && loopImageView.imageReceiver.getLottieAnimation().hasBitmap()) {
-                        switchedToLoopView = true;
-                        loopImageView.imageReceiver.getLottieAnimation().setCurrentFrame(0, false, true);
-                        loopImageView.setVisibility(View.VISIBLE);
-                        if (onSwitchedToLoopView != null) {
-                            onSwitchedToLoopView.run();
+                    RLottieDrawable animation = imageReceiver.getLottieAnimation();
+                    if (animation != null && animation.isLastFrame()) {
+                        if (needsLoopSwitch()) {
+                            ReactionHolderView.this.invalidate();
                         }
-                        AndroidUtilities.runOnUIThread(() -> {
-                            enterImageView.setVisibility(View.INVISIBLE);
-                        });
+                        return;
+                    }
+                    if (animation != null && !waitingAnimation) {
+                        animation.start();
                     }
                     invalidate();
                 }
@@ -1976,6 +1973,9 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
 
                 @Override
                 public void invalidate() {
+                    if (needsLoopSwitch()) {
+                        ReactionHolderView.this.invalidate();
+                    }
                     if (HwEmojis.grabIfWeakDevice(this)) {
                         return;
                     }
@@ -1984,6 +1984,9 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
 
                 @Override
                 public void invalidate(int l, int t, int r, int b) {
+                    if (needsLoopSwitch()) {
+                        ReactionHolderView.this.invalidate();
+                    }
                     if (HwEmojis.grabIfWeakDevice(this)) {
                         return;
                     }
@@ -2113,7 +2116,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
             } else {
                 switchedToLoopView = false;
                 enterImageView.setVisibility(View.VISIBLE);
-                loopImageView.setVisibility(View.GONE);
+                loopImageView.setVisibility(View.INVISIBLE);
             }
 //            if (selected) {
 //                loopImageView.getLayoutParams().width = loopImageView.getLayoutParams().height = dp(26);
@@ -2291,6 +2294,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
             }
             if (event.getAction() == MotionEvent.ACTION_DOWN) {
                 pressed = true;
+                invalidate();
                 pressedX = event.getX();
                 pressedY = event.getY();
                 if (sideScale == 1f && !isLocked && type != TYPE_TAGS && type != TYPE_STICKER_SET_EMOJI && type != TYPE_MESSAGE_EFFECTS && (delegate == null || delegate.allowLongPress())) {
@@ -2319,6 +2323,19 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
 
         @Override
         protected void dispatchDraw(Canvas canvas) {
+            if (needsLoopSwitch()) {
+                RLottieDrawable enter = enterImageView.getImageReceiver().getLottieAnimation();
+                RLottieDrawable loop = loopImageView.getImageReceiver().getLottieAnimation();
+                if (enter != null && enter.isLastFrame() && loop != null && loop.hasBitmap()) {
+                    switchedToLoopView = true;
+                    loop.setCurrentFrame(0, false, true);
+                    enterImageView.setVisibility(View.INVISIBLE);
+                    loopImageView.setVisibility(View.VISIBLE);
+                    if (onSwitchedToLoopView != null) {
+                        onSwitchedToLoopView.run();
+                    }
+                }
+            }
             if (selected && drawSelected) {
                 canvas.drawCircle(getMeasuredWidth() >> 1, getMeasuredHeight() >> 1, (getMeasuredWidth() >> 1) - dp(1), currentReaction != null && currentReaction.isStar ? starSelectedPaint : selectedPaint);
             }
@@ -2343,10 +2360,18 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
             super.dispatchDraw(canvas);
         }
 
+        private boolean needsLoopSwitch() {
+            return shouldSwitchToLoopView && !switchedToLoopView && shouldPlayLoop();
+        }
+
+        private boolean shouldPlayLoop() {
+            return reactionsWindow != null || pressed || !allReactionsIsDefault;
+        }
+
         public void checkPlayLoopImage() {
             ImageReceiver imageReceiver = loopImageView.animatedEmojiDrawable != null ? loopImageView.animatedEmojiDrawable.getImageReceiver() : loopImageView.imageReceiver;
             if (imageReceiver != null && imageReceiver.getLottieAnimation() != null) {
-                if (reactionsWindow != null || pressed || !allReactionsIsDefault) {
+                if (shouldPlayLoop()) {
                     imageReceiver.getLottieAnimation().start();
                 } else {
                     if (imageReceiver.getLottieAnimation().getCurrentFrame() <= 2) {
