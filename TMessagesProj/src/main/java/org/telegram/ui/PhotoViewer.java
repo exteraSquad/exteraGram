@@ -7879,7 +7879,27 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         videoAvatarTooltip.setTextColor(0xff8c8c8c);
         containerView.addView(videoAvatarTooltip, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.BOTTOM, 0, 8, 0, 0));
 
-        pickerViewSendButton = new ChatActivityEnterView.SendButton(parentActivity, R.drawable.send_extera_24, resourcesProvider) {
+        pickerViewSendButton = new ChatActivityEnterView.SendButton(parentActivity, R.drawable.send_extera_24, new Theme.ResourcesProvider() {
+            @Override
+            public int getColor(int key) {
+                return getThemedColor(key);
+            }
+
+            @Override
+            public boolean isMonet() {
+                return Theme.isCurrentThemeMonet(PhotoViewer.this.resourcesProvider);
+            }
+
+            @Override
+            public boolean isDark() {
+                return PhotoViewer.this.resourcesProvider != null ? PhotoViewer.this.resourcesProvider.isDark() : Theme.isCurrentThemeDark();
+            }
+
+            @Override
+            public boolean isCompactMode() {
+                return PhotoViewer.this.resourcesProvider != null ? PhotoViewer.this.resourcesProvider.isCompactMode() : SharedConfig.compactMode;
+            }
+        }) {
             @Override
             public boolean isOpen() {
                 return true;
