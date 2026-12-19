@@ -28060,13 +28060,7 @@ public class ChatActivity extends BaseFragment implements
                     cellMessageObject.messageOwner.summaryText = messageObject.messageOwner.summaryText;
                     cellMessageObject.messageOwner.translatedSummaryText = messageObject.messageOwner.translatedSummaryText;
                     cellMessageObject.messageOwner.translatedSummaryLanguage = messageObject.messageOwner.translatedSummaryLanguage;
-                    if (cellMessageObject.updateTranslation(false) || cell.isTranslationOutOfSync()) {
-                        update = true;
-                        ArrayList<Integer> dependentMessages = replyMessageOwners.get(cellMessageObject.getId());
-                        if (dependentMessages != null) {
-                            updateMessagesReplyTranslation(dependentMessages, messageObject);
-                        }
-                    }
+                    update = cellMessageObject.updateTranslation(false) || cell.isTranslationOutOfSync();
                 }
                 MessageObject.GroupedMessages group = groupedMessagesMap.get(messageObject.getGroupId());
                 if (group != null && !groupChecked.contains(group.groupId)) {
@@ -28106,33 +28100,6 @@ public class ChatActivity extends BaseFragment implements
                     } else {
                         chatAdapter.updateRowAtPosition(chatListView.getChildAdapterPosition(child));
                     }
-                    updated = true;
-                }
-            }
-        }
-        return updated;
-    }
-
-
-    private boolean updateMessagesReplyTranslation(ArrayList<Integer> messageIds, MessageObject translatedReplyMessageObject) {
-        boolean updated = false;
-        for (int i = 0; i < chatListView.getChildCount(); ++i) {
-            View child = chatListView.getChildAt(i);
-            if (child instanceof ChatMessageCell) {
-                ChatMessageCell cell = (ChatMessageCell) child;
-                MessageObject cellMessageObject = cell.getMessageObject();
-                boolean update = false;
-                if (cellMessageObject != null && messageIds.contains(cellMessageObject.getId()) && cellMessageObject.replyMessageObject != null && cellMessageObject.replyMessageObject.getId() == translatedReplyMessageObject.getId()) {
-                    cellMessageObject.replyMessageObject.messageOwner.translatedText = translatedReplyMessageObject.messageOwner.translatedText;
-                    cellMessageObject.replyMessageObject.messageOwner.translatedToLanguage = translatedReplyMessageObject.messageOwner.translatedToLanguage;
-                    if (cellMessageObject.replyMessageObject.updateTranslation(false, getTranslateDialogId()) || cell.isReplyTranslationOutOfSync()) {
-                        update = true;
-                    }
-                }
-                if (update) {
-                    cellMessageObject.forceUpdate = true;
-                    cell.setMessageObject(cellMessageObject, cell.getCurrentMessagesGroup(), cell.isPinnedBottom(), cell.isPinnedTop(), cell.isFirstInChat(), cell.isLastInChatList());
-                    chatAdapter.updateRowAtPosition(chatListView.getChildAdapterPosition(child));
                     updated = true;
                 }
             }

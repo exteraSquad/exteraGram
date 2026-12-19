@@ -3859,6 +3859,7 @@ public class MessageObject {
 
     public boolean translated = false;
     public boolean summarized = false;
+    public TLObject displayedTranslation;
     public int translationRevision;
     public boolean updateTranslation(boolean force) {
         return updateTranslation(force, FeedTranslationHelper.getDialogIdForMessage(this));
@@ -3884,11 +3885,12 @@ public class MessageObject {
             !FeedTranslationHelper.isMessageTranslationSkipped(translateController, this, translateDialogId) &&
             TextUtils.equals(translateController.getDialogTranslateTo(translateDialogId), messageOwner.translatedSummaryLanguage)
         ) {
-            if (summarized && translated) {
+            if (summarized && translated && displayedTranslation == summarizeTranslatedText) {
                 return replyUpdated || false;
             }
             summarized = true;
             translated = true;
+            displayedTranslation = summarizeTranslatedText;
             translationRevision++;
             applyNewText(summarizeTranslatedText.text);
             generateCaption();
@@ -3899,11 +3901,12 @@ public class MessageObject {
             TranslateController.isSummarizable(this) &&
             summarizedText != null
         ) {
-            if (summarized && !translated) {
+            if (summarized && !translated && displayedTranslation == summarizedText) {
                 return replyUpdated || false;
             }
             summarized = true;
             translated = false;
+            displayedTranslation = summarizedText;
             translationRevision++;
             applyNewText(summarizedText.text);
             generateCaption();
@@ -3918,9 +3921,12 @@ public class MessageObject {
             TextUtils.equals(translateController.getDialogTranslateTo(translateDialogId), messageOwner.translatedToLanguage)
         ) {
             if (messageOwner.translatedText != null && messageOwner.translatedText == translateController.newsTranslationText(messageOwner)) android.util.Log.d("NEWSTR", "show " + getDialogId() + "_" + getId() + " translated=" + translated + " type=" + type + " obj=" + System.identityHashCode(this));
-            if (translated && !summarized) {
-                return replyUpdated || false;
+            TLObject result = translatedText != null ? translatedText :
+                    messageOwner.translatedPoll != null ? messageOwner.translatedPoll : messageOwner.translatedRichMessage;
+            if (translated && !summarized && displayedTranslation == result) {
+                return replyUpdated;
             }
+            displayedTranslation = result;
             translated = true;
             summarized = false;
             translationRevision++;
@@ -3934,6 +3940,7 @@ public class MessageObject {
         } else if (messageOwner != null && (force || translated || summarized)) {
             translated = false;
             summarized = false;
+            displayedTranslation = null;
             translationRevision++;
             if (type == TYPE_ARTICLE) {
                 generateLayout(null);
@@ -3961,6 +3968,7 @@ public class MessageObject {
             final boolean wasTranslated = translated || summarized;
             translated = false;
             summarized = false;
+            displayedTranslation = null;
             applyNewText(messageOwner.message);
             if (wasTranslated) {
                 updateTranslation(false);
@@ -3998,6 +4006,7 @@ public class MessageObject {
         if (translated || summarized) {
             translationRevision++;
         }
+        displayedTranslation = null;
         translated = false;
         summarized = false;
         applyNewText(messageOwner.message);
@@ -7925,9 +7934,8 @@ public class MessageObject {
         );
     }
 
-    private boolean captionTranslated;
+    private TLRPC.TL_textWithEntities captionTranslation;
     private boolean captionLinksHidden;
-    private boolean captionSummarized;
 
     public void generateExplanation() {
         if (type != TYPE_POLL) {
@@ -7956,13 +7964,21 @@ public class MessageObject {
     public void generateCaption() {
         if (isRoundVideo()) return;
         final boolean hideLinks = shouldHideLinks();
-        if (caption != null &&
-            (translated && (messageOwner.translatedText != null || summarized && messageOwner.translatedSummaryText != null)) == captionTranslated &&
-            summarized == captionSummarized &&
-            hideLinks == captionLinksHidden
-        ) {
+        TLRPC.TL_textWithEntities translation = null;
+        if (summarized && translated && messageOwner.translatedSummaryText != null) {
+            translation = messageOwner.translatedSummaryText;
+        } else if (summarized && messageOwner.summaryText != null) {
+            translation = messageOwner.summaryText;
+        } else if (translated) {
+            translation = messageOwner.translatedText;
+        }
+        if (caption != null && translation == captionTranslation && hideLinks == captionLinksHidden) {
             return;
         }
+        if (translation != captionTranslation) {
+            caption = null;
+        }
+        captionTranslation = translation;
         captionLinksHidden = hideLinks;
         String text = messageOwner.message;
         ArrayList<TLRPC.MessageEntity> entities = messageOwner.entities;
@@ -7979,24 +7995,9 @@ public class MessageObject {
         } else if (hasExtendedMedia()) {
             text = messageOwner.message = messageOwner.media.description;
         }
-        if (messageOwner.translatedSummaryText != null && summarized && translated) {
-            captionSummarized = true;
-            captionTranslated = true;
-            text = messageOwner.translatedSummaryText.text;
-            entities = messageOwner.translatedSummaryText.entities;
-        } else if (messageOwner.summaryText != null && summarized) {
-            captionSummarized = true;
-            captionTranslated = false;
-            text = messageOwner.summaryText.text;
-            entities = messageOwner.summaryText.entities;
-        } else if (messageOwner.translatedText != null && translated) {
-            captionSummarized = false;
-            captionTranslated = true;
-            text = messageOwner.translatedText.text;
-            entities = messageOwner.translatedText.entities;
-        } else {
-            captionSummarized = false;
-            captionTranslated = false;
+        if (translation != null) {
+            text = translation.text;
+            entities = translation.entities;
         }
         if (!isMediaEmpty() && !(getMedia(messageOwner) instanceof TLRPC.TL_messageMediaGame) && !TextUtils.isEmpty(text)) {
             caption = Emoji.replaceEmoji(text, Theme.chat_msgTextPaint.getFontMetricsInt(), false);
