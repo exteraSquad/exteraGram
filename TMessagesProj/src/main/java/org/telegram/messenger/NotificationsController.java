@@ -77,6 +77,7 @@ import org.telegram.messenger.utils.tlutils.TLKeyboardHelper;
 import org.telegram.messenger.utils.tlutils.TlUtils;
 import org.telegram.messenger.voip.VoIPGroupNotification;
 import org.telegram.tgnet.ConnectionsManager;
+import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_account;
 import org.telegram.tgnet.tl.TL_keyboard;
@@ -5592,88 +5593,190 @@ public class NotificationsController extends BaseController implements Notificat
                     if (!DialogObject.isEncryptedDialog(dialogId)) {
                         boolean setPhoto = false;
                         if (preview[0] && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && !((ActivityManager) ApplicationLoader.applicationContext.getSystemService(Context.ACTIVITY_SERVICE)).isLowRamDevice()) {
-                            if (!waitingForPasscode && !messageObject.isSecretMedia() && (messageObject.type == MessageObject.TYPE_PHOTO || messageObject.isSticker())) {
-                                File attach = getFileLoader().getPathToMessage(messageObject.messageOwner);
-                                File blurredAttach;
-                                if (attach.exists() && messageObject.hasMediaSpoilers()) {
-                                    blurredAttach = new File(attach.getParentFile(), attach.getName() + ".blur.jpg");
-                                    if (!blurredAttach.exists()) {
-                                        try {
-                                            Bitmap bitmap = BitmapFactory.decodeFile(attach.getAbsolutePath());
-
-                                            Bitmap blurBitmap = Utilities.stackBlurBitmapMax(bitmap);
-                                            bitmap.recycle();
-
-                                            Bitmap scaledBitmap = Bitmap.createScaledBitmap(blurBitmap, bitmap.getWidth(), bitmap.getHeight(), true);
-                                            Utilities.stackBlurBitmap(scaledBitmap, 5);
-                                            blurBitmap.recycle();
-
-                                            Canvas canvas = new Canvas(scaledBitmap);
-                                            int sColor = Color.WHITE;
-                                            mediaSpoilerEffect.setColor(ColorUtils.setAlphaComponent(sColor, (int) (Color.alpha(sColor) * 0.325f)));
-                                            mediaSpoilerEffect.setBounds(0, 0, scaledBitmap.getWidth(), scaledBitmap.getHeight());
-                                            mediaSpoilerEffect.draw(canvas);
-
-                                            FileOutputStream fos = new FileOutputStream(blurredAttach);
-                                            scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 100, fos);
-                                            fos.close();
-
-                                            scaledBitmap.recycle();
-
-                                            attach = blurredAttach;
-                                        } catch (Exception e) {
-                                            FileLog.e(e);
+                            boolean isStaticSticker = messageObject.isSticker() && !messageObject.isVideoSticker();
+                            boolean isAnimatedOrVideoSticker = messageObject.isVideoSticker() || (messageObject.isAnimatedSticker() && !messageObject.isDice());
+                            boolean isVideoOrGif = !messageObject.isWebpage() && (messageObject.type == MessageObject.TYPE_GIF || messageObject.type == MessageObject.TYPE_VIDEO || messageObject.type == MessageObject.TYPE_ROUND_VIDEO);
+                            if (!waitingForPasscode && !messageObject.isSecretMedia() && (messageObject.type == MessageObject.TYPE_PHOTO || isStaticSticker || isAnimatedOrVideoSticker || isVideoOrGif)) {
+                                File attach = null;
+                                File tempThumb = null;
+                                String mimeType = "image/jpeg";
+                                if (messageObject.type == MessageObject.TYPE_PHOTO) {
+                                    attach = getFileLoader().getPathToMessage(messageObject.messageOwner);
+                                } else if (isStaticSticker) {
+                                    mimeType = "image/webp";
+                                    attach = getFileLoader().getPathToMessage(messageObject.messageOwner);
+                                    TLRPC.Document document = messageObject.getDocument();
+                                    if (!attach.exists() && document != null) {
+                                        File cacheAttach = getFileLoader().getPathToAttach(document, true);
+                                        if (cacheAttach.exists()) {
+                                            attach = cacheAttach;
+                                        } else if (!TextUtils.isEmpty(attach.getName()) && !getFileLoader().isLoadingFile(attach.getName())) {
+                                            getFileLoader().loadFile(document, messageObject, FileLoader.PRIORITY_HIGH, 0);
                                         }
                                     }
                                 } else {
-                                    blurredAttach = null;
-                                }
-                                NotificationCompat.MessagingStyle.Message msg = new NotificationCompat.MessagingStyle.Message(message, ((long) messageObject.messageOwner.date) * 1000L, person);
-                                String mimeType = messageObject.isSticker() ? "image/webp" : "image/jpeg";
-                                Uri uri;
-                                if (attach.exists()) {
-                                    try {
-                                        uri = FileProvider.getUriForFile(ApplicationLoader.applicationContext, ApplicationLoader.getApplicationId() + ".provider", attach);
-                                    } catch (Exception e) {
-                                        FileLog.e(e);
-                                        uri = null;
-                                    }
-                                } else if (getFileLoader().isLoadingFile(attach.getName())) {
-                                    Uri.Builder _uri = new Uri.Builder()
-                                            .scheme("content")
-                                            .authority(NotificationImageProvider.getAuthority())
-                                            .appendPath("msg_media_raw")
-                                            .appendPath(currentAccount + "")
-                                            .appendPath(attach.getName())
-                                            .appendQueryParameter("final_path", attach.getAbsolutePath());
-                                    uri = _uri.build();
-                                } else {
-                                    uri = null;
-                                }
-                                if (uri != null) {
-                                    msg.setData(mimeType, uri);
-                                    messagingStyle.addMessage(msg);
-                                    Uri uriFinal = uri;
-                                    ApplicationLoader.applicationContext.grantUriPermission("com.android.systemui", uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                                    AndroidUtilities.runOnUIThread(() -> {
-                                        try {
-                                            ApplicationLoader.applicationContext.revokeUriPermission(uriFinal, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                                        } catch (Exception e) {
-                                            FileLog.e(e);
-                                        }
-                                        try {
-                                            if (blurredAttach != null) {
-                                                blurredAttach.delete();
+                                    String thumbExt = isAnimatedOrVideoSticker ? "webp" : null;
+                                    mimeType = isAnimatedOrVideoSticker ? "image/webp" : "image/jpeg";
+                                    ArrayList<TLRPC.PhotoSize> thumbs = messageObject.photoThumbs;
+                                    TLObject thumbObject = messageObject.photoThumbsObject;
+                                    TLRPC.PhotoSize thumb = FileLoader.getClosestPhotoSizeWithSize(thumbs, 320, false, null, true);
+                                    if (thumb instanceof TLRPC.TL_photoCachedSize && thumb.bytes != null && thumb.bytes.length > 0 && thumb.location != null && !(thumb.location instanceof TLRPC.TL_fileLocationUnavailable)) {
+                                        attach = getFileLoader().getPathToAttach(thumb, thumbExt, true);
+                                        if (!attach.exists() && attach.getParentFile() != null) {
+                                            try (FileOutputStream fos = new FileOutputStream(attach)) {
+                                                fos.write(thumb.bytes);
+                                            } catch (Exception e) {
+                                                attach.delete();
+                                                FileLog.e(e);
                                             }
-                                        } catch (Exception e) {
-                                            FileLog.e(e);
                                         }
-                                    }, 20_000);
-
-                                    if (!TextUtils.isEmpty(messageObject.caption)) {
-                                        messagingStyle.addMessage(messageObject.caption, ((long) messageObject.messageOwner.date) * 1000, person);
+                                    } else if (thumb != null && thumbObject != null && thumb.location != null && !(thumb.location instanceof TLRPC.TL_fileLocationUnavailable)) {
+                                        attach = getFileLoader().getPathToAttach(thumb, thumbExt, true);
+                                        if (!attach.exists() && !isAnimatedOrVideoSticker) {
+                                            File imageAttach = getFileLoader().getPathToAttach(thumb, thumbExt, false);
+                                            if (imageAttach.exists()) {
+                                                attach = imageAttach;
+                                            }
+                                        }
+                                        if (!attach.exists() && !TextUtils.isEmpty(attach.getName()) && !getFileLoader().isLoadingFile(attach.getName())) {
+                                            ImageLocation thumbLocation = ImageLocation.getForObject(thumb, thumbObject);
+                                            if (thumbLocation != null && thumbLocation.location != null) {
+                                                getFileLoader().loadFile(thumbLocation, messageObject, thumbExt, FileLoader.PRIORITY_HIGH, 1);
+                                            }
+                                        }
+                                    } else {
+                                        TLRPC.TL_photoStrippedSize stripped = FileLoader.getStrippedPhotoSize(thumbs);
+                                        if (stripped != null && stripped.bytes != null && stripped.bytes.length > 0) {
+                                            File cacheDir = FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE);
+                                            if (cacheDir != null) {
+                                                Bitmap bitmap = null;
+                                                try {
+                                                    bitmap = ImageLoader.getStrippedPhotoBitmap(stripped.bytes, messageObject.isRoundVideo() ? "br" : "b");
+                                                    if (bitmap != null) {
+                                                        File strippedFile = new File(cacheDir, "notif_thumb_" + messageObject.getDialogId() + "_" + messageObject.getId() + ".jpg");
+                                                        boolean saved;
+                                                        try (FileOutputStream fos = new FileOutputStream(strippedFile)) {
+                                                            saved = bitmap.compress(Bitmap.CompressFormat.JPEG, 90, fos);
+                                                        }
+                                                        if (saved) {
+                                                            attach = strippedFile;
+                                                            tempThumb = strippedFile;
+                                                            mimeType = "image/jpeg";
+                                                        } else {
+                                                            strippedFile.delete();
+                                                        }
+                                                    }
+                                                } catch (Exception e) {
+                                                    FileLog.e(e);
+                                                } finally {
+                                                    if (bitmap != null) {
+                                                        bitmap.recycle();
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
-                                    setPhoto = true;
+                                }
+                                if (attach != null) {
+                                    final File blurredAttach;
+                                    if (attach.exists() && messageObject.hasMediaSpoilers()) {
+                                        blurredAttach = new File(attach.getParentFile(), attach.getName() + ".blur.jpg");
+                                        if (!blurredAttach.exists()) {
+                                            try {
+                                                Bitmap bitmap = BitmapFactory.decodeFile(attach.getAbsolutePath());
+                                                if (bitmap != null) {
+                                                    int w = bitmap.getWidth();
+                                                    int h = bitmap.getHeight();
+                                                    Bitmap blurBitmap = Utilities.stackBlurBitmapMax(bitmap);
+                                                    bitmap.recycle();
+
+                                                    Bitmap scaledBitmap = Bitmap.createScaledBitmap(blurBitmap, w, h, true);
+                                                    Utilities.stackBlurBitmap(scaledBitmap, 5);
+                                                    if (scaledBitmap != blurBitmap) {
+                                                        blurBitmap.recycle();
+                                                    }
+
+                                                    Canvas canvas = new Canvas(scaledBitmap);
+                                                    int sColor = Color.WHITE;
+                                                    mediaSpoilerEffect.setColor(ColorUtils.setAlphaComponent(sColor, (int) (Color.alpha(sColor) * 0.325f)));
+                                                    mediaSpoilerEffect.setBounds(0, 0, scaledBitmap.getWidth(), scaledBitmap.getHeight());
+                                                    mediaSpoilerEffect.draw(canvas);
+
+                                                    try (FileOutputStream fos = new FileOutputStream(blurredAttach)) {
+                                                        scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 100, fos);
+                                                    }
+
+                                                    scaledBitmap.recycle();
+                                                }
+                                            } catch (Exception e) {
+                                                FileLog.e(e);
+                                            }
+                                        }
+                                        if (blurredAttach.exists()) {
+                                            attach = blurredAttach;
+                                            mimeType = "image/jpeg";
+                                        } else {
+                                            attach = null;
+                                        }
+                                    } else {
+                                        blurredAttach = null;
+                                    }
+                                    if (attach != null) {
+                                        NotificationCompat.MessagingStyle.Message msg = new NotificationCompat.MessagingStyle.Message(message, ((long) messageObject.messageOwner.date) * 1000L, person);
+                                        Uri uri;
+                                        if (attach.exists()) {
+                                            try {
+                                                uri = FileProvider.getUriForFile(ApplicationLoader.applicationContext, ApplicationLoader.getApplicationId() + ".provider", attach);
+                                            } catch (Exception e) {
+                                                FileLog.e(e);
+                                                uri = null;
+                                            }
+                                        } else if (!messageObject.hasMediaSpoilers() && !TextUtils.isEmpty(attach.getName()) && getFileLoader().isLoadingFile(attach.getName())) {
+                                            Uri.Builder _uri = new Uri.Builder()
+                                                    .scheme("content")
+                                                    .authority(NotificationImageProvider.getAuthority())
+                                                    .appendPath("msg_media_raw")
+                                                    .appendPath(currentAccount + "")
+                                                    .appendPath(attach.getName())
+                                                    .appendQueryParameter("final_path", attach.getAbsolutePath());
+                                            uri = _uri.build();
+                                        } else {
+                                            uri = null;
+                                        }
+                                        if (uri != null) {
+                                            msg.setData(mimeType, uri);
+                                            messagingStyle.addMessage(msg);
+                                            Uri uriFinal = uri;
+                                            File tempThumbFinal = tempThumb;
+                                            ApplicationLoader.applicationContext.grantUriPermission("com.android.systemui", uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                                            AndroidUtilities.runOnUIThread(() -> {
+                                                try {
+                                                    ApplicationLoader.applicationContext.revokeUriPermission(uriFinal, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                                                } catch (Exception e) {
+                                                    FileLog.e(e);
+                                                }
+                                                try {
+                                                    if (blurredAttach != null) {
+                                                        blurredAttach.delete();
+                                                    }
+                                                    if (tempThumbFinal != null) {
+                                                        tempThumbFinal.delete();
+                                                    }
+                                                } catch (Exception e) {
+                                                    FileLog.e(e);
+                                                }
+                                            }, 20_000);
+
+                                            if (!TextUtils.isEmpty(messageObject.caption)) {
+                                                messagingStyle.addMessage(messageObject.caption, ((long) messageObject.messageOwner.date) * 1000, person);
+                                            }
+                                            setPhoto = true;
+                                        } else if (tempThumb != null) {
+                                            tempThumb.delete();
+                                        }
+                                    } else if (tempThumb != null) {
+                                        tempThumb.delete();
+                                    }
                                 }
                             }
                         }
