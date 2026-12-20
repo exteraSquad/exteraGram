@@ -7485,6 +7485,7 @@ public class Theme {
                 file = getAssetFile(assetName);
             }
             stream = new FileInputStream(file);
+            final long fileSize = stream.getChannel().size();
             int idx;
             int read;
             boolean finished = false;
@@ -7492,12 +7493,17 @@ public class Theme {
             HashMap<String, String> monetReferences = null;
             int wallpaperFileOffset = -1;
             while ((read = stream.read(bytes)) != -1) {
+                final boolean lastChunk = currentPosition + read == fileSize;
                 int previousPosition = currentPosition;
                 int start = 0;
                 for (int a = 0; a < read; a++) {
-                    if (bytes[a] == '\n') {
+                    if (bytes[a] == '\n' || lastChunk && a == read - 1) {
                         int len = a - start + 1;
-                        String line = new String(bytes, start, len - 1);
+                        int lineLen = bytes[a] == '\n' ? len - 1 : len;
+                        if (lineLen > 0 && bytes[start + lineLen - 1] == '\r') {
+                            lineLen--;
+                        }
+                        String line = new String(bytes, start, lineLen);
                         if (line.startsWith("WLS=")) {
                             if (wallpaperLink != null && wallpaperLink.length > 0) {
                                 wallpaperLink[0] = line.substring(4);
