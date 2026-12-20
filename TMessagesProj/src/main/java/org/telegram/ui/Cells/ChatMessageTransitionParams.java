@@ -844,7 +844,8 @@ public class ChatMessageTransitionParams {
             animateFactCheckHeightFrom = lastDrawingFactCheckHeight;
             changed = true;
         }
-        if (lastDrawingFactCheckExpanded != (cell.getPrimaryMessageObject() != null && cell.getPrimaryMessageObject().factCheckExpanded)) {
+        final MessageObject primaryMessage = cell.getPrimaryMessageObject();
+        if (lastDrawingFactCheckExpanded != (primaryMessage != null && primaryMessage.factCheckExpanded)) {
             animateFactCheckExpanded = true;
             changed = true;
         }
@@ -857,7 +858,7 @@ public class ChatMessageTransitionParams {
             changed = true;
         }
 
-        if (!MessageObject.expandedQuotesEquals(lastDrawingExpandedQuotes, cell.currentMessageObject != null ? cell.currentMessageObject.expandedQuotes : null)) {
+        if (!MessageObject.expandedQuotesEquals(lastDrawingExpandedQuotes, primaryMessage != null ? primaryMessage.expandedQuotes : null)) {
             animateExpandedQuotes = true;
             animateExpandedQuotesFrom = lastDrawingExpandedQuotes;
             changed = true;
