@@ -88,6 +88,7 @@ public class FontUtils {
     private static volatile boolean vendorSansResolved;
     private static Typeface vendorSans;
     private static Typeface vendorSansMedium;
+    private static SystemTypefaces systemTypefaces;
     private static boolean systemFallbackChecked;
     private static boolean systemFallbackRegistered;
     private static volatile Typeface systemPreviewRegular;
@@ -608,7 +609,13 @@ public class FontUtils {
         }
         mediumWeightSupported = null;
         italicSupported = null;
+        if (system) {
+            restoreSystemTypefaces();
+        }
         Typeface regular = resolvePending(AndroidUtilities.regular());
+        if (system && vendorSans == null) {
+            return;
+        }
         Typeface medium = resolvePending(AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM));
         if (regular == null || medium == null) {
             return;
@@ -626,36 +633,105 @@ public class FontUtils {
             italic = resolvePending(AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_ITALIC));
             boldItalic = resolvePending(AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM_ITALIC));
         }
-        try {
-            Method setDefault;
+        applyTypefaces(regular, medium, bold, italic, boldItalic, system);
+    }
+
+    private static final class SystemTypefaces {
+        final Method setDefault;
+        final Typeface defaultTypeface;
+        final Typeface regular = resolvePending(Typeface.DEFAULT);
+        final Typeface bold = resolvePending(Typeface.DEFAULT_BOLD);
+        final Typeface sans = resolvePending(Typeface.SANS_SERIF);
+        final boolean defaultWasOplus = isOplusSystemTypeface(Typeface.DEFAULT);
+        final boolean boldWasOplus = isOplusSystemTypeface(Typeface.DEFAULT_BOLD);
+        final boolean sansWasOplus = isOplusSystemTypeface(Typeface.SANS_SERIF);
+        final Field defaultsField;
+        final Typeface[] defaults;
+        final Typeface sansFamily;
+        final boolean sansFamilyWasOplus;
+        final Typeface mediumFamily;
+
+        SystemTypefaces() throws ReflectiveOperationException {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 setDefault = HiddenApiBypass.getDeclaredMethod(Typeface.class, "setDefault", Typeface.class);
             } else {
                 setDefault = Typeface.class.getDeclaredMethod("setDefault", Typeface.class);
             }
             setDefault.setAccessible(true);
-            setDefault.invoke(null, regular);
-        } catch (Throwable e) {
-            FileLog.e(e);
-            return;
+            Typeface originalDefault = Typeface.DEFAULT;
+            Field field = findStaticField(Typeface.class, "sDefaultTypeface");
+            if (field != null) {
+                try {
+                    originalDefault = (Typeface) field.get(null);
+                } catch (ReflectiveOperationException | SecurityException ignored) {
+                }
+            }
+            defaultTypeface = originalDefault;
+            Field sDefaultsField = null;
+            try {
+                sDefaultsField = Typeface.class.getDeclaredField("sDefaults");
+                sDefaultsField.setAccessible(true);
+            } catch (ReflectiveOperationException | SecurityException ignored) {
+                sDefaultsField = findStaticField(Typeface.class, "sDefaults");
+            }
+            Typeface[] originalDefaults = null;
+            if (sDefaultsField != null) {
+                try {
+                    originalDefaults = (Typeface[]) sDefaultsField.get(null);
+                } catch (ReflectiveOperationException | SecurityException ignored) {
+                    sDefaultsField = null;
+                }
+            }
+            defaultsField = sDefaultsField;
+            defaults = originalDefaults;
+            Map<String, Typeface> families = getSystemFamilies();
+            Typeface systemSans = families.get(SANS_SERIF);
+            sansFamily = resolvePending(systemSans);
+            sansFamilyWasOplus = isOplusSystemTypeface(systemSans);
+            mediumFamily = families.get(SANS_SERIF_MEDIUM);
         }
+    }
+
+    private static synchronized void applyTypefaces(Typeface regular, Typeface medium, Typeface bold, Typeface italic, Typeface boldItalic, boolean system) {
         try {
+            if (systemTypefaces == null) {
+                systemTypefaces = new SystemTypefaces();
+            }
+            systemTypefaces.setDefault.invoke(null, regular);
             Typeface defaultTypeface = setStaticTypeface("DEFAULT", regular);
             Typeface defaultBold = setStaticTypeface("DEFAULT_BOLD", bold);
             Typeface sansSerif = setStaticTypeface("SANS_SERIF", regular);
             setOplusSystemTypeface(defaultTypeface, system);
             setOplusSystemTypeface(defaultBold, system);
             setOplusSystemTypeface(sansSerif, system);
-            Field defaults = Typeface.class.getDeclaredField("sDefaults");
-            defaults.setAccessible(true);
-            defaults.set(null, new Typeface[]{defaultTypeface, defaultBold, italic, boldItalic});
-            Typeface systemSans = getSystemFamilies().get(SANS_SERIF);
-            if (!setPending(systemSans, regular)) {
-                putSystemFamily(SANS_SERIF, regular);
-            } else {
-                setOplusSystemTypeface(systemSans, system);
+            if (systemTypefaces.defaultsField != null) {
+                systemTypefaces.defaultsField.set(null, new Typeface[]{defaultTypeface, defaultBold, italic, boldItalic});
             }
-            putSystemFamily(SANS_SERIF_MEDIUM, medium);
+            setSansFamilies(regular, medium, system);
+        } catch (Throwable e) {
+            FileLog.e(e);
+            restoreSystemTypefaces();
+        }
+    }
+
+    private static synchronized void restoreSystemTypefaces() {
+        SystemTypefaces original = systemTypefaces;
+        if (original == null) {
+            return;
+        }
+        try {
+            Typeface defaultTypeface = setStaticTypeface("DEFAULT", original.regular);
+            Typeface defaultBold = setStaticTypeface("DEFAULT_BOLD", original.bold);
+            Typeface sansSerif = setStaticTypeface("SANS_SERIF", original.sans);
+            setOplusSystemTypeface(defaultTypeface, original.defaultWasOplus);
+            setOplusSystemTypeface(defaultBold, original.boldWasOplus);
+            setOplusSystemTypeface(sansSerif, original.sansWasOplus);
+            original.setDefault.invoke(null, original.defaultTypeface);
+            if (original.defaultsField != null && original.defaultsField.get(null) != original.defaults) {
+                original.defaultsField.set(null, original.defaults);
+            }
+            setSansFamilies(original.sansFamily, original.mediumFamily, original.sansFamilyWasOplus);
+            systemTypefaces = null;
         } catch (Throwable e) {
             FileLog.e(e);
         }
@@ -684,13 +760,26 @@ public class FontUtils {
         return (Map<String, Typeface>) fontMap.get(null);
     }
 
+    private static void setSansFamilies(Typeface regular, Typeface medium, boolean oplusSystem) throws ReflectiveOperationException {
+        Typeface systemSans = getSystemFamilies().get(SANS_SERIF);
+        if (!setPending(systemSans, regular)) {
+            putSystemFamily(SANS_SERIF, regular);
+        } else {
+            setOplusSystemTypeface(systemSans, oplusSystem);
+        }
+        putSystemFamily(SANS_SERIF_MEDIUM, medium);
+    }
+
     private static void putSystemFamily(String name, Typeface typeface) throws ReflectiveOperationException {
         Map<String, Typeface> families = getSystemFamilies();
+        if (families.get(name) == typeface) {
+            return;
+        }
         try {
-            families.put(name, typeface);
+            families.compute(name, (key, previous) -> typeface);
         } catch (UnsupportedOperationException e) {
             families = new HashMap<>(families);
-            families.put(name, typeface);
+            families.compute(name, (key, previous) -> typeface);
             Field fontMap = Typeface.class.getDeclaredField("sSystemFontMap");
             fontMap.setAccessible(true);
             fontMap.set(null, families);
@@ -701,6 +790,9 @@ public class FontUtils {
         Field field = Typeface.class.getDeclaredField(name);
         Typeface current = (Typeface) field.get(null);
         if (setPending(current, typeface)) {
+            return current;
+        }
+        if (current == typeface) {
             return current;
         }
         field.setAccessible(true);
@@ -891,7 +983,7 @@ public class FontUtils {
         if (pending == null) {
             return false;
         }
-        pending.set(typeface);
+        pending.set(placeholder == typeface ? null : typeface);
         return true;
     }
 }
