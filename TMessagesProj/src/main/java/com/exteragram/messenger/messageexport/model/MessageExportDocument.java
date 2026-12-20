@@ -18,6 +18,7 @@ import android.util.SparseArray;
 
 import androidx.collection.LongSparseArray;
 
+import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.utils.chats.MessageCopyUtils;
 import com.exteragram.messenger.utils.chats.WidePosts;
 
@@ -266,7 +267,7 @@ public final class MessageExportDocument {
             long groupId = message.getGroupId();
             boolean continuesGroup = current != null && groupId != 0 && current.group != null && current.group.groupId == groupId;
             if (previous == null || startOfDay(previous.messageOwner.date) != startOfDay(message.messageOwner.date)) {
-                if (!hiddenDays.contains(startOfDay(message.messageOwner.date))) {
+                if (ExteraConfig.getMessageExportTime() && !hiddenDays.contains(startOfDay(message.messageOwner.date))) {
                     Block date = new Block(BLOCK_DATE);
                     date.messages.add(getDateObject(message));
                     blocks.add(date);
