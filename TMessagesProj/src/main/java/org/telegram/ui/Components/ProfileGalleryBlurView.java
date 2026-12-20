@@ -504,7 +504,7 @@ public class ProfileGalleryBlurView extends View {
 
             float r = getBlurRadius();
             blurNode.setRenderEffect(RenderEffect.createBlendModeEffect(
-                    RenderEffect.createBlurEffect(r * 2f, r, Shader.TileMode.CLAMP),
+                    RenderEffect.createBlurEffect(r * 2f, r, Shader.TileMode.MIRROR),
                     RenderEffect.createShaderEffect(renderNodeAlphaGradient),
                     BlendMode.DST_IN
             ));
@@ -516,13 +516,15 @@ public class ProfileGalleryBlurView extends View {
         initRenderNode();
 
         float scale = getRenderNodeScale();
+        int nodeW = Math.max(1, (int) Math.ceil(width / scale));
+        float scaleX = width > 0 ? width / nodeW : scale;
         if (shouldRecord()) {
             if (listeners[0] != null) listeners[0].listenInvalidate(null);
             if (listeners[1] != null) listeners[1].listenInvalidate(null);
 
-            blurNode.setPosition(0, 0, (int) Math.ceil(width / scale), (int) Math.ceil((size + actionSize) / scale));
+            blurNode.setPosition(0, 0, nodeW, (int) Math.ceil((size + actionSize) / scale));
             RecordingCanvas recordingCanvas = blurNode.beginRecording();
-            recordingCanvas.scale(1f / scale, 1f / scale);
+            recordingCanvas.scale(1f / scaleX, 1f / scale);
 
             recordingCanvas.save();
             recordingCanvas.translate(-offset, 0);
@@ -541,7 +543,7 @@ public class ProfileGalleryBlurView extends View {
         }
 
         canvas.save();
-        canvas.scale(scale, scale);
+        canvas.scale(scaleX, scale);
         canvas.drawRenderNode(blurNode);
         canvas.restore();
     }
@@ -556,11 +558,44 @@ public class ProfileGalleryBlurView extends View {
             drawingView.draw(recordingCanvas);
             recordingCanvas.restore();
 
+            int w = drawingView.getMeasuredWidth();
+            ImageReceiver imageReceiver = null;
+            if (!view.isZooming() && drawingView instanceof BackupImageView) {
+                BackupImageView backupImageView = (BackupImageView) drawingView;
+                imageReceiver = backupImageView.getAnimatedEmojiDrawable() != null
+                        ? backupImageView.getAnimatedEmojiDrawable().getImageReceiver()
+                        : backupImageView.getImageReceiver();
+                if (imageReceiver != null && imageReceiver.getDrawable() == null) {
+                    imageReceiver = null;
+                }
+            }
+
             recordingCanvas.save();
+            recordingCanvas.clipRect(0f, size, w, size + actionSize + getRenderNodeScale());
             recordingCanvas.scale(1f, -1f);
             recordingCanvas.translate(0f, -h - size);
             recordingCanvas.scale(1f, getEdgeStretch(), 0, h);
-            drawingView.draw(recordingCanvas);
+            if (imageReceiver != null && w > 0 && h > 0) {
+                final float x = imageReceiver.getImageX();
+                final float y = imageReceiver.getImageY();
+                final float iw = imageReceiver.getImageWidth();
+                final float ih = imageReceiver.getImageHeight();
+                final int[] oldR = imageReceiver.getRoundRadius();
+                final int r0 = oldR[0], r1 = oldR[1], r2 = oldR[2], r3 = oldR[3];
+                final boolean hadRoundRadius = r0 != 0 || r1 != 0 || r2 != 0 || r3 != 0;
+                final float srcH = Math.max(w, h);
+                if (hadRoundRadius) {
+                    imageReceiver.setRoundRadius(0);
+                }
+                imageReceiver.setImageCoords(0, h - srcH, w, srcH);
+                imageReceiver.draw(recordingCanvas);
+                imageReceiver.setImageCoords(x, y, iw, ih);
+                if (hadRoundRadius) {
+                    imageReceiver.setRoundRadius(r0, r1, r2, r3);
+                }
+            } else {
+                drawingView.draw(recordingCanvas);
+            }
             recordingCanvas.restore();
         }
 
@@ -579,12 +614,14 @@ public class ProfileGalleryBlurView extends View {
         float croppedSize = size * fraction;
         float scaledSize = size * fraction * openingScale;
         float scale = getRenderNodeScale() * openingScale;
+        int nodeW = Math.max(1, (int) Math.ceil(width / scale));
+        float scaleX = width > 0 ? width / nodeW : scale;
         initRenderNode();
 
         if (shouldRecord()) {
-            blurNode.setPosition(0, 0, (int) Math.ceil(width / scale), (int) Math.ceil((croppedSize + actionSize) / scale));
+            blurNode.setPosition(0, 0, nodeW, (int) Math.ceil((croppedSize + actionSize) / scale));
             final RecordingCanvas recordingCanvas = blurNode.beginRecording();
-            recordingCanvas.scale(1f / scale, 1f / scale);
+            recordingCanvas.scale(1f / scaleX, 1f / scale);
 
             final ImageReceiver imageReceiver = avatarImageView.animatedEmojiDrawable != null
                     ? avatarImageView.animatedEmojiDrawable.getImageReceiver()
@@ -600,7 +637,7 @@ public class ProfileGalleryBlurView extends View {
         }
 
         canvas.translate(0f, -scaledSize);
-        canvas.scale(scale, scale);
+        canvas.scale(scaleX, scale);
         canvas.drawRenderNode(blurNode);
     }
 
