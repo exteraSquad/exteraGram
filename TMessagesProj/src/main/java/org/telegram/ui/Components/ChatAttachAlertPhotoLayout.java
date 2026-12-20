@@ -949,10 +949,11 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         layoutManager.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
             @Override
             public int getSpanSize(int position) {
-                if (position == adapter.itemsCount - 1 || (noGalleryPermissions || noCameraPermissions) && position == 0) {
+                final boolean cameraPermissionRow = adapter.hasCamera && noCameraPermissions;
+                if (position == adapter.itemsCount - 1 || (noGalleryPermissions || cameraPermissionRow) && position == 0) {
                     return layoutManager.getSpanCount();
                 }
-                if (noCameraPermissions) {
+                if (cameraPermissionRow) {
                     position--;
                 }
                 return itemSize + (position % itemsPerRow != itemsPerRow - 1 ? dp(GAP) : 0);
@@ -3379,12 +3380,13 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         if (cameraView != null) {
             cameraView.invalidateOutline();
         }
-        RecyclerView.ViewHolder holder = gridView.findViewHolderForAdapterPosition(itemsPerRow - 1);
+        final int gridStart = adapter.hasCamera && noCameraPermissions ? 1 : 0;
+        RecyclerView.ViewHolder holder = gridView.findViewHolderForAdapterPosition(gridStart + itemsPerRow - 1);
         if (holder != null) {
             holder.itemView.invalidateOutline();
         }
         if (!adapter.needCamera || !deviceHasGoodCamera || selectedAlbumEntry != galleryAlbumEntry || ExteraConfig.getHideCameraTile() || noCameraPermissions) {
-            holder = gridView.findViewHolderForAdapterPosition(0);
+            holder = gridView.findViewHolderForAdapterPosition(gridStart);
             if (holder != null) {
                 holder.itemView.invalidateOutline();
             }
@@ -4739,7 +4741,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         /** The cell's place in the grid: its photo position with the camera and avatar cells before it. */
         private int gridPositionOf(int photoPosition) {
             int position = photoPosition;
-            if (needCamera && selectedAlbumEntry == galleryAlbumEntry && (!ExteraConfig.getHideCameraTile() || noCameraPermissions)) {
+            if (hasCamera && !noCameraPermissions) {
                 position++;
             }
             if (showAvatarConstructor) {
