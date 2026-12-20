@@ -438,6 +438,9 @@ public class ChatScrimPopupContainerLayout extends LinearLayout {
 
     public void startGlassEnterAnimation() {
         if (popupWindowLayout != null) {
+            if (popupWindowLayout.getSwipeBack() != null) {
+                popupWindowLayout.getSwipeBack().deferForegroundResize();
+            }
             setClipToPadding(false);
             setClipChildren(false);
             popupWindowLayout.startGlassEnterAnimation(this::updateBottomViewPosition);
