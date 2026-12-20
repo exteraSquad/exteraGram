@@ -12,11 +12,13 @@ import android.view.View;
 import org.telegram.messenger.AndroidUtilities;
 
 public class StickerMakerBackgroundView extends View {
+    private final StickerMakerView stickerMakerView;
     private final Paint backgroundPaint = new Paint();
     private final Path path = new Path();
 
-    public StickerMakerBackgroundView(Context context) {
+    public StickerMakerBackgroundView(Context context, StickerMakerView stickerMakerView) {
         super(context);
+        this.stickerMakerView = stickerMakerView;
         backgroundPaint.setColor(Color.WHITE);
         backgroundPaint.setAlpha(40);
         setLayerType(LAYER_TYPE_HARDWARE, null);
@@ -31,7 +33,7 @@ public class StickerMakerBackgroundView extends View {
         canvas.save();
         AndroidUtilities.rectTmp.set(inset, inset, inset + width, inset + width);
         AndroidUtilities.rectTmp.offset(0, (height - AndroidUtilities.rectTmp.height()) / 2);
-        float rx = width / 7f;
+        float rx = stickerMakerView.getStickerCornerRadius(width);
         path.rewind();
         path.addRoundRect(AndroidUtilities.rectTmp, rx, rx, Path.Direction.CW);
         canvas.clipPath(path);

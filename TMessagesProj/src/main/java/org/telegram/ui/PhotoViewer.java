@@ -7646,7 +7646,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             closePhoto(true, false);
         });
 
-        stickerMakerBackgroundView = new StickerMakerBackgroundView(activityContext) {
+        stickerMakerView = new StickerMakerView(activityContext, resourcesProvider);
+        stickerMakerBackgroundView = new StickerMakerBackgroundView(activityContext, stickerMakerView) {
             @Override
             public void setAlpha(float alpha) {
                 super.setAlpha(alpha);
@@ -7655,8 +7656,6 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         };
         stickerMakerBackgroundView.setVisibility(View.GONE);
         containerView.addView(stickerMakerBackgroundView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.TOP | Gravity.LEFT, 0, 0, 0, 0));
-        stickerMakerView = new StickerMakerView(activityContext, resourcesProvider);
-
         stickerMakerView.setCurrentAccount(currentAccount);
         containerView.addView(stickerMakerView, containerView.indexOfChild(actionBar) - 1, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.TOP | Gravity.LEFT, 0, 0, 0, 0));
         cutOutBtn = new BlurButton();
@@ -16754,6 +16753,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         stickerMakerView.setStickerCornerRoundness(roundness);
         updateStickerRoundItemColorFilter();
         containerView.invalidate();
+        if (windowView != null) {
+            windowView.invalidate();
+        }
     }
 
     private void updateStickerRoundItemVisibility() {
