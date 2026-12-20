@@ -8,6 +8,8 @@
 
 package org.telegram.messenger;
 
+import com.exteragram.messenger.notifications.LiveTransferService;
+
 import android.annotation.SuppressLint;
 import android.content.ClipDescription;
 import android.content.Context;
@@ -7701,6 +7703,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         TLRPC.Message message = obj.messageOwner;
         boolean contains = uploadMessages.indexOfKey(message.id) >= 0;
         uploadMessages.put(message.id, message);
+        LiveTransferService.upload(currentAccount, obj);
         if (!contains && !MessageObject.isEphemeral(message)) {
             long did = MessageObject.getDialogId(message);
             uploadingMessagesIdDialogs.put(did, uploadingMessagesIdDialogs.get(did, 0) + 1);

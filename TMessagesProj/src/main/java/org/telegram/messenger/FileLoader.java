@@ -8,6 +8,8 @@
 
 package org.telegram.messenger;
 
+import com.exteragram.messenger.notifications.LiveTransferService;
+
 import android.text.TextUtils;
 import android.util.SparseArray;
 
@@ -26,6 +28,7 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedList;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.regex.Matcher;
@@ -212,6 +215,8 @@ public class FileLoader extends BaseController {
     private final LinkedList<FileUploadOperation> uploadSmallOperationQueue = new LinkedList<>();
     private final ConcurrentHashMap<String, FileUploadOperation> uploadOperationPaths = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, FileUploadOperation> uploadOperationPathsEnc = new ConcurrentHashMap<>();
+    private final Set<String> uploadOperationPathsUI = ConcurrentHashMap.newKeySet();
+    private final Set<String> uploadOperationPathsEncUI = ConcurrentHashMap.newKeySet();
     private int currentUploadOperationsCount = 0;
     private int currentUploadSmallOperationsCount = 0;
 
@@ -351,6 +356,7 @@ public class FileLoader extends BaseController {
         if (location == null) {
             return;
         }
+        (enc ? uploadOperationPathsEncUI : uploadOperationPathsUI).remove(location);
         fileLoaderQueue.postRunnable(() -> {
             FileUploadOperation operation;
             if (!enc) {
@@ -407,6 +413,7 @@ public class FileLoader extends BaseController {
         if (location == null) {
             return;
         }
+        (encrypted ? uploadOperationPathsEncUI : uploadOperationPathsUI).add(location);
         fileLoaderQueue.postRunnable(() -> {
             if (encrypted) {
                 if (uploadOperationPathsEnc.containsKey(location)) {
@@ -443,8 +450,10 @@ public class FileLoader extends BaseController {
                     fileLoaderQueue.postRunnable(() -> {
                         if (encrypted) {
                             uploadOperationPathsEnc.remove(location);
+                            uploadOperationPathsEncUI.remove(location);
                         } else {
                             uploadOperationPaths.remove(location);
+                            uploadOperationPathsUI.remove(location);
                         }
                         if (small) {
                             currentUploadSmallOperationsCount--;
@@ -476,8 +485,10 @@ public class FileLoader extends BaseController {
                     fileLoaderQueue.postRunnable(() -> {
                         if (encrypted) {
                             uploadOperationPathsEnc.remove(location);
+                            uploadOperationPathsEncUI.remove(location);
                         } else {
                             uploadOperationPaths.remove(location);
+                            uploadOperationPathsUI.remove(location);
                         }
                         if (delegate != null) {
                             delegate.fileDidFailedUpload(location, encrypted);
@@ -744,6 +755,10 @@ public class FileLoader extends BaseController {
         return false;
     }
 
+    public boolean isUploadingFile(String path, boolean encrypted) {
+        return path != null && (encrypted ? uploadOperationPathsEncUI : uploadOperationPathsUI).contains(path);
+    }
+
     public boolean isLoadingFile(final String fileName) {
         return fileName != null && loadOperationPathsUI.containsKey(fileName);
     }
@@ -877,6 +892,9 @@ public class FileLoader extends BaseController {
 
         if (document != null && parentObject instanceof MessageObject && ((MessageObject) parentObject).putInDownloadsStore && !((MessageObject) parentObject).isAnyKindOfSticker()) {
             getDownloadController().startDownloadFile(document, (MessageObject) parentObject);
+            if (stream == null && cacheType != 10 && isOwnMediaDocument((MessageObject) parentObject, document)) {
+                LiveTransferService.download(currentAccount, fileName, document, (MessageObject) parentObject);
+            }
         }
 
         final String finalFileName = fileName;

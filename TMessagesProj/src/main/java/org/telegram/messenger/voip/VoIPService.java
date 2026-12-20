@@ -97,6 +97,8 @@ import android.widget.Toast;
 
 import androidx.annotation.Nullable;
 
+import com.exteragram.messenger.notifications.LiveCallNotification;
+
 import org.json.JSONObject;
 import org.telegram.messenger.AccountInstance;
 import org.telegram.messenger.AndroidUtilities;
@@ -584,14 +586,20 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 			}
 			if (send) {
 				editCallMember(UserConfig.getInstance(currentAccount).getCurrentUser(), mute, null, null, null, null);
-				Utilities.globalQueue.postRunnable(updateNotificationRunnable = () -> {
-					if (updateNotificationRunnable == null) {
-						return;
-					}
-					updateNotificationRunnable = null;
-					showNotification(getTitle(), getRoundAvatarBitmap(this, currentAccount, chat));
-				});
+				if (!refreshLiveCall()) {
+					Utilities.globalQueue.postRunnable(updateNotificationRunnable = () -> {
+						if (updateNotificationRunnable == null) {
+							return;
+						}
+						updateNotificationRunnable = null;
+						showNotification(getTitle(), getRoundAvatarBitmap(this, currentAccount, chat));
+					});
+				}
+			} else {
+				refreshLiveCall();
 			}
+		} else {
+			refreshLiveCall();
 		}
 		unmutedByHold = !micMute && hold;
 		if (convertingVoip != null) {
@@ -1758,8 +1766,10 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 					switchingStream = true;
 					createGroupInstance(CAPTURE_DEVICE_CAMERA, false, true);
 				}
-				if (participant.muted) {
+				if (participant.muted && !micMute) {
 					setMicMute(true, false, false);
+				} else {
+					refreshLiveCall();
 				}
 			}
 		}
@@ -3597,6 +3607,10 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 			} else {
 				playConnectedSound();
 			}
+			if (callStartTime == 0) {
+				callStartTime = SystemClock.elapsedRealtime();
+				refreshLiveCall();
+			}
 			if (!wasConnected) {
 				wasConnected = true;
 				if (reconnectScreenCapture) {
@@ -4272,6 +4286,21 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		}
 	}
 
+	private boolean refreshLiveCall() {
+		if (Build.VERSION.SDK_INT >= 36 && foregroundStarted && foregroundId == ID_ONGOING_CALL_NOTIFICATION && callStartTime != 0 && getSharedInstance() == this) {
+			if (updateNotificationRunnable != null) {
+				Utilities.globalQueue.cancelRunnable(updateNotificationRunnable);
+				updateNotificationRunnable = null;
+			}
+			Notification updated = LiveCallNotification.refresh(this, foregroundId, foregroundNotification);
+			if (updated != null) {
+				foregroundNotification = updated;
+				return true;
+			}
+		}
+		return false;
+	}
+
 	private void showNotification(String name, Bitmap photo) {
 		Intent intent = new Intent(this, LaunchActivity.class).setAction(groupCall != null ? "voip_chat" : "voip");
 		if (groupCall != null) {
@@ -4311,6 +4340,9 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		if (Build.VERSION.SDK_INT >= 26) {
 			NotificationsController.checkOtherNotificationsChannel();
 			builder.setChannelId(NotificationsController.OTHER_NOTIFICATIONS_CHANNEL);
+		}
+		if (Build.VERSION.SDK_INT >= 36) {
+			LiveCallNotification.configure(this, builder, callStartTime != 0);
 		}
 		if (!isConference() && photo != null) {
 			builder.setLargeIcon(photo);
@@ -5652,7 +5684,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 
 	private boolean foregroundStarted;
 	private int foregroundId;
-	private Notification foregroundNotification;
+	private volatile Notification foregroundNotification;
 	private int lastForegroundType;
 	private boolean gotMediaProjection;
 
@@ -5754,6 +5786,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 			if (newState == STATE_ESTABLISHED) {
 				if (callStartTime == 0) {
 					callStartTime = SystemClock.elapsedRealtime();
+					refreshLiveCall();
 				}
 				//peerCapabilities = tgVoip.getPeerCapabilities();
 			}
@@ -5915,7 +5948,9 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 	}
 
 	public void handleNotificationAction(Intent intent) {
-		if ((getPackageName() + ".END_CALL").equals(intent.getAction())) {
+		if (Build.VERSION.SDK_INT >= 36 && LiveCallNotification.MICROPHONE.equals(intent.getAction())) {
+			LiveCallNotification.handleMicrophone(this, intent);
+		} else if ((getPackageName() + ".END_CALL").equals(intent.getAction())) {
 			stopForeground(true);
 			hangUp();
 		} else if ((getPackageName() + ".DECLINE_CALL").equals(intent.getAction())) {

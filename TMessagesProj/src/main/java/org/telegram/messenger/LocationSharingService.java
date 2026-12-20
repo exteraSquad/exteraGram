@@ -123,6 +123,17 @@ public class LocationSharingService extends Service implements NotificationCente
             str = LocaleController.getString(R.string.AttachLiveLocationIsSharingChats);
         }
         String text = String.format(str, LocaleController.getString(R.string.AttachLiveLocation), param);
+        long remaining = 0;
+        for (LocationController.SharingLocationInfo info : infos) {
+            if (info.stopTime == Integer.MAX_VALUE) {
+                remaining = 0;
+                break;
+            }
+            remaining = Math.max(remaining, info.stopTime - (long) ConnectionsManager.getInstance(info.account).getCurrentTime());
+        }
+        builder.setOngoing(true).setOnlyAlertOnce(true).setRequestPromotedOngoing(remaining > 0);
+        builder.setShowWhen(remaining > 0).setUsesChronometer(remaining > 0).setChronometerCountDown(remaining > 0);
+        builder.setWhen(System.currentTimeMillis() + remaining * 1000L);
         builder.setTicker(text);
         builder.setContentText(text);
         if (post) {

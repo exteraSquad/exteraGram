@@ -1583,4 +1583,7 @@
     <string name="EmojiPickerSizeDefault">Обычный</string>
     <string name="EmojiPickerSizeLarge">Крупный</string>
     <string name="EmojiPickerPinchHint">Сводите и разводите два пальца, чтобы менять размер.</string>
+
+    <string name="LiveTransferUpload">Отправка</string>
+    <string name="LiveTransferSpeed">%1$s/с</string>
 </resources>

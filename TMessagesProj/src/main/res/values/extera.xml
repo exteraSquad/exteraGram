@@ -1634,4 +1634,7 @@
     <string name="EmojiPickerSizeDefault">Default</string>
     <string name="EmojiPickerSizeLarge">Large</string>
     <string name="EmojiPickerPinchHint">You can also pinch with two fingers to resize.</string>
+
+    <string name="LiveTransferUpload">Uploading</string>
+    <string name="LiveTransferSpeed">%1$s/s</string>
 </resources>
