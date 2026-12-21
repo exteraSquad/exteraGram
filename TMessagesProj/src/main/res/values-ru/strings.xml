@@ -263,4 +263,4 @@
     <string name="RemindTodayAt">\'Отправить сегодня в\' HH:mm</string>
     <string name="RemindDayAt">\'Отправить\' d MMM \'в\' HH:mm</string>
     <string name="RemindDayYearAt">\'Напомнить\' d MMM yyyy \'в\' HH:mm</string>
-</resources>
+    <string name="DaunGramPixelPreset">Pixel UI — применить стиль</string>\n    <string name="DaunGramPixelPresetInfo">Включает доступные стили Material 3 Expressive во всём клиенте</string>\n</resources>
