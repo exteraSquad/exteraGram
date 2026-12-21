@@ -832,6 +832,9 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
 
         listView.setOnItemClickListener((view, position, x, y) -> {
             boolean listAdapter = listView.getAdapter() == listViewAdapter;
+            if (view instanceof ManageChatUserCell && position != listView.getChildAdapterPosition(view)) {
+                return;
+            }
             if (position == signMessagesRow) {
                 signatures = !signatures;
                 ((TextCheckCell) view).setChecked(signatures);
@@ -1253,6 +1256,13 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                 }
             }
 
+            if (!(view instanceof ManageChatUserCell)) {
+                return;
+            }
+            TLObject boundParticipant = getBoundParticipant((ManageChatUserCell) view);
+            if (boundParticipant == null) {
+                return;
+            }
             TLRPC.TL_chatBannedRights bannedRights = null;
             TLRPC.TL_chatAdminRights adminRights = null;
             String rank = "";
@@ -1261,7 +1271,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
             long promoted_by = 0;
             boolean canEditAdmin = false;
             if (listAdapter) {
-                participant = listViewAdapter.getItem(position);
+                participant = boundParticipant;
                 if (participant instanceof TLRPC.User) {
                     peerId = ((TLRPC.User) participant).id;
                     canEditAdmin = true;
@@ -1299,7 +1309,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                     }
                 }
             } else {
-                TLObject object = searchListViewAdapter.getItem(position);
+                TLObject object = boundParticipant;
                 if (object instanceof TLRPC.User) {
                     TLRPC.User user = (TLRPC.User) object;
                     getMessagesController().putUser(user, false);
@@ -1416,8 +1426,8 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
         });
 
         listView.setOnItemLongClickListener((view, position) -> {
-            if (getParentActivity() != null && listView.getAdapter() == listViewAdapter) {
-                return createMenuForParticipant(listViewAdapter.getItem(position), false, view);
+            if (getParentActivity() != null && listView.getAdapter() == listViewAdapter && view instanceof ManageChatUserCell) {
+                return createMenuForParticipant(getBoundParticipant((ManageChatUserCell) view), false, view);
             }
             return false;
         });
@@ -1856,6 +1866,18 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                 delegate.didAddParticipantToList(user_id, p);
             }
         }
+    }
+
+    private TLObject getBoundParticipant(ManageChatUserCell cell) {
+        if (cell.getParent() != listView || cell.getCurrentObject() == null) {
+            return null;
+        }
+        int position = listView.getChildAdapterPosition(cell);
+        if (position == RecyclerView.NO_POSITION) {
+            return null;
+        }
+        TLObject item = listView.getAdapter() == listViewAdapter ? listViewAdapter.getItem(position) : searchListViewAdapter.getItem(position);
+        return item == cell.getTag() ? item : null;
     }
 
     private boolean createMenuForParticipant(final TLObject participant, boolean resultOnly, View view) {
@@ -3093,7 +3115,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                     ManageChatUserCell manageChatUserCell = new ManageChatUserCell(mContext, 2, 2, selectType == SELECT_TYPE_MEMBERS);
                     manageChatUserCell.setUsernameSubtitle();
                     manageChatUserCell.setDelegate((cell, click) -> {
-                        TLObject object = getItem((Integer) cell.getTag());
+                        Object object = click ? getBoundParticipant(cell) : cell.getTag();
                         if (object instanceof TLRPC.ChannelParticipant) {
                             TLRPC.ChannelParticipant participant = (TLRPC.ChannelParticipant) object;
                             return createMenuForParticipant(participant, !click, cell);
@@ -3213,7 +3235,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                     }
 
                     ManageChatUserCell userCell = (ManageChatUserCell) holder.itemView;
-                    userCell.setTag(position);
+                    userCell.setTag(object);
                     userCell.setData(peerObject, name, username, false);
 
                     break;
@@ -3319,7 +3341,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                 case 0:
                     ManageChatUserCell manageChatUserCell = new ManageChatUserCell(mContext, type == TYPE_BANNED || type == TYPE_KICKED ? 7 : 6, type == TYPE_BANNED || type == TYPE_KICKED ? 6 : 2, selectType == SELECT_TYPE_MEMBERS);
                     manageChatUserCell.setDelegate((cell, click) -> {
-                        TLObject participant = listViewAdapter.getItem((Integer) cell.getTag());
+                        TLObject participant = click ? getBoundParticipant(cell) : (TLObject) cell.getTag();
                         return createMenuForParticipant(participant, !click, cell);
                     });
                     view = manageChatUserCell;
@@ -3449,8 +3471,8 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
             switch (holder.getItemViewType()) {
                 case 0:
                     ManageChatUserCell userCell = (ManageChatUserCell) holder.itemView;
-                    userCell.setTag(position);
                     TLObject item = getItem(position);
+                    userCell.setTag(item);
                     int lastRow;
 
                     boolean showJoined = false;
@@ -3510,7 +3532,9 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                     } else {
                         object = getMessagesController().getChat(-peerId);
                     }
-                    if (object != null) {
+                    if (object == null) {
+                        userCell.setData(null, null, null, false);
+                    } else {
                         if (type == TYPE_KICKED) {
                             userCell.setData(object, null, formatUserPermissions(bannedRights), position != lastRow - 1);
                         } else if (type == TYPE_BANNED) {

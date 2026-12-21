@@ -640,7 +640,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     private CharSequence currentBio;
 
-    private long selectedUser;
     private int onlineCount = -1;
     private ArrayList<Integer> sortedUsers;
 
@@ -5878,13 +5877,20 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     }
                     return true;
                 } else if (position >= membersStartRow && position < membersEndRow) {
-                    final TLRPC.ChatParticipant participant;
-                    if (!sortedUsers.isEmpty()) {
-                        participant = visibleChatParticipants.get(sortedUsers.get(position - membersStartRow));
-                    } else {
-                        participant = visibleChatParticipants.get(position - membersStartRow);
+                    if (!(view instanceof UserCell) || position != listView.getChildAdapterPosition(view)) {
+                        return false;
                     }
-                    return onMemberClick(participant, true, view);
+                    int index = position - membersStartRow;
+                    if (!visibleSortedUsers.isEmpty()) {
+                        if (index >= visibleSortedUsers.size()) {
+                            return false;
+                        }
+                        index = visibleSortedUsers.get(index);
+                    }
+                    if (index < 0 || index >= visibleChatParticipants.size()) {
+                        return false;
+                    }
+                    return onMemberClick(visibleChatParticipants.get(index), true, view);
                 } else if (position == birthdayRow) {
                     if (editRow(view, position)) return true;
                     if (userInfo == null) return false;
@@ -8393,7 +8399,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             if (user == null) {// || participant.user_id == getUserConfig().getClientUserId()) {
                 return false;
             }
-            selectedUser = participant.user_id;
+            if (view instanceof UserCell) {
+                Object boundUser = ((UserCell) view).getCurrentObject();
+                if (!(boundUser instanceof TLRPC.User) || ((TLRPC.User) boundUser).id != user.id) {
+                    return false;
+                }
+            }
             final boolean self = participant.user_id == getUserConfig().getClientUserId();
             boolean allowKick;
             boolean canEditAdmin;
@@ -8491,7 +8502,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         }
                     })
                     .addIf(allowKick, R.drawable.msg_remove, LocaleController.getString(R.string.KickFromGroup), true, () -> {
-                        kickUser(selectedUser, participant);
+                        kickUser(user.id, participant);
                     })
                     .setMinWidth(190);
             if (joined != 0 && !ChatObject.isChannelAndNotMegaGroup(currentChat)) {

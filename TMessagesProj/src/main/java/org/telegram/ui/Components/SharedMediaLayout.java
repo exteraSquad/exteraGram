@@ -3380,9 +3380,12 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                         return true;
                     }
                     if (mediaPage.selectedType == TAB_GROUPUSERS && view instanceof UserCell) {
-                        final TLRPC.ChatParticipant participant;
+                        if (view.getParent() != mediaPage.listView || position < 0 || position != mediaPage.listView.getChildAdapterPosition(view)
+                                || chatUsersAdapter.chatInfo == null || chatUsersAdapter.chatInfo.participants == null) {
+                            return false;
+                        }
                         int index = position;
-                        if (!chatUsersAdapter.sortedUsers.isEmpty()) {
+                        if (chatUsersAdapter.sortedUsers != null && !chatUsersAdapter.sortedUsers.isEmpty()) {
                             if (position >= chatUsersAdapter.sortedUsers.size()) {
                                 return false;
                             }
@@ -3391,16 +3394,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                         if (index < 0 || index >= chatUsersAdapter.chatInfo.participants.participants.size()) {
                             return false;
                         }
-                        participant = chatUsersAdapter.chatInfo.participants.participants.get(index);
-                        RecyclerListView listView = (RecyclerListView) view.getParent();
-                        for (int i = 0; i < listView.getChildCount(); ++i) {
-                            View child = listView.getChildAt(i);
-                            if (listView.getChildAdapterPosition(child) == position) {
-                                view = child;
-                                break;
-                            }
-                        }
-                        return onMemberClick(participant, true, view);
+                        return onMemberClick(chatUsersAdapter.chatInfo.participants.participants.get(index), true, view);
                     } else if (mediaPage.selectedType == TAB_FILES && view instanceof SharedDocumentCell) {
                         return onItemLongClick(((SharedDocumentCell) view).getMessage(), view, 0);
                     } else if (mediaPage.selectedType == TAB_LINKS && view instanceof SharedLinkCell) {
@@ -11420,22 +11414,15 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
             ManageChatUserCell view = new ManageChatUserCell(mContext, 9, 5, true, resourcesProvider);
             ThemeBind.backgroundColor(view, Theme.key_windowBackgroundWhite, SharedMediaLayout.this.resourcesProvider);
+            RecyclerListView.Holder holder = new RecyclerListView.Holder(view);
             view.setDelegate((cell, click) -> {
-                TLObject object = getItem((Integer) cell.getTag());
-                if (object instanceof TLRPC.ChannelParticipant) {
-                    TLRPC.ChannelParticipant participant = (TLRPC.ChannelParticipant) object;
-
-//                    int index = searchAdapterHelper.getGroupSearch().indexOf(object);
-//                    if (index >= 0) {
-//                        for ()
-//                    }
-
-                    return createMenuForParticipant(participant, !click, cell);
-                } else {
+                Object object = cell.getTag();
+                if (!(object instanceof TLRPC.ChannelParticipant) || click && (cell.getCurrentObject() == null || getItem(holder.getAdapterPosition()) != object)) {
                     return false;
                 }
+                return createMenuForParticipant((TLRPC.ChannelParticipant) object, !click, cell);
             });
-            return new RecyclerListView.Holder(view);
+            return holder;
         }
 
         @Override
@@ -11466,7 +11453,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             }
             if (!(holder.itemView instanceof ManageChatUserCell)) return;
             ManageChatUserCell userCell = (ManageChatUserCell) holder.itemView;
-            userCell.setTag(position);
+            userCell.setTag(object);
             userCell.setData(user, name, null, false);
         }
 
