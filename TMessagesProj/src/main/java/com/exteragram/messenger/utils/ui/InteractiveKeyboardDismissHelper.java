@@ -52,6 +52,7 @@ public class InteractiveKeyboardDismissHelper {
 
     private static final float SETTLE_SPRING_STIFFNESS = 450f;
     private static final float SETTLE_EPSILON_PX = 0.5f;
+    private static final float HIDE_SETTLE_EPSILON_DP = 1.5f;
     private static final float FAST_FLING_HIDE_VELOCITY_DP = 600f;
     private static final float MEDIUM_FLING_HIDE_VELOCITY_DP = 300f;
     private static final float REVERSE_FLING_KEEP_VELOCITY_DP = 200f;
@@ -103,6 +104,7 @@ public class InteractiveKeyboardDismissHelper {
     private boolean finishingControl;
     private boolean hideAfterFinish;
     private boolean finishShowRequested;
+    private boolean reopenRequested;
 
     private long suppressTransientZeroImeUntil;
     private int suppressedImeHeight;
@@ -145,6 +147,73 @@ public class InteractiveKeyboardDismissHelper {
             } else {
                 startSettle(true, 0f);
             }
+        }
+    }
+
+    public void onKeyboardRequested() {
+        if (!settling || !settleTargetHide) {
+            return;
+        }
+        if (!isSystemIme) {
+            completeHideSettleForKeyboardOpen();
+        } else if (finishingControl) {
+            reopenRequested = true;
+        } else if (insetsController != null && insetsController.isReady()) {
+            if (isCurrentInsetBelowSystemBar()) {
+                completeHideSettleForKeyboardOpen();
+            } else {
+                reopenRequested = false;
+                startSettle(false, 0f);
+            }
+        } else {
+            cancelPendingControlForKeyboardOpen();
+        }
+    }
+
+    private boolean isCurrentInsetBelowSystemBar() {
+        return insetsStateHolder.getAnimatedMaxBottomInset() > currentInset + SETTLE_EPSILON_PX;
+    }
+
+    private void cancelPendingControlForKeyboardOpen() {
+        cancelSettleAnimation();
+        controlSessionId++;
+        CancellationSignal signal = cancellationSignal;
+        cancellationSignal = null;
+        pendingFinish = false;
+        hideAfterFinish = false;
+        settling = false;
+        settleTargetHide = false;
+        reopenRequested = false;
+        if (signal != null) {
+            signal.cancel();
+        }
+        insetsStateHolder.setInteractiveImeInset(false, 0f);
+        if (rootView.isAttachedToWindow()) {
+            ViewCompat.requestApplyInsets(rootView);
+        }
+    }
+
+    private void completeHideSettleForKeyboardOpen() {
+        reopenRequested = true;
+        cancelSettleAnimation();
+        if (isSystemIme) {
+            if (finishingControl) {
+                return;
+            }
+            if (insetsController != null && insetsController.isReady()) {
+                updateInset(0f);
+                finishSettle(true);
+            } else {
+                cancelPendingControlForKeyboardOpen();
+            }
+        } else {
+            settling = false;
+            settleTargetHide = false;
+            reopenRequested = false;
+            if (enterView != null) {
+                enterView.hidePopup(true);
+            }
+            insetsStateHolder.finishInteractiveIme(false, 0);
         }
     }
 
@@ -207,6 +276,12 @@ public class InteractiveKeyboardDismissHelper {
         if (settling) {
             if (action == MotionEvent.ACTION_DOWN) {
                 flingHandedOff = true;
+                if (settleTargetHide
+                    && isCurrentInsetBelowSystemBar()
+                    && ev.getY() >= getTriggerTopY(Math.round(currentInset))
+                    && (!isSystemIme || (insetsController != null && insetsController.isReady()))) {
+                    completeHideSettleForKeyboardOpen();
+                }
             }
             startedAboveInput = false;
             return false;
@@ -441,6 +516,7 @@ public class InteractiveKeyboardDismissHelper {
         finishingControl = false;
         hideAfterFinish = false;
         finishShowRequested = true;
+        reopenRequested = false;
         final CancellationSignal signal = new CancellationSignal();
         cancellationSignal = signal;
         controller.controlWindowInsetsAnimation(
@@ -485,6 +561,7 @@ public class InteractiveKeyboardDismissHelper {
                     pendingFinish = false;
                     finishingControl = false;
                     hideAfterFinish = false;
+                    reopenRequested = false;
                     settling = false;
                     settleTargetHide = false;
                     if (finishedHide) {
@@ -504,15 +581,17 @@ public class InteractiveKeyboardDismissHelper {
                     if (sessionId != controlSessionId) {
                         return;
                     }
-                    boolean shouldHide = (pendingFinish && !pendingFinishShow)
+                    boolean shouldHide = !reopenRequested && ((pendingFinish && !pendingFinishShow)
                         || (settling && settleTargetHide)
-                        || hideAfterFinish;
+                        || hideAfterFinish);
+                    boolean wasReopenRequested = reopenRequested;
                     boolean wasDragging = dragging;
                     insetsController = null;
                     cancellationSignal = null;
                     pendingFinish = false;
                     finishingControl = false;
                     hideAfterFinish = false;
+                    reopenRequested = false;
                     settling = false;
                     settleTargetHide = false;
                     dragging = false;
@@ -527,6 +606,11 @@ public class InteractiveKeyboardDismissHelper {
                         insetsStateHolder.finishInteractiveIme(true, 0);
                         AndroidUtilities.hideKeyboard(rootView);
                         ViewCompat.requestApplyInsets(rootView);
+                    } else if (wasReopenRequested) {
+                        insetsStateHolder.finishInteractiveIme(true, 0);
+                        if (rootView.isAttachedToWindow()) {
+                            ViewCompat.requestApplyInsets(rootView);
+                        }
                     } else {
                         insetsStateHolder.setInteractiveImeInset(false, 0f);
                         if (rootView.isAttachedToWindow()) {
@@ -556,7 +640,8 @@ public class InteractiveKeyboardDismissHelper {
         pendingFinish = false;
         cancelSettleAnimation();
         final float target = shouldHide ? 0f : startKeyboardHeight;
-        if (Math.abs(target - currentInset) <= SETTLE_EPSILON_PX) {
+        final float hideEpsilon = Math.max(SETTLE_EPSILON_PX, AndroidUtilities.dpf2(HIDE_SETTLE_EPSILON_DP));
+        if ((shouldHide && currentInset <= hideEpsilon) || (!shouldHide && Math.abs(target - currentInset) <= SETTLE_EPSILON_PX)) {
             updateInset(target);
             if (shouldHide && velocityY >= minFlingVelocity) {
                 handOffChatFling(velocityY);
@@ -589,7 +674,7 @@ public class InteractiveKeyboardDismissHelper {
             if (!settling || settleSpring != animation) {
                 return;
             }
-            if (shouldHide && value <= SETTLE_EPSILON_PX) {
+            if (shouldHide && value <= hideEpsilon) {
                 updateInset(0f);
                 settleSpring = null;
                 animation.cancel();
@@ -733,6 +818,7 @@ public class InteractiveKeyboardDismissHelper {
         finishingControl = false;
         hideAfterFinish = false;
         finishShowRequested = false;
+        reopenRequested = false;
         activePointerId = MotionEvent.INVALID_POINTER_ID;
         clearTransientZeroImeSuppression();
         cancelSettleAnimation();

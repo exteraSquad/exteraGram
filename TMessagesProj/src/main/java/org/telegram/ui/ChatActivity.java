@@ -2878,6 +2878,9 @@ public class ChatActivity extends BaseFragment implements
 
         @Override
         public void onKeyboardRequested() {
+            if (interactiveKeyboardDismissHelper != null) {
+                interactiveKeyboardDismissHelper.onKeyboardRequested();
+            }
             checkAdjustResize();
         }
 
@@ -3792,6 +3795,7 @@ public class ChatActivity extends BaseFragment implements
             interactiveKeyboardDismissHelper.cancel();
             interactiveKeyboardDismissHelper = null;
         }
+        windowInsetsStateHolder.release();
         AndroidUtilities.cancelRunOnUIThread(loadNextNewerFeedPage);
         AndroidUtilities.cancelRunOnUIThread(retryFailedFeedLoad);
         AndroidUtilities.cancelRunOnUIThread(checkTranslationRunnable);
