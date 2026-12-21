@@ -2158,6 +2158,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private boolean disableShowCheck;
 
     private AnimatorSet openTransitionAnimation;
+    private AnimatorSet closeTransitionAnimation;
     private boolean edgeSwipe;
 
     private CharSequence lastTitle;
@@ -10083,23 +10084,26 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         }
     }
 
+    private void resetParentFragmentScale() {
+        clippingImageProgress = 1f;
+        if (parentFragment != null && parentFragment.getFragmentView() != null) {
+            View view = parentFragment.getFragmentView();
+            view.setScaleX(1f);
+            view.setScaleY(1f);
+        }
+        if (parentAlert != null && parentAlert.getContainer() != null) {
+            View view = parentAlert.getContainer();
+            view.setScaleX(1f);
+            view.setScaleY(1f);
+        }
+    }
+
     private void onHideView() {
         if (parentActivity instanceof LaunchActivity) {
             LaunchActivity launchActivity = (LaunchActivity) parentActivity;
             launchActivity.removeOnUserLeaveHintListener(onUserLeaveHintListener);
         }
-        if (parentFragment != null && parentFragment.getFragmentView() != null) {
-            clippingImageProgress = 1f;
-            View view = parentFragment.getFragmentView();
-            view.setScaleX(1f);
-            view.setScaleY(1f);
-
-            if (parentAlert != null) {
-                view = parentAlert.getContainer();
-                view.setScaleX(1f);
-                view.setScaleY(1f);
-            }
-        }
+        resetParentFragmentScale();
 
         // fix official memory leak
         // doesn't fix fully tho :(
@@ -18531,7 +18535,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private boolean checkAnimation() {
         if (animationInProgress != 0) {
             invalidateBlur();
-            if (Math.abs(transitionAnimationStartTime - System.currentTimeMillis()) >= 500) {
+            AnimatorSet animator = animationInProgress == 1 ? openTransitionAnimation : closeTransitionAnimation;
+            if ((animator == null || !animator.isRunning()) && Math.abs(transitionAnimationStartTime - System.currentTimeMillis()) >= 500) {
                 if (animationEndRunnable != null) {
                     animationEndRunnable.run();
                     animationEndRunnable = null;
@@ -19511,6 +19516,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         if (windowView != null) {
             windowView.setClipChildren(false);
         }
+        endOpenTransitionAnimation();
 
         if (parentActivity == null || !isInline && !isVisible || checkAnimation() || placeProvider == null) {
             return;
@@ -19798,6 +19804,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 }
                 animationEndRunnable = () -> {
                     animationEndRunnable = null;
+                    closeTransitionAnimation = null;
                     containerView.setLayerType(View.LAYER_TYPE_NONE, null);
                     animationInProgress = 0;
                     invalidateBlur();
@@ -19837,6 +19844,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     containerView.invalidate();
                     transitionAnimationStartTime = System.currentTimeMillis();
                     containerView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+                    closeTransitionAnimation = animatorSet;
                     animatorSet.start();
                 };
                 if (allowStart[0]) {
@@ -19859,6 +19867,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 }
                 animationEndRunnable = () -> {
                     animationEndRunnable = null;
+                    closeTransitionAnimation = null;
                     if (containerView == null) {
                         return;
                     }
@@ -19906,6 +19915,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     animationInProgress = 2;
                     transitionAnimationStartTime = System.currentTimeMillis();
                     containerView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+                    closeTransitionAnimation = animatorSet;
                     animatorSet.start();
                     if (object != null) {
                         object.imageReceiver.setVisible(true, true);
@@ -19925,16 +19935,19 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 placeProvider.cancelButtonPressed();
             }
         }
-        if (parentFragment != null && parentFragment.getFragmentView() != null) {
-            View view = parentFragment.getFragmentView();
-            view.setScaleX(wasScaleX);
-            view.setScaleY(wasScaleY);
-
+        if (animationInProgress == 2 || animationInProgress == 3) {
+            if (parentFragment != null && parentFragment.getFragmentView() != null) {
+                View view = parentFragment.getFragmentView();
+                view.setScaleX(wasScaleX);
+                view.setScaleY(wasScaleY);
+            }
             if (parentAlert != null) {
-                view = parentAlert.getContainer();
+                View view = parentAlert.getContainer();
                 view.setScaleX(wasScaleAlertX);
                 view.setScaleY(wasScaleAlertY);
             }
+        } else {
+            resetParentFragmentScale();
         }
 
         if (parentFragment != null) {
@@ -20020,6 +20033,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         }
         isVisible = false;
         isVisibleOrAnimating = false;
+        resetParentFragmentScale();
         cropInitied = false;
         disableShowCheck = true;
         currentMessageObject = null;
@@ -20923,7 +20937,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 progress = progress + (1f - progress) * clippingImageProgress;
             }
             float scale = 1f + (1f - Utilities.clamp(progress, 1, 0)) * ZOOM_SCALE;
-            if (!LiteMode.isEnabled(LiteMode.FLAG_CHAT_SCALE)) {
+            if (!LiteMode.isEnabled(LiteMode.FLAG_CHAT_SCALE) || !isVisible) {
                 scale = 1f;
             }
             View view = parentFragment.getFragmentView();
