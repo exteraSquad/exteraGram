@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="TMessagesProj/src/main/res-appicons/mipmap-xxxhdpi/ic_launcher.webp" width="96" alt="exteraGram">
+  <img src="TMessagesProj/src/main/res-appicons/mipmap-xxxhdpi/ic_launcher.webp" width="96" alt="daunGram">
 </p>
 
-<h1 align="center">exteraGram</h1>
+<h1 align="center">daunGram</h1>
 
 <p align="center">
-  A third-party Telegram client for Android, built on the
+  A Material 3 / Pixel UI-focused third-party Telegram client for Android, based on the
   <a href="https://github.com/DrKLO/Telegram">official sources</a>.
 </p>
 
@@ -17,7 +17,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-orange.svg" alt="License"></a>
 </p>
 
-## What it adds
+## daunGram\n\ndaunGram is an independent community fork of exteraGram. It keeps the upstream Telegram client architecture and Python plugin support while developing a Material 3 Expressive / Pixel UI redesign.\n\n## What it adds
 
 - Plugins written in Python that can hook into the app, with their own settings and an SDK
   ([`plugins-pysdk`](plugins-pysdk/README.md)).
