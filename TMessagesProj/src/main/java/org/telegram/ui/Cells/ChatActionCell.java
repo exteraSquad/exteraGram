@@ -349,6 +349,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
     private int topicSeparatorTopPadding;
     public boolean showTopicSeparator = true;
     public TopicSeparator topicSeparator;
+    public MessageObject topicSeparatorMessage;
 
     public void setShowTopic(boolean show) {
         if (showTopicSeparator != show) {
@@ -1166,7 +1167,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
             imageReceiver.setDelegate(null);
             imageReceiver.setImageBitmap((Bitmap) null);
         }
-        if (firstInChat && isAllChats && isSideMenued && (isForum || isMonoForum || isBotForum)) {
+        if (firstInChat && (topicSeparatorMessage != null || isAllChats && isSideMenued && (isForum || isMonoForum || isBotForum))) {
             topicSeparatorTopPadding = dp(33);
             if (topicSeparator == null) {
                 topicSeparator = new TopicSeparator(currentAccount, this, themeDelegate, true);
@@ -1176,7 +1177,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                     }
                 });
             }
-            if (!topicSeparator.update(currentMessageObject)) {
+            if (!topicSeparator.update(topicSeparatorMessage != null ? topicSeparatorMessage : currentMessageObject)) {
                 topicSeparator.detach();
                 topicSeparator = null;
                 topicSeparatorTopPadding = 0;
@@ -1371,7 +1372,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
         MessageObject messageObject = currentMessageObject;
 
         float x = lastTouchX = event.getX() - sideMenuWidth / 2f;
-        float y = lastTouchY = event.getY() + getPaddingTop();
+        float y = lastTouchY = event.getY() - getPaddingTop();
         boolean result = false;
 
         if (messageObject == null) {

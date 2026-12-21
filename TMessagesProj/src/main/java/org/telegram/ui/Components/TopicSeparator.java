@@ -109,7 +109,8 @@ public class TopicSeparator {
                     return false;
                 }
                 if (topicId == 1) {
-                    image.setImageBitmap(generalTopicDrawable = createGeneralTopicDrawable(cell.getContext(), 0.75f, Theme.getColor(Theme.key_actionBarDefaultIcon, resourcesProvider), false, false));
+                    final int generalIconColor = Theme.getColor(Theme.isCompactMode(resourcesProvider) ? Theme.key_chat_compact_topicSeparatorText : Theme.key_chat_serviceText, resourcesProvider);
+                    image.setImageBitmap(generalTopicDrawable = createGeneralTopicDrawable(cell.getContext(), 0.75f, generalIconColor, false, false));
                 } else if (topic != null && topic.icon_emoji_id != 0) {
                     emojiImage = new AnimatedEmojiDrawable(AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES, currentAccount, topic.icon_emoji_id);
                     image.onDetachedFromWindow();
@@ -194,6 +195,7 @@ public class TopicSeparator {
         canvas.restore();
         clickBounds.set(sideMenuWidth / 2f + left - dp(4), top - dp(4), sideMenuWidth / 2f + left + width + dp(4), top + dp(32));
         if (withCenter) {
+            final int textColor = Theme.getColor(Theme.isCompactMode(resourcesProvider) ? Theme.key_chat_compact_topicSeparatorText : Theme.key_chat_serviceText, resourcesProvider);
             if (emojiImage != null) {
                 emojiImage.setBounds(
                     (int) (sideMenuWidth / 2f + left + dp(2.66f)),
@@ -205,13 +207,12 @@ public class TopicSeparator {
                 emojiImage.draw(canvas);
             } else {
                 if (generalTopicDrawable != null) {
-                    generalTopicDrawable.setColor(Theme.getColor(Theme.key_actionBarDefaultIcon, resourcesProvider));
+                    generalTopicDrawable.setColor(textColor);
                 }
                 image.setImageCoords(sideMenuWidth / 2f + left + dp(2.66f), top + dp(6.5f), dp(20), dp(20));
                 image.setAlpha(alpha);
                 image.draw(canvas);
             }
-            final int textColor = Theme.getColor(Theme.isCompactMode(resourcesProvider) ? Theme.key_chat_compact_topicSeparatorText : Theme.key_chat_serviceText, resourcesProvider);
             text.draw(canvas, sideMenuWidth / 2f + left + dp(27.66f), top + dp(16.5f), textColor, alpha);
 
             canvas.save();

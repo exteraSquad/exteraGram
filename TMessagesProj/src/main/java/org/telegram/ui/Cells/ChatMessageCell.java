@@ -962,6 +962,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             return false;
         }
 
+        default boolean shouldShowTopicSeparator(ChatMessageCell cell) {
+            return false;
+        }
+
         default void didPressDialogButton(ChatMessageCell cell) {}
 
         default boolean shouldShowDialogButton(ChatMessageCell cell) {
@@ -6895,7 +6899,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         if (messageObject.updateSideMenuEnabled(isSideMenuEnabled)) {
             messageChanged = true;
         }
-        if (messageChanged || dataChanged || groupChanged || pollChanged || widthChanged && messageObject.isPoll() || isPhotoDataChanged(messageObject) || pinnedBottom != bottomNear || pinnedTop != topNear) {
+        if (messageChanged || dataChanged || groupChanged || pollChanged || widthChanged && messageObject.isPoll() || isPhotoDataChanged(messageObject) || pinnedBottom != bottomNear || pinnedTop != topNear || this.firstInChat != firstInChat) {
             postRunnableHolder.clear();
 
             if (stickerSetIcons != null) {
@@ -11158,13 +11162,18 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             //    askBotForumBottomPadding = 0;
             //}
 
-            if (firstInChat && isAllChats && isSideMenued && (isForum || isMonoForum) && (currentPosition == null || (currentPosition.flags & MessageObject.POSITION_FLAG_TOP) != 0)) {
+            final boolean delegateTopicSeparator = delegate != null && delegate.shouldShowTopicSeparator(this);
+            if (firstInChat && (delegateTopicSeparator || isAllChats && isSideMenued && (isForum || isMonoForum)) && (currentPosition == null || (currentPosition.flags & MessageObject.POSITION_FLAG_TOP) != 0)) {
                 topicSeparatorTopPadding = dp(33);
                 if (topicSeparator == null) {
                     topicSeparator = new TopicSeparator(currentAccount, this, resourcesProvider, true);
                     topicSeparator.setOnClickListener(() -> {
                         if (delegate != null) {
-                            delegate.didPressSideButton(this);
+                            if (delegate.shouldShowTopicSeparator(this)) {
+                                delegate.didPressTopicButton(this);
+                            } else {
+                                delegate.didPressSideButton(this);
+                            }
                         }
                     });
                 }

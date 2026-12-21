@@ -323,7 +323,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                     view.getLocationInWindow(coords);
                     PhotoViewer.PlaceProviderObject object = new PhotoViewer.PlaceProviderObject();
                     object.viewX = coords[0];
-                    object.viewY = coords[1] - 0;
+                    object.viewY = coords[1] + view.getPaddingTop();
                     object.parentView = chatListView;
                     object.imageReceiver = imageReceiver;
                     object.thumb = imageReceiver.getBitmapSafe();
@@ -391,6 +391,10 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.messagePlayingDidReset);
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.messagePlayingProgressDidChanged);
         NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.didSetNewWallpapper);
+        NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.topicsDidLoaded);
+        if (ChatObject.isForum(currentChat) && getMessagesController().getTopicsController().getTopics(currentChat.id) == null) {
+            getMessagesController().getTopicsController().preloadTopics(currentChat.id);
+        }
         loadMessages(true);
         loadAdmins();
 
@@ -418,6 +422,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.messagePlayingDidReset);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.messagePlayingProgressDidChanged);
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didSetNewWallpapper);
+        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.topicsDidLoaded);
         notificationsLocker.unlock();
 
         // fix official memory leak
@@ -820,6 +825,30 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         return msg.currentEvent.user_id;
     }
 
+    private boolean isTopicEvent(MessageObject message) {
+        return message != null && message.currentEvent != null && (
+            message.currentEvent.action instanceof TLRPC.TL_channelAdminLogEventActionEditMessage ||
+            message.currentEvent.action instanceof TLRPC.TL_channelAdminLogEventActionDeleteMessage ||
+            message.currentEvent.action instanceof TLRPC.TL_channelAdminLogEventActionUpdatePinned ||
+            message.currentEvent.action instanceof TLRPC.TL_channelAdminLogEventActionStopPoll
+        );
+    }
+
+    private long getMessageTopicId(MessageObject message) {
+        return message.replyToForumTopic == null ? MessageObject.getTopicId(currentAccount, message.messageOwner, true) : message.replyToForumTopic.id;
+    }
+
+    private void openTopic(long topicId) {
+        if (currentChat == null || topicId == 0) {
+            return;
+        }
+        Bundle args = new Bundle();
+        args.putLong("chat_id", currentChat.id);
+        ChatActivity chatActivity = new ChatActivity(args);
+        ForumUtilities.applyTopic(chatActivity, MessagesStorage.TopicKey.of(-currentChat.id, topicId));
+        presentFragment(chatActivity);
+    }
+
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.emojiLoaded) {
@@ -907,6 +936,13 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                     emptyView.invalidate();
                 }
                 chatListView.invalidateViews();
+            }
+        } else if (id == NotificationCenter.topicsDidLoaded) {
+            if (ChatObject.isForum(currentChat) && args.length > 0 && args[0] instanceof Long && (Long) args[0] == currentChat.id && chatListView != null && chatAdapter != null) {
+                for (int i = 0; i < filteredMessages.size(); i++) {
+                    filteredMessages.get(i).forceUpdate = true;
+                }
+                chatAdapter.notifyDataSetChanged();
             }
         }
     }
@@ -1206,7 +1242,13 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                     canvas.restore();
                 }
                 boolean result = super.drawChild(canvas, child, drawingTime);
-                if (child instanceof ChatMessageCell) {
+                if (child instanceof ChatActionCell) {
+                    ChatActionCell actionCell = (ChatActionCell) child;
+                    canvas.save();
+                    canvas.translate(actionCell.getX(), actionCell.getY());
+                    actionCell.drawOutboundsContent(canvas);
+                    canvas.restore();
+                } else if (child instanceof ChatMessageCell) {
                     ChatMessageCell chatMessageCell = (ChatMessageCell) child;
                     ImageReceiver imageReceiver = chatMessageCell.getAvatarImage();
                     if (imageReceiver != null) {
@@ -1216,7 +1258,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                             return result;
                         }
 
-                        int top = (int) child.getY();
+                        int top = (int) child.getY() + child.getPaddingTop();
                         if (chatMessageCell.drawPinnedBottom()) {
                             int p;
 
@@ -1239,7 +1281,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                         float tx = chatMessageCell.getSlidingOffsetX() + chatMessageCell.getCheckBoxTranslation();
 
 
-                        int y = (int) child.getY() + chatMessageCell.getLayoutHeight();
+                        int y = (int) child.getY() + child.getPaddingTop() + chatMessageCell.getLayoutHeight();
                         int maxY = chatListView.getMeasuredHeight() - chatListView.getPaddingBottom();
                         if (y > maxY) {
                             y = maxY;
@@ -1266,7 +1308,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
 
                                     holder = chatListView.findViewHolderForAdapterPosition(prevPosition);
                                     if (holder != null) {
-                                        top = holder.itemView.getTop();
+                                        top = holder.itemView.getTop() + holder.itemView.getPaddingTop();
                                         if (holder.itemView instanceof ChatMessageCell) {
                                             chatMessageCell = (ChatMessageCell) holder.itemView;
                                             if (!chatMessageCell.drawPinnedTop()) {
@@ -2553,7 +2595,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                 if (roundVideoContainer != null && messageObject.isRoundVideo() && MediaController.getInstance().isPlayingMessage(messageObject)) {
                     ImageReceiver imageReceiver = messageCell.getPhotoImage();
                     roundVideoContainer.setTranslationX(imageReceiver.getImageX());
-                    roundVideoContainer.setTranslationY(fragmentView.getPaddingTop() + messageCell.getTop() + imageReceiver.getImageY());
+                    roundVideoContainer.setTranslationY(fragmentView.getPaddingTop() + messageCell.getTop() + messageCell.getPaddingTop() + imageReceiver.getImageY());
                     fragmentView.invalidate();
                     roundVideoContainer.invalidate();
                     foundTextureViewMessage = true;
@@ -2609,7 +2651,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                 if (roundVideoContainer != null && messageObject.isRoundVideo() && MediaController.getInstance().isPlayingMessage(messageObject)) {
                     ImageReceiver imageReceiver = messageCell.getPhotoImage();
                     roundVideoContainer.setTranslationX(imageReceiver.getImageX());
-                    roundVideoContainer.setTranslationY(fragmentView.getPaddingTop() + top + imageReceiver.getImageY());
+                    roundVideoContainer.setTranslationY(fragmentView.getPaddingTop() + top + messageCell.getPaddingTop() + imageReceiver.getImageY());
                     fragmentView.invalidate();
                     roundVideoContainer.invalidate();
                     foundTextureViewMessage = true;
@@ -2913,14 +2955,12 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
 
                     @Override
                     public boolean shouldShowTopicButton(ChatMessageCell cell) {
-                        MessageObject message = cell.getMessageObject();
-                        if (message == null || message.currentEvent == null || !(
-                            message.currentEvent.action instanceof TLRPC.TL_channelAdminLogEventActionEditMessage ||
-                            message.currentEvent.action instanceof TLRPC.TL_channelAdminLogEventActionDeleteMessage
-                        )) {
-                            return false;
-                        }
-                        return ChatObject.isForum(currentChat);
+                        return ChatObject.isForum(currentChat) && isTopicEvent(cell.getMessageObject());
+                    }
+
+                    @Override
+                    public boolean shouldShowTopicSeparator(ChatMessageCell cell) {
+                        return shouldShowTopicButton(cell);
                     }
 
                     @Override
@@ -2934,11 +2974,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                     public void didPressTopicButton(ChatMessageCell cell) {
                         MessageObject message = cell.getMessageObject();
                         if (message != null) {
-                            Bundle args = new Bundle();
-                            args.putLong("chat_id", -message.getDialogId());
-                            ChatActivity chatActivity = new ChatActivity(args);
-                            ForumUtilities.applyTopic(chatActivity, MessagesStorage.TopicKey.of(message.getDialogId(), MessageObject.getTopicId(currentAccount, message.messageOwner, true)));
-                            presentFragment(chatActivity);
+                            openTopic(getMessageTopicId(message));
                         }
                     }
 
@@ -3293,6 +3329,13 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                 };
                 ((ChatActionCell) view).setDelegate(new ChatActionCell.ChatActionCellDelegate() {
                     @Override
+                    public void onTopicClick(ChatActionCell cell) {
+                        if (cell.topicSeparator != null && cell.topicSeparator.topicId != 0) {
+                            openTopic(cell.topicSeparator.topicId);
+                        }
+                    }
+
+                    @Override
                     public void didClickImage(ChatActionCell cell) {
                         MessageObject message = cell.getMessageObject();
                         if (message.type == MessageObject.TYPE_ACTION_WALLPAPER) {
@@ -3425,6 +3468,56 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
             return new RecyclerListView.Holder(view);
         }
 
+        private MessageObject getMessageAt(int position) {
+            if (position < messagesStartRow || position >= messagesEndRow) {
+                return null;
+            }
+            int idx = filteredMessages.size() - (position - messagesStartRow) - 1;
+            if (idx < 0 || idx >= filteredMessages.size()) {
+                return null;
+            }
+            return filteredMessages.get(idx);
+        }
+
+        private MessageObject getTopicMessageAt(int position) {
+            MessageObject message = getMessageAt(position);
+            if (message == null || message.isDateObject) {
+                return null;
+            }
+            if (message.contentType == 0) {
+                return isTopicEvent(message) ? message : null;
+            }
+            if (message.contentType == 1) {
+                MessageObject next = getMessageAt(position + 1);
+                if (next != null && next.contentType == 0 && isTopicEvent(next)) {
+                    if (message.currentEvent != null && message.currentEvent == next.currentEvent) {
+                        return next;
+                    }
+                    if (message.currentEvent == null && next.currentEvent.action instanceof TLRPC.TL_channelAdminLogEventActionDeleteMessage) {
+                        return next;
+                    }
+                }
+            }
+            return null;
+        }
+
+        private boolean shouldShowTopicSeparatorAt(int position) {
+            if (!ChatObject.isForum(currentChat)) {
+                return false;
+            }
+            MessageObject topicMsg = getTopicMessageAt(position);
+            if (topicMsg == null) {
+                return false;
+            }
+            int prevPos = position - 1;
+            MessageObject prevRaw = getMessageAt(prevPos);
+            if (prevRaw != null && prevRaw.isDateObject) {
+                prevPos--;
+            }
+            MessageObject prevTopicMsg = getTopicMessageAt(prevPos);
+            return prevTopicMsg == null || getMessageTopicId(prevTopicMsg) != getMessageTopicId(topicMsg);
+        }
+
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
             if (position == loadingUpRow) {
@@ -3473,12 +3566,18 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                     } else {
                         pinnedTop = false;
                     }
-                    messageCell.setMessageObject(message, null, pinnedBotton, pinnedTop, false);
+                    final boolean firstInChat = shouldShowTopicSeparatorAt(position);
+                    messageCell.setMessageObject(message, null, pinnedBotton, pinnedTop, firstInChat);
                     messageCell.setHighlighted(false);
                     messageCell.setHighlightedText(searchQuery);
                 } else if (view instanceof ChatActionCell) {
                     ChatActionCell actionCell = (ChatActionCell) view;
-                    actionCell.setMessageObject(message);
+                    MessageObject topicMsg = shouldShowTopicSeparatorAt(position) ? getTopicMessageAt(position) : null;
+                    boolean firstInChat = topicMsg != null;
+                    boolean force = actionCell.firstInChat != firstInChat || actionCell.topicSeparatorMessage != topicMsg;
+                    actionCell.firstInChat = firstInChat;
+                    actionCell.topicSeparatorMessage = topicMsg;
+                    actionCell.setMessageObject(message, force);
                     actionCell.setAlpha(1.0f);
                 }
             }
