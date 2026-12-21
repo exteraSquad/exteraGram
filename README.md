@@ -98,3 +98,23 @@ exteraGram are translated on [Crowdin](https://crowdin.com/project/exteralocales
 
 [GNU General Public License v3.0 or later](LICENSE), with [additional terms](ADDITIONAL_TERMS.md)
 about attribution and the use of the exteraGram name and logo.
+
+
+## Building daunGram with GitHub Actions
+
+The workflow `.github/workflows/android-apk.yml` builds the **Full arm64 Debug APK** (including the Python plugin runtime) and uploads it as a 14-day Actions artifact.
+
+Before running it, add these repository secrets under **Settings → Secrets and variables → Actions**:
+
+- `TG_API_ID` — numeric Telegram application ID
+- `TG_API_HASH` — Telegram application hash
+
+Get your own credentials from the official Telegram developer portal: https://my.telegram.org/apps . Never commit these values to the repository or paste them into public issues.
+
+The workflow writes the ignored `API_KEYS` file during the CI job, then runs:
+
+```bash
+./gradlew --no-daemon :TMessagesProj:assembleFullArm64Debug
+```
+
+Start the workflow manually from **Actions → daunGram Android APK → Run workflow**, or push to `main` / `daungram-material-rework`. Download the APK from the completed run's **Artifacts** section.
