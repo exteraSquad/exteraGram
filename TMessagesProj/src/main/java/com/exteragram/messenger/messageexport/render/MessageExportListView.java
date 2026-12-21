@@ -1370,6 +1370,9 @@ public final class MessageExportListView extends RecyclerListView {
                 @Override
                 protected boolean isNeedAuthorName() {
                     MessageObject message = getMessageObject();
+                    if (message != null && message.isAnyKindOfSticker() && !MessageExportChatContext.isCompactIn(message) && !isProfileAvatarEmbedded()) {
+                        return false;
+                    }
                     if (message != null && session.document.context.namesAuthor(message)) {
                         return !isPinnedTop();
                     }
