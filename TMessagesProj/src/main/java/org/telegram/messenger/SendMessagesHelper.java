@@ -8395,6 +8395,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                             final TLRPC.Updates updates = (TLRPC.Updates) response;
                             ArrayList<TLRPC.Update> updatesArr = ((TLRPC.Updates) response).updates;
                             TLRPC.Message message = null;
+                            TLRPC.Message scheduledMessage = null;
                             LongSparseArray<SparseArray<TLRPC.MessageReplies>> channelReplies = null;
                             final ArrayList<TL_ephemeral.EphemeralMessage> ephemeralMessages = new ArrayList<>();
                             for (int a = 0; a < updatesArr.size(); a++) {
@@ -8462,7 +8463,8 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                             break;
                                         }
                                     }
-                                    sentMessages.add(message = newMessage.message);
+                                    scheduledMessage = newMessage.message;
+                                    sentMessages.add(message = scheduledMessage);
                                     updatesArr.remove(a);
                                     a--;
                                     currentSchedule = true;
@@ -8526,6 +8528,10 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                 msgObj.resetLayout();
                                 existFlags = msgObj.getMediaExistanceFlags();
                                 newMsgObj.id = message.id;
+                                if (scheduled && currentSchedule && message == scheduledMessage && message.dialog_id == msgObj.getDialogId()) {
+                                    updatesArr.removeIf(update -> update instanceof TL_update.TL_updateMessageID mapping
+                                            && mapping.random_id == newMsgObj.random_id && mapping.id == newMsgObj.id);
+                                }
                             } else {
                                 isSentError = true;
                                 existFlags = 0;
