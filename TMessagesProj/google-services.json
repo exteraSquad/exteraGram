@@ -49,6 +49,35 @@
           ]
         }
       }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:153744097257:android:284b989832b6cd10589578",
+        "android_client_info": {
+          "package_name": "com.vovagram.messenger"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "153744097257-ql35jfprr95tp6gv203fegtte392iqto.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD-lq0HSqvWIkp9-gisI_NiZhF80UpB9m0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "153744097257-ql35jfprr95tp6gv203fegtte392iqto.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
     }
   ],
   "configuration_version": "1"
