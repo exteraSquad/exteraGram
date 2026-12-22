@@ -56,7 +56,8 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
     }
 
     enum class AppearanceItem {
-        PIXEL_UI_PRESET,\n        AVATAR_CORNERS_PREVIEW,
+        PIXEL_UI_PRESET,
+        AVATAR_CORNERS_PREVIEW,
         SINGLE_CORNER_RADIUS,
         CHAT_LIST_PREVIEW,
         FORCE_SNOW,
