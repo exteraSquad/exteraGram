@@ -170,6 +170,12 @@ object HighlightUiHelper {
 
     private var currentHint: WeakReference<HintTracker>? = null
 
+    private fun chipColor(layout: Layout): Int {
+        val paint = layout.paint
+        val color = if (paint.linkColor != 0) paint.linkColor else paint.color
+        return if (Color.alpha(color) == 0) 0 else color
+    }
+
     @JvmStatic
     fun drawChips(canvas: Canvas, layout: Layout?) {
         layout ?: return
@@ -177,9 +183,8 @@ object HighlightUiHelper {
         if (list.isEmpty()) {
             return
         }
-        val paint = layout.paint
-        val color = if (paint.linkColor != 0) paint.linkColor else paint.color
-        if (Color.alpha(color) == 0) {
+        val color = chipColor(layout)
+        if (color == 0) {
             return
         }
         chipPaint.color = Theme.multAlpha(color, CHIP_ALPHA)
@@ -194,7 +199,10 @@ object HighlightUiHelper {
 
     @JvmStatic
     fun applyPressedLink(link: LinkSpanDrawable<*>, layout: Layout?, span: HighlightSpan) {
-        link.setColor(span.pressedColor)
+        val color = if (span.pressedColor != 0) span.pressedColor else layout?.let(::chipColor)?.takeIf { it != 0 }?.let { Theme.multAlpha(it, PRESSED_ALPHA) } ?: 0
+        if (color != 0) {
+            link.setColor(color)
+        }
         layout ?: return
         val chip = chips.getOrPut(layout) { measure(layout) }.firstOrNull { it.span === span } ?: return
         span.pressedSegment = segment(chip.rects, link.touchX, link.touchY)

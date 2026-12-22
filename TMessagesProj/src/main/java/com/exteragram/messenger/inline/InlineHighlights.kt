@@ -59,32 +59,56 @@ object InlineHighlights {
         if (TextUtils.isEmpty(cs)) {
             return cs
         }
-        if (cs is Spannable) {
-            for (span in cs.getSpans(0, cs.length, HighlightSpan::class.java)) {
-                cs.removeSpan(span.click)
-                cs.removeSpan(span)
+        val existing = if (cs is Spannable) cs.getSpans(0, cs.length, HighlightSpan::class.java) else null
+        if (!inlineResults || !inlineHighlights || cs.none { it.isDigit() }) {
+            if (cs is Spannable && !existing.isNullOrEmpty()) {
+                for (span in existing) {
+                    cs.removeSpan(span.click)
+                    cs.removeSpan(span)
+                }
             }
-        }
-        if (!inlineResults || !inlineHighlights) {
             return cs
         }
         if (inlineTimeZones) {
             InlineZonePlaces.prepare()
         }
-        if (cs.none { it.isDigit() }) {
-            return cs
-        }
         var spannable: Spannable? = null
+        var reused: HashSet<HighlightSpan>? = null
         for (highlight in Highlights.find(cs, options())) {
             val start = highlight.start
             val end = highlight.end
             if (cs is Spanned && hasConflictingSpan(cs, start, end)) {
                 continue
             }
+            val source = cs.subSequence(start, end).toString()
+            if (cs is Spannable && !existing.isNullOrEmpty()) {
+                val match = existing.firstOrNull { span ->
+                    (reused == null || span !in reused) &&
+                        cs.getSpanStart(span) == start &&
+                        cs.getSpanEnd(span) == end &&
+                        cs.getSpanStart(span.click) == start &&
+                        cs.getSpanEnd(span.click) == end &&
+                        span.source == source &&
+                        sameHighlight(span.highlight, highlight)
+                }
+                if (match != null) {
+                    (reused ?: HashSet<HighlightSpan>(existing.size).also { reused = it }).add(match)
+                    continue
+                }
+            }
             val target = spannable ?: (cs as? Spannable ?: SpannableString(cs)).also { spannable = it }
-            val span = HighlightSpan(highlight, cs.subSequence(start, end).toString())
+            val span = HighlightSpan(highlight, source)
             target.setSpan(span, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             target.setSpan(span.click, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        if (cs is Spannable && !existing.isNullOrEmpty()) {
+            val kept = reused
+            for (span in existing) {
+                if (kept == null || span !in kept) {
+                    cs.removeSpan(span.click)
+                    cs.removeSpan(span)
+                }
+            }
         }
         return spannable ?: cs
     }
@@ -108,11 +132,33 @@ object InlineHighlights {
 
     private fun options(): MathOptions = InlineResults.options(rates, InlineResults.decimalSeparator())
 
+    private fun sameHighlight(a: Highlight, b: Highlight): Boolean {
+        if (a.start != b.start || a.end != b.end) {
+            return false
+        }
+        return when {
+            a is Highlight.Amount && b is Highlight.Amount ->
+                a.value == b.value &&
+                    a.unit.code == b.unit.code &&
+                    a.unit.kind == b.unit.kind &&
+                    a.unit.scale == b.unit.scale &&
+                    a.unit.offset == b.unit.offset
+            a is Highlight.Time && b is Highlight.Time ->
+                a.hour == b.hour && a.minute == b.minute && a.zone == b.zone
+            a is Highlight.Range && b is Highlight.Range ->
+                sameHighlight(a.from, b.from) && sameHighlight(a.to, b.to)
+            else -> false
+        }
+    }
+
     private fun hasConflictingSpan(spanned: Spanned, start: Int, end: Int): Boolean {
         for (span in spanned.getSpans(start, end, CharacterStyle::class.java)) {
             val spanStart = spanned.getSpanStart(span)
             val spanEnd = spanned.getSpanEnd(span)
             if (spanStart >= end || spanEnd <= start) {
+                continue
+            }
+            if (span is HighlightSpan.Click) {
                 continue
             }
             if (span is ClickableSpan || span is URLSpanMono || span is CodeHighlighting.Span || span is AnimatedEmojiSpan) {
