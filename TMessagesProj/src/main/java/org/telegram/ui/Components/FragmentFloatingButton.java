@@ -220,7 +220,7 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
                 final int rippleColor = ColorUtils.setAlphaComponent(
                         MaterialColors.getColor(
                                 getContext(),
-                                com.google.android.material.R.attr.colorPrimary,
+                                androidx.appcompat.R.attr.colorPrimary,
                                 iconColor
                         ),
                         0x33

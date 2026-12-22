@@ -49,7 +49,7 @@ jobs:
         run: |
           cat > API_KEYS <<'EOF'
           APP_ID=${{ secrets.TELEGRAM_APP_ID }}
-          APP_HASH=${{ secrets.TELEGRAM_APP_HASH }}
+          APP_HASH=\"${{ secrets.TELEGRAM_APP_HASH }}\"
           MAPS_V2_API=${{ secrets.MAPS_V2_API }}
           EOF
 
