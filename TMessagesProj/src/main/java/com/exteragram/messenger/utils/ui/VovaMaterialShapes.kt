@@ -59,8 +59,12 @@ object VovaMaterialShapes {
     }
 
     @JvmStatic
-    fun androidPathForAvatar(left: Float, top: Float, width: Float, height: Float): Path {
-        val path = polygon(selectedShapeName()).toPath()
+    fun androidPathForAvatar(left: Float, top: Float, width: Float, height: Float): Path =
+        androidPathForShape(selectedShapeName(), left, top, width, height)
+
+    @JvmStatic
+    fun androidPathForShape(name: String, left: Float, top: Float, width: Float, height: Float): Path {
+        val path = polygon(name).toPath()
         val source = RectF()
         path.computeBounds(source, true)
         val target = RectF(left, top, left + width, top + height)
