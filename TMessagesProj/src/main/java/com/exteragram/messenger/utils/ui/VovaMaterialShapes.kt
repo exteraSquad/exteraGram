@@ -5,6 +5,7 @@ package com.exteragram.messenger.utils.ui
 import android.graphics.Matrix
 import android.graphics.Path
 import android.graphics.RectF
+import java.util.concurrent.ConcurrentHashMap
 import androidx.compose.material3.MaterialShapes
 import androidx.graphics.shapes.toPath
 import org.telegram.messenger.ApplicationLoader
@@ -26,6 +27,11 @@ object VovaMaterialShapes {
 
     @Volatile
     private var cachedSelection: String? = null
+
+    @Volatile
+    private var cachedFabSelection: String? = null
+
+    private val polygonPaths = ConcurrentHashMap<String, Path>()
 
     @JvmStatic
     fun shapeNames(): Array<String> = names.copyOf()
@@ -61,6 +67,7 @@ object VovaMaterialShapes {
 
     @JvmStatic
     fun selectedFabShapeName(): String {
+        cachedFabSelection?.let { return it }
         val value = try {
             ApplicationLoader.applicationContext
                 .getSharedPreferences(PREFERENCES, android.content.Context.MODE_PRIVATE)
@@ -68,12 +75,15 @@ object VovaMaterialShapes {
         } catch (_: Exception) {
             DEFAULT_SHAPE
         }
-        return if (names.contains(value)) value else DEFAULT_SHAPE
+        val selected = if (names.contains(value)) value else DEFAULT_SHAPE
+        cachedFabSelection = selected
+        return selected
     }
 
     @JvmStatic
     fun setSelectedFabShape(name: String) {
         val selected = if (names.contains(name)) name else DEFAULT_SHAPE
+        cachedFabSelection = selected
         try {
             ApplicationLoader.applicationContext
                 .getSharedPreferences(PREFERENCES, android.content.Context.MODE_PRIVATE)
@@ -94,7 +104,10 @@ object VovaMaterialShapes {
 
     @JvmStatic
     fun androidPathForShape(name: String, left: Float, top: Float, width: Float, height: Float): Path {
-        val path = polygon(name).toPath()
+        val rawPath = polygonPaths[name] ?: synchronized(polygonPaths) {
+            polygonPaths[name] ?: polygon(name).toPath().also { polygonPaths[name] = it }
+        }
+        val path = Path(rawPath)
         val source = RectF()
         path.computeBounds(source, true)
         val target = RectF(left, top, left + width, top + height)
