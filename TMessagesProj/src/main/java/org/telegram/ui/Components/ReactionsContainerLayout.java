@@ -787,7 +787,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
                         continue;
                     }
                     if (view.getX() + view.getMeasuredWidth() / 2f > 0 && view.getX() + view.getMeasuredWidth() / 2f < recyclerListView.getWidth()) {
-                        if (!lastVisibleViewsTmp.contains(view)) {
+                        if (!view.isEnter || !lastVisibleViewsTmp.contains(view)) {
                             view.play(delay);
                             delay += 30;
                         }
@@ -2198,7 +2198,9 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
                 }
                 return false;
             }
-            AndroidUtilities.cancelRunOnUIThread(playRunnable);
+            if (waitingAnimation) {
+                return false;
+            }
             if (hasEnterAnimation) {
                 if (enterImageView.getImageReceiver().getLottieAnimation() != null && !enterImageView.getImageReceiver().getLottieAnimation().isGeneratingCache() && !isEnter) {
                     isEnter = true;
@@ -2245,6 +2247,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         public void resetAnimation() {
             if (hasEnterAnimation) {
                 AndroidUtilities.cancelRunOnUIThread(playRunnable);
+                waitingAnimation = false;
                 if (enterImageView.getImageReceiver().getLottieAnimation() != null && !enterImageView.getImageReceiver().getLottieAnimation().isGeneratingCache()) {
                     enterImageView.getImageReceiver().getLottieAnimation().stop();
                     if (animationEnabled) {
