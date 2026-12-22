@@ -81,7 +81,7 @@ android {
     compileSdkVersion 37
     buildToolsVersion "36.0.0"
     ndkVersion = "29.0.14206865"
-    namespace = 'com.daungram.messenger'
+    namespace = 'com.vovagram.messenger'
 
     baselineProfile {
         dexLayoutOptimization = true
@@ -297,7 +297,7 @@ androidComponents {
         def baseVersionCode = android.defaultConfig.versionCode
 
         variant.outputs.each { output ->
-            output.outputFileName.set("exteraGram-${appTypeFlavorName}-${buildTypePrefix}${abi}-${formattedDate}.apk")
+            output.outputFileName.set("VovaGram-${appTypeFlavorName}-${buildTypePrefix}${abi}-${formattedDate}.apk")
             output.versionCode.set(baseVersionCode * (isPmBuild == "true" ? 100 : 10) + abiVersionCode)
         }
     }
