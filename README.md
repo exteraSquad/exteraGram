@@ -102,19 +102,22 @@ about attribution and the use of the exteraGram name and logo.
 
 ## Building daunGram with GitHub Actions
 
-The workflow `.github/workflows/android-apk.yml` builds the **Full arm64 Debug APK** (including the Python plugin runtime) and uploads it as a 14-day Actions artifact.
+The workflow `.github/workflows/vovagram-android.yml` builds the **Full arm64 Debug APK** (including the Python plugin runtime) and uploads it as a 14-day Actions artifact.
 
-Before running it, add these repository secrets under **Settings → Secrets and variables → Actions**:
+Add these repository secrets under **Settings → Secrets and variables → Actions**:
 
-- `TG_API_ID` — numeric Telegram application ID
-- `TG_API_HASH` — Telegram application hash
+- `TELEGRAM_APP_ID` — numeric Telegram application ID
+- `TELEGRAM_APP_HASH` — Telegram application hash
+- `MAPS_V2_API` — optional Google Maps API key
 
-Get your own credentials from the official Telegram developer portal: https://my.telegram.org/apps . Never commit these values to the repository or paste them into public issues.
+Get Telegram credentials from https://my.telegram.org/apps. Never commit credentials to the repository.
 
-The workflow writes the ignored `API_KEYS` file during the CI job, then runs:
+The workflow runs:
 
 ```bash
-./gradlew --no-daemon :TMessagesProj:assembleFullArm64Debug
+./gradlew :TMessagesProj:assembleFullArm64Debug --stacktrace
 ```
 
-Start the workflow manually from **Actions → daunGram Android APK → Run workflow**, or push to `main` / `daungram-material-rework`. Download the APK from the completed run's **Artifacts** section.
+Gradle dependencies/build state and the Android SDK packages (API 37, Build Tools 36, NDK 29 and CMake 4.1) are cached between GitHub Actions runs. The first run after enabling the cache must populate it; later runs can restore it.
+
+Push to `daungram-material-rework` to build automatically. Download `VovaGram-full-arm64-debug` from the completed run's **Artifacts** section.
