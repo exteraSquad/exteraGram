@@ -1,6 +1,8 @@
 package com.exteragram.messenger.utils.ui
 
 import android.view.View
+import android.content.Context
+import org.telegram.messenger.ApplicationLoader
 import androidx.dynamicanimation.animation.DynamicAnimation
 import androidx.dynamicanimation.animation.SpringAnimation
 import androidx.dynamicanimation.animation.SpringForce
@@ -27,12 +29,40 @@ object VovaMaterialMotion {
     enum class Speed { FAST, DEFAULT, SLOW }
     enum class Scheme { EXPRESSIVE, STANDARD }
 
+    private const val PREFERENCES = "VovaGramAppearance"
+    private const val KEY_MOTION_SCHEME = "material_motion_scheme"
+
+    @JvmStatic
+    fun currentScheme(): Scheme {
+        val value = try {
+            ApplicationLoader.applicationContext
+                .getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+                .getString(KEY_MOTION_SCHEME, Scheme.EXPRESSIVE.name)
+        } catch (_: Exception) {
+            Scheme.EXPRESSIVE.name
+        }
+        return runCatching { Scheme.valueOf(value ?: Scheme.EXPRESSIVE.name) }.getOrDefault(Scheme.EXPRESSIVE)
+    }
+
+    @JvmStatic
+    fun setScheme(scheme: Scheme) {
+        try {
+            ApplicationLoader.applicationContext
+                .getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_MOTION_SCHEME, scheme.name)
+                .apply()
+        } catch (_: Exception) {
+        }
+    }
+
     @JvmStatic
     fun selectionFeedback(view: View) {
         view.scaleX = 0.94f
         view.scaleY = 0.94f
-        animateSpatial(view, DynamicAnimation.SCALE_X, 1f, Scheme.EXPRESSIVE, Speed.FAST)
-        animateSpatial(view, DynamicAnimation.SCALE_Y, 1f, Scheme.EXPRESSIVE, Speed.FAST)
+        val scheme = currentScheme()
+        animateSpatial(view, DynamicAnimation.SCALE_X, 1f, scheme, Speed.FAST)
+        animateSpatial(view, DynamicAnimation.SCALE_Y, 1f, scheme, Speed.FAST)
     }
 
     @JvmStatic
