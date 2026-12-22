@@ -65,7 +65,7 @@ class VovaMaterialShapeAdapter(
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
             color = if (selected) {
-                MaterialColors.getColor(context, MaterialR.attr.colorPrimary, 0xFF6750A4.toInt())
+                MaterialColors.getColor(context, androidx.appcompat.R.attr.colorPrimary, 0xFF6750A4.toInt())
             } else {
                 MaterialColors.getColor(context, MaterialR.attr.colorOnSurfaceVariant, 0xFF49454F.toInt())
             }
