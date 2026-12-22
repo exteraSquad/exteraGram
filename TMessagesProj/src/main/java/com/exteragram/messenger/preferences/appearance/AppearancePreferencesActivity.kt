@@ -101,7 +101,8 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
         NEW_PROFILE_ACTIONS_STYLE,
         NEW_PLAYER_STYLE,
         AVATAR_MATERIAL_SHAPE,
-        MOTION_SCHEME;
+        MOTION_SCHEME,
+        FAB_MATERIAL_SHAPE;
 
         val id: Int = ordinal + 1
     }
@@ -223,7 +224,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
         items.add(UItem.asShadow())
 
         items.add(UItem.asHeader(getString(R.string.Appearance)))
-        items.add(UItem.asCustom(AppearanceItem.FAB_SHAPE.id, fabShapeCell).setLinkAlias("fabShape", this))
+        items.add(uButton(AppearanceItem.FAB_MATERIAL_SHAPE, "FAB shape · Material 3", value = VovaMaterialShapes.selectedFabShapeName(), linkAlias = "materialFabShape"))
         items.add(uCheck(AppearanceItem.USE_SYSTEM_FONTS, getString(R.string.UseSystemFonts), useSystemFonts, linkAlias = "useSystemFonts"))
         items.add(uCheck(AppearanceItem.USE_SYSTEM_EMOJI, getString(R.string.UseSystemEmoji), SharedConfig.useSystemEmoji, linkAlias = "useSystemEmoji"))
         md3Styles.fill(items)
@@ -251,6 +252,19 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
         if (item.id <= 0 || item.id > AppearanceItem.entries.size) return
         val clickedItem = AppearanceItem.entries[item.id - 1]
         when (clickedItem) {
+            AppearanceItem.FAB_MATERIAL_SHAPE -> {
+                val shapes = VovaMaterialShapes.shapeNames()
+                MaterialAlertDialogBuilder(view.context)
+                    .setTitle("FAB shape")
+                    .setAdapter(VovaMaterialShapeAdapter(view.context, shapes, VovaMaterialShapes.selectedFabShapeName())) { dialog, index ->
+                        VovaMaterialShapes.setSelectedFabShape(shapes[index])
+                        VovaMaterialMotion.selectionFeedback(view)
+                        parentLayout.rebuildFragments(REBUILD_FLAG_REBUILD_LAST)
+                        dialog.dismiss()
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            }
             AppearanceItem.MOTION_SCHEME -> {
                 val options = arrayOf("Expressive", "Standard")
                 val selected = if (VovaMaterialMotion.currentScheme() == VovaMaterialMotion.Scheme.EXPRESSIVE) 0 else 1
