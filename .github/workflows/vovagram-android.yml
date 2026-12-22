@@ -58,10 +58,23 @@ jobs:
         env:
           ANDROID_HOME: ${{ env.ANDROID_HOME }}
 
+      - name: Locate generated APK
+        id: locate-apk
+        shell: bash
+        run: |
+          APK_PATH="$(find . -type f -name '*.apk' -not -path './.git/*' | head -n 1)"
+          if [ -z "$APK_PATH" ]; then
+            echo "No APK found anywhere in the workspace."
+            find TMessagesProj/build/outputs -maxdepth 8 -type f -print 2>/dev/null || true
+            exit 1
+          fi
+          echo "Found APK: $APK_PATH"
+          echo "path=$APK_PATH" >> "$GITHUB_OUTPUT"
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: VovaGram-full-arm64-debug
-          path: TMessagesProj/build/outputs/apk/full/arm64/debug/*.apk
+          path: ${{ steps.locate-apk.outputs.path }}
           if-no-files-found: error
           retention-days: 14
