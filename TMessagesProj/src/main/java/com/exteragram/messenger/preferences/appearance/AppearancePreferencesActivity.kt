@@ -30,7 +30,6 @@ import com.exteragram.messenger.preferences.appearance.components.AvatarCornersP
 import com.exteragram.messenger.preferences.appearance.components.VovaMaterialShapeAdapter
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.exteragram.messenger.preferences.appearance.components.ChatListPreviewCell
-import com.exteragram.messenger.preferences.appearance.components.FabShapeCell
 import com.exteragram.messenger.preferences.appearance.components.FilterTabsPreviewCell
 import com.exteragram.messenger.preferences.utils.SettingsRegistry
 import com.exteragram.messenger.utils.addIf
@@ -117,7 +116,6 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
     private var avatarCornersPreviewCell: AvatarCornersPreviewCell? = null
     private var chatListPreviewCell: ChatListPreviewCell? = null
     private var filterTabsPreviewCell: FilterTabsPreviewCell? = null
-    private var fabShapeCell: FabShapeCell? = null
 
     private var appIconDrawableIcon: AppIcon? = null
     private var appIconDrawableShape = false
@@ -174,9 +172,6 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
         avatarCornersPreviewCell = AvatarCornersPreviewCell(context, this, resourceProvider, RemoteUtils.getIntConfigValue(RemoteUtils.PREFERENCES_PREVIEW_STYLE, 0))
         chatListPreviewCell = ChatListPreviewCell(context)
         filterTabsPreviewCell = FilterTabsPreviewCell(context)
-        fabShapeCell = object : FabShapeCell(context) {
-            override fun rebuildFragments() = parentLayout.rebuildFragments(0)
-        }
         return super.createView(context)
     }
 
@@ -413,7 +408,6 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
         listView.invalidateItemDecorations()
         avatarCornersPreviewCell?.invalidate()
         chatListPreviewCell?.invalidate()
-        fabShapeCell?.invalidate()
         filterTabsPreviewCell?.invalidate()
         parentLayout.rebuildFragments(0)
     }
