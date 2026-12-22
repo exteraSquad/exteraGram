@@ -8,9 +8,13 @@ on:
   push:
     branches:
       - daungram-material-rework
+    paths-ignore:
+      - '.github/workflows/vovagram-android.yml'
   pull_request:
     branches:
       - daungram-material-rework
+    paths-ignore:
+      - '.github/workflows/vovagram-android.yml'
   workflow_dispatch:
 
 permissions:
@@ -31,6 +35,9 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Cache Gradle dependencies and build state
+        uses: gradle/actions/setup-gradle@v6
+
       - name: Set up Python 3.11 for Android build plugins
         uses: actions/setup-python@v5
         with:
@@ -40,6 +47,16 @@ jobs:
         uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools'
+
+      - name: Cache Android SDK packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            /usr/local/lib/android/sdk/platforms
+            /usr/local/lib/android/sdk/build-tools
+            /usr/local/lib/android/sdk/ndk
+            /usr/local/lib/android/sdk/cmake
+          key: android-sdk-ubuntu-api37-bt36-ndk29-cmake411-v1
 
       - name: Install Android build tools
         run: |
