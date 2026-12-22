@@ -22,6 +22,8 @@ import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.google.android.material.color.MaterialColors;
+
 import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.plugins.models.TextSetting;
 import org.telegram.messenger.AndroidUtilities;
@@ -434,27 +436,52 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                 view = new View(context);
             }
         } else switch (viewType) {
-            case VIEW_TYPE_HEADER:
-                if (dialog) {
-                    view = new HeaderCell(context, Theme.key_windowBackgroundWhiteBlueHeader, 21, 15, 0, false, resourcesProvider);
-                } else {
-                    view = new HeaderCell(context, resourcesProvider);
-                }
+            case VIEW_TYPE_HEADER: {
+                HeaderCell header = dialog
+                        ? new HeaderCell(context, Theme.key_windowBackgroundWhiteBlueHeader, 21, 15, 0, false, resourcesProvider)
+                        : new HeaderCell(context, resourcesProvider);
+                header.setTextColor(MaterialColors.getColor(
+                        context,
+                        com.google.android.material.R.attr.colorOnSurfaceVariant,
+                        Theme.getColor(Theme.key_windowBackgroundWhiteBlueHeader, resourcesProvider)
+                ));
+                view = header;
                 break;
-            case VIEW_TYPE_ANIMATED_HEADER:
-                view = new HeaderCell(context, Theme.key_windowBackgroundWhiteBlueHeader, 21, 15, 0, false, true, resourcesProvider);
+            }
+            case VIEW_TYPE_ANIMATED_HEADER: {
+                HeaderCell header = new HeaderCell(context, Theme.key_windowBackgroundWhiteBlueHeader, 21, 15, 0, false, true, resourcesProvider);
+                header.setTextColor(MaterialColors.getColor(
+                        context,
+                        com.google.android.material.R.attr.colorOnSurfaceVariant,
+                        Theme.getColor(Theme.key_windowBackgroundWhiteBlueHeader, resourcesProvider)
+                ));
+                view = header;
                 break;
+            }
             case VIEW_TYPE_TEXT_SETTINGS:
                 view = new TextSettingsCell(context, resourcesProvider);
                 break;
-            case VIEW_TYPE_BLACK_HEADER:
-                view = new HeaderCell(context, Theme.key_windowBackgroundWhiteBlackText, 17, 15, false, resourcesProvider);
+            case VIEW_TYPE_BLACK_HEADER: {
+                HeaderCell header = new HeaderCell(context, Theme.key_windowBackgroundWhiteBlackText, 17, 15, false, resourcesProvider);
+                header.setTextColor(MaterialColors.getColor(
+                        context,
+                        com.google.android.material.R.attr.colorOnSurfaceVariant,
+                        Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider)
+                ));
+                view = header;
                 break;
-            case VIEW_TYPE_LARGE_HEADER:
-                HeaderCell headerCell = new HeaderCell(context, Theme.key_windowBackgroundWhiteBlackText, 23, 20, 0, false, resourcesProvider);
-                headerCell.setTextSize(20);
-                view = headerCell;
+            }
+            case VIEW_TYPE_LARGE_HEADER: {
+                HeaderCell header = new HeaderCell(context, Theme.key_windowBackgroundWhiteBlackText, 23, 20, 0, false, resourcesProvider);
+                header.setTextSize(20);
+                header.setTextColor(MaterialColors.getColor(
+                        context,
+                        com.google.android.material.R.attr.colorOnSurface,
+                        Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider)
+                ));
+                view = header;
                 break;
+            }
             case VIEW_TYPE_TOPVIEW:
                 view = new TopViewCell(context, resourcesProvider);
                 break;
