@@ -33,6 +33,8 @@ import com.exteragram.messenger.preferences.appearance.components.FilterTabsPrev
 import com.exteragram.messenger.preferences.utils.SettingsRegistry
 import com.exteragram.messenger.utils.addIf
 import com.exteragram.messenger.utils.folders.FolderCounters
+import com.exteragram.messenger.utils.ui.VovaMaterialMotion
+import com.exteragram.messenger.utils.ui.VovaMaterialShapes
 import com.exteragram.messenger.utils.network.RemoteUtils
 import com.exteragram.messenger.utils.text.LocaleUtils
 import org.telegram.messenger.AndroidUtilities
@@ -95,7 +97,8 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
         NEW_NAVIGATION_BAR_STYLE,
         NEW_FAB_STYLE,
         NEW_PROFILE_ACTIONS_STYLE,
-        NEW_PLAYER_STYLE;
+        NEW_PLAYER_STYLE,
+        AVATAR_MATERIAL_SHAPE;
 
         val id: Int = ordinal + 1
     }
@@ -177,6 +180,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
 
     override fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
         items.add(UItem.asCustom(AppearanceItem.AVATAR_CORNERS_PREVIEW.id, avatarCornersPreviewCell).setLinkAlias("avatarCorners", this))
+        items.add(uButton(AppearanceItem.AVATAR_MATERIAL_SHAPE, "Avatar shape · Material 3", value = VovaMaterialShapes.selectedShapeName(), linkAlias = "materialAvatarShape"))
         items.add(uCheck(AppearanceItem.SINGLE_CORNER_RADIUS, getString(R.string.SingleCornerRadius), singleCornerRadius, linkAlias = "singleCornerRadius"))
         items.add(UItem.asShadow(getString(R.string.SingleCornerRadiusInfo)))
 
@@ -243,6 +247,15 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
         if (item.id <= 0 || item.id > AppearanceItem.entries.size) return
         val clickedItem = AppearanceItem.entries[item.id - 1]
         when (clickedItem) {
+            AppearanceItem.AVATAR_MATERIAL_SHAPE -> {
+                val shapes = VovaMaterialShapes.shapeNames()
+                val selected = shapes.indexOf(VovaMaterialShapes.selectedShapeName()).coerceAtLeast(0)
+                showListDialog(item, shapes, "Material 3 avatar shape", selected) { index ->
+                    VovaMaterialShapes.setSelectedShape(shapes[index])
+                    VovaMaterialMotion.selectionFeedback(view)
+                    parentLayout.rebuildFragments(REBUILD_FLAG_REBUILD_LAST)
+                }
+            }
             AppearanceItem.SINGLE_CORNER_RADIUS -> {
                 toggleBooleanSettingAndRefresh(item) { singleCornerRadius = it }
                 parentLayout.rebuildFragments(0)
