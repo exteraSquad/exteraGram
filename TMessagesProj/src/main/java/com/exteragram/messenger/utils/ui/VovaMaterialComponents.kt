@@ -18,6 +18,7 @@ import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.progressindicator.CircularProgressIndicator
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.slider.Slider
+import org.telegram.messenger.AndroidUtilities
 
 object VovaMaterialComponents {
     @JvmStatic
@@ -26,6 +27,14 @@ object VovaMaterialComponents {
             text = label
             isAllCaps = false
             onClick?.let { setOnClickListener(it) }
+        }
+
+    @JvmStatic
+    fun buttonWithIcon(context: Context, label: CharSequence, iconName: String, onClick: ((View) -> Unit)? = null): MaterialButton =
+        button(context, label, onClick).apply {
+            icon = VovaMaterialSymbols.drawable(context, iconName)
+            iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START
+            iconPadding = AndroidUtilities.dp(8f)
         }
 
     @JvmStatic
