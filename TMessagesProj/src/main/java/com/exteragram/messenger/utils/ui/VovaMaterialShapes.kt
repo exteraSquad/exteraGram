@@ -12,6 +12,7 @@ import org.telegram.messenger.ApplicationLoader
 object VovaMaterialShapes {
     private const val PREFERENCES = "VovaGramAppearance"
     private const val KEY_AVATAR_SHAPE = "material_avatar_shape"
+    private const val KEY_FAB_SHAPE = "material_fab_shape"
     private const val DEFAULT_SHAPE = "Circle"
 
     private val names = arrayOf(
@@ -59,8 +60,37 @@ object VovaMaterialShapes {
     }
 
     @JvmStatic
+    fun selectedFabShapeName(): String {
+        val value = try {
+            ApplicationLoader.applicationContext
+                .getSharedPreferences(PREFERENCES, android.content.Context.MODE_PRIVATE)
+                .getString(KEY_FAB_SHAPE, DEFAULT_SHAPE) ?: DEFAULT_SHAPE
+        } catch (_: Exception) {
+            DEFAULT_SHAPE
+        }
+        return if (names.contains(value)) value else DEFAULT_SHAPE
+    }
+
+    @JvmStatic
+    fun setSelectedFabShape(name: String) {
+        val selected = if (names.contains(name)) name else DEFAULT_SHAPE
+        try {
+            ApplicationLoader.applicationContext
+                .getSharedPreferences(PREFERENCES, android.content.Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_FAB_SHAPE, selected)
+                .apply()
+        } catch (_: Exception) {
+        }
+    }
+
+    @JvmStatic
     fun androidPathForAvatar(left: Float, top: Float, width: Float, height: Float): Path =
         androidPathForShape(selectedShapeName(), left, top, width, height)
+
+    @JvmStatic
+    fun androidPathForFab(left: Float, top: Float, width: Float, height: Float): Path =
+        androidPathForShape(selectedFabShapeName(), left, top, width, height)
 
     @JvmStatic
     fun androidPathForShape(name: String, left: Float, top: Float, width: Float, height: Float): Path {
