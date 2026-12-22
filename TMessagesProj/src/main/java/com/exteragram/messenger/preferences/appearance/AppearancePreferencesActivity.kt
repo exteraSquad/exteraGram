@@ -27,6 +27,8 @@ import com.exteragram.messenger.pillstack.ui.PillStackPreferencesActivity
 import com.exteragram.messenger.preferences.BasePreferencesActivity
 import com.exteragram.messenger.preferences.SwitchGroup
 import com.exteragram.messenger.preferences.appearance.components.AvatarCornersPreviewCell
+import com.exteragram.messenger.preferences.appearance.components.VovaMaterialShapeAdapter
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.exteragram.messenger.preferences.appearance.components.ChatListPreviewCell
 import com.exteragram.messenger.preferences.appearance.components.FabShapeCell
 import com.exteragram.messenger.preferences.appearance.components.FilterTabsPreviewCell
@@ -249,12 +251,16 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
         when (clickedItem) {
             AppearanceItem.AVATAR_MATERIAL_SHAPE -> {
                 val shapes = VovaMaterialShapes.shapeNames()
-                val selected = shapes.indexOf(VovaMaterialShapes.selectedShapeName()).coerceAtLeast(0)
-                showListDialog(item, shapes, "Material 3 avatar shape", selected) { index ->
-                    VovaMaterialShapes.setSelectedShape(shapes[index])
-                    VovaMaterialMotion.selectionFeedback(view)
-                    parentLayout.rebuildFragments(REBUILD_FLAG_REBUILD_LAST)
-                }
+                MaterialAlertDialogBuilder(view.context)
+                    .setTitle("Avatar shape")
+                    .setAdapter(VovaMaterialShapeAdapter(view.context, shapes, VovaMaterialShapes.selectedShapeName())) { dialog, index ->
+                        VovaMaterialShapes.setSelectedShape(shapes[index])
+                        VovaMaterialMotion.selectionFeedback(view)
+                        parentLayout.rebuildFragments(REBUILD_FLAG_REBUILD_LAST)
+                        dialog.dismiss()
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
             }
             AppearanceItem.SINGLE_CORNER_RADIUS -> {
                 toggleBooleanSettingAndRefresh(item) { singleCornerRadius = it }
