@@ -8,13 +8,9 @@ on:
   push:
     branches:
       - daungram-material-rework
-    paths-ignore:
-      - '.github/workflows/vovagram-android.yml'
   pull_request:
     branches:
       - daungram-material-rework
-    paths-ignore:
-      - '.github/workflows/vovagram-android.yml'
   workflow_dispatch:
 
 permissions:
@@ -58,6 +54,24 @@ jobs:
             /usr/local/lib/android/sdk/cmake
           key: android-sdk-ubuntu-api37-bt36-ndk29-cmake411-v1
 
+      - name: Cache ExteraGram plugin analyzer
+        uses: actions/cache@v4
+        with:
+          path: Tools/temp/analyzer.zip
+          key: extera-plugin-analyzer-stable-1.4.6.4-arm64-v1
+
+      - name: Download and verify ExteraGram plugin analyzer
+        shell: bash
+        run: |
+          mkdir -p Tools/temp
+          ANALYZER="Tools/temp/analyzer.zip"
+          ANALYZER_URL="https://github.com/exteraSquad/plugins-pysdk-builds/releases/download/sdk-v1.4.6.4-stable-41641758760-1/analyzer.zip"
+          ANALYZER_SHA256="381d981e85858d99475986edf47545eb32472b9b29c86b40b722958efc586088"
+          if [ ! -f "$ANALYZER" ]; then
+            curl --fail --location --retry 3 --retry-all-errors --connect-timeout 20 "$ANALYZER_URL" --output "$ANALYZER"
+          fi
+          echo "$ANALYZER_SHA256  $ANALYZER" | sha256sum --check -
+
       - name: Install Android build tools
         run: |
           sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "ndk;29.0.14206865" "cmake;4.1.1"
@@ -74,6 +88,7 @@ jobs:
         run: ./gradlew :TMessagesProj:assembleFullArm64Debug --stacktrace
         env:
           ANDROID_HOME: ${{ env.ANDROID_HOME }}
+          EXTERA_ANALYZER_DIR: ${{ github.workspace }}/Tools/temp
 
       - name: Locate generated APK
         id: locate-apk
