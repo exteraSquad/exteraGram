@@ -65,13 +65,12 @@ class ApiBadgeSource(private val profileDao: ProfileDao) : BadgeSource {
         }
     }
 
-    fun applySync(profiles: List<ProfileDTO>) {
-        for (profile in profiles) {
-            if (profile.deleted == true) {
-                cache.remove(profile.id)
-            } else {
-                cache[profile.id] = profile.toBadgeInfo()
-            }
+    fun applySync(idsToDelete: List<Long>, profilesToInsert: List<ProfileDTO>) {
+        for (id in idsToDelete) {
+            cache.remove(id)
+        }
+        for (profile in profilesToInsert) {
+            cache[profile.id] = profile.toBadgeInfo()
         }
     }
 

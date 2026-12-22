@@ -59,7 +59,7 @@ object ApiController {
     private const val BOOSTY_SYNC_TIME_KEY = "lastBoostySyncTime"
     private const val SYNC_FAILURE_TIME_KEY = "lastSyncFailureTime"
     private const val PROFILES_SCHEMA_KEY = "profilesSchema"
-    private const val PROFILES_SCHEMA = 1
+    private const val PROFILES_SCHEMA = 2
 
     private val PROFILES_SYNC_INTERVAL = Duration.ofMinutes(10).toMillis()
     private val BOOSTY_SYNC_INTERVAL = Duration.ofMinutes(40).toMillis()
@@ -166,8 +166,8 @@ object ApiController {
                         putLong(PROFILES_SYNC_TIME_KEY, now)
                     }
                 } else if (response.isSuccessful && response.body() != null) {
-                    val profiles = response.body()!!
-                    val stored = profiles.isEmpty() || storeProfiles(profiles)
+                    val (idsToDelete, profilesToInsert) = response.body()!!.toProfileChanges()
+                    val stored = (idsToDelete.isEmpty() && profilesToInsert.isEmpty()) || storeProfileChanges(idsToDelete, profilesToInsert)
                     if (stored) {
                         prefs.edit {
                             putString("lastSyncTimestamp", syncWatermark(response))
@@ -206,13 +206,17 @@ object ApiController {
 
     private suspend fun storeProfiles(profiles: List<ProfileDTO>): Boolean {
         val (profilesToDelete, profilesToInsert) = profiles.partition { it.deleted == true }
-        val stored = if (profilesToDelete.isEmpty() && profilesToInsert.isEmpty()) {
+        return storeProfileChanges(profilesToDelete.map { it.id }, profilesToInsert)
+    }
+
+    private suspend fun storeProfileChanges(idsToDelete: List<Long>, profilesToInsert: List<ProfileDTO>): Boolean {
+        val stored = if (idsToDelete.isEmpty() && profilesToInsert.isEmpty()) {
             true
         } else {
-            DatabaseHelper.applyProfileChanges(profilesToDelete.map { it.id }, profilesToInsert)
+            DatabaseHelper.applyProfileChanges(idsToDelete, profilesToInsert)
         }
         if (stored) {
-            BadgesController.onProfilesSynced(profiles)
+            BadgesController.onProfilesSynced(idsToDelete, profilesToInsert)
         }
         return stored
     }

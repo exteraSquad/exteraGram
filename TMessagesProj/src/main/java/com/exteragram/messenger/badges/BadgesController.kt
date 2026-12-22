@@ -78,8 +78,8 @@ object BadgesController {
         }
     }
 
-    fun onProfilesSynced(profiles: List<ProfileDTO>) {
-        apiBadgeSource.applySync(profiles)
+    fun onProfilesSynced(idsToDelete: List<Long>, profilesToInsert: List<ProfileDTO>) {
+        apiBadgeSource.applySync(idsToDelete, profilesToInsert)
         AndroidUtilities.runOnUIThread {
             notifyBadgesChanged()
             SupporterWelcomeController.check()

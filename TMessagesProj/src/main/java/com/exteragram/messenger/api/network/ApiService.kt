@@ -17,6 +17,7 @@ package com.exteragram.messenger.api.network
 import com.exteragram.messenger.api.dto.BoostySubscriberDTO
 import com.exteragram.messenger.api.dto.NowPlayingDTO
 import com.exteragram.messenger.api.dto.ProfileDTO
+import com.exteragram.messenger.api.dto.ProfilesV2Response
 import retrofit2.Response
 import retrofit2.http.GET
 import retrofit2.http.Header
@@ -25,21 +26,21 @@ import retrofit2.http.Query
 
 interface ApiService {
 
-    @GET("profiles")
-    suspend fun getAllProfiles(@Header("If-None-Match") etag: String? = null): Response<List<ProfileDTO>>
+    @GET("v2/profiles")
+    suspend fun getAllProfiles(@Header("If-None-Match") etag: String? = null): Response<ProfilesV2Response>
 
-    @GET("profiles/updates")
+    @GET("v2/profiles/updates")
     suspend fun getUpdates(
         @Query("since") since: String,
         @Header("If-None-Match") etag: String? = null
-    ): Response<List<ProfileDTO>>
+    ): Response<ProfilesV2Response>
 
-    @GET("profiles/{userId}")
+    @GET("v1/profiles/{userId}")
     suspend fun getProfile(@Path("userId") userId: Long): Response<ProfileDTO>
 
-    @GET("profiles/{userId}/now-playing")
+    @GET("v1/profiles/{userId}/now-playing")
     suspend fun getCurrentPlayingTrack(@Path("userId") userId: Long): Response<NowPlayingDTO>
 
-    @GET("boosty-subscribers")
+    @GET("v1/boosty-subscribers")
     suspend fun getBoostySubscribers(): Response<List<BoostySubscriberDTO>>
 }
