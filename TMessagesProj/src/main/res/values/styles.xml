@@ -52,9 +52,9 @@
         <item name="colorErrorContainer">@color/dg_m3_error_container</item>
         <item name="colorOnErrorContainer">@color/dg_m3_on_error_container</item>
         <item name="colorOutlineVariant">@color/dg_m3_outline_variant</item>
-        <item name="colorInverseSurface">@color/dg_m3_inverse_surface</item>
-        <item name="colorInverseOnSurface">@color/dg_m3_inverse_on_surface</item>
-        <item name="colorInversePrimary">@color/dg_m3_inverse_primary</item>
+        <item name="colorSurfaceInverse">@color/dg_m3_inverse_surface</item>
+        <item name="colorOnSurfaceInverse">@color/dg_m3_inverse_on_surface</item>
+        <item name="colorPrimaryInverse">@color/dg_m3_inverse_primary</item>
         <item name="colorSurfaceDim">@color/dg_m3_surface_dim</item>
         <item name="colorSurfaceBright">@color/dg_m3_surface_bright</item>
         <item name="colorSurfaceContainerLowest">@color/dg_m3_surface_container_lowest</item>
@@ -99,9 +99,9 @@
         <item name="colorErrorContainer">@color/dg_m3_dark_error_container</item>
         <item name="colorOnErrorContainer">@color/dg_m3_dark_on_error_container</item>
         <item name="colorOutlineVariant">@color/dg_m3_dark_outline_variant</item>
-        <item name="colorInverseSurface">@color/dg_m3_dark_inverse_surface</item>
-        <item name="colorInverseOnSurface">@color/dg_m3_dark_inverse_on_surface</item>
-        <item name="colorInversePrimary">@color/dg_m3_dark_inverse_primary</item>
+        <item name="colorSurfaceInverse">@color/dg_m3_dark_inverse_surface</item>
+        <item name="colorOnSurfaceInverse">@color/dg_m3_dark_inverse_on_surface</item>
+        <item name="colorPrimaryInverse">@color/dg_m3_dark_inverse_primary</item>
         <item name="colorSurfaceDim">@color/dg_m3_dark_surface_dim</item>
         <item name="colorSurfaceBright">@color/dg_m3_dark_surface_bright</item>
         <item name="colorSurfaceContainerLowest">@color/dg_m3_dark_surface_container_lowest</item>
