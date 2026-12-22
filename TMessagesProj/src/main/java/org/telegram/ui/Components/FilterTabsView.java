@@ -404,20 +404,6 @@ public class FilterTabsView extends FrameLayout {
                 canvas.drawRoundRect(rect, chipRadius, chipRadius, materialChipOutlinePaint);
             }
 
-            if (materialChipSelected) {
-                textPaint.setColor(MaterialColors.getColor(
-                        getContext(),
-                        com.google.android.material.R.attr.colorOnSecondaryContainer,
-                        Theme.getColor(activeTextColorKey, resourcesProvider)
-                ));
-            } else {
-                textPaint.setColor(MaterialColors.getColor(
-                        getContext(),
-                        com.google.android.material.R.attr.colorOnSurfaceVariant,
-                        Theme.getColor(unactiveTextColorKey, resourcesProvider)
-                ));
-            }
-
             if (currentTab.id == id1) {
                 key = activeTextColorKey;
                 animateToKey = aActiveTextColorKey;
@@ -449,6 +435,19 @@ public class FilterTabsView extends FrameLayout {
                 } else {
                     textPaint.setColor(ColorUtils.blendARGB(color1, color2, animationValue));
                 }
+            }
+            if (materialChipSelected) {
+                textPaint.setColor(MaterialColors.getColor(
+                        getContext(),
+                        com.google.android.material.R.attr.colorOnSecondaryContainer,
+                        textPaint.getColor()
+                ));
+            } else {
+                textPaint.setColor(MaterialColors.getColor(
+                        getContext(),
+                        com.google.android.material.R.attr.colorOnSurfaceVariant,
+                        textPaint.getColor()
+                ));
             }
             emojiColorFilter = new PorterDuffColorFilter(textPaint.getColor(), PorterDuff.Mode.SRC_IN);
 
