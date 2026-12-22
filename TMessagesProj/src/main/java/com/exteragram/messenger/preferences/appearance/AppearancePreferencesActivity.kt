@@ -100,7 +100,8 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
         NEW_FAB_STYLE,
         NEW_PROFILE_ACTIONS_STYLE,
         NEW_PLAYER_STYLE,
-        AVATAR_MATERIAL_SHAPE;
+        AVATAR_MATERIAL_SHAPE,
+        MOTION_SCHEME;
 
         val id: Int = ordinal + 1
     }
@@ -183,6 +184,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
     override fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
         items.add(UItem.asCustom(AppearanceItem.AVATAR_CORNERS_PREVIEW.id, avatarCornersPreviewCell).setLinkAlias("avatarCorners", this))
         items.add(uButton(AppearanceItem.AVATAR_MATERIAL_SHAPE, "Avatar shape · Material 3", value = VovaMaterialShapes.selectedShapeName(), linkAlias = "materialAvatarShape"))
+        items.add(uButton(AppearanceItem.MOTION_SCHEME, "Motion scheme · Material 3", value = VovaMaterialMotion.currentScheme().name.lowercase().replaceFirstChar { it.uppercase() }, linkAlias = "materialMotionScheme"))
         items.add(uCheck(AppearanceItem.SINGLE_CORNER_RADIUS, getString(R.string.SingleCornerRadius), singleCornerRadius, linkAlias = "singleCornerRadius"))
         items.add(UItem.asShadow(getString(R.string.SingleCornerRadiusInfo)))
 
@@ -249,6 +251,17 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
         if (item.id <= 0 || item.id > AppearanceItem.entries.size) return
         val clickedItem = AppearanceItem.entries[item.id - 1]
         when (clickedItem) {
+            AppearanceItem.MOTION_SCHEME -> {
+                val options = arrayOf("Expressive", "Standard")
+                val selected = if (VovaMaterialMotion.currentScheme() == VovaMaterialMotion.Scheme.EXPRESSIVE) 0 else 1
+                showListDialog(item, options, "Material 3 motion", selected) { index ->
+                    VovaMaterialMotion.setScheme(
+                        if (index == 0) VovaMaterialMotion.Scheme.EXPRESSIVE else VovaMaterialMotion.Scheme.STANDARD
+                    )
+                    VovaMaterialMotion.selectionFeedback(view)
+                    listView.adapter?.update(true)
+                }
+            }
             AppearanceItem.AVATAR_MATERIAL_SHAPE -> {
                 val shapes = VovaMaterialShapes.shapeNames()
                 MaterialAlertDialogBuilder(view.context)
