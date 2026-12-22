@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- daunGram Material 3 Expressive semantic palette -->
+    <!-- VovaGram Material 3 tokens sourced from m3.material.io -->
     <color name="dg_m3_primary">#6750A4</color>
     <color name="dg_m3_on_primary">#FFFFFF</color>
     <color name="dg_m3_primary_container">#EADDFF</color>
