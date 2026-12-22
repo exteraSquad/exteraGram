@@ -173,7 +173,13 @@ class SetupNowPlayingActivity : BaseFragment() {
             val nowPlayingInfo: CharSequence = AndroidUtilities.replaceSingleTag(
                 getString(R.string.EnterUsernameInfo)
             ) {
-                Browser.openUrl(parentActivity, if (currentState.serviceType == NowPlayingServiceType.LAST_FM) "https://www.last.fm/" else "https://stats.fm/")
+                val url = when (currentState.serviceType) {
+                    NowPlayingServiceType.LAST_FM -> "https://www.last.fm/"
+                    NowPlayingServiceType.STATS_FM -> "https://stats.fm/"
+                    NowPlayingServiceType.LISTENBRAINZ -> "https://listenbrainz.org/"
+                    NowPlayingServiceType.NONE -> return@replaceSingleTag
+                }
+                Browser.openUrl(parentActivity, url)
             }
             items.add(UItem.asShadow(nowPlayingInfo))
         }
@@ -192,7 +198,8 @@ class SetupNowPlayingActivity : BaseFragment() {
     private fun processDone(error: Boolean) {
         if (doneButtonDrawable!!.progress > 0f) return
 
-        if (error && currentState.serviceType != NowPlayingServiceType.NONE && nowPlayingEdit.text.isNullOrEmpty()) {
+        val username = currentState.username?.trim()
+        if (error && currentState.serviceType != NowPlayingServiceType.NONE && username.isNullOrEmpty()) {
             BotWebViewVibrationEffect.APP_ERROR.vibrate()
             AndroidUtilities.shakeViewSpring(
                 nowPlayingEdit,
@@ -205,7 +212,7 @@ class SetupNowPlayingActivity : BaseFragment() {
 
         val nowPlayingInfoDTO = NowPlayingInfoDTO(
             currentState.serviceType,
-            if (currentState.serviceType == NowPlayingServiceType.NONE) null else currentState.username
+            if (currentState.serviceType == NowPlayingServiceType.NONE) null else username
         )
         NowPlayingController.updateNowPlayingInfo(nowPlayingInfoDTO) {
             AndroidUtilities.runOnUIThread {

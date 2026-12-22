@@ -982,7 +982,7 @@
     <string name="SupporterPerkBadge">Numbered Badge</string>
     <string name="SupporterPerkBadgeInfo">A badge with your number next to your name, visible to everyone on exteraGram.</string>
     <string name="SupporterPerkNowPlaying">Now Playing</string>
-    <string name="SupporterPerkNowPlayingInfo">Show the track you\'re playing on Last.fm or stats.fm in your profile.</string>
+    <string name="SupporterPerkNowPlayingInfo">Show the track you\'re playing on Last.fm, stats.fm, or ListenBrainz in your profile.</string>
     <string name="SupporterPerkRegDate">Registration Dates</string>
     <string name="SupporterPerkRegDateInfo">More accurate account creation dates in profiles.</string>
     <string name="SupporterPerkEarlyBuilds">Early Builds</string>

@@ -1266,7 +1266,7 @@
     <string name="SupporterPerkBadge">Номерной значок</string>
     <string name="SupporterPerkBadgeInfo">Значок с вашим номером рядом с именем, его видят все в exteraGram.</string>
     <string name="SupporterPerkNowPlaying">Сейчас играет</string>
-    <string name="SupporterPerkNowPlayingInfo">Показывайте в профиле трек, который играет в Last.fm или stats.fm.</string>
+    <string name="SupporterPerkNowPlayingInfo">Показывайте в профиле трек, который играет в Last.fm, stats.fm или ListenBrainz.</string>
     <string name="SupporterPerkRegDate">Даты регистрации</string>
     <string name="SupporterPerkRegDateInfo">Более точные даты создания аккаунтов в профилях.</string>
     <string name="SupporterPerkEarlyBuilds">Ранние сборки</string>
