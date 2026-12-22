@@ -25,12 +25,10 @@ import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.PorterDuff;
-import android.graphics.PorterDuffColorFilter;
 import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.SweepGradient;
-import android.graphics.drawable.Drawable;
 import android.os.Build;
 import androidx.annotation.Keep;
 import androidx.annotation.NonNull;
@@ -44,7 +42,6 @@ import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.TextWatcher;
-import android.text.style.ForegroundColorSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -81,6 +78,7 @@ import org.telegram.ui.Components.OutlineTextContainerView;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Locale;
 
 public class ThemeEditorView {
 
@@ -220,8 +218,6 @@ public class ThemeEditorView {
         private AnimatorSet[] shadowAnimation = new AnimatorSet[2];
         private TextView saveButton;
 
-        private Drawable shadowDrawable;
-
         private int scrollOffsetY;
         private int topBeforeSwitch;
         private int previousScrollPosition;
@@ -242,13 +238,13 @@ public class ThemeEditorView {
                 super(context);
 
                 View searchBackground = new View(context);
-                searchBackground.setBackgroundDrawable(Theme.createRoundRectDrawable(AndroidUtilities.dp(18), 0xfff2f4f5));
+                ThemeBind.fillBackground(searchBackground, Theme.createRoundRectDrawable(AndroidUtilities.dp(18), getThemedColor(Theme.key_dialogSearchBackground)), ThemeBind.of(Theme.key_dialogSearchBackground), resourcesProvider);
                 addView(searchBackground, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 36, Gravity.LEFT | Gravity.TOP, 14, 11, 14, 0));
 
                 ImageView searchIconImageView = new ImageView(context);
                 searchIconImageView.setScaleType(ImageView.ScaleType.CENTER);
                 searchIconImageView.setImageResource(R.drawable.smiles_inputsearch);
-                searchIconImageView.setColorFilter(new PorterDuffColorFilter(0xffa1a8af, PorterDuff.Mode.MULTIPLY));
+                ThemeBind.colorFilter(searchIconImageView, Theme.key_dialogSearchIcon, resourcesProvider, PorterDuff.Mode.MULTIPLY);
                 addView(searchIconImageView, LayoutHelper.createFrame(36, 36, Gravity.LEFT | Gravity.TOP, 16, 11, 0, 0));
 
                 clearSearchImageView = new ImageView(context);
@@ -257,7 +253,7 @@ public class ThemeEditorView {
                 clearSearchImageView.setImageDrawable(progressDrawable = new CloseProgressDrawable2() {
                     @Override
                     public int getCurrentColor() {
-                        return 0xffa1a8af;
+                        return getThemedColor(Theme.key_dialogSearchIcon);
                     }
                 });
                 progressDrawable.setSide(AndroidUtilities.dp(7));
@@ -281,8 +277,8 @@ public class ThemeEditorView {
                     }
                 };
                 searchEditText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-                searchEditText.setHintTextColor(0xff98a0a7);
-                searchEditText.setTextColor(0xff222222);
+                ThemeBind.hintTextColor(searchEditText, Theme.key_dialogSearchHint, resourcesProvider);
+                ThemeBind.textColor(searchEditText, Theme.key_dialogSearchText, resourcesProvider);
                 searchEditText.setBackgroundDrawable(null);
                 searchEditText.setPadding(0, 0, 0, 0);
                 searchEditText.setMaxLines(1);
@@ -290,7 +286,7 @@ public class ThemeEditorView {
                 searchEditText.setSingleLine(true);
                 searchEditText.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
                 searchEditText.setHint(LocaleController.getString(R.string.Search));
-                searchEditText.setCursorColor(0xff50a8eb);
+                ThemeBind.cursorColor(searchEditText, Theme.key_dialogInputFieldActivated, resourcesProvider);
                 searchEditText.setCursorSize(AndroidUtilities.dp(20));
                 searchEditText.setCursorWidth(1.5f);
                 addView(searchEditText, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 40, Gravity.LEFT | Gravity.TOP, 16 + 38, 9, 16 + 30, 0));
@@ -317,7 +313,7 @@ public class ThemeEditorView {
                                     .scaleY(show ? 1.0f : 0.1f)
                                     .start();
                         }
-                        String text = searchEditText.getText().toString();
+                        String text = searchEditText.getText().toString().trim();
                         if (text.length() != 0) {
                             if (searchEmptyView != null) {
                                 searchEmptyView.setText(LocaleController.getString(R.string.NoResult));
@@ -411,14 +407,13 @@ public class ThemeEditorView {
                 addView(linearLayout, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP));
                 for (int a = 0; a < 2; a++) {
                     outlineContainer[a] = new OutlineTextContainerView(context);
-                    outlineContainer[a].setUseDefaultColor(true);
                     outlineContainer[a].updateColor();
                     outlineContainer[a].setText(a == 0 ? "HEX" : "B%");
                     linearLayout.addView(outlineContainer[a], LayoutHelper.createLinear(a == 0 ? 125 : 65, 48, 0, 0, a == 0 ? 16 : 0, 0));
 
                     colorEditText[a] = new EditTextBoldCursor(context);
-                    colorEditText[a].setTextColor(0xff212121);
-                    colorEditText[a].setCursorColor(0xff212121);
+                    ThemeBind.textColor(colorEditText[a], Theme.key_dialogTextBlack, resourcesProvider);
+                    ThemeBind.cursorColor(colorEditText[a], Theme.key_dialogInputFieldActivated, resourcesProvider);
                     colorEditText[a].setCursorSize(AndroidUtilities.dp(20));
                     colorEditText[a].setCursorWidth(1.5f);
                     colorEditText[a].setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
@@ -730,7 +725,7 @@ public class ThemeEditorView {
         public EditorAlert(final Context context, ArrayList<ThemeDescription> items) {
             super(context, true);
 
-            shadowDrawable = context.getResources().getDrawable(R.drawable.sheet_shadow_round).mutate();
+            fixNavigationBar();
 
             containerView = new FrameLayout(context) {
 
@@ -772,6 +767,8 @@ public class ThemeEditorView {
                             //previousScrollPosition += previousPadding;
                             setScrollOffsetY(listView.getPaddingTop());
                             previousScrollPosition = 0;
+                        } else if (listView.getAdapter().getItemCount() == 0) {
+                            setScrollOffsetY(Math.min(scrollOffsetY, padding - AndroidUtilities.dp(8)));
                         }
                         ignoreLayout = false;
                     }
@@ -819,15 +816,14 @@ public class ThemeEditorView {
                     shadowDrawable.draw(canvas);
 
                     if (radProgress != 1.0f) {
-                        Theme.dialogs_onlineCirclePaint.setColor(0xffffffff);
+                        Theme.dialogs_onlineCirclePaint.setColor(getThemedColor(Theme.key_dialogBackground));
                         rect1.set(backgroundPaddingLeft, backgroundPaddingTop + top, getMeasuredWidth() - backgroundPaddingLeft, backgroundPaddingTop + top + AndroidUtilities.dp(24));
                         canvas.drawRoundRect(rect1, AndroidUtilities.dp(12) * radProgress, AndroidUtilities.dp(12) * radProgress, Theme.dialogs_onlineCirclePaint);
                     }
 
                     int w = AndroidUtilities.dp(36);
                     rect1.set((getMeasuredWidth() - w) / 2, y, (getMeasuredWidth() + w) / 2, y + AndroidUtilities.dp(4));
-                    Theme.dialogs_onlineCirclePaint.setColor(0xffe1e4e8);
-                    Theme.dialogs_onlineCirclePaint.setAlpha((int) (255 * listView.getAlpha()));
+                    Theme.dialogs_onlineCirclePaint.setColor(Theme.multAlpha(getThemedColor(Theme.key_sheet_scrollUp), listView.getAlpha()));
                     canvas.drawRoundRect(rect1, AndroidUtilities.dp(2), AndroidUtilities.dp(2), Theme.dialogs_onlineCirclePaint);
 
                     if (statusBarHeight > 0) {
@@ -852,7 +848,6 @@ public class ThemeEditorView {
             containerView.setPadding(backgroundPaddingLeft, 0, backgroundPaddingLeft, 0);
 
             frameLayout = new FrameLayout(context);
-            frameLayout.setBackgroundColor(0xffffffff);
 
             searchField = new SearchField(context);
             frameLayout.addView(searchField, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.TOP | Gravity.LEFT));
@@ -862,8 +857,16 @@ public class ThemeEditorView {
                 protected boolean allowSelectChildAtPosition(float x, float y) {
                     return y >= scrollOffsetY + AndroidUtilities.dp(48) + AndroidUtilities.statusBarHeight;
                 }
+
+                @Override
+                protected void dispatchDraw(@NonNull Canvas canvas) {
+                    canvas.save();
+                    canvas.clipRect(0, AndroidUtilities.dp(58), getWidth(), getHeight());
+                    super.dispatchDraw(canvas);
+                    canvas.restore();
+                }
             };
-            listView.setSelectorDrawableColor(0x0f000000);
+            ThemeBind.listSelectorColor(listView, Theme.key_listSelector, resourcesProvider);
             listView.setPadding(0, 0, 0, AndroidUtilities.dp(48));
             listView.setClipToPadding(false);
             listView.setLayoutManager(layoutManager = new LinearLayoutManager(getContext()));
@@ -872,11 +875,11 @@ public class ThemeEditorView {
             containerView.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.TOP | Gravity.LEFT));
             listView.setAdapter(listAdapter = new ListAdapter(context, items));
             searchAdapter = new SearchAdapter(context);
-            listView.setGlowColor(0xfff5f6f7);
+            ThemeBind.listGlowColor(listView, Theme.key_dialogBackground, resourcesProvider);
             listView.setItemAnimator(null);
             listView.setLayoutAnimation(null);
             listView.setOnItemClickListener((view, position) -> {
-                if (position == 0) {
+                if (position <= 0 || isDismissed() || animationInProgress || searchAdapter.searchRunnable != null || listView.getChildAdapterPosition(view) != position) {
                     return;
                 }
                 if (listView.getAdapter() == listAdapter) {
@@ -933,12 +936,12 @@ public class ThemeEditorView {
             containerView.addView(shadow[1], frameLayoutParams);
 
             bottomSaveLayout = new FrameLayout(context);
-            bottomSaveLayout.setBackgroundColor(0xffffffff);
+            ThemeBind.backgroundColor(bottomSaveLayout, Theme.key_dialogBackground, resourcesProvider);
             containerView.addView(bottomSaveLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.LEFT | Gravity.BOTTOM));
 
             TextView closeButton = new TextView(context);
             closeButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-            closeButton.setTextColor(0xff19a7e8);
+            ThemeBind.textColor(closeButton, Theme.key_dialogButton, resourcesProvider);
             closeButton.setGravity(Gravity.CENTER);
             closeButton.setBackgroundDrawable(Theme.createSelectorDrawable(Theme.ACTION_BAR_AUDIO_SELECTOR_COLOR, 0));
             closeButton.setPadding(AndroidUtilities.dp(18), 0, AndroidUtilities.dp(18), 0);
@@ -949,7 +952,7 @@ public class ThemeEditorView {
 
             TextView saveButton = new TextView(context);
             saveButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-            saveButton.setTextColor(0xff19a7e8);
+            ThemeBind.textColor(saveButton, Theme.key_dialogButton, resourcesProvider);
             saveButton.setGravity(Gravity.CENTER);
             saveButton.setBackgroundDrawable(Theme.createSelectorDrawable(Theme.ACTION_BAR_AUDIO_SELECTOR_COLOR, 0));
             saveButton.setPadding(AndroidUtilities.dp(18), 0, AndroidUtilities.dp(18), 0);
@@ -965,12 +968,12 @@ public class ThemeEditorView {
 
             bottomLayout = new FrameLayout(context);
             bottomLayout.setVisibility(View.GONE);
-            bottomLayout.setBackgroundColor(0xffffffff);
+            ThemeBind.backgroundColor(bottomLayout, Theme.key_dialogBackground, resourcesProvider);
             containerView.addView(bottomLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.LEFT | Gravity.BOTTOM));
 
             TextView cancelButton = new TextView(context);
             cancelButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-            cancelButton.setTextColor(0xff19a7e8);
+            ThemeBind.textColor(cancelButton, Theme.key_dialogButton, resourcesProvider);
             cancelButton.setGravity(Gravity.CENTER);
             cancelButton.setBackgroundDrawable(Theme.createSelectorDrawable(Theme.ACTION_BAR_AUDIO_SELECTOR_COLOR, 0));
             cancelButton.setPadding(AndroidUtilities.dp(18), 0, AndroidUtilities.dp(18), 0);
@@ -991,7 +994,7 @@ public class ThemeEditorView {
 
             TextView defaultButtom = new TextView(context);
             defaultButtom.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-            defaultButtom.setTextColor(0xff19a7e8);
+            ThemeBind.textColor(defaultButtom, Theme.key_dialogButton, resourcesProvider);
             defaultButtom.setGravity(Gravity.CENTER);
             defaultButtom.setBackgroundDrawable(Theme.createSelectorDrawable(Theme.ACTION_BAR_AUDIO_SELECTOR_COLOR, 0));
             defaultButtom.setPadding(AndroidUtilities.dp(18), 0, AndroidUtilities.dp(18), 0);
@@ -1008,7 +1011,7 @@ public class ThemeEditorView {
 
             saveButton = new TextView(context);
             saveButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-            saveButton.setTextColor(0xff19a7e8);
+            ThemeBind.textColor(saveButton, Theme.key_dialogButton, resourcesProvider);
             saveButton.setGravity(Gravity.CENTER);
             saveButton.setBackgroundDrawable(Theme.createSelectorDrawable(Theme.ACTION_BAR_AUDIO_SELECTOR_COLOR, 0));
             saveButton.setPadding(AndroidUtilities.dp(18), 0, AndroidUtilities.dp(18), 0);
@@ -1119,7 +1122,7 @@ public class ThemeEditorView {
                 animatorSet.addListener(new AnimatorListenerAdapter() {
                     @Override
                     public void onAnimationEnd(Animator animation) {
-                        if (listView.getAdapter() == searchAdapter) {
+                        if (listView.getAdapter() == searchAdapter && !isDismissed() && searchField.isAttachedToWindow()) {
                             searchField.showKeyboard();
                         }
                         colorPicker.setVisibility(View.GONE);
@@ -1208,7 +1211,7 @@ public class ThemeEditorView {
                 }
                 SpannableStringBuilder builder = new SpannableStringBuilder();
                 String wholeString = name.trim();
-                String lower = wholeString.toLowerCase();
+                String lower = wholeString.toLowerCase(Locale.ROOT);
 
                 int index;
                 int lastIndex = 0;
@@ -1229,7 +1232,7 @@ public class ThemeEditorView {
 
                     int start = builder.length();
                     builder.append(query);
-                    builder.setSpan(new ForegroundColorSpan(0xff4d83b3), start, start + query.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    builder.setSpan(new ForegroundColorSpanThemable(Theme.key_windowBackgroundWhiteBlueText4, resourcesProvider), start, start + query.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
 
                     lastIndex = end;
                 }
@@ -1243,10 +1246,9 @@ public class ThemeEditorView {
 
             private void searchDialogsInternal(final String query, final int searchId) {
                 try {
-                    String search1 = query.trim().toLowerCase();
+                    String search1 = query.trim().toLowerCase(Locale.ROOT);
                     if (search1.length() == 0) {
-                        lastSearchId = -1;
-                        updateSearchResults(new ArrayList<>(), new ArrayList<>(), lastSearchId);
+                        updateSearchResults(new ArrayList<>(), new ArrayList<>(), searchId);
                         return;
                     }
                     String search2 = LocaleController.getInstance().getTranslitString(search1);
@@ -1264,7 +1266,7 @@ public class ThemeEditorView {
                     for (int a = 0, N = listAdapter.items.size(); a < N; a++) {
                         ArrayList<ThemeDescription> themeDescriptions = listAdapter.items.get(a);
                         String key = ThemeColors.getStringName(themeDescriptions.get(0).getCurrentKey());
-                        String name = key.toLowerCase();
+                        String name = key.toLowerCase(Locale.ROOT);
                         for (String q : search) {
                             if (name.contains(q)) {
                                 searchResults.add(themeDescriptions);
@@ -1276,14 +1278,17 @@ public class ThemeEditorView {
                     updateSearchResults(searchResults, names, searchId);
                 } catch (Exception e) {
                     FileLog.e(e);
+                    updateSearchResults(new ArrayList<>(), new ArrayList<>(), searchId);
                 }
             }
 
             private void updateSearchResults(final ArrayList<ArrayList<ThemeDescription>> result, ArrayList<CharSequence> names, final int searchId) {
                 AndroidUtilities.runOnUIThread(() -> {
-                    if (searchId != lastSearchId) {
+                    if (searchId != lastSearchId || isDismissed()) {
                         return;
                     }
+                    searchRunnable = null;
+                    listView.cancelClickRunnables(true);
                     if (listView.getAdapter() != searchAdapter) {
                         topBeforeSwitch = getCurrentTop();
                         listView.setAdapter(searchAdapter);
@@ -1310,6 +1315,7 @@ public class ThemeEditorView {
                     return;
                 }
                 lastSearchText = query;
+                listView.cancelClickRunnables(true);
                 if (searchRunnable != null) {
                     Utilities.searchQueue.cancelRunnable(searchRunnable);
                     searchRunnable = null;
@@ -1317,7 +1323,7 @@ public class ThemeEditorView {
                 if (query == null || query.length() == 0) {
                     searchResult.clear();
                     topBeforeSwitch = getCurrentTop();
-                    lastSearchId = -1;
+                    lastSearchId++;
                     notifyDataSetChanged();
                 } else {
                     final int searchId = ++lastSearchId;
@@ -1398,6 +1404,9 @@ public class ThemeEditorView {
                     int key = description.getCurrentKey();
                     ArrayList<ThemeDescription> arrayList = itemsMap.get(key);
                     if (arrayList == null) {
+                        if (TextUtils.isEmpty(description.getTitle())) {
+                            continue;
+                        }
                         arrayList = new ArrayList<>();
                         itemsMap.put(key, arrayList);
                         items.add(arrayList);
@@ -1635,7 +1644,10 @@ public class ThemeEditorView {
     }
 
     private void showWithAnimation() {
-        windowView.setBackgroundResource(R.drawable.theme_picker);
+        CombinedDrawable picker = Theme.createCircleDrawableWithIcon(editorWidth, windowView.getResources().getDrawable(R.drawable.msg_palette).mutate(), 0);
+        ThemeBind.drawableColorFilter(windowView, picker.getBackground(), Theme.key_chats_actionBackground, PorterDuff.Mode.SRC_IN);
+        ThemeBind.drawableColorFilter(windowView, picker.getIcon(), Theme.key_chats_actionIcon, PorterDuff.Mode.SRC_IN);
+        windowView.setBackground(picker);
         AnimatorSet animatorSet = new AnimatorSet();
         animatorSet.playTogether(ObjectAnimator.ofFloat(windowView, View.ALPHA, 0.0f, 1.0f),
                 ObjectAnimator.ofFloat(windowView, View.SCALE_X, 0.0f, 1.0f),
