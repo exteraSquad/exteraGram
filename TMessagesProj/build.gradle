@@ -81,7 +81,7 @@ android {
     compileSdkVersion 37
     buildToolsVersion "36.0.0"
     ndkVersion = "29.0.14206865"
-    namespace = 'org.telegram.messenger'
+    namespace = 'com.daungram.messenger'
 
     baselineProfile {
         dexLayoutOptimization = true
@@ -179,7 +179,7 @@ android {
         debug {
             debuggable false
             jniDebuggable false
-            signingConfig signingConfigs.release
+            signingConfig signingConfigs.debug
             minifyEnabled false
             shrinkResources false
             multiDexEnabled true
