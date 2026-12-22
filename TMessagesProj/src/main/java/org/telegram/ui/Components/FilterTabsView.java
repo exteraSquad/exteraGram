@@ -59,6 +59,7 @@ import com.google.android.material.color.MaterialColors;
 import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.TabIconsMode;
 import com.exteragram.messenger.utils.folders.FolderUiHelper;
+import com.exteragram.messenger.utils.ui.VovaMaterialMotion;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.Emoji;
@@ -1341,6 +1342,7 @@ public class FilterTabsView extends FrameLayout {
                 delegate.onSamePageSelected();
                 return;
             }
+            VovaMaterialMotion.selectionFeedback(tabView);
             scrollToTab(tabView.currentTab, position);
         });
         listView.setOnItemLongClickListener((view, position) -> {
