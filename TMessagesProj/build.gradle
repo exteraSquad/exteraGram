@@ -81,7 +81,7 @@ android {
     compileSdkVersion 37
     buildToolsVersion "36.0.0"
     ndkVersion = "29.0.14206865"
-    namespace = 'com.vovagram.messenger'
+    namespace = 'org.telegram.messenger'
 
     baselineProfile {
         dexLayoutOptimization = true
