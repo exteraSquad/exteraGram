@@ -4,6 +4,30 @@
     <!--THEMES-->
 
     <style name="Theme.TMessages.Start" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">@color/dg_m3_primary</item>
+        <item name="colorOnPrimary">@color/dg_m3_on_primary</item>
+        <item name="colorPrimaryContainer">@color/dg_m3_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/dg_m3_on_primary_container</item>
+        <item name="colorSecondary">@color/dg_m3_secondary</item>
+        <item name="colorOnSecondary">@color/dg_m3_on_secondary</item>
+        <item name="colorSecondaryContainer">@color/dg_m3_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/dg_m3_on_secondary_container</item>
+        <item name="colorTertiary">@color/dg_m3_tertiary</item>
+        <item name="colorOnTertiary">@color/dg_m3_on_tertiary</item>
+        <item name="colorTertiaryContainer">@color/dg_m3_tertiary_container</item>
+        <item name="colorOnTertiaryContainer">@color/dg_m3_on_tertiary_container</item>
+        <item name="colorError">@color/dg_m3_error</item>
+        <item name="colorOnError">@color/dg_m3_on_error</item>
+        <item name="colorErrorContainer">@color/dg_m3_error_container</item>
+        <item name="colorOnErrorContainer">@color/dg_m3_on_error_container</item>
+        <item name="colorSurface">@color/dg_m3_surface</item>
+        <item name="colorOnSurface">@color/dg_m3_on_surface</item>
+        <item name="colorSurfaceVariant">@color/dg_m3_surface_variant</item>
+        <item name="colorOnSurfaceVariant">@color/dg_m3_on_surface_variant</item>
+        <item name="colorOutline">@color/dg_m3_outline</item>
+        <item name="colorOutlineVariant">@color/dg_m3_outline_variant</item>
+        <item name="colorSurfaceContainer">@color/dg_m3_surface_container</item>
+
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:actionBarStyle">@style/ActionBar.Transparent.TMessages.Start</item>
