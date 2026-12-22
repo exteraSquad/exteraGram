@@ -54,6 +54,8 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.LinearSmoothScroller;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.google.android.material.color.MaterialColors;
+
 import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.TabIconsMode;
 import com.exteragram.messenger.utils.folders.FolderUiHelper;
@@ -206,6 +208,8 @@ public class FilterTabsView extends FrameLayout {
         private float tabCounterVisible;
         private int currentPosition;
         private final RectF rect = new RectF();
+        private final Paint materialChipPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint materialChipOutlinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private CharSequence currentText;
         private boolean currentNoanimate;
         private AnimatedEmojiSpan.EmojiGroupedSpans textLayoutEmojis;
@@ -372,6 +376,48 @@ public class FilterTabsView extends FrameLayout {
                 id1 = selectedTabId;
                 id2 = previousId;
             }
+
+            boolean materialChipSelected = currentTab.id == id1;
+            float chipInset = dp(3f);
+            rect.set(chipInset, chipInset, getMeasuredWidth() - chipInset, getMeasuredHeight() - chipInset);
+            float chipRadius = dp(16f);
+            int chipContainer = MaterialColors.getColor(
+                    getContext(),
+                    com.google.android.material.R.attr.colorSecondaryContainer,
+                    Theme.getColor(Theme.key_actionBarDefault, resourcesProvider)
+            );
+            int chipOutline = MaterialColors.getColor(
+                    getContext(),
+                    com.google.android.material.R.attr.colorOutlineVariant,
+                    Theme.getColor(Theme.key_actionBarTabUnactiveText, resourcesProvider)
+            );
+            if (materialChipSelected) {
+                materialChipPaint.setStyle(Paint.Style.FILL);
+                materialChipPaint.setColor(chipContainer);
+                materialChipPaint.setAlpha(255);
+                canvas.drawRoundRect(rect, chipRadius, chipRadius, materialChipPaint);
+            } else {
+                materialChipOutlinePaint.setStyle(Paint.Style.STROKE);
+                materialChipOutlinePaint.setStrokeWidth(dp(1f));
+                materialChipOutlinePaint.setColor(chipOutline);
+                materialChipOutlinePaint.setAlpha(180);
+                canvas.drawRoundRect(rect, chipRadius, chipRadius, materialChipOutlinePaint);
+            }
+
+            if (materialChipSelected) {
+                textPaint.setColor(MaterialColors.getColor(
+                        getContext(),
+                        com.google.android.material.R.attr.colorOnSecondaryContainer,
+                        Theme.getColor(activeTextColorKey, resourcesProvider)
+                ));
+            } else {
+                textPaint.setColor(MaterialColors.getColor(
+                        getContext(),
+                        com.google.android.material.R.attr.colorOnSurfaceVariant,
+                        Theme.getColor(unactiveTextColorKey, resourcesProvider)
+                ));
+            }
+
             if (currentTab.id == id1) {
                 key = activeTextColorKey;
                 animateToKey = aActiveTextColorKey;
