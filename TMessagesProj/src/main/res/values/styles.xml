@@ -19,6 +19,26 @@
     </style>
 
     <style name="Theme.TMessages" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorTertiary">@color/dg_m3_tertiary</item>
+        <item name="colorOnTertiary">@color/dg_m3_on_tertiary</item>
+        <item name="colorTertiaryContainer">@color/dg_m3_tertiary_container</item>
+        <item name="colorOnTertiaryContainer">@color/dg_m3_on_tertiary_container</item>
+        <item name="colorError">@color/dg_m3_error</item>
+        <item name="colorOnError">@color/dg_m3_on_error</item>
+        <item name="colorErrorContainer">@color/dg_m3_error_container</item>
+        <item name="colorOnErrorContainer">@color/dg_m3_on_error_container</item>
+        <item name="colorOutlineVariant">@color/dg_m3_outline_variant</item>
+        <item name="colorInverseSurface">@color/dg_m3_inverse_surface</item>
+        <item name="colorInverseOnSurface">@color/dg_m3_inverse_on_surface</item>
+        <item name="colorInversePrimary">@color/dg_m3_inverse_primary</item>
+        <item name="colorSurfaceDim">@color/dg_m3_surface_dim</item>
+        <item name="colorSurfaceBright">@color/dg_m3_surface_bright</item>
+        <item name="colorSurfaceContainerLowest">@color/dg_m3_surface_container_lowest</item>
+        <item name="colorSurfaceContainerLow">@color/dg_m3_surface_container_low</item>
+        <item name="colorSurfaceContainer">@color/dg_m3_surface_container</item>
+        <item name="colorSurfaceContainerHigh">@color/dg_m3_surface_container_high</item>
+        <item name="colorSurfaceContainerHighest">@color/dg_m3_surface_container_highest</item>
+
         <item name="colorPrimary">@color/dg_m3_primary</item>
         <item name="colorOnPrimary">@color/dg_m3_on_primary</item>
         <item name="colorPrimaryContainer">@color/dg_m3_primary_container</item>
@@ -46,6 +66,26 @@
     </style>
 
     <style name="Theme.TMessages.Dark" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorTertiary">@color/dg_m3_dark_tertiary</item>
+        <item name="colorOnTertiary">@color/dg_m3_dark_on_tertiary</item>
+        <item name="colorTertiaryContainer">@color/dg_m3_dark_tertiary_container</item>
+        <item name="colorOnTertiaryContainer">@color/dg_m3_dark_on_tertiary_container</item>
+        <item name="colorError">@color/dg_m3_dark_error</item>
+        <item name="colorOnError">@color/dg_m3_dark_on_error</item>
+        <item name="colorErrorContainer">@color/dg_m3_dark_error_container</item>
+        <item name="colorOnErrorContainer">@color/dg_m3_dark_on_error_container</item>
+        <item name="colorOutlineVariant">@color/dg_m3_dark_outline_variant</item>
+        <item name="colorInverseSurface">@color/dg_m3_dark_inverse_surface</item>
+        <item name="colorInverseOnSurface">@color/dg_m3_dark_inverse_on_surface</item>
+        <item name="colorInversePrimary">@color/dg_m3_dark_inverse_primary</item>
+        <item name="colorSurfaceDim">@color/dg_m3_dark_surface_dim</item>
+        <item name="colorSurfaceBright">@color/dg_m3_dark_surface_bright</item>
+        <item name="colorSurfaceContainerLowest">@color/dg_m3_dark_surface_container_lowest</item>
+        <item name="colorSurfaceContainerLow">@color/dg_m3_dark_surface_container_low</item>
+        <item name="colorSurfaceContainer">@color/dg_m3_dark_surface_container</item>
+        <item name="colorSurfaceContainerHigh">@color/dg_m3_dark_surface_container_high</item>
+        <item name="colorSurfaceContainerHighest">@color/dg_m3_dark_surface_container_highest</item>
+
         <item name="colorPrimary">@color/dg_m3_dark_primary</item>
         <item name="colorOnPrimary">@color/dg_m3_dark_on_primary</item>
         <item name="colorSecondary">@color/dg_m3_dark_secondary</item>
