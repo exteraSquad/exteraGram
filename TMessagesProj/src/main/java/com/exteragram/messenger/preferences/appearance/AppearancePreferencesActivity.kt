@@ -179,8 +179,8 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
 
     override fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
         items.add(UItem.asCustom(AppearanceItem.AVATAR_CORNERS_PREVIEW.id, avatarCornersPreviewCell).setLinkAlias("avatarCorners", this))
-        items.add(uButton(AppearanceItem.AVATAR_MATERIAL_SHAPE, "Avatar shape · Material 3", value = VovaMaterialShapes.selectedShapeName(), linkAlias = "materialAvatarShape"))
-        items.add(uButton(AppearanceItem.MOTION_SCHEME, "Motion scheme · Material 3", value = VovaMaterialMotion.currentScheme().name.lowercase().replaceFirstChar { it.uppercase() }, linkAlias = "materialMotionScheme"))
+        items.add(uButton(AppearanceItem.AVATAR_MATERIAL_SHAPE, getString(R.string.VovaMaterialAvatarShape) + " · Material 3", value = VovaMaterialShapes.selectedShapeName(), linkAlias = "materialAvatarShape"))
+        items.add(uButton(AppearanceItem.MOTION_SCHEME, getString(R.string.VovaMaterialMotionScheme) + " · Material 3", value = VovaMaterialMotion.currentScheme().name.lowercase().replaceFirstChar { it.uppercase() }, linkAlias = "materialMotionScheme"))
         items.add(uCheck(AppearanceItem.SINGLE_CORNER_RADIUS, getString(R.string.SingleCornerRadius), singleCornerRadius, linkAlias = "singleCornerRadius"))
         items.add(UItem.asShadow(getString(R.string.SingleCornerRadiusInfo)))
 
@@ -219,7 +219,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
         items.add(UItem.asShadow())
 
         items.add(UItem.asHeader(getString(R.string.Appearance)))
-        items.add(uButton(AppearanceItem.FAB_MATERIAL_SHAPE, "FAB shape · Material 3", value = VovaMaterialShapes.selectedFabShapeName(), linkAlias = "materialFabShape"))
+        items.add(uButton(AppearanceItem.FAB_MATERIAL_SHAPE, getString(R.string.VovaMaterialFabShape) + " · Material 3", value = VovaMaterialShapes.selectedFabShapeName(), linkAlias = "materialFabShape"))
         items.add(uCheck(AppearanceItem.USE_SYSTEM_FONTS, getString(R.string.UseSystemFonts), useSystemFonts, linkAlias = "useSystemFonts"))
         items.add(uCheck(AppearanceItem.USE_SYSTEM_EMOJI, getString(R.string.UseSystemEmoji), SharedConfig.useSystemEmoji, linkAlias = "useSystemEmoji"))
         md3Styles.fill(items)
@@ -250,7 +250,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
             AppearanceItem.FAB_MATERIAL_SHAPE -> {
                 val shapes = VovaMaterialShapes.shapeNames()
                 MaterialAlertDialogBuilder(view.context)
-                    .setTitle("FAB shape")
+                    .setTitle(getString(R.string.VovaMaterialFabShape))
                     .setAdapter(VovaMaterialShapeAdapter(view.context, shapes, VovaMaterialShapes.selectedFabShapeName())) { dialog, index ->
                         VovaMaterialShapes.setSelectedFabShape(shapes[index])
                         VovaMaterialMotion.selectionFeedback(view)
@@ -261,7 +261,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
                     .show()
             }
             AppearanceItem.MOTION_SCHEME -> {
-                val options = arrayOf("Expressive", "Standard")
+                val options = arrayOf(getString(R.string.VovaMaterialExpressive), getString(R.string.VovaMaterialStandard))
                 val selected = if (VovaMaterialMotion.currentScheme() == VovaMaterialMotion.Scheme.EXPRESSIVE) 0 else 1
                 showListDialog(item, options, "Material 3 motion", selected) { index ->
                     VovaMaterialMotion.setScheme(
@@ -274,7 +274,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
             AppearanceItem.AVATAR_MATERIAL_SHAPE -> {
                 val shapes = VovaMaterialShapes.shapeNames()
                 MaterialAlertDialogBuilder(view.context)
-                    .setTitle("Avatar shape")
+                    .setTitle(getString(R.string.VovaMaterialAvatarShape))
                     .setAdapter(VovaMaterialShapeAdapter(view.context, shapes, VovaMaterialShapes.selectedShapeName())) { dialog, index ->
                         VovaMaterialShapes.setSelectedShape(shapes[index])
                         VovaMaterialMotion.selectionFeedback(view)
