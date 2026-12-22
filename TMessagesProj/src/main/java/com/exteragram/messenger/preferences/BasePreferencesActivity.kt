@@ -183,7 +183,7 @@ abstract class BasePreferencesActivity : BaseFragment() {
         }
 
         override fun updateColors() {
-            setBackgroundColor(preferencesSurfaceColor(context))
+            setBackgroundColor(preferencesSurfaceColor(getContext()))
         }
     }
 
