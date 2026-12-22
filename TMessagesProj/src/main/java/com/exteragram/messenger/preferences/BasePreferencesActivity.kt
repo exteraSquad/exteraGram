@@ -20,6 +20,7 @@ import android.content.Intent
 import android.os.Parcelable
 import android.view.Gravity
 import android.view.View
+import com.google.android.material.color.MaterialColors
 import android.widget.FrameLayout
 import androidx.annotation.StringRes
 import androidx.collection.LongSparseArray
@@ -92,7 +93,7 @@ abstract class BasePreferencesActivity : BaseFragment() {
         }
 
         val contentView = HeaderContentView(context)
-        contentView.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray))
+        contentView.setBackgroundColor(preferencesSurfaceColor(context))
 
         actionBar.menu ?: actionBar.createMenu()
 
@@ -152,6 +153,11 @@ abstract class BasePreferencesActivity : BaseFragment() {
         return fragmentView
     }
 
+    private fun preferencesSurfaceColor(context: Context): Int {
+        val fallback = getThemedColor(Theme.key_windowBackgroundGray)
+        return MaterialColors.getColor(context, com.google.android.material.R.attr.colorSurface, fallback)
+    }
+
     internal fun updateHeaderFade() {
         headerFadeView?.let(baseSimpleGlass::updateActionBarFadeDrawable)
     }
@@ -177,7 +183,7 @@ abstract class BasePreferencesActivity : BaseFragment() {
         }
 
         override fun updateColors() {
-            setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray))
+            setBackgroundColor(preferencesSurfaceColor(context))
         }
     }
 
