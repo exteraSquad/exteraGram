@@ -61,10 +61,11 @@ object VovaMaterialSymbols {
     @JvmStatic
     fun drawable(context: Context, name: String, tintAttribute: Int = MaterialR.attr.colorOnSurface): Drawable? {
         val resource = icons[name] ?: return null
-        val drawable = ContextCompat.getDrawable(context, resource)?.mutate() ?: return null
+        val drawable = ContextCompat.getDrawable(context, resource) ?: return null
+        val wrapped = DrawableCompat.wrap(drawable).mutate()
         val color = MaterialColors.getColor(context, tintAttribute, Color.BLACK)
-        DrawableCompat.setTint(DrawableCompat.wrap(drawable), color)
-        return drawable
+        DrawableCompat.setTint(wrapped, color)
+        return wrapped
     }
 
     @JvmStatic
