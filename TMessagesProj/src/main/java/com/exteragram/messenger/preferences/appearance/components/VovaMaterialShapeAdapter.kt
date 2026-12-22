@@ -11,6 +11,7 @@ import android.widget.BaseAdapter
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.exteragram.messenger.utils.ui.VovaMaterialShapes
+import com.exteragram.messenger.utils.ui.VovaMaterialSymbols
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.R as MaterialR
 import org.telegram.messenger.AndroidUtilities
@@ -42,7 +43,7 @@ class VovaMaterialShapeAdapter(
         val preview = ShapePreview(context, shape, selected)
         row.addView(preview, LinearLayout.LayoutParams(AndroidUtilities.dp(44f), AndroidUtilities.dp(44f)))
         val label = TextView(context).apply {
-            text = if (selected) "$shape  ✓" else shape
+            text = shape
             textSize = 16f
             gravity = Gravity.CENTER_VERTICAL
             setTextColor(
@@ -52,6 +53,7 @@ class VovaMaterialShapeAdapter(
             setPadding(AndroidUtilities.dp(18f), 0, 0, 0)
         }
         row.addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        if (selected) row.addView(VovaMaterialSymbols.image(context, "done", "Selected"), LinearLayout.LayoutParams(AndroidUtilities.dp(24f), AndroidUtilities.dp(24f)))
         return row
     }
 
