@@ -1,5 +1,9 @@
 name: VovaGram Android build
 
+concurrency:
+  group: vovagram-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches:
