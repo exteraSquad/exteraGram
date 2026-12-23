@@ -770,8 +770,8 @@
     <string name="InlineDocTimeInfo">Cities, abbreviations and UTC offsets</string>
     <string name="InlineDocTimeText">A time in another zone converts to yours.</string>
     <string name="InlineDocCurrentTimeText">Add \"in\" and a city to convert there. \"now\" shows the current time.</string>
-    <string name="HideSendAsPeer">Hide \"Send as…\" Button</string>
-    <string name="HideSendAsPeerInfo">You can still access the \"Send as…\" menu by long pressing the Emojis/Stickers/GIFs button.</string>
+    <string name="HideSendAsPeer">Hide Sender Picker</string>
+    <string name="HideSendAsPeerInfo">Long press the emoji button to open the sender picker.</string>
     <string name="ShowPollResultsBeforeVoting">Show Results Before Voting</string>
     <string name="ShowPollResultsBeforeVotingHint">View results for each option before sending your vote.</string>
     <string name="ShowOnlineStatus">Show Online Indicator</string>

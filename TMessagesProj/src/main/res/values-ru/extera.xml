@@ -638,8 +638,8 @@
     <string name="InlineDocTimeInfo">Города, сокращения и смещения UTC</string>
     <string name="InlineDocTimeText">Время в другом поясе переводится в ваше.</string>
     <string name="InlineDocCurrentTimeText">С «в» и городом время переводится туда, а «сейчас» показывает текущее.</string>
-    <string name="HideSendAsPeer">Скрыть кнопку \"Отправить как…\"</string>
-    <string name="HideSendAsPeerInfo">Вы по-прежнему сможете открыть меню выбора отправителя долгим нажатием на кнопку Эмодзи/Стикеров/GIF.</string>
+    <string name="HideSendAsPeer">Скрыть выбор отправителя</string>
+    <string name="HideSendAsPeerInfo">Долгое нажатие на кнопку эмодзи по-прежнему откроет выбор отправителя.</string>
     <string name="ShowPollResultsBeforeVoting">Итоги до голосования</string>
     <string name="ShowPollResultsBeforeVotingHint">Показывать результаты голосов около каждого пункта опроса до вашего голосования.</string>
     <string name="ShowOnlineStatus">Показывать индикатор онлайна</string>
