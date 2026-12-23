@@ -66,6 +66,20 @@ jobs:
         shell: pwsh
         run: python scripts/desktop_brand.py desktop/tdesktop
 
+      - name: Patch upstream JOM extraction for PowerShell 7
+        shell: pwsh
+        run: |
+          $path = "$env:GITHUB_WORKSPACE\desktop\tdesktop\Telegram\build\prepare\prepare.py"
+          $source = [System.IO.File]::ReadAllText($path)
+          $broken = 'powershell -Command "Expand-Archive ./jom.zip"'
+          $fixed = 'powershell -NoProfile -Command "Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory((Resolve-Path ./jom.zip).Path, (Join-Path (Get-Location) ''jom''))"'
+          if ($source.Contains($broken)) {
+            $source = $source.Replace($broken, $fixed)
+          } elseif (-not $source.Contains($fixed)) {
+            throw "Could not locate the expected JOM extraction command in upstream prepare.py."
+          }
+          [System.IO.File]::WriteAllText($path, $source, [System.Text.UTF8Encoding]::new($false))
+
       - name: Prepare AyuGram Desktop dependencies
         shell: pwsh
         run: |
