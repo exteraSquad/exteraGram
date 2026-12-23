@@ -43,7 +43,9 @@ object TimeZones {
         "ах" to listOf("ы", "и"),
         "ях" to listOf("и"),
         "е" to listOf("", "а", "я", "ь", "й"),
-        "и" to listOf("ь")
+        "и" to listOf("ь"),
+        "у" to listOf(""),
+        "ю" to listOf("й", "ь")
     )
 
     private val zones = HashMap<String, String>()
@@ -66,7 +68,7 @@ object TimeZones {
         add("Asia/Vladivostok", "владивосток", "владивостоке", "vladivostok")
         add("Asia/Magadan", "магадан", "магадане", "magadan")
         add("Asia/Kamchatka", "камчатка", "камчатке", "kamchatka")
-        add("Europe/Kiev", "киев", "киеве", "київ", "києві", "kyiv", "kiev")
+        add("Europe/Kiev", "киев", "киеве", "київ", "києві", "києву", "kyiv", "kiev")
         add("Europe/Minsk", "минск", "минске", "minsk")
         add("Asia/Almaty", "алматы", "almaty", "астана", "астане", "astana")
         add("Asia/Tashkent", "ташкент", "ташкенте", "tashkent")

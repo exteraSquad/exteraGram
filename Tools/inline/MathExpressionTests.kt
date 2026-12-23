@@ -1070,7 +1070,13 @@ fun main() {
     section("highlighted time forms")
     highlights("14:30 UTC+03:30, 14:30 GMT-5, 14:30 UTC -5, 14:30 UTC−5", "14:30 UTC+03:30", "14:30 GMT-5", "14:30 UTC -5", "14:30 UTC−5")
     highlights("12am EST, 12:30 a.m. EST, 7 pm CET, 7PM CET, 7 p.m CET", "12am EST", "12:30 a.m. EST", "7 pm CET", "7PM CET")
-    highlights("19:00 по Киеву, 19:00 по Санкт-Петербургу, в 19 по мск, 9:5 UTC, 009:00 UTC, 1:00:00 UTC")
+    highlights("в 19 по мск, 9:5 UTC, 009:00 UTC, 1:00:00 UTC")
+    highlights("19:00 по Киеву, 19:00 по Києву, 19:00 по Дубаю", "19:00 по Киеву", "19:00 по Києву", "19:00 по Дубаю")
+    highlights("19:00 по Санкт-Петербургу", "19:00 по Санкт-Петербургу", options = fullOptions(local = ZoneId.of("Europe/Berlin")))
+    converted("19:00 по Киеву", "20:00")
+    converted("19:00 по Києву", "20:00")
+    converted("19:00 по Дубаю", "18:00")
+    converted("19:00 по Санкт-Петербургу", "17:00", fullOptions(local = ZoneId.of("Europe/Berlin")))
     highlights("19:00-21:00 UTC, 19.00 UTC, 19,00 UTC", "19:00-21:00 UTC", "19.00 UTC")
     highlights("19:00 New York time, 19:00 Moscow time, 19:00 time", "19:00 New York time")
     highlights("19:00 UTC., 19:00UTC, 19:00 utc, 19:00 Utc", "19:00 UTC", "19:00UTC", "19:00 utc", "19:00 Utc")
@@ -1298,6 +1304,24 @@ fun main() {
     converted("100 рублей", "4.17 BYN", MathOptions('.', fullRates, "BYN"))
     converted("100000 рублей", "4,167 BYN", MathOptions('.', fullRates, "BYN"))
     converted("100000 рублей", "4 167 BYN", MathOptions(',', fullRates, "BYN"), Locale.US, format = Locale.forLanguageTag("ru-RU"))
+
+    section("czech koruna")
+    val czech = MathOptions(
+        '.', FakeRates(mapOf("USD" to 1.0, "RUB" to 0.0125, "CZK" to 0.04), setOf("USD", "RUB", "CZK")), "RUB"
+    )
+    money("30 крон в рублях=", "96 ₽", source = czech.rates!!)
+    money("30 корун в долларах=", "1.20 $", source = czech.rates!!)
+    money("30 чешских крон в рублях=", "96 ₽", source = czech.rates!!)
+    money("30 чешских корун в рублях=", "96 ₽", source = czech.rates!!)
+    money("30 чеських крон у рублях=", "96 ₽", source = czech.rates!!)
+    money("30 czech korunas to USD=", "1.20 USD", source = czech.rates!!)
+    money("30 чешских долларов в рублях=", null, source = czech.rates!!)
+    highlights(
+        "30 крон, 30 чешских крон, 30 корун, 30 чешских корун, 5 крони, 10 koruny, 30 чешских котов, 30 чешских долларов",
+        "30 крон", "30 чешских крон", "30 корун", "30 чешских корун", "5 крони", "10 koruny",
+        options = czech
+    )
+    converted("30 чешских крон", "₽96", czech)
 
     section("number format")
     val ru = Locale.forLanguageTag("ru-RU")

@@ -104,7 +104,12 @@ object Currencies {
             "PLN", "злотый", "злотого", "злотых", "злотые", "злотым", "злотыми", "zloty", "zlotys", "zł", "złoty", "złote", "złotych",
             "злотий", "злоті", "злотих", "злотим", "злотими"
         )
-        add("CZK", "kč")
+        add(
+            "CZK", "kč", "крона", "кроны", "крон", "кронах", "кроне", "крону", "кроной", "кронам", "кронами",
+            "коруна", "коруны", "корун", "корунах", "коруне", "коруну", "коруной", "корунам", "корунами",
+            "koruna", "koruny", "korun", "korunas",
+            "крони", "кроні", "кроною", "коруни", "коруні", "коруною"
+        )
         add(
             "INR", "рупия", "рупии", "рупий", "рупиях", "рупию", "рупией", "рупиям", "рупиями", "rupee", "rupees",
             "рупія", "рупії", "рупій", "рупіях", "рупію", "рупією", "рупіям", "рупіями"
@@ -146,12 +151,16 @@ object Currencies {
         )
     }
 
-    private val qualifiers: Map<String, String> = buildMap {
-        fun add(code: String, vararg forms: String) = forms.forEach { put(it, code) }
+    private val qualifiers: Map<String, Pair<String, String>> = buildMap {
+        fun add(base: String, code: String, vararg forms: String) = forms.forEach { put(it, base to code) }
         add(
-            "BYN", "белорусский", "белорусского", "белорусских", "белорусские", "белорусскому", "белорусским",
+            "RUB", "BYN", "белорусский", "белорусского", "белорусских", "белорусские", "белорусскому", "белорусским",
             "белорусскими", "белорусском", "білоруський", "білоруського", "білоруських", "білоруські",
             "білоруському", "білоруським", "білоруськими", "belarusian"
+        )
+        add(
+            "CZK", "CZK", "чешская", "чешской", "чешских", "чешские", "чешскую", "чешским", "чешскими",
+            "чешском", "чеська", "чеської", "чеських", "чеські", "чеську", "чеською", "чеським", "чеськими", "czech"
         )
     }
 
@@ -184,8 +193,8 @@ object Currencies {
     fun isQualifier(word: String): Boolean = word.lowercase(Locale.ROOT) in qualifiers
 
     fun qualified(adjective: String, word: String, rates: CurrencyRates): MathUnit? {
-        val code = qualifiers[adjective.lowercase(Locale.ROOT)] ?: return null
-        if (words[word.lowercase(Locale.ROOT)] != "RUB" || !rates.supports(code)) {
+        val (base, code) = qualifiers[adjective.lowercase(Locale.ROOT)] ?: return null
+        if (words[word.lowercase(Locale.ROOT)] != base || !rates.supports(code)) {
             return null
         }
         return MathUnit(code, label(code))
