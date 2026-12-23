@@ -122,8 +122,10 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
 
     private val md3Styles =
         SwitchGroup(this, AppearanceItem.MD3_STYLES, R.string.MaterialDesign3, linkAlias = "md3Styles").apply {
+            expand()
             onChanged(this@AppearancePreferencesActivity::updateMD3Styles)
             add(AppearanceItem.NEW_LOADING_STYLE, R.string.NewLoadingStyle, ::newLoadingStyle)
+            add(AppearanceItem.NEW_SLIDER_STYLE, R.string.NewSliderStyle, ::newSliderStyle)
             add(AppearanceItem.NEW_SWITCH_STYLE, R.string.NewSwitchStyle, ::newSwitchStyle)
             add(AppearanceItem.NEW_CHAT_HEADER_STYLE, R.string.ChatHeader, ::newChatHeaderStyle)
             markNew("Appearance-M3Styles-ChatHeader")
