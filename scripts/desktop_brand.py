@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+import re
+import zipfile
+from io import BytesIO
 
 from PIL import Image, ImageDraw, ImageFilter
 
@@ -111,6 +114,379 @@ def generate_icons(root: Path) -> None:
     (icon_dir / "tray_monochrome_mute.svg").write_text(tray_svg("#888888"), encoding="utf-8", newline="\n")
 
 
+
+M3_LIGHT = {
+    "windowBg": "#F7F9FF",
+    "windowFg": "#191C20",
+    "windowBgOver": "#EEF2FA",
+    "windowBgRipple": "#DCE4F1",
+    "windowSubTextFg": "#5E6674",
+    "windowSubTextFgOver": "#434B57",
+    "windowBoldFg": "#191C20",
+    "windowBoldFgOver": "#191C20",
+    "windowBgActive": "#0B57D0",
+    "windowFgActive": "#FFFFFF",
+    "windowActiveTextFg": "#0B57D0",
+    "windowShadowFg": "#152033",
+    "windowShadowFgFallback": "#EEF2FA",
+    "shadowFg": "#17263A18",
+    "activeButtonBg": "#0B57D0",
+    "activeButtonBgOver": "#0846A8",
+    "activeButtonBgRipple": "#063B8F",
+    "activeButtonFg": "#FFFFFF",
+    "activeButtonSecondaryFg": "#DCE8FF",
+    "activeLineFg": "#0B57D0",
+    "lightButtonBg": "#E7EDF7",
+    "lightButtonBgOver": "#D9E3F3",
+    "lightButtonBgRipple": "#CCD9ED",
+    "lightButtonFg": "#0B57D0",
+    "menuBg": "#F7F9FF",
+    "menuBgOver": "#EEF2FA",
+    "menuBgRipple": "#DFE6F1",
+    "menuIconFg": "#596273",
+    "menuIconFgOver": "#343D4B",
+    "menuSubmenuArrowFg": "#343D4B",
+    "menuFgDisabled": "#A8AFBA",
+    "menuSeparatorFg": "#DDE3ED",
+    "scrollBarBg": "#69758666",
+    "scrollBarBgOver": "#69758699",
+    "scrollBg": "#17263A18",
+    "scrollBgOver": "#17263A2A",
+    "placeholderFg": "#5E6674",
+    "placeholderFgActive": "#6A7382",
+    "inputBorderFg": "#747D8C",
+    "filterInputBorderFg": "#0B57D0",
+    "filterInputActiveBg": "#F7F9FF",
+    "filterInputInactiveBg": "#E9EEF7",
+    "checkboxFg": "#747D8C",
+    "sliderBgInactive": "#DCE4F0",
+    "sliderBgActive": "#0B57D0",
+    "tooltipBg": "#E7EDF7",
+    "tooltipFg": "#354154",
+    "tooltipBorderFg": "#B8C2D3",
+    "titleBg": "#F7F9FF",
+    "titleBgActive": "#F7F9FF",
+    "titleButtonBg": "#F7F9FF",
+    "titleButtonFg": "#596273",
+    "titleButtonBgOver": "#E2E9F4",
+    "titleButtonFgOver": "#343D4B",
+    "titleFg": "#5E6674",
+    "titleFgActive": "#191C20",
+    "boxBg": "#F7F9FF",
+    "boxTextFg": "#191C20",
+    "boxTextFgGood": "#237A4B",
+    "boxTextFgError": "#BA1A1A",
+    "boxTitleFg": "#191C20",
+    "boxSearchBg": "#EEF2FA",
+    "boxTitleAdditionalFg": "#5E6674",
+    "boxDividerBg": "#E2E8F2",
+    "boxDividerFg": "#17263A14",
+    "contactsBg": "#F7F9FF",
+    "contactsBgOver": "#EEF2FA",
+    "contactsNameFg": "#191C20",
+    "contactsStatusFg": "#5E6674",
+    "contactsStatusFgOver": "#434B57",
+    "contactsStatusFgOnline": "#0B57D0",
+    "introBg": "#F7F9FF",
+    "introTitleFg": "#191C20",
+    "introDescriptionFg": "#5E6674",
+    "introCoverTopBg": "#DCE8FF",
+    "introCoverBottomBg": "#E9F0FF",
+    "dialogsBg": "#F7F9FF",
+    "dialogsNameFg": "#191C20",
+    "dialogsDateFg": "#5E6674",
+    "dialogsTextFg": "#5E6674",
+    "dialogsTextFgService": "#0B57D0",
+    "dialogsDraftFg": "#BA1A1A",
+    "dialogsVerifiedIconBg": "#0B57D0",
+    "dialogsVerifiedIconFg": "#FFFFFF",
+    "dialogsUnreadBg": "#0B57D0",
+    "dialogsUnreadFg": "#FFFFFF",
+    "dialogsUnreadBgMuted": "#9CA5B5",
+    "dialogsBgOver": "#EEF2FA",
+    "dialogsNameFgOver": "#191C20",
+    "dialogsDateFgOver": "#434B57",
+    "dialogsTextFgOver": "#434B57",
+    "dialogsBgActive": "#DCE8FF",
+    "dialogsNameFgActive": "#16365F",
+    "dialogsDateFgActive": "#35547D",
+    "dialogsTextFgActive": "#35547D",
+    "dialogsTextFgServiceActive": "#0B57D0",
+    "dialogsUnreadBgMutedActive": "#A9B6CA",
+    "dialogsRippleBg": "#DCE4F1",
+    "topBarBg": "#F7F9FF",
+    "emojiPanBg": "#F7F9FF",
+    "emojiPanCategories": "#EEF2FA",
+    "emojiPanHeaderFg": "#5E6674",
+    "emojiPanHeaderBg": "#F7F9FF",
+    "historyTextInFg": "#191C20",
+    "historyTextOutFg": "#191C20",
+    "historyLinkInFg": "#0B57D0",
+    "historyLinkOutFg": "#0B57D0",
+    "historyUnreadBarBg": "#E7EDF7",
+    "historyUnreadBarFg": "#0B57D0",
+    "msgInBg": "#EEF2FA",
+    "msgOutBg": "#DCE8FF",
+    "msgInDateFg": "#5E6674",
+    "msgOutDateFg": "#35547D",
+    "historyComposeAreaBg": "#EEF2FA",
+    "historyComposeAreaFg": "#191C20",
+    "historyComposeIconFg": "#5E6674",
+    "historyComposeIconFgOver": "#0B57D0",
+    "historySendIconFg": "#0B57D0",
+    "historyReplyIconFg": "#0B57D0",
+    "historyComposeButtonBg": "#EEF2FA",
+    "historyComposeButtonBgOver": "#E2E9F4",
+    "historyComposeButtonBgRipple": "#DCE4F1",
+    "historyToDownBg": "#F7F9FF",
+    "historyToDownBgOver": "#EEF2FA",
+    "sideBarBg": "#EEF2FA",
+    "sideBarBgActive": "#DCE8FF",
+    "sideBarBgRipple": "#C7D9F3",
+    "sideBarTextFg": "#596273",
+    "sideBarTextFgActive": "#0B57D0",
+    "sideBarIconFg": "#596273",
+    "sideBarIconFgActive": "#0B57D0",
+    "sideBarBadgeBg": "#0B57D0",
+    "sideBarBadgeBgMuted": "#9CA5B5",
+    "sideBarBadgeFg": "#FFFFFF",
+    "mediaPlayerBg": "#EEF2FA",
+    "mediaPlayerActiveFg": "#0B57D0",
+    "mediaPlayerInactiveFg": "#DCE4F1"
+}
+M3_DARK = {
+    "windowBg": "#111318",
+    "windowFg": "#E2E2E9",
+    "windowBgOver": "#20242D",
+    "windowBgRipple": "#323844",
+    "windowSubTextFg": "#BFC6D4",
+    "windowSubTextFgOver": "#D7DCE5",
+    "windowBoldFg": "#E2E2E9",
+    "windowBoldFgOver": "#F4F2FA",
+    "windowBgActive": "#A8C7FA",
+    "windowFgActive": "#0B1C32",
+    "windowActiveTextFg": "#A8C7FA",
+    "windowShadowFg": "#000000",
+    "windowShadowFgFallback": "#20242D",
+    "shadowFg": "#00000055",
+    "activeButtonBg": "#A8C7FA",
+    "activeButtonBgOver": "#C4D8FF",
+    "activeButtonBgRipple": "#D6E3FF",
+    "activeButtonFg": "#0B1C32",
+    "activeButtonSecondaryFg": "#234A78",
+    "activeLineFg": "#A8C7FA",
+    "lightButtonBg": "#252B36",
+    "lightButtonBgOver": "#303846",
+    "lightButtonBgRipple": "#3B4657",
+    "lightButtonFg": "#A8C7FA",
+    "menuBg": "#191D24",
+    "menuBgOver": "#252B36",
+    "menuBgRipple": "#343D4B",
+    "menuIconFg": "#BFC6D4",
+    "menuIconFgOver": "#E2E2E9",
+    "menuSubmenuArrowFg": "#E2E2E9",
+    "menuFgDisabled": "#727C8B",
+    "menuSeparatorFg": "#343B47",
+    "scrollBarBg": "#9AA9C066",
+    "scrollBarBgOver": "#9AA9C099",
+    "scrollBg": "#FFFFFF14",
+    "scrollBgOver": "#FFFFFF24",
+    "placeholderFg": "#AAB3C2",
+    "placeholderFgActive": "#BFC6D4",
+    "inputBorderFg": "#8D96A5",
+    "filterInputBorderFg": "#A8C7FA",
+    "filterInputActiveBg": "#252B36",
+    "filterInputInactiveBg": "#191D24",
+    "checkboxFg": "#8D96A5",
+    "sliderBgInactive": "#3A4351",
+    "sliderBgActive": "#A8C7FA",
+    "tooltipBg": "#303846",
+    "tooltipFg": "#E2E8F4",
+    "tooltipBorderFg": "#4C586A",
+    "titleBg": "#111318",
+    "titleBgActive": "#111318",
+    "titleButtonBg": "#111318",
+    "titleButtonFg": "#BFC6D4",
+    "titleButtonBgOver": "#252B36",
+    "titleButtonFgOver": "#E2E2E9",
+    "titleFg": "#AAB3C2",
+    "titleFgActive": "#E2E2E9",
+    "boxBg": "#191D24",
+    "boxTextFg": "#E2E2E9",
+    "boxTextFgGood": "#8BD5A6",
+    "boxTextFgError": "#F2B8B5",
+    "boxTitleFg": "#E2E2E9",
+    "boxSearchBg": "#20242D",
+    "boxTitleAdditionalFg": "#BFC6D4",
+    "boxDividerBg": "#343B47",
+    "boxDividerFg": "#00000055",
+    "contactsBg": "#191D24",
+    "contactsBgOver": "#252B36",
+    "contactsNameFg": "#E2E2E9",
+    "contactsStatusFg": "#BFC6D4",
+    "contactsStatusFgOver": "#D7DCE5",
+    "contactsStatusFgOnline": "#A8C7FA",
+    "introBg": "#111318",
+    "introTitleFg": "#E2E2E9",
+    "introDescriptionFg": "#BFC6D4",
+    "introCoverTopBg": "#1C2A3D",
+    "introCoverBottomBg": "#203A58",
+    "dialogsBg": "#111318",
+    "dialogsNameFg": "#E2E2E9",
+    "dialogsDateFg": "#AAB3C2",
+    "dialogsTextFg": "#AAB3C2",
+    "dialogsTextFgService": "#A8C7FA",
+    "dialogsDraftFg": "#F2B8B5",
+    "dialogsVerifiedIconBg": "#A8C7FA",
+    "dialogsVerifiedIconFg": "#0B1C32",
+    "dialogsUnreadBg": "#A8C7FA",
+    "dialogsUnreadFg": "#0B1C32",
+    "dialogsUnreadBgMuted": "#657082",
+    "dialogsBgOver": "#20242D",
+    "dialogsNameFgOver": "#F4F2FA",
+    "dialogsDateFgOver": "#D7DCE5",
+    "dialogsTextFgOver": "#D7DCE5",
+    "dialogsBgActive": "#233B58",
+    "dialogsNameFgActive": "#D6E4FF",
+    "dialogsDateFgActive": "#B9D0F5",
+    "dialogsTextFgActive": "#C4D8F7",
+    "dialogsTextFgServiceActive": "#A8C7FA",
+    "dialogsUnreadBgMutedActive": "#657A98",
+    "dialogsRippleBg": "#323844",
+    "topBarBg": "#111318",
+    "emojiPanBg": "#191D24",
+    "emojiPanCategories": "#20242D",
+    "emojiPanHeaderFg": "#BFC6D4",
+    "emojiPanHeaderBg": "#191D24",
+    "historyTextInFg": "#E2E2E9",
+    "historyTextOutFg": "#E2E2E9",
+    "historyLinkInFg": "#A8C7FA",
+    "historyLinkOutFg": "#A8C7FA",
+    "historyUnreadBarBg": "#252B36",
+    "historyUnreadBarFg": "#A8C7FA",
+    "msgInBg": "#232A34",
+    "msgOutBg": "#1E3552",
+    "msgInDateFg": "#AAB3C2",
+    "msgOutDateFg": "#B9D0F5",
+    "historyComposeAreaBg": "#232A34",
+    "historyComposeAreaFg": "#E2E2E9",
+    "historyComposeIconFg": "#BFC6D4",
+    "historyComposeIconFgOver": "#A8C7FA",
+    "historySendIconFg": "#A8C7FA",
+    "historyReplyIconFg": "#A8C7FA",
+    "historyComposeButtonBg": "#232A34",
+    "historyComposeButtonBgOver": "#303846",
+    "historyComposeButtonBgRipple": "#3B4657",
+    "historyToDownBg": "#191D24",
+    "historyToDownBgOver": "#252B36",
+    "sideBarBg": "#191D24",
+    "sideBarBgActive": "#233B58",
+    "sideBarBgRipple": "#344B69",
+    "sideBarTextFg": "#BFC6D4",
+    "sideBarTextFgActive": "#A8C7FA",
+    "sideBarIconFg": "#BFC6D4",
+    "sideBarIconFgActive": "#A8C7FA",
+    "sideBarBadgeBg": "#A8C7FA",
+    "sideBarBadgeBgMuted": "#657082",
+    "sideBarBadgeFg": "#0B1C32",
+    "mediaPlayerBg": "#232A34",
+    "mediaPlayerActiveFg": "#A8C7FA",
+    "mediaPlayerInactiveFg": "#3A4351"
+}
+
+
+def replace_palette_values(content: str, colors: dict[str, str], allow_append: bool) -> str:
+    for name, value in colors.items():
+        pattern = re.compile(
+            rf"(?m)^(\s*{re.escape(name)}\s*:\s*)([^;\r\n]+)(;[^\r\n]*)$"
+        )
+        content, count = pattern.subn(
+            lambda match: f"{match.group(1)}{value}{match.group(3)}",
+            content,
+            count=1,
+        )
+        if count == 0:
+            if not allow_append:
+                raise RuntimeError(f"Material 3 palette token was not found: {name}")
+            content = content.rstrip() + f"\n{name}: {value};\n"
+    return content
+
+
+def patch_palette_source(root: Path) -> None:
+    path = root / "Telegram/lib_ui/ui/colors.palette"
+    if not path.is_file():
+        raise FileNotFoundError("AyuGram lib_ui palette source is missing.")
+    content = path.read_text(encoding="utf-8-sig")
+    content = replace_palette_values(content, M3_LIGHT, allow_append=False)
+    path.write_text(content, encoding="utf-8", newline="\n")
+
+
+def patch_theme_archive(root: Path, relative: str, colors: dict[str, str]) -> None:
+    path = root / relative
+    if not path.is_file() or not zipfile.is_zipfile(path):
+        raise RuntimeError(f"Built-in theme archive is missing or invalid: {relative}")
+
+    with zipfile.ZipFile(path, "r") as source:
+        entries = {
+            item.filename: source.read(item.filename)
+            for item in source.infolist()
+            if not item.is_dir()
+        }
+
+    palette_name = next(
+        (
+            name for name in ("colors.tdesktop-theme", "colors.tdesktop-palette")
+            if name in entries
+        ),
+        "colors.tdesktop-theme",
+    )
+    palette = entries.get(palette_name, b"").decode("utf-8-sig")
+    palette = replace_palette_values(palette, colors, allow_append=True)
+    entries[palette_name] = palette.encode("utf-8")
+
+    buffer = BytesIO()
+    with zipfile.ZipFile(
+        buffer,
+        "w",
+        compression=zipfile.ZIP_DEFLATED,
+        compresslevel=9,
+    ) as target:
+        for name, data in entries.items():
+            target.writestr(name, data)
+    path.write_bytes(buffer.getvalue())
+
+
+def patch_material3_shapes(root: Path) -> None:
+    replace_required(root, "Telegram/lib_ui/ui/basic.style", [
+        ("roundRadiusLarge: 6px;", "roundRadiusLarge: 16px;"),
+        ("roundRadiusSmall: 3px;", "roundRadiusSmall: 8px;"),
+    ])
+    replace_required(root, "Telegram/lib_ui/ui/widgets/widgets.style", [
+        ("buttonRadius: 4px;", "buttonRadius: 12px;"),
+        ("innerDropdownRadius: 8px;", "innerDropdownRadius: 12px;"),
+        ("radius: 4px;", "radius: 8px;"),
+        ("radius: 6px;", "radius: 12px;"),
+    ])
+    replace_required(root, "Telegram/SourceFiles/settings/settings.style", [
+        ("settingsThemeBubbleRadius: 2px;", "settingsThemeBubbleRadius: 8px;"),
+        ("chatThemeBubbleRadius: 10px;", "chatThemeBubbleRadius: 14px;"),
+        ("settingsIconRadius: 6px;", "settingsIconRadius: 12px;"),
+        ("settingsColorSampleCenterRadius: 2px;", "settingsColorSampleCenterRadius: 5px;"),
+    ])
+    replace_required(root, "Telegram/SourceFiles/ayu/ui/ayu_styles.style", [
+        ("stickerRoundingSize: 5px;", "stickerRoundingSize: 8px;"),
+    ])
+
+
+def apply_material3_desktop(root: Path) -> None:
+    patch_palette_source(root)
+    patch_theme_archive(root, "Telegram/Resources/day-blue.tdesktop-theme", M3_LIGHT)
+    patch_theme_archive(root, "Telegram/Resources/night.tdesktop-theme", M3_DARK)
+    patch_material3_shapes(root)
+    print("VovaGram Material 3 palette and shape tokens applied.")
+    print("Light and dark built-in themes now use the VovaGram blue Material 3 scheme.")
+
+
 def main() -> None:
     if len(sys.argv) != 2:
         raise SystemExit("Usage: python scripts/desktop_brand.py <AyuGramDesktop-source-folder>")
@@ -158,6 +534,7 @@ def main() -> None:
     )
     lang.write_text(lang_text, encoding="utf-8", newline="\n")
 
+    apply_material3_desktop(root)
     generate_icons(root)
     print("VovaGram Desktop branding applied.")
     print("AyuGram ExteraGram and alternate app-icon variants were preserved.")

@@ -1,23 +1,29 @@
 # VovaGram Desktop
 
-This branch adds an independent Windows x64 desktop build to the VovaGram project.
+VovaGram Desktop is an independent Windows x64 client based on AyuGram Desktop. It is built from the upstream C++/Qt source with VovaGram branding and attribution retained.
 
-## Source
+## Material 3 visual layer
 
-The desktop client is based on AyuGram Desktop and uses its dev branch. It is a separate C++/Qt desktop application, not an attempt to package the Android APK as a Windows executable.
+The Windows build applies a VovaGram Material 3 visual system to the native desktop client:
 
-AyuGram's ExteraGram-related icons and other selectable app-icon variants are preserved. The default icon, executable name, Windows file metadata, tray icon, app-data icon files, and visible AyuGram product labels are branded as VovaGram.
+- Blue-based Material You light and dark color schemes.
+- Updated surface, text, outline, selection, message and navigation colors.
+- Larger, consistent corner radii for buttons, menus, fields, theme previews and settings controls.
+- Existing Telegram theme switching and user-imported themes remain available.
+
+The Material 3 adjustments are applied by `scripts/desktop_brand.py` during the Windows workflow to the checked-out AyuGram Desktop source and its `lib_ui` style submodule.
 
 ## Build
 
-The workflow is .github/workflows/vovagram-desktop.yml. It checks out AyuGram Desktop with its submodules, applies scripts/desktop_brand.py, prepares the Windows x64 dependencies, and builds the Release configuration.
+The workflow is `.github/workflows/vovagram-desktop.yml`. It checks out AyuGram Desktop with its submodules, applies VovaGram branding and Material 3 styles, prepares Windows x64 dependencies, and builds the Release configuration.
 
-The workflow uses the existing repository Actions secrets TELEGRAM_APP_ID and TELEGRAM_APP_HASH, the same values already used by the Android workflow. They are passed to CMake as environment-sourced parameters and are not written into source files.
+Add these repository Actions secrets for Desktop:
 
-The build is published as the VovaGram-Desktop-Windows-x64 Actions artifact. It is a portable ZIP containing VovaGram.exe, runtime files, and upstream license and attribution documents.
+- `TELEGRAM_DESKTOP_APP_ID`
+- `TELEGRAM_DESKTOP_APP_HASH`
 
-Automatic updates are disabled until VovaGram has its own update infrastructure. This prevents a branded build from contacting AyuGram's update channel.
+They are read by the Windows workflow and passed to CMake as environment-sourced parameters. They are separate from the Android build's `TELEGRAM_APP_ID` and `TELEGRAM_APP_HASH` secrets.
 
-## Separate CI
+The workflow packages a portable ZIP named `VovaGram-Windows-x64.zip` containing `VovaGram.exe`, required runtime files, and upstream license and attribution documents. The Actions artifact is named `VovaGram-Desktop-Windows-x64` and is retained for 14 days.
 
-The desktop workflow runs on the vovagram-desktop branch with its own concurrency group. The Android workflow remains on daungram-material-rework and is not modified by the desktop setup.
+Automatic updates are disabled until VovaGram has its own update infrastructure. The desktop and Android workflows remain separate.

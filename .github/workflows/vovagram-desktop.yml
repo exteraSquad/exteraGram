@@ -80,6 +80,24 @@ jobs:
           }
           [System.IO.File]::WriteAllText($path, $source, [System.Text.UTF8Encoding]::new($false))
 
+      - name: Patch upstream Opus checksum check for Windows runner
+        shell: pwsh
+        run: |
+          $path = "$env:GITHUB_WORKSPACE\desktop\tdesktop\Telegram\build\prepare\prepare.py"
+          $source = [System.IO.File]::ReadAllText($path)
+          $pattern = 'powershell -Command "if \(\(Get-FileHash opus\.tar\.gz -Algorithm SHA256\)\.Hash -ne ''([0-9a-f]{64})''\) \{ exit 1 \}"'
+          $replacement = 'python -c "import hashlib,sys; sys.exit(0 if hashlib.sha256(open(''opus.tar.gz'',''rb'').read()).hexdigest() == ''$1'' else 1)"'
+          if ($source.Contains("Get-FileHash opus.tar.gz")) {
+            $updated = [regex]::Replace($source, $pattern, $replacement)
+            if ($updated -eq $source) {
+              throw "Could not safely patch the upstream Opus SHA-256 verification command."
+            }
+            $source = $updated
+          } elseif (-not $source.Contains("hashlib.sha256(open(''opus.tar.gz''")) {
+            throw "Could not find the expected Opus checksum command in upstream prepare.py."
+          }
+          [System.IO.File]::WriteAllText($path, $source, [System.Text.UTF8Encoding]::new($false))
+
       - name: Prepare AyuGram Desktop dependencies
         shell: pwsh
         run: |
