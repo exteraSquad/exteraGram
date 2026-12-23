@@ -4373,13 +4373,14 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
     private Drawable createOwnSectionBackgroundDrawable(View child, RectF rect, float topRadius, float bottomRadius) {
         final Utilities.Callback5<Canvas, RectF, Float, Float, Float> drawer = drawSectionBackground;
+        final float x = child.getX(), y = child.getY();
         return new Drawable() {
             private int alpha = 0xFF;
 
             @Override
             public void draw(@NonNull Canvas canvas) {
                 canvas.save();
-                canvas.translate(-child.getX(), -child.getY());
+                canvas.translate(-x, -y);
                 drawer.run(canvas, rect, topRadius, bottomRadius, alpha / 255f);
                 canvas.restore();
             }
@@ -4400,12 +4401,13 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     }
 
     private Drawable createClipBackgroundDrawable(View child, RectF rect, Path clipPath) {
+        final float x = child.getX(), y = child.getY();
         return new Drawable() {
             private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
             @Override
             public void draw(@NonNull Canvas canvas) {
                 canvas.save();
-                canvas.translate(-child.getX(), -child.getY());
+                canvas.translate(-x, -y);
                 canvas.clipPath(clipPath);
                 paint.setColor(ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider), paint.getAlpha()));
                 canvas.drawRect(rect, paint);
