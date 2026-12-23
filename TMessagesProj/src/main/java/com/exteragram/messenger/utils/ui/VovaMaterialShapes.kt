@@ -9,6 +9,7 @@ import java.util.concurrent.ConcurrentHashMap
 import androidx.compose.material3.MaterialShapes
 import androidx.graphics.shapes.toPath
 import org.telegram.messenger.ApplicationLoader
+import org.telegram.messenger.R
 
 object VovaMaterialShapes {
     private const val PREFERENCES = "VovaGramAppearance"
@@ -93,6 +94,61 @@ object VovaMaterialShapes {
         } catch (_: Exception) {
         }
     }
+
+
+    @JvmStatic
+    fun displayName(name: String): String {
+        val resource = when (name) {
+            "Circle" -> R.string.VovaShapeCircle
+            "Square" -> R.string.VovaShapeSquare
+            "Slanted" -> R.string.VovaShapeSlanted
+            "Arch" -> R.string.VovaShapeArch
+            "Fan" -> R.string.VovaShapeFan
+            "Arrow" -> R.string.VovaShapeArrow
+            "SemiCircle" -> R.string.VovaShapeSemiCircle
+            "Oval" -> R.string.VovaShapeOval
+            "Pill" -> R.string.VovaShapePill
+            "Triangle" -> R.string.VovaShapeTriangle
+            "Diamond" -> R.string.VovaShapeDiamond
+            "ClamShell" -> R.string.VovaShapeClamShell
+            "Pentagon" -> R.string.VovaShapePentagon
+            "Gem" -> R.string.VovaShapeGem
+            "Sunny" -> R.string.VovaShapeSunny
+            "VerySunny" -> R.string.VovaShapeVerySunny
+            "Cookie4Sided" -> R.string.VovaShapeCookie4Sided
+            "Cookie6Sided" -> R.string.VovaShapeCookie6Sided
+            "Cookie7Sided" -> R.string.VovaShapeCookie7Sided
+            "Cookie9Sided" -> R.string.VovaShapeCookie9Sided
+            "Cookie12Sided" -> R.string.VovaShapeCookie12Sided
+            "Ghostish" -> R.string.VovaShapeGhostish
+            "Clover4Leaf" -> R.string.VovaShapeClover4Leaf
+            "Clover8Leaf" -> R.string.VovaShapeClover8Leaf
+            "Burst" -> R.string.VovaShapeBurst
+            "SoftBurst" -> R.string.VovaShapeSoftBurst
+            "Boom" -> R.string.VovaShapeBoom
+            "SoftBoom" -> R.string.VovaShapeSoftBoom
+            "Flower" -> R.string.VovaShapeFlower
+            "Puffy" -> R.string.VovaShapePuffy
+            "PuffyDiamond" -> R.string.VovaShapePuffyDiamond
+            "PixelCircle" -> R.string.VovaShapePixelCircle
+            "PixelTriangle" -> R.string.VovaShapePixelTriangle
+            "Bun" -> R.string.VovaShapeBun
+            "Heart" -> R.string.VovaShapeHeart
+            else -> 0
+        }
+        if (resource == 0) return name
+        return try {
+            ApplicationLoader.applicationContext.getString(resource)
+        } catch (_: Exception) {
+            name
+        }
+    }
+
+    @JvmStatic
+    fun selectedShapeDisplayName(): String = displayName(selectedShapeName())
+
+    @JvmStatic
+    fun selectedFabShapeDisplayName(): String = displayName(selectedFabShapeName())
 
     @JvmStatic
     fun androidPathForAvatar(left: Float, top: Float, width: Float, height: Float): Path =

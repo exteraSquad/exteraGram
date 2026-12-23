@@ -35,6 +35,7 @@ import com.exteragram.messenger.preferences.components.AltSeekbar;
 import com.exteragram.messenger.preferences.components.CustomPreferenceCell;
 import com.exteragram.messenger.preferences.components.PreviewBackgroundDrawable;
 import com.exteragram.messenger.preferences.components.PreviewColors;
+import com.exteragram.messenger.utils.ui.VovaMaterialShapes;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
@@ -218,7 +219,7 @@ public class AvatarCornersPreviewCell extends FrameLayout implements CustomPrefe
         online.addCircle(dotX, dotY, outerR, Path.Direction.CCW);
         canvas.clipPath(online, Region.Op.DIFFERENCE);
 
-        canvas.drawRoundRect(rect, ExteraConfig.getAvatarCorners(56), ExteraConfig.getAvatarCorners(56), brightMockPaint);
+        canvas.drawPath(VovaMaterialShapes.androidPathForAvatar(avatarStart, avatarTop, avatarSize, avatarSize), brightMockPaint);
 
         canvas.restore();
 

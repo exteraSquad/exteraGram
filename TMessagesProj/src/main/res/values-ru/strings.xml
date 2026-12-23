@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="AppName">daunGram</string>
-    <string name="AppNameBeta">daunGram Beta</string>
+    <string name="AppName">VovaGram</string>
+    <string name="AppNameBeta">VovaGram Beta</string>
     <string name="LanguageName">Русский</string>
     <string name="English">Английский</string>
     <string name="LanguageNameInEnglish">Russian</string>

@@ -532,6 +532,7 @@ fun loadConfig() {
         migrateInlineCurrencyRates()
         migrateInlineResults()
 
+        newSliderStyle = true
         TranslatorUtils.ensureTargetLanguageCompatibleWithProvider()
 
         configLoaded = true

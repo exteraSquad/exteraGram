@@ -36,7 +36,6 @@ import com.exteragram.messenger.utils.addIf
 import com.exteragram.messenger.utils.folders.FolderCounters
 import com.exteragram.messenger.utils.ui.VovaMaterialMotion
 import com.exteragram.messenger.utils.ui.VovaMaterialShapes
-import com.exteragram.messenger.utils.network.RemoteUtils
 import com.exteragram.messenger.utils.text.LocaleUtils
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.LocaleController
@@ -125,7 +124,6 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
         SwitchGroup(this, AppearanceItem.MD3_STYLES, R.string.MaterialDesign3, linkAlias = "md3Styles").apply {
             onChanged(this@AppearancePreferencesActivity::updateMD3Styles)
             add(AppearanceItem.NEW_LOADING_STYLE, R.string.NewLoadingStyle, ::newLoadingStyle)
-            add(AppearanceItem.NEW_SLIDER_STYLE, R.string.NewSliderStyle, ::newSliderStyle)
             add(AppearanceItem.NEW_SWITCH_STYLE, R.string.NewSwitchStyle, ::newSwitchStyle)
             add(AppearanceItem.NEW_CHAT_HEADER_STYLE, R.string.ChatHeader, ::newChatHeaderStyle)
             markNew("Appearance-M3Styles-ChatHeader")
@@ -169,7 +167,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
     }
 
     override fun createView(context: Context): View {
-        avatarCornersPreviewCell = AvatarCornersPreviewCell(context, this, resourceProvider, RemoteUtils.getIntConfigValue(RemoteUtils.PREFERENCES_PREVIEW_STYLE, 0))
+        avatarCornersPreviewCell = AvatarCornersPreviewCell(context, this, resourceProvider, AvatarCornersPreviewCell.Mode.MOCK.ordinal)
         chatListPreviewCell = ChatListPreviewCell(context)
         filterTabsPreviewCell = FilterTabsPreviewCell(context)
         return super.createView(context)
@@ -178,8 +176,9 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
     override fun getTitle(): String = getString(R.string.Appearance)
 
     override fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
+        items.add(UItem.asHeader(getString(R.string.VovaMaterialAvatarSection)))
         items.add(UItem.asCustom(AppearanceItem.AVATAR_CORNERS_PREVIEW.id, avatarCornersPreviewCell).setLinkAlias("avatarCorners", this))
-        items.add(uButton(AppearanceItem.AVATAR_MATERIAL_SHAPE, getString(R.string.VovaMaterialAvatarShape) + " · Material 3", value = VovaMaterialShapes.selectedShapeName(), linkAlias = "materialAvatarShape"))
+        items.add(uButton(AppearanceItem.AVATAR_MATERIAL_SHAPE, getString(R.string.VovaMaterialAvatarShape) + " · Material 3", value = VovaMaterialShapes.selectedShapeDisplayName(), linkAlias = "materialAvatarShape"))
         items.add(uButton(AppearanceItem.MOTION_SCHEME, getString(R.string.VovaMaterialMotionScheme) + " · Material 3", value = VovaMaterialMotion.currentScheme().name.lowercase().replaceFirstChar { it.uppercase() }, linkAlias = "materialMotionScheme"))
         items.add(uCheck(AppearanceItem.SINGLE_CORNER_RADIUS, getString(R.string.SingleCornerRadius), singleCornerRadius, linkAlias = "singleCornerRadius"))
         items.add(UItem.asShadow(getString(R.string.SingleCornerRadiusInfo)))
@@ -218,8 +217,8 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
         items.add(uButton(AppearanceItem.PILL_STACK, getString(R.string.PillStackPills), R.drawable.outline_header_search, subtext = getString(R.string.PillStackPillsInfo), linkAlias = "pillStack"))
         items.add(UItem.asShadow())
 
-        items.add(UItem.asHeader(getString(R.string.Appearance)))
-        items.add(uButton(AppearanceItem.FAB_MATERIAL_SHAPE, getString(R.string.VovaMaterialFabShape) + " · Material 3", value = VovaMaterialShapes.selectedFabShapeName(), linkAlias = "materialFabShape"))
+        items.add(UItem.asHeader(getString(R.string.VovaMaterialInterfaceSection)))
+        items.add(uButton(AppearanceItem.FAB_MATERIAL_SHAPE, getString(R.string.VovaMaterialFabShape) + " · Material 3", value = VovaMaterialShapes.selectedFabShapeDisplayName(), linkAlias = "materialFabShape"))
         items.add(uCheck(AppearanceItem.USE_SYSTEM_FONTS, getString(R.string.UseSystemFonts), useSystemFonts, linkAlias = "useSystemFonts"))
         items.add(uCheck(AppearanceItem.USE_SYSTEM_EMOJI, getString(R.string.UseSystemEmoji), SharedConfig.useSystemEmoji, linkAlias = "useSystemEmoji"))
         md3Styles.fill(items)

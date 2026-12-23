@@ -43,7 +43,7 @@ class VovaMaterialShapeAdapter(
         val preview = ShapePreview(context, shape, selected)
         row.addView(preview, LinearLayout.LayoutParams(AndroidUtilities.dp(44f), AndroidUtilities.dp(44f)))
         val label = TextView(context).apply {
-            text = shape
+            text = VovaMaterialShapes.displayName(shape)
             textSize = 16f
             gravity = Gravity.CENTER_VERTICAL
             setTextColor(

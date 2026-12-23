@@ -29,6 +29,7 @@ import android.text.TextUtils;
 import androidx.core.graphics.ColorUtils;
 
 import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.utils.ui.VovaMaterialShapes;
 import com.exteragram.messenger.utils.folders.FolderUiHelper;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -647,6 +648,10 @@ public class AvatarDrawable extends Drawable {
         }
         canvas.save();
         canvas.translate(bounds.left, bounds.top);
+        boolean materialAvatarShape = !"Circle".equals(VovaMaterialShapes.selectedShapeName());
+        if (materialAvatarShape) {
+            canvas.clipPath(VovaMaterialShapes.androidPathForAvatar(0, 0, size, size));
+        }
 
         if (drawAvatarBackground && (avatarType != AVATAR_TYPE_ARCHIVED || archivedAvatarProgress < 1f)) {
             if (rotate45Background) {
@@ -654,7 +659,7 @@ public class AvatarDrawable extends Drawable {
                 canvas.rotate(-45, size / 2.0f, size / 2.0f);
             }
             AndroidUtilities.rectTmp.set(0, 0, size, size);
-            if (roundRadius == 0) {
+            if (materialAvatarShape || roundRadius == 0) {
                 canvas.drawRect(AndroidUtilities.rectTmp, backgroundPaint);
             } else if (roundRadius > 0) {
                 canvas.drawRoundRect(AndroidUtilities.rectTmp, roundRadius, roundRadius, backgroundPaint);
@@ -669,7 +674,7 @@ public class AvatarDrawable extends Drawable {
         if (avatarType == AVATAR_TYPE_ARCHIVED) {
             if (archivedAvatarProgress != 0) {
                 backgroundPaint.setColor(ColorUtils.setAlphaComponent(getThemedColor(Theme.key_avatar_backgroundArchived), alpha));
-                final float r = roundRadius >= 0 ? roundRadius : ExteraConfig.getAvatarCorners(size, true, false);
+                final float r = materialAvatarShape ? 0f : roundRadius >= 0 ? roundRadius : ExteraConfig.getAvatarCorners(size, true, false);
                 canvas.drawRoundRect(0, 0, size * archivedAvatarProgress, size * archivedAvatarProgress, r, r, backgroundPaint);
                 if (Theme.dialogs_archiveAvatarDrawableRecolored) {
                     Theme.dialogs_archiveAvatarDrawable.beginApplyLayerColors();
