@@ -10,15 +10,15 @@
 
 -->
 <resources>
-    <string name="Preferences">exteraGram Einstellungen</string>
+    <string name="Preferences">VovaGram Einstellungen</string>
     <!-- Main Menu -->
     <string name="Crowdin">Übersetzen</string>
     <string name="Website">Webseite</string>
     <string name="Categories">Kategorien</string>
-    <string name="Developer">**%1$s** ist ein Mitglied des **exteraGram** Entwicklungsteams.</string>
-    <string name="DeveloperCompact">Mitglied des **exteraGram**-Entwicklungsteams.</string>
-    <string name="Supporter">**%1$s** hat die Entwicklung von **exteraGram** unterstützt und ein exklusives Abzeichen erhalten.</string>
-    <string name="OfficialChannel">**%1$s** ist die offizielle Ressource von **exteraGram**.</string>
+    <string name="Developer">**%1$s** ist ein Mitglied des **VovaGram** Entwicklungsteams.</string>
+    <string name="DeveloperCompact">Mitglied des **VovaGram**-Entwicklungsteams.</string>
+    <string name="Supporter">**%1$s** hat die Entwicklung von **VovaGram** unterstützt und ein exklusives Abzeichen erhalten.</string>
+    <string name="OfficialChannel">**%1$s** ist die offizielle Ressource von **VovaGram**.</string>
     <string name="NoSuchSetting">Es scheint, dass eine solche Einstellung nicht existiert.</string>
     <string name="SettingLinkToSavedMessages">Setting link ** **.</string>
     <string name="SettingLinkToUser">Setting link \"%1$s\"\".\"</string>
@@ -337,7 +337,7 @@
     <string name="PreferOriginalQuality">Bevorzugen Sie Originalqualität</string>
     <string name="PauseOnMinimizeVoice">Stimme</string>
     <string name="PauseOnMinimizeRound">Runde</string>
-    <string name="PauseOnMinimizeInfo">Pausiert die Medienwiedergabe, wenn das Gerät gesperrt oder das Exteragram minimiert ist.</string>
+    <string name="PauseOnMinimizeInfo">Pausiert die Medienwiedergabe, wenn das Gerät gesperrt oder das VovaGram minimiert ist.</string>
     <string name="SwipeToPip">Zum PiP (Bild-in-Bild) wischen</string>
     <string name="UnmuteWithVolumeButtons">Videos mit Lautstärketasten stummschalten</string>
     <string name="UnmuteWithVolumeButtonsInfo">Durch Drücken einer Lautstärketaste wird die Stummschaltung des Videos aufgehoben, anstatt die Systemlautstärke zu ändern.</string>
@@ -365,8 +365,8 @@
     <!-- Settings Management -->
     <string name="DeleteAccount">Benutzerkonto löschen</string>
     <string name="ResetSettings">Einstellungen zurücksetzen</string>
-    <string name="ResetPreferences">** exteraGram ** Einstellungen wurden zurückgesetzt.</string>
-    <string name="ResetPreferencesInfo">Sind Sie sicher, dass Sie ** alle ** Exteragramm-Einstellungen auf ihre Standardeinstellungen zurücksetzen möchten?</string>
+    <string name="ResetPreferences">** VovaGram ** Einstellungen wurden zurückgesetzt.</string>
+    <string name="ResetPreferencesInfo">Sind Sie sicher, dass Sie ** alle ** VovaGram-Einstellungen auf ihre Standardeinstellungen zurücksetzen möchten?</string>
     <!-- Donates -->
     <string name="SupportDevelopment">Entwicklung unterstützen</string>
     <string name="SupportDevelopmentInfo">Indem Sie das Projekt unterstützen, tragen Sie nicht nur zu seiner Entwicklung bei, sondern erhalten auch ein einzigartiges Abzeichen.</string>
@@ -383,10 +383,10 @@
     <string name="BoostyPeopleCount_few">%1$d Personen</string>
     <string name="BoostyPeopleCount_many">%1$d Personen</string>
     <string name="BoostyPeopleCount_other">%1$d Personen</string>
-    <string name="BoostyInfo">Unterstützen Sie **exteraGram** aktiv auf **Boosty**.</string>
+    <string name="BoostyInfo">Unterstützen Sie **VovaGram** aktiv auf **Boosty**.</string>
     <string name="BoostyInfo2">Vielen Dank für Ihre Unterstützung!</string>
     <!-- Plugins -->
-    <string name="PluginsNotSupported">Die Plugin-Installation ist nur in der **Vollversion** von **exteraGram** verfügbar.</string>
+    <string name="PluginsNotSupported">Die Plugin-Installation ist nur in der **Vollversion** von **VovaGram** verfügbar.</string>
     <string name="Plugins">Plugin</string>
     <string name="EnablePluginsEngine">Plugins Engine aktivieren</string>
     <string name="PluginsInfo">Sie finden Plugins in @exteraPlugins.</string>
@@ -474,7 +474,7 @@
     <string name="AreYouSureToLogin">Sind Sie sicher, dass Sie sich auf einem anderen Gerät bei diesem Konto anmelden möchten?</string>
     <!-- AdBlock -->
     <string name="PageBlocked">Seite blockiert</string>
-    <string name="PageBlockedDescription">exteraGram hat das Laden der folgenden Seite verhindert:\n**%1$s**</string>
+    <string name="PageBlockedDescription">VovaGram hat das Laden der folgenden Seite verhindert:\n**%1$s**</string>
     <string name="PageBlockedGoBack">Gehe zurück</string>
     <!-- Other -->
     <string name="SetAsBadge">Als Abzeichen festlegen</string>
@@ -503,7 +503,7 @@
     <string name="EmojiSavedHint">Emoji in der Galerie gespeichert.</string>
     <string name="GifGallerySavedHint">GIF in der Galerie gespeichert.</string>
     <string name="MutualContactInfo">Dieser Kontakt ist beiderseitig.</string>
-    <string name="LocalPremiumEmojiHint">Sie haben kein **Telegram Premium**-Abonnement, daher können nur **exteraGram** Benutzer dieses Emoji sehen.</string>
+    <string name="LocalPremiumEmojiHint">Sie haben kein **Telegram Premium**-Abonnement, daher können nur **VovaGram** Benutzer dieses Emoji sehen.</string>
     <!-- Main Tabs -->
     <string name="HideContactsTab">Kontakte-Tab ausblenden</string>
     <string name="ShowContactsTab">Kontakte-Tab einblenden</string>
