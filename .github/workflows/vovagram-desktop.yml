@@ -1,0 +1,149 @@
+name: VovaGram Desktop Windows build
+
+on:
+  push:
+    branches:
+      - vovagram-desktop
+    paths:
+      - ".github/workflows/vovagram-desktop.yml"
+      - "scripts/desktop_brand.py"
+      - "desktop/README.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vovagram-desktop-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build VovaGram Desktop x64
+    runs-on: windows-2022
+    timeout-minutes: 360
+
+    steps:
+      - name: Checkout VovaGram configuration
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Checkout AyuGram Desktop source
+        uses: actions/checkout@v4
+        with:
+          repository: AyuGram/AyuGramDesktop
+          ref: dev
+          path: desktop/tdesktop
+          submodules: recursive
+          lfs: true
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install branding image dependency
+        run: python -m pip install --disable-pip-version-check pillow==11.3.0
+
+      - name: Configure MSVC x64 toolchain
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+          toolset: 14.44
+
+      - name: Cache AyuGram Desktop dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            desktop/Libraries
+            desktop/ThirdParty
+          key: ayugram-win64-msvc144-${{ hashFiles('desktop/tdesktop/Telegram/build/prepare/prepare.py', 'desktop/tdesktop/Telegram/build/qt_version.py') }}
+          restore-keys: |
+            ayugram-win64-msvc144-
+
+      - name: Apply VovaGram branding
+        shell: pwsh
+        run: python scripts/desktop_brand.py desktop/tdesktop
+
+      - name: Prepare AyuGram Desktop dependencies
+        shell: pwsh
+        run: |
+          $env:Platform = "x64"
+          "Platform=x64" | Out-File -FilePath $env:GITHUB_ENV -Append
+          & "$env:GITHUB_WORKSPACE\desktop\tdesktop\Telegram\build\prepare\win.bat" silent
+          if ($LASTEXITCODE -ne 0) {
+            throw "AyuGram Desktop dependency preparation failed with exit code $LASTEXITCODE."
+          }
+
+      - name: Configure VovaGram Desktop
+        shell: pwsh
+        env:
+          TDESKTOP_API_ID: ${{ secrets.TELEGRAM_APP_ID }}
+          TDESKTOP_API_HASH: ${{ secrets.TELEGRAM_APP_HASH }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:TDESKTOP_API_ID) -or [string]::IsNullOrWhiteSpace($env:TDESKTOP_API_HASH)) {
+            throw "Set TELEGRAM_APP_ID and TELEGRAM_APP_HASH in repository Actions secrets. These are the same credentials used by the Android build."
+          }
+          Push-Location "$env:GITHUB_WORKSPACE\desktop\tdesktop\Telegram"
+          & ".\configure.bat" x64 -D "TDESKTOP_API_ID=$env:TDESKTOP_API_ID" -D "TDESKTOP_API_HASH=$env:TDESKTOP_API_HASH" -D "DESKTOP_APP_DISABLE_AUTOUPDATE=ON"
+          if ($LASTEXITCODE -ne 0) {
+            throw "VovaGram Desktop CMake configuration failed with exit code $LASTEXITCODE."
+          }
+          Pop-Location
+
+      - name: Build VovaGram Desktop
+        shell: pwsh
+        run: |
+          Push-Location "$env:GITHUB_WORKSPACE\desktop\tdesktop"
+          cmake --build out --config Release --target Telegram --parallel 2
+          if ($LASTEXITCODE -ne 0) {
+            throw "VovaGram Desktop compilation failed with exit code $LASTEXITCODE."
+          }
+          Pop-Location
+
+      - name: Package portable Windows x64 build
+        shell: pwsh
+        run: |
+          $source = "$env:GITHUB_WORKSPACE\desktop\tdesktop"
+          $release = Join-Path $source "out\Release"
+          $executable = Join-Path $release "VovaGram.exe"
+          if (!(Test-Path $executable)) {
+            Get-ChildItem -Path (Join-Path $source "out") -Recurse -Filter "*.exe" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName
+            throw "VovaGram.exe was not produced in out\Release."
+          }
+
+          $package = "$env:GITHUB_WORKSPACE\dist\VovaGram-Windows-x64"
+          New-Item -ItemType Directory -Force -Path $package | Out-Null
+          $excluded = @(".pdb", ".ilk", ".lib", ".exp", ".obj", ".idb", ".pch", ".ipch")
+          Get-ChildItem -Path $release -Recurse -File | Where-Object { $_.Extension -notin $excluded } | ForEach-Object {
+            $relative = $_.FullName.Substring($release.Length).TrimStart("\")
+            $destination = Join-Path $package $relative
+            New-Item -ItemType Directory -Force -Path (Split-Path $destination -Parent) | Out-Null
+            Copy-Item -LiteralPath $_.FullName -Destination $destination -Force
+          }
+
+          Copy-Item (Join-Path $source "LICENSE") (Join-Path $package "LICENSE") -Force
+          Copy-Item (Join-Path $source "LEGAL") (Join-Path $package "LEGAL") -Force
+          @"
+          VovaGram Desktop — Windows x64
+
+          Run VovaGram.exe.
+
+          This portable build is based on AyuGram Desktop:
+          https://github.com/AyuGram/AyuGramDesktop
+
+          Automatic updates are disabled until VovaGram has its own update infrastructure.
+          Original AyuGram Desktop license and attribution are included in LICENSE and LEGAL.
+          "@ | Set-Content -Path (Join-Path $package "README.txt") -Encoding UTF8
+
+          Compress-Archive -Path (Join-Path $package "*") -DestinationPath "$env:GITHUB_WORKSPACE\VovaGram-Windows-x64.zip" -CompressionLevel Optimal -Force
+          "Packaged VovaGram-Windows-x64.zip" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+
+      - name: Upload VovaGram Desktop artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VovaGram-Desktop-Windows-x64
+          path: VovaGram-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 14
