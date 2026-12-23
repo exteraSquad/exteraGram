@@ -44,6 +44,7 @@ import com.exteragram.messenger.plugins.PluginsController
 import com.exteragram.messenger.translator.TranslatorUtils
 import com.exteragram.messenger.utils.chats.DoubleTapUtils
 import com.exteragram.messenger.utils.network.RemoteUtils
+import com.exteragram.messenger.utils.ui.VovaMaterialShapes
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import org.telegram.messenger.AndroidUtilities.dp
@@ -263,14 +264,14 @@ var sectionsSeparatedHeaders: Boolean
     set(value) {
         sectionsSeparatedHeadersPreference = if (dividerStyle == DividerStyle.SEGMENTS) true else value
     }
-var newLoadingStyle by BooleanPref(true)
-var newSliderStyle by BooleanPref(true)
-var newSwitchStyle by BooleanPref(true)
-var newChatHeaderStyle by BooleanPref(true)
-var newNavigationBarStyle by BooleanPref(true)
-var newFabStyle by BooleanPref(true)
-var newProfileActionsStyle by BooleanPref(true)
-var newPlayerStyle by BooleanPref(true)
+var newLoadingStyle by BooleanPref(false)
+var newSliderStyle by BooleanPref(false)
+var newSwitchStyle by BooleanPref(false)
+var newChatHeaderStyle by BooleanPref(false)
+var newNavigationBarStyle by BooleanPref(false)
+var newFabStyle by BooleanPref(false)
+var newProfileActionsStyle by BooleanPref(false)
+var newPlayerStyle by BooleanPref(false)
 var playerCoverColors by BooleanPref(false)
 var playerMiniCoverColors by BooleanPref(false)
 var lyricsOnline by BooleanPref(false)
@@ -532,7 +533,19 @@ fun loadConfig() {
         migrateInlineCurrencyRates()
         migrateInlineResults()
 
-        newSliderStyle = true
+        if (!preferences.getBoolean("vovaMaterialStylesCompatibilityReset", false)) {
+            newLoadingStyle = false
+            newSliderStyle = false
+            newSwitchStyle = false
+            newChatHeaderStyle = false
+            newNavigationBarStyle = false
+            newFabStyle = false
+            newProfileActionsStyle = false
+            newPlayerStyle = false
+            VovaMaterialShapes.setSelectedShape("Circle")
+            preferences.edit().putBoolean("vovaMaterialStylesCompatibilityReset", true).apply()
+        }
+
         TranslatorUtils.ensureTargetLanguageCompatibleWithProvider()
 
         configLoaded = true

@@ -326,9 +326,12 @@ public class FloatingDebugView extends FrameLayout implements NotificationCenter
 
     @SuppressLint("ApplySharedPref")
     public void saveConfig() {
+        if (floatingButtonContainer == null) {
+            return;
+        }
         mPrefs.edit()
-                .putFloat("x", fabXSpring.getSpring().getFinalPosition())
-                .putFloat("y", fabYSpring.getSpring().getFinalPosition())
+                .putFloat("x", floatingButtonContainer.getTranslationX())
+                .putFloat("y", floatingButtonContainer.getTranslationY())
                 .apply();
     }
 
@@ -370,8 +373,10 @@ public class FloatingDebugView extends FrameLayout implements NotificationCenter
 
         float savedX = mPrefs.getFloat("x", -1), savedY = mPrefs.getFloat("y", -1);
         DisplayMetrics displayMetrics = getResources().getDisplayMetrics();
-        floatingButtonContainer.setTranslationX(savedX == -1 || savedX >= displayMetrics.widthPixels / 2f ? clampX(displayMetrics, Integer.MAX_VALUE) : clampX(displayMetrics, Integer.MIN_VALUE));
-        floatingButtonContainer.setTranslationY(savedY == -1 ? clampY(displayMetrics, Integer.MAX_VALUE) : clampY(displayMetrics, savedY));
+        float defaultX = (displayMetrics.widthPixels - AndroidUtilities.dp(56)) / 2f;
+        float defaultY = AndroidUtilities.dp(88);
+        floatingButtonContainer.setTranslationX(clampX(displayMetrics, savedX < 0 ? defaultX : savedX));
+        floatingButtonContainer.setTranslationY(clampY(displayMetrics, savedY < 0 ? defaultY : savedY));
 
         fabXSpring = new SpringAnimation(floatingButtonContainer, SpringAnimation.TRANSLATION_X, floatingButtonContainer.getTranslationX())
                 .setSpring(new SpringForce(floatingButtonContainer.getTranslationX())
@@ -389,8 +394,12 @@ public class FloatingDebugView extends FrameLayout implements NotificationCenter
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
 
-        fabXSpring.cancel();
-        fabYSpring.cancel();
+        if (fabXSpring != null) {
+            fabXSpring.cancel();
+        }
+        if (fabYSpring != null) {
+            fabYSpring.cancel();
+        }
 
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didSetNewTheme);
     }

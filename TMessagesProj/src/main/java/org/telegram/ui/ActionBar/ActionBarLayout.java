@@ -648,6 +648,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     public float innerTranslationX;
 
     private boolean maybeStartTracking;
+    private boolean startedTrackingFromBackEdge;
     protected boolean startedTracking;
     private int startedTrackingX;
     private int startedTrackingY;
@@ -1533,6 +1534,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         }
         containerViewBack.setVisibility(View.INVISIBLE);
         startedTracking = false;
+        startedTrackingFromBackEdge = false;
         animationInProgress = false;
         containerView.setTranslationX(0);
         containerViewBack.setTranslationX(0);
@@ -1625,6 +1627,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     maybeStartTracking = true;
                     startedTrackingX = (int) ev.getX();
                     startedTrackingY = (int) ev.getY();
+                    startedTrackingFromBackEdge = startedTrackingX <= AndroidUtilities.dp(24);
                     if (velocityTracker != null) {
                         velocityTracker.clear();
                     }
@@ -1637,7 +1640,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     velocityTracker.addMovement(ev);
                     if (!transitionAnimationInProgress && !inPreviewMode && maybeStartTracking && !startedTracking && dx >= AndroidUtilities.getPixelsInCM(.15f, true) && Math.abs(dx) / 3 > dy) {
                         BaseFragment currentFragment = fragmentsStack.get(fragmentsStack.size() - 1);
-                        if (currentFragment.canBeginSlide() && findScrollingChild(this, ev.getX(), ev.getY()) == null) {
+                        if (currentFragment.canBeginSlide() && (startedTrackingFromBackEdge || findScrollingChild(this, ev.getX(), ev.getY()) == null)) {
                             startedTrackingX = (int) ev.getX();
                             prepareForMoving();
                         } else {
@@ -1757,6 +1760,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 } else if (ev == null) {
                     maybeStartTracking = false;
                     startedTracking = false;
+                    startedTrackingFromBackEdge = false;
                     layoutToIgnore = null;
                     if (containerView != null) {
                         containerView.setLayerType(LAYER_TYPE_NONE, null);
