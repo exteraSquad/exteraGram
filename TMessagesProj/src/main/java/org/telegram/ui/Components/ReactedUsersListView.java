@@ -69,6 +69,7 @@ public class ReactedUsersListView extends FrameLayout {
     ArrayList<TLRPC.InputStickerSet> customEmojiStickerSets = new ArrayList<>();
     MessageContainsEmojiButton messageContainsEmojiButton;
     Theme.ResourcesProvider resourcesProvider;
+    private int bottomPadding;
 
     private boolean showReactionPreview;
 
@@ -93,8 +94,8 @@ public class ReactedUsersListView extends FrameLayout {
         final LinearLayoutManager llm = new LinearLayoutManager(context);
         listView.setLayoutManager(llm);
         if (addPadding) {
-            listView.setPadding(0, 0, 0, AndroidUtilities.dp(8));
-            listView.setClipToPadding(false);
+            bottomPadding = AndroidUtilities.dp(8);
+            updateListBottomPadding();
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             listView.setVerticalScrollbarThumbDrawable(new ColorDrawable(Theme.getColor(Theme.key_listSelector)));
@@ -141,7 +142,7 @@ public class ReactedUsersListView extends FrameLayout {
 
             @Override
             public int getItemCount() {
-                return userReactions.size() + (!customReactionsEmoji.isEmpty() && !MessagesController.getInstance(currentAccount).premiumFeaturesBlocked() ? 1 : 0);
+                return userReactions.size() + (messageContainsEmojiButton != null ? 1 : 0);
             }
 
             @Override
@@ -188,7 +189,7 @@ public class ReactedUsersListView extends FrameLayout {
         loadingView = new FlickerLoadingView(context, resourcesProvider) {
             @Override
             public int getAdditionalHeight() {
-                return !customReactionsEmoji.isEmpty() && messageContainsEmojiButton != null ? messageContainsEmojiButton.getMeasuredHeight() + AndroidUtilities.dp(8) : 0;
+                return messageContainsEmojiButton != null ? messageContainsEmojiButton.getMeasuredHeight() + AndroidUtilities.dp(8) : 0;
             }
         };
         loadingView.setColors(Theme.key_actionBarDefaultSubmenuBackground, Theme.key_listSelector, -1);
@@ -201,7 +202,7 @@ public class ReactedUsersListView extends FrameLayout {
             customReactionsEmoji.add(ReactionsLayoutInBubble.VisibleReaction.fromTL(filter));
             updateCustomReactionsButton();
         }
-        loadingView.setViewType(customReactionsEmoji.isEmpty() ? FlickerLoadingView.REACTED_TYPE : FlickerLoadingView.REACTED_TYPE_WITH_EMOJI_HINT);
+        loadingView.setViewType(messageContainsEmojiButton == null ? FlickerLoadingView.REACTED_TYPE : FlickerLoadingView.REACTED_TYPE_WITH_EMOJI_HINT);
     }
 
     @SuppressLint("NotifyDataSetChanged")
@@ -366,12 +367,15 @@ public class ReactedUsersListView extends FrameLayout {
                 setIds.add(stickerSet.id);
             }
         }
-        if (MessagesController.getInstance(currentAccount).premiumFeaturesBlocked()) {
+        if (sets.isEmpty() || MessagesController.getInstance(currentAccount).premiumFeaturesBlocked()) {
+            messageContainsEmojiButton = null;
+            updateListBottomPadding();
             return;
         }
         customEmojiStickerSets.addAll(sets);
         messageContainsEmojiButton = new MessageContainsEmojiButton(currentAccount, getContext(), resourcesProvider, sets, MessageContainsEmojiButton.REACTIONS_TYPE);
         messageContainsEmojiButton.checkWidth = false;
+        updateListBottomPadding();
     }
 
     private void updateHeight() {
@@ -414,9 +418,17 @@ public class ReactedUsersListView extends FrameLayout {
     }
 
     public ReactedUsersListView setBottomPadding(int padding) {
-        listView.setPadding(listView.getPaddingLeft(), listView.getPaddingTop(), listView.getPaddingRight(), padding);
-        listView.setClipToPadding(padding == 0);
+        bottomPadding = padding;
+        updateListBottomPadding();
         return this;
+    }
+
+    private void updateListBottomPadding() {
+        final int padding = messageContainsEmojiButton != null ? 0 : bottomPadding;
+        if (listView.getPaddingBottom() != padding) {
+            listView.setPadding(listView.getPaddingLeft(), listView.getPaddingTop(), listView.getPaddingRight(), padding);
+            listView.setClipToPadding(padding == 0);
+        }
     }
 
     public interface OnHeightChangedListener {

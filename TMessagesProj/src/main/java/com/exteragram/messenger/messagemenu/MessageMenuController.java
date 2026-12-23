@@ -76,24 +76,47 @@ public final class MessageMenuController {
         outTopBottom[0] = top;
     }
 
-    private static boolean hasStickyAvatar(
-            @NonNull RecyclerListView chatListView,
-            @NonNull View sourceView,
-            @Nullable MessageObject.GroupedMessages groupedMessages
-    ) {
-        if (groupedMessages != null || !(sourceView instanceof ChatMessageCell)) {
-            return false;
+    private static void resolveStickyAvatar(@NonNull MessageMenuRequest request) {
+        request.sourceHasStickyAvatar = false;
+        request.stickyAvatarOwnerMessage = null;
+        if (request.groupedMessages != null || !(request.sourceView instanceof ChatMessageCell cell)) {
+            return;
         }
-        final ChatMessageCell cell = (ChatMessageCell) sourceView;
         if (cell.getAvatarImage() == null || !cell.drawPinnedBottom()) {
-            return false;
+            return;
         }
-        final int pos = chatListView.getChildAdapterPosition(sourceView);
+        final RecyclerListView chatListView = request.chatListView;
+        final int pos = chatListView.getChildAdapterPosition(request.sourceView);
         if (pos < 0) {
-            return false;
+            return;
         }
-        final RecyclerView.ViewHolder next = chatListView.findViewHolderForAdapterPosition(pos - 1);
-        return next == null || next.itemView.getY() >= chatListView.getHeight() - chatListView.getPaddingBottom();
+        final int listBottom = chatListView.getHeight() - chatListView.getPaddingBottom();
+        RecyclerView.ViewHolder next = chatListView.findViewHolderForAdapterPosition(pos - 1);
+        if (next == null) {
+            request.sourceHasStickyAvatar = true;
+            return;
+        }
+        if (next.itemView.getY() < listBottom) {
+            return;
+        }
+        request.sourceHasStickyAvatar = true;
+        int walkPos = pos - 1;
+        for (int tries = 0; tries < 20 && next != null; tries++) {
+            if (!(next.itemView instanceof ChatMessageCell nextCell)) {
+                break;
+            }
+            if (!nextCell.drawPinnedBottom()) {
+                request.stickyAvatarOwnerMessage = nextCell.getMessageObject();
+                return;
+            }
+            walkPos--;
+            final RecyclerView.ViewHolder after = chatListView.findViewHolderForAdapterPosition(walkPos);
+            if (after == null) {
+                request.stickyAvatarOwnerMessage = nextCell.getMessageObject();
+                return;
+            }
+            next = after;
+        }
     }
 
     public static void capturePlayingVideoFrame(
@@ -170,7 +193,7 @@ public final class MessageMenuController {
             request.onDismiss();
             return;
         }
-        request.sourceHasStickyAvatar = hasStickyAvatar(request.chatListView, request.sourceView, request.groupedMessages);
+        resolveStickyAvatar(request);
         request.host.preparePreview(request);
         showNow(chat, request);
     }
@@ -261,6 +284,14 @@ public final class MessageMenuController {
         }
         return isSameGroup(group, activeDialog.request.groupedMessages)
                 || isSameMessage(getBoundMessage(child), activeDialog.request.messageObject);
+    }
+
+    public boolean shouldSkipAvatarDraw(@Nullable View child) {
+        if (activeDialog == null || !activeDialog.isSourceHiddenInList()) {
+            return false;
+        }
+        final MessageObject owner = activeDialog.request.stickyAvatarOwnerMessage;
+        return owner != null && isSameMessage(getBoundMessage(child), owner);
     }
 
     public int resolveListDrawMode(

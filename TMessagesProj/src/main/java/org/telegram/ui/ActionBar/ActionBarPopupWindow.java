@@ -40,6 +40,7 @@ import androidx.annotation.Keep;
 import androidx.annotation.Nullable;
 
 import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.MessageMenuGroupingMode;
 import com.exteragram.messenger.utils.chats.GlassMenuHelper;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -270,7 +271,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                     super.addView(child, index, params);
                     applyItemsOverrides(child);
 
-                    if (cascadeEnabled && child instanceof ActionBarMenuSubItem && ExteraConfig.getGroupMessageMenu()) {
+                    if (cascadeEnabled && child instanceof ActionBarMenuSubItem && ExteraConfig.getMessageMenuGroupingMode() != MessageMenuGroupingMode.OFF) {
                         int itemIndex = (int) IntStream.range(0, getChildCount())
                                 .mapToObj(this::getChildAt)
                                 .filter(childAt -> childAt instanceof ActionBarMenuSubItem && childAt.getVisibility() == View.VISIBLE)

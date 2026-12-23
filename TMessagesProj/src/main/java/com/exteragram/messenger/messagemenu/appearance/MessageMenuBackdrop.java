@@ -29,11 +29,10 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.graphics.ColorUtils;
 
+import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.utils.chats.GlassMenuHelper;
 import com.exteragram.messenger.utils.ui.material.ColorTones;
 
-import org.telegram.messenger.LiteMode;
-import org.telegram.messenger.MessagesController;
-import org.telegram.messenger.SharedConfig;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.ScrimOptions;
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
@@ -100,18 +99,13 @@ public final class MessageMenuBackdrop {
         return dark ? FALLBACK_SCRIM_ALPHA_DARK : FALLBACK_SCRIM_ALPHA_LIGHT;
     }
 
-    public static boolean canBlur(int currentAccount, @Nullable Theme.ResourcesProvider resourcesProvider) {
-        if (LiteMode.isBlurSupported()) {
-            return BlurredBackgroundProviderImpl.checkBlurEnabled(currentAccount, resourcesProvider);
-        }
-        if (SharedConfig.getDevicePerformanceClass() < SharedConfig.PERFORMANCE_CLASS_AVERAGE || LiteMode.isPowerSaverApplied()) {
-            return false;
-        }
-        final boolean dark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
-        if (dark) {
-            return !MessagesController.getInstance(currentAccount).config.disableBlurInDarkTheme.get();
-        }
-        return !MessagesController.getInstance(currentAccount).config.disableBlurInLightTheme.get();
+    public static boolean isBackdropBlurEnabled() {
+        return ExteraConfig.getElevatedMessageMenuBlur();
+    }
+
+    public static boolean needsGlassSource(int currentAccount, @Nullable Theme.ResourcesProvider resourcesProvider) {
+        return GlassMenuHelper.isEnabled(currentAccount, resourcesProvider)
+                && BlurredBackgroundProviderImpl.checkBlurEnabled(currentAccount, resourcesProvider);
     }
 
     public void updateScrimColors() {
@@ -126,7 +120,9 @@ public final class MessageMenuBackdrop {
     }
 
     public void prepare(@NonNull View rootView, int currentAccount) {
-        if (!canBlur(currentAccount, resourcesProvider)) {
+        final boolean useBackdropBlur = isBackdropBlurEnabled();
+        final boolean useGlassSource = needsGlassSource(currentAccount, resourcesProvider);
+        if (!useBackdropBlur && !useGlassSource) {
             return;
         }
         ScrimOptions.makeGlobalBlurBitmaps(isDark(), (bitmapBg, bitmapOptions) -> {
@@ -139,16 +135,20 @@ public final class MessageMenuBackdrop {
                 }
                 return;
             }
-            blurBitmap = bitmapBg;
-            optionsBitmap = bitmapOptions;
-            if (blurBitmap != null && !blurBitmap.isRecycled()) {
+            if (useBackdropBlur && bitmapBg != null && !bitmapBg.isRecycled()) {
+                blurBitmap = bitmapBg;
                 blurBitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
                 blurBitmapShader = new BitmapShader(blurBitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
                 blurBitmapPaint.setShader(blurBitmapShader);
+            } else if (bitmapBg != null && !bitmapBg.isRecycled()) {
+                bitmapBg.recycle();
             }
-            if (optionsBitmap != null && !optionsBitmap.isRecycled()) {
+            if (useGlassSource && bitmapOptions != null && !bitmapOptions.isRecycled()) {
+                optionsBitmap = bitmapOptions;
                 glassSourceBitmap.setBitmap(optionsBitmap);
                 updateMatrix(rootView);
+            } else if (bitmapOptions != null && !bitmapOptions.isRecycled()) {
+                bitmapOptions.recycle();
             }
             rootView.invalidate();
         });

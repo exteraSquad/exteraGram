@@ -26,6 +26,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 import com.exteragram.messenger.messagemenu.appearance.MessageMenuStyleHelper;
 
@@ -45,14 +46,22 @@ class MenuStackLayout extends LinearLayout {
 
     private final ScrollView bottomViewport;
     private final LinearLayout bottomColumn;
+    @Nullable
+    private View topCard;
     private boolean bottomScrollable;
     private int maxStackWidth;
     private int maxStackHeight;
     private int maxSubmenuHeight;
     private int lastCardWidth;
+    private int lastTopHeight;
     private int lastBottomHeight;
     private int lastBottomViewportHeight;
     private int lastMinimumControlsHeight;
+    private int lastNaturalWidth;
+    private int lastNaturalHeight;
+    private boolean inMeasureStack;
+    @Nullable
+    private Runnable onNaturalSizeChanged;
 
     MenuStackLayout(@NonNull Context context, @NonNull View primaryMenuView) {
         super(context);
@@ -122,6 +131,18 @@ class MenuStackLayout extends LinearLayout {
         bottomViewport.addView(bottomColumn, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
     }
 
+    void addTopCard(View card) {
+        topCard = card;
+        addView(card, 0, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+        if (primaryMenuView.getLayoutParams() instanceof LayoutParams lp) {
+            lp.topMargin = -dp(MessageMenuStyleHelper.SURFACE_PADDING_DP);
+        }
+    }
+
+    float getPrimaryMenuTopOffset(float swipeBackProgress) {
+        return lastTopHeight * (1f - Utilities.clamp01(swipeBackProgress));
+    }
+
     void addBottomCard(View card) {
         final LayoutParams params = LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT);
         params.topMargin = -dp(MessageMenuStyleHelper.SURFACE_PADDING_DP);
@@ -134,7 +155,9 @@ class MenuStackLayout extends LinearLayout {
     }
 
     void updateBottomCards(float swipeBackProgress) {
-        if (bottomViewport.getParent() != this) {
+        final boolean hasTop = topCard != null && topCard.getParent() == this;
+        final boolean hasBottom = bottomViewport.getParent() == this;
+        if (!hasTop && !hasBottom) {
             return;
         }
         cardAlpha = 1f - swipeBackProgress;
@@ -149,14 +172,27 @@ class MenuStackLayout extends LinearLayout {
                 offsetX = extraWidth * 0.5f;
             }
         }
-        bottomViewport.setTranslationX(offsetX);
-        bottomViewport.setTranslationY(popup.getVisibleHeight() - popup.getMeasuredHeight());
-        bottomViewport.setVisibility(lastBottomViewportHeight > 0 && cardAlpha > 0.01f ? VISIBLE : INVISIBLE);
-        for (int i = 0; i < bottomColumn.getChildCount(); i++) {
-            final View card = bottomColumn.getChildAt(i);
-            card.setAlpha(cardAlpha);
-            card.setVisibility(card.getMeasuredHeight() > 0 && cardAlpha > 0.01f ? VISIBLE : INVISIBLE);
+        final float primaryShiftY = hasTop ? -lastTopHeight * swipeBackProgress : 0f;
+        if (hasTop) {
+            topCard.setTranslationX(offsetX);
+            topCard.setAlpha(cardAlpha);
+            topCard.setVisibility(lastTopHeight > 0 && cardAlpha > 0.01f ? VISIBLE : INVISIBLE);
+            primaryMenuView.setTranslationY(primaryShiftY);
         }
+        if (hasBottom) {
+            bottomViewport.setTranslationX(offsetX);
+            bottomViewport.setTranslationY(primaryShiftY + popup.getVisibleHeight() - popup.getMeasuredHeight());
+            bottomViewport.setVisibility(lastBottomViewportHeight > 0 && cardAlpha > 0.01f ? VISIBLE : INVISIBLE);
+            for (int i = 0; i < bottomColumn.getChildCount(); i++) {
+                final View card = bottomColumn.getChildAt(i);
+                card.setAlpha(cardAlpha);
+                card.setVisibility(card.getMeasuredHeight() > 0 && cardAlpha > 0.01f ? VISIBLE : INVISIBLE);
+            }
+        }
+    }
+
+    void setOnNaturalSizeChanged(@Nullable Runnable listener) {
+        onNaturalSizeChanged = listener;
     }
 
     void measureStack(int width, int height, int submenuHeight) {
@@ -166,8 +202,13 @@ class MenuStackLayout extends LinearLayout {
             maxSubmenuHeight = submenuHeight;
             forceLayout();
         }
-        measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST),
-                MeasureSpec.makeMeasureSpec(submenuHeight, submenuHeight > 0 ? MeasureSpec.AT_MOST : MeasureSpec.UNSPECIFIED));
+        inMeasureStack = true;
+        try {
+            measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST),
+                    MeasureSpec.makeMeasureSpec(submenuHeight, submenuHeight > 0 ? MeasureSpec.AT_MOST : MeasureSpec.UNSPECIFIED));
+        } finally {
+            inMeasureStack = false;
+        }
     }
 
     int getCardWidth() {
@@ -184,7 +225,7 @@ class MenuStackLayout extends LinearLayout {
             if (p.getSwipeBack() != null && p.getSwipeBack().getChildCount() > 0) {
                 final int baseH = p.getSwipeBack().getChildAt(0).getMeasuredHeight() + p.getPaddingTop() + p.getPaddingBottom();
                 if (baseH > 0) {
-                    return Math.min(p.getMeasuredHeight(), baseH) + lastBottomHeight;
+                    return lastTopHeight + Math.min(p.getMeasuredHeight(), baseH) + lastBottomHeight;
                 }
             }
         }
@@ -220,6 +261,18 @@ class MenuStackLayout extends LinearLayout {
                 && y >= primaryMenuView.getTop() && y <= primaryMenuView.getBottom()) {
             return true;
         }
+        if (topCard != null && topCard.getParent() == this && topCard.getVisibility() == VISIBLE && lastTopHeight > 0) {
+            final float tx = topCard.getLeft() + topCard.getTranslationX();
+            final float ty = topCard.getTop() + topCard.getTranslationY();
+            final int padL = primaryMenuView instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout popup ? popup.getPaddingLeft() : 0;
+            final int padR = primaryMenuView instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout popup ? popup.getPaddingRight() : 0;
+            final int padT = primaryMenuView instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout popup ? popup.getPaddingTop() : 0;
+            final int padB = primaryMenuView instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout popup ? popup.getPaddingBottom() : 0;
+            if (x >= tx + padL && x <= tx + topCard.getWidth() - padR
+                    && y >= ty + padT && y <= ty + topCard.getHeight() - padB) {
+                return true;
+            }
+        }
         if (bottomViewport.getParent() == this && bottomViewport.getVisibility() == VISIBLE && lastBottomViewportHeight > 0) {
             final float bx = bottomViewport.getLeft() + bottomViewport.getTranslationX();
             final float by = bottomViewport.getTop() + bottomViewport.getTranslationY();
@@ -235,6 +288,14 @@ class MenuStackLayout extends LinearLayout {
     }
 
     boolean canScrollContentVertically(float x, float y, int direction) {
+        if (topCard != null && topCard.getParent() == this && topCard.getVisibility() == VISIBLE && lastTopHeight > 0) {
+            final float tx = topCard.getLeft() + topCard.getTranslationX();
+            final float ty = topCard.getTop() + topCard.getTranslationY();
+            if (x >= tx && x <= tx + topCard.getWidth()
+                    && y >= ty && y <= ty + topCard.getHeight()) {
+                return false;
+            }
+        }
         if (bottomViewport.getParent() == this && bottomViewport.getVisibility() == VISIBLE && lastBottomViewportHeight > 0) {
             final float bx = bottomViewport.getLeft() + bottomViewport.getTranslationX();
             final float by = bottomViewport.getTop() + bottomViewport.getTranslationY();
@@ -276,6 +337,7 @@ class MenuStackLayout extends LinearLayout {
             final ViewGroup.LayoutParams mainLp = mainPage.getLayoutParams();
             if (mainLp != null && mainLp.height != LayoutHelper.WRAP_CONTENT) {
                 mainLp.height = LayoutHelper.WRAP_CONTENT;
+                forceMeasurePrimary(popup, swipeBack, mainPage);
             }
         }
 
@@ -285,16 +347,7 @@ class MenuStackLayout extends LinearLayout {
                 ? MeasureSpec.makeMeasureSpec(submenuCap, MeasureSpec.AT_MOST)
                 : MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
         primaryMenuView.measure(wSpec, initialHSpec);
-        if (swipeBack != null && maxSubmenuHeight > 0 && submenuCap > maxSubmenuHeight) {
-            final int pageHeight = Math.max(1, maxSubmenuHeight - popup.getPaddingTop() - popup.getPaddingBottom());
-            for (int i = 1; i < swipeBack.getChildCount(); i++) {
-                final View page = swipeBack.getChildAt(i);
-                if (page.getMeasuredHeight() > pageHeight) {
-                    page.measure(MeasureSpec.makeMeasureSpec(page.getMeasuredWidth(), MeasureSpec.EXACTLY),
-                            MeasureSpec.makeMeasureSpec(pageHeight, MeasureSpec.AT_MOST));
-                }
-            }
-        }
+        clampSubmenuPages(popup, swipeBack, submenuCap);
 
         int cardWidth = primaryMenuView.getMeasuredWidth();
         int basePrimaryH = primaryMenuView.getMeasuredHeight();
@@ -312,6 +365,18 @@ class MenuStackLayout extends LinearLayout {
 
         final int overlap = dp(MessageMenuStyleHelper.SURFACE_PADDING_DP);
         final int exactCardWSpec = MeasureSpec.makeMeasureSpec(Math.max(1, cardWidth), MeasureSpec.EXACTLY);
+        int topHeight = 0;
+        if (topCard != null && topCard.getParent() == this) {
+            final LinearLayout.LayoutParams topParams = (LinearLayout.LayoutParams) topCard.getLayoutParams();
+            topParams.width = cardWidth;
+            topCard.measure(exactCardWSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+            topHeight = Math.max(0, topCard.getMeasuredHeight() - overlap);
+            if (primaryMenuView.getLayoutParams() instanceof LinearLayout.LayoutParams primaryLp) {
+                primaryLp.topMargin = topHeight > 0 ? -overlap : 0;
+            }
+        }
+        lastTopHeight = topHeight;
+
         int bottomNaturalHeight = 0;
         for (int i = 0, count = bottomColumn.getChildCount(); i < count; i++) {
             final View card = bottomColumn.getChildAt(i);
@@ -321,16 +386,22 @@ class MenuStackLayout extends LinearLayout {
             bottomNaturalHeight += card.getMeasuredHeight() + cardParams.topMargin;
         }
         final int bottomHeight = Math.max(0, bottomNaturalHeight - overlap);
+        final int naturalStackHeight = topHeight + basePrimaryH + bottomHeight;
+        final boolean naturalChanged = lastNaturalWidth != cardWidth || lastNaturalHeight != naturalStackHeight;
+        lastNaturalWidth = cardWidth;
+        lastNaturalHeight = naturalStackHeight;
         final int minPrimaryHeight = Math.min(basePrimaryH, dp(MIN_PRIMARY_MENU_HEIGHT_DP));
-        lastMinimumControlsHeight = minPrimaryHeight + Math.min(bottomHeight, dp(MIN_BOTTOM_CARDS_VIEWPORT_DP));
-        lastBottomHeight = effectiveMaxH > 0 ? Math.min(bottomHeight, Math.max(0, effectiveMaxH - minPrimaryHeight)) : bottomHeight;
+        lastMinimumControlsHeight = topHeight + minPrimaryHeight + Math.min(bottomHeight, dp(MIN_BOTTOM_CARDS_VIEWPORT_DP));
+        lastBottomHeight = effectiveMaxH > 0 ? Math.min(bottomHeight, Math.max(0, effectiveMaxH - topHeight - minPrimaryHeight)) : bottomHeight;
 
-        if (effectiveMaxH > 0 && basePrimaryH + lastBottomHeight > effectiveMaxH) {
-            final int cappedPrimaryH = Math.max(1, effectiveMaxH - lastBottomHeight);
+        if (effectiveMaxH > 0 && topHeight + basePrimaryH + lastBottomHeight > effectiveMaxH) {
+            final int cappedPrimaryH = Math.max(1, effectiveMaxH - topHeight - lastBottomHeight);
             if (popup != null && mainPage != null && mainPage.getLayoutParams() != null) {
                 final int innerCap = Math.max(1, cappedPrimaryH - popup.getPaddingTop() - popup.getPaddingBottom());
                 mainPage.getLayoutParams().height = innerCap;
+                forceMeasurePrimary(popup, swipeBack, mainPage);
                 primaryMenuView.measure(wSpec, initialHSpec);
+                clampSubmenuPages(popup, swipeBack, submenuCap);
             } else {
                 primaryMenuView.measure(wSpec, MeasureSpec.makeMeasureSpec(cappedPrimaryH, MeasureSpec.AT_MOST));
             }
@@ -353,6 +424,29 @@ class MenuStackLayout extends LinearLayout {
         } else {
             lastBottomViewportHeight = 0;
         }
-        setMeasuredDimension(finalW, primaryMenuView.getMeasuredHeight() + lastBottomHeight);
+        setMeasuredDimension(finalW, topHeight + primaryMenuView.getMeasuredHeight() + lastBottomHeight);
+        if (!inMeasureStack && naturalChanged && onNaturalSizeChanged != null) {
+            onNaturalSizeChanged.run();
+        }
+    }
+
+    private static void forceMeasurePrimary(@NonNull View popup, @NonNull PopupSwipeBackLayout swipeBack, @NonNull View mainPage) {
+        mainPage.forceLayout();
+        swipeBack.forceLayout();
+        popup.forceLayout();
+    }
+
+    private void clampSubmenuPages(@Nullable ActionBarPopupWindow.ActionBarPopupWindowLayout popup, @Nullable PopupSwipeBackLayout swipeBack, int submenuCap) {
+        if (popup == null || swipeBack == null || maxSubmenuHeight <= 0 || submenuCap <= maxSubmenuHeight) {
+            return;
+        }
+        final int pageHeight = Math.max(1, maxSubmenuHeight - popup.getPaddingTop() - popup.getPaddingBottom());
+        for (int i = 1; i < swipeBack.getChildCount(); i++) {
+            final View page = swipeBack.getChildAt(i);
+            if (page.getMeasuredHeight() > pageHeight) {
+                page.measure(MeasureSpec.makeMeasureSpec(page.getMeasuredWidth(), MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(pageHeight, MeasureSpec.AT_MOST));
+            }
+        }
     }
 }

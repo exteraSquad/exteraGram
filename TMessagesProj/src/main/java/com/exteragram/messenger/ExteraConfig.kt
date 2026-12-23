@@ -144,6 +144,12 @@ enum class MessageMenuStyle(override val prefId: Int) : PrefEnum {
     GLASS(2)
 }
 
+enum class MessageMenuGroupingMode(override val prefId: Int) : PrefEnum {
+    OFF(0),
+    BOTTOM(1),
+    TOP(2)
+}
+
 enum class TransitionAnimation(override val prefId: Int) : PrefEnum {
     DEFAULT(0),
     AOSP(1),
@@ -436,8 +442,9 @@ var showHistoryButton by BooleanPref(false)
 var showReportButton by BooleanPref(true)
 var showGenerateButton by BooleanPref(true)
 var showDetailsButton by BooleanPref(false)
-var groupMessageMenu by BooleanPref(true)
+var messageMenuGroupingMode by EnumPref(MessageMenuGroupingMode.BOTTOM)
 var elevatedMessageMenu by BooleanPref(true)
+var elevatedMessageMenuBlur by BooleanPref(true)
 
 var cameraType by EnumPref(if (SharedConfig.getDevicePerformanceClass() == SharedConfig.PERFORMANCE_CLASS_HIGH) CameraType.CAMERA_X else CameraType.CAMERA_2)
 var extendedFramesPerSecond by BooleanPref(false)
@@ -601,6 +608,16 @@ private fun migrateGlassMessageMenu() {
     editor.remove("glassMessageMenu").apply()
 }
 
+private fun migrateGroupMessageMenu() {
+    if (!preferences.contains("groupMessageMenu")) return
+    messageMenuGroupingMode = if (preferences.getBoolean("groupMessageMenu", true)) {
+        MessageMenuGroupingMode.BOTTOM
+    } else {
+        MessageMenuGroupingMode.OFF
+    }
+    editor.remove("groupMessageMenu").apply()
+}
+
 private fun deleteVoskModels() {
     Utilities.globalQueue.postRunnable {
         val context = ApplicationLoader.applicationContext
@@ -645,6 +662,7 @@ fun loadConfig() {
         migrateFontMode()
         migrateHideKeyboardOnScroll()
         migrateGlassMessageMenu()
+        migrateGroupMessageMenu()
         migrateCameraType()
         migrateInlineCurrencyRates()
         migrateInlineResults()

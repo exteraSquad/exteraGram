@@ -61,6 +61,7 @@ public final class MessageMenuRequest {
     @Nullable public final ChatMessageSharedResources sharedResources;
     @Nullable public final Theme.ResourcesProvider resourcesProvider;
     @Nullable public final ChatActivityFadeView fadeView;
+    @Nullable public final View sideControlsView;
     public final int currentAccount;
     public final float touchY;
     public final boolean longPress;
@@ -71,6 +72,7 @@ public final class MessageMenuRequest {
     public final List<View> extraBottomViews;
 
     public boolean sourceHasStickyAvatar;
+    @Nullable public MessageObject stickyAvatarOwnerMessage;
     @Nullable public Bitmap frozenVideoFrame;
     public int frozenVideoMessageId;
 
@@ -84,6 +86,7 @@ public final class MessageMenuRequest {
             @Nullable ChatMessageSharedResources sharedResources,
             @Nullable Theme.ResourcesProvider resourcesProvider,
             @Nullable ChatActivityFadeView fadeView,
+            @Nullable View sideControlsView,
             float touchY,
             boolean longPress,
             @NonNull ActionBarPopupWindow.ActionBarPopupWindowLayout popupLayout,
@@ -101,6 +104,7 @@ public final class MessageMenuRequest {
         this.sharedResources = sharedResources;
         this.resourcesProvider = resourcesProvider;
         this.fadeView = fadeView;
+        this.sideControlsView = sideControlsView;
         this.currentAccount = messageObject.currentAccount;
         this.touchY = touchY;
         this.longPress = longPress;

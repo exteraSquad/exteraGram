@@ -54,6 +54,7 @@ import androidx.annotation.Nullable;
 import androidx.core.graphics.ColorUtils;
 
 import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.MessageMenuGroupingMode;
 import com.exteragram.messenger.ai.AiController;
 import com.exteragram.messenger.components.ActionRow;
 import com.exteragram.messenger.messagemenu.appearance.MessageMenuBackdrop;
@@ -131,6 +132,8 @@ public class MessageMenuPreviewCell extends FrameLayout implements CustomPrefere
     private static final int REACTIONS_PILL_HEIGHT_DP = 48;
     private static final long ELEVATED_ANIM_DURATION_MS = 380L;
     private static final long MENU_ANIM_DURATION_MS = 340L;
+    private static final long BLUR_ANIM_DURATION_MS = 340L;
+    private static final long ACTION_ROW_POS_ANIM_DURATION_MS = 360L;
     private static final int BLUR_DOWNSCALE = 12;
     private static final int CLASSIC_DIM_ALPHA_LIGHT = 0x24;
     private static final int CLASSIC_DIM_ALPHA_DARK = 0x38;
@@ -269,6 +272,8 @@ public class MessageMenuPreviewCell extends FrameLayout implements CustomPrefere
     private float elevatedProgress;
     private float elevatedAnimStart;
     private float elevatedAnimTarget;
+    private float backdropBlurProgress;
+    private float actionRowAboveProgress;
     private float groupProgress;
     private float groupAnimStart;
     private float groupAnimTarget;
@@ -292,6 +297,10 @@ public class MessageMenuPreviewCell extends FrameLayout implements CustomPrefere
     @Nullable
     private ValueAnimator elevatedAnimator;
     @Nullable
+    private ValueAnimator backdropBlurAnimator;
+    @Nullable
+    private ValueAnimator actionRowAboveAnimator;
+    @Nullable
     private ValueAnimator menuTransitionAnimator;
     @Nullable
     private ValueAnimator popupHeightAnimator;
@@ -303,8 +312,8 @@ public class MessageMenuPreviewCell extends FrameLayout implements CustomPrefere
     private int reactionsClassicY;
     private int reactionsElevatedY;
     private float reactionsScale = 1f;
-    private int menuTopClassic;
-    private int menuTopElevated;
+    private int menuVisualTopClassic;
+    private int menuVisualTopElevated;
     private int backdropSelectedGapBottom;
     private boolean touchInScrollableMenu;
     private boolean released;
@@ -322,7 +331,10 @@ public class MessageMenuPreviewCell extends FrameLayout implements CustomPrefere
         this.elevatedProgress = ExteraConfig.getElevatedMessageMenu() ? 1f : 0f;
         this.elevatedAnimStart = this.elevatedProgress;
         this.elevatedAnimTarget = this.elevatedProgress;
-        this.groupProgress = ExteraConfig.getGroupMessageMenu() ? 1f : 0f;
+        final MessageMenuGroupingMode groupingMode = ExteraConfig.getMessageMenuGroupingMode();
+        this.backdropBlurProgress = ExteraConfig.getElevatedMessageMenuBlur() ? 1f : 0f;
+        this.actionRowAboveProgress = groupingMode == MessageMenuGroupingMode.TOP ? 1f : 0f;
+        this.groupProgress = groupingMode != MessageMenuGroupingMode.OFF ? 1f : 0f;
         this.groupAnimStart = this.groupProgress;
         this.groupAnimTarget = this.groupProgress;
 
@@ -417,7 +429,7 @@ public class MessageMenuPreviewCell extends FrameLayout implements CustomPrefere
         actionRowWrapper = new FrameLayout(context);
         actionRowWrapper.setTag(R.id.fit_width_tag, 1);
         actionRowWrapper.addView(actionRow, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 56));
-        actionRowWrapper.setVisibility(ExteraConfig.getGroupMessageMenu() ? VISIBLE : GONE);
+        actionRowWrapper.setVisibility(groupingMode != MessageMenuGroupingMode.OFF ? VISIBLE : GONE);
         addView(actionRowWrapper, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.LEFT));
 
         popupLayout = new PreviewPopupLayout(context, resourcesProvider);
@@ -573,7 +585,8 @@ public class MessageMenuPreviewCell extends FrameLayout implements CustomPrefere
             scrimOverlayView.invalidate();
             return;
         }
-        if (blurDirty && isLaidOut()) {
+        if ((blurDirty || (needBackdropBlur() && blurBitmap == null)) && isLaidOut()) {
+            blurDirty = true;
             rebuildBlurIfNeeded();
         }
         capturePopupHeightStart();
@@ -582,6 +595,111 @@ public class MessageMenuPreviewCell extends FrameLayout implements CustomPrefere
         pendingElevatedTransition = true;
         schedulePreDrawTransition();
         requestLayout();
+    }
+
+    public void updateBackdropBlur(boolean animated) {
+        if (released) {
+            return;
+        }
+        final float target = ExteraConfig.getElevatedMessageMenuBlur() ? 1f : 0f;
+        if (backdropBlurAnimator != null) {
+            backdropBlurAnimator.cancel();
+            backdropBlurAnimator = null;
+        }
+        if (target > 0f && (blurDirty || blurBitmap == null) && isLaidOut()) {
+            blurDirty = true;
+            rebuildBlurIfNeeded();
+        }
+        if (!animated || !isAttachedToWindow() || getWidth() <= 0 || getHeight() <= 0
+                || Math.abs(target - backdropBlurProgress) < 0.001f) {
+            backdropBlurProgress = target;
+            if (target <= 0.001f) {
+                clearBackdropBlurBitmap();
+            }
+            scrimOverlayView.invalidate();
+            return;
+        }
+        backdropBlurAnimator = ValueAnimator.ofFloat(backdropBlurProgress, target);
+        backdropBlurAnimator.setDuration(BLUR_ANIM_DURATION_MS);
+        backdropBlurAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        backdropBlurAnimator.addUpdateListener(anim -> {
+            backdropBlurProgress = (float) anim.getAnimatedValue();
+            scrimOverlayView.invalidate();
+        });
+        backdropBlurAnimator.addListener(new AnimatorListenerAdapter() {
+            private boolean cancelled;
+
+            @Override
+            public void onAnimationCancel(Animator animation) {
+                cancelled = true;
+            }
+
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (backdropBlurAnimator == animation) {
+                    backdropBlurAnimator = null;
+                }
+                if (!cancelled && !released && backdropBlurProgress <= 0.001f && !ExteraConfig.getElevatedMessageMenuBlur()) {
+                    clearBackdropBlurBitmap();
+                }
+            }
+        });
+        backdropBlurAnimator.start();
+    }
+
+    public void updateGroupingMode(boolean animated) {
+        if (released) {
+            return;
+        }
+        final MessageMenuGroupingMode mode = ExteraConfig.getMessageMenuGroupingMode();
+        final boolean targetGrouped = mode != MessageMenuGroupingMode.OFF;
+        final float targetAbove = mode == MessageMenuGroupingMode.TOP ? 1f : 0f;
+        final boolean wasGrouped = groupAnimTarget > 0.5f;
+        if (targetGrouped != wasGrouped) {
+            if (targetGrouped) {
+                if (groupProgress <= 0.001f || !animated) {
+                    if (actionRowAboveAnimator != null) {
+                        actionRowAboveAnimator.cancel();
+                        actionRowAboveAnimator = null;
+                    }
+                    actionRowAboveProgress = targetAbove;
+                } else {
+                    animateActionRowAbove(targetAbove, animated);
+                }
+            }
+            updateMenuItems(ITEM_GROUP_TOGGLE, targetGrouped, animated);
+        } else if (targetGrouped) {
+            animateActionRowAbove(targetAbove, animated);
+        }
+    }
+
+    private void animateActionRowAbove(float target, boolean animated) {
+        if (actionRowAboveAnimator != null) {
+            actionRowAboveAnimator.cancel();
+            actionRowAboveAnimator = null;
+        }
+        if (!animated || !isAttachedToWindow() || getWidth() <= 0 || getHeight() <= 0
+                || Math.abs(target - actionRowAboveProgress) < 0.001f) {
+            actionRowAboveProgress = target;
+            applyTransforms();
+            return;
+        }
+        actionRowAboveAnimator = ValueAnimator.ofFloat(actionRowAboveProgress, target);
+        actionRowAboveAnimator.setDuration(ACTION_ROW_POS_ANIM_DURATION_MS);
+        actionRowAboveAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        actionRowAboveAnimator.addUpdateListener(anim -> {
+            actionRowAboveProgress = (float) anim.getAnimatedValue();
+            applyTransforms();
+        });
+        actionRowAboveAnimator.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (actionRowAboveAnimator == animation) {
+                    actionRowAboveAnimator = null;
+                }
+            }
+        });
+        actionRowAboveAnimator.start();
     }
 
     public void updateMenuItems(int focusedItemId, boolean itemAdded, boolean animated) {
@@ -593,7 +711,8 @@ public class MessageMenuPreviewCell extends FrameLayout implements CustomPrefere
     }
 
     private void rebuildMenuItems(int focusedItemId, boolean itemAdded, boolean animated) {
-        final boolean grouped = ExteraConfig.getGroupMessageMenu();
+        final MessageMenuGroupingMode groupingMode = ExteraConfig.getMessageMenuGroupingMode();
+        final boolean grouped = groupingMode != MessageMenuGroupingMode.OFF;
         final List<MenuEntry> entries = buildMenuEntries(grouped);
         final boolean canAnimate = animated && isAttachedToWindow() && getWidth() > 0 && getHeight() > 0 && popupLinearLayout != null;
 
@@ -605,6 +724,7 @@ public class MessageMenuPreviewCell extends FrameLayout implements CustomPrefere
             activeRowAnimations.clear();
             exitingRows.clear();
             applyMenuEntriesImmediate(entries);
+            actionRowAboveProgress = groupingMode == MessageMenuGroupingMode.TOP ? 1f : 0f;
             groupProgress = grouped ? 1f : 0f;
             groupAnimStart = groupProgress;
             groupAnimTarget = groupProgress;
@@ -1060,6 +1180,14 @@ public class MessageMenuPreviewCell extends FrameLayout implements CustomPrefere
             elevatedAnimator.cancel();
             elevatedAnimator = null;
         }
+        if (backdropBlurAnimator != null) {
+            backdropBlurAnimator.cancel();
+            backdropBlurAnimator = null;
+        }
+        if (actionRowAboveAnimator != null) {
+            actionRowAboveAnimator.cancel();
+            actionRowAboveAnimator = null;
+        }
         if (menuTransitionAnimator != null) {
             menuTransitionAnimator.cancel();
             menuTransitionAnimator = null;
@@ -1087,9 +1215,12 @@ public class MessageMenuPreviewCell extends FrameLayout implements CustomPrefere
         elevatedProgress = elevated ? 1f : 0f;
         elevatedAnimStart = elevatedProgress;
         elevatedAnimTarget = elevatedProgress;
+        final MessageMenuGroupingMode groupingMode = ExteraConfig.getMessageMenuGroupingMode();
+        final boolean grouped = groupingMode != MessageMenuGroupingMode.OFF;
+        backdropBlurProgress = ExteraConfig.getElevatedMessageMenuBlur() ? 1f : 0f;
+        actionRowAboveProgress = groupingMode == MessageMenuGroupingMode.TOP ? 1f : 0f;
         applyReactionsMode(elevated);
 
-        final boolean grouped = ExteraConfig.getGroupMessageMenu();
         groupProgress = grouped ? 1f : 0f;
         groupAnimStart = groupProgress;
         groupAnimTarget = groupProgress;
@@ -1177,9 +1308,6 @@ public class MessageMenuPreviewCell extends FrameLayout implements CustomPrefere
         reactionsView.setTranslationY(lerp((float) reactionsClassicY, (float) reactionsElevatedY, t));
         applyReactionsMode(t >= 0.25f);
 
-        final float curMenuTop = lerp((float) menuTopClassic, (float) menuTopElevated, t);
-        popupLayout.setTranslationY(curMenuTop);
-
         final int measuredH = popupLayout.getMeasuredHeight();
         final float visPopupH = currentPopupHeight > 0f ? currentPopupHeight : measuredH;
         if (measuredH > 0) {
@@ -1187,15 +1315,27 @@ public class MessageMenuPreviewCell extends FrameLayout implements CustomPrefere
         }
 
         final float gp = Utilities.clamp01(groupProgress);
-        final float curActionRowOffset = visPopupH - menuBgPaddings.bottom + dp(MENU_CARD_GAP_DP) - actionRowBgPaddings.top;
-        final float rowSlideY = -dp(16) * (1f - gp);
+        final float topF = Utilities.clamp01(actionRowAboveProgress);
+        final float curStackVisualTop = lerp((float) menuVisualTopClassic, (float) menuVisualTopElevated, t);
+        final float visPopupVisualH = Math.max(0f, visPopupH - menuBgPaddings.top - menuBgPaddings.bottom);
+        final int rowMeasuredH = actionRowWrapper.getMeasuredHeight();
+        final float rowVisualH = Math.max(0f, rowMeasuredH - actionRowBgPaddings.top - actionRowBgPaddings.bottom);
+        final float rowSlotH = rowVisualH > 0f ? rowVisualH + dp(MENU_CARD_GAP_DP) : 0f;
+
+        final float popupVisualTop = curStackVisualTop + rowSlotH * gp * topF;
+        final float rowVisualTopBelow = curStackVisualTop + visPopupVisualH + dp(MENU_CARD_GAP_DP) - dp(16) * (1f - gp);
+        final float rowVisualTopAbove = curStackVisualTop - dp(8) * (1f - gp);
+        final float rowVisualTop = lerp(rowVisualTopBelow, rowVisualTopAbove, topF);
+
+        popupLayout.setTranslationY(popupVisualTop - menuBgPaddings.top);
+
         final float rowScale = lerp(0.86f, 1f, gp);
         actionRowWrapper.setPivotX(actionRowWrapper.getMeasuredWidth() * 0.5f);
-        actionRowWrapper.setPivotY(actionRowBgPaddings.top);
+        actionRowWrapper.setPivotY(lerp((float) actionRowBgPaddings.top, rowMeasuredH * 0.5f, topF));
         actionRowWrapper.setScaleX(rowScale);
         actionRowWrapper.setScaleY(rowScale);
         actionRowWrapper.setAlpha(gp);
-        actionRowWrapper.setTranslationY(curMenuTop + curActionRowOffset + rowSlideY);
+        actionRowWrapper.setTranslationY(rowVisualTop - actionRowBgPaddings.top);
 
         syncGlassDrawableOffsets();
         glassFactory.invalidateAllLinkedViews();
@@ -1251,8 +1391,12 @@ public class MessageMenuPreviewCell extends FrameLayout implements CustomPrefere
         return resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
     }
 
-    private boolean canBlur() {
-        return MessageMenuBackdrop.canBlur(currentAccount, resourcesProvider);
+    private boolean needBackdropBlur() {
+        return ExteraConfig.getElevatedMessageMenuBlur() || backdropBlurProgress > 0.001f;
+    }
+
+    private boolean needGlassOptions() {
+        return MessageMenuBackdrop.needsGlassSource(currentAccount, resourcesProvider);
     }
 
     private void rebuildBlurIfNeeded() {
@@ -1264,14 +1408,17 @@ public class MessageMenuPreviewCell extends FrameLayout implements CustomPrefere
         if (w <= 0 || h <= 0) {
             return;
         }
-        if (!blurDirty && blurWidth == w && blurHeight == h && (blurBitmap != null || !canBlur())) {
+        final boolean wantBackdrop = needBackdropBlur();
+        final boolean wantOptions = needGlassOptions();
+        final boolean hasRequired = (!wantBackdrop || blurBitmap != null) && (!wantOptions || optionsBitmap != null);
+        if (!blurDirty && blurWidth == w && blurHeight == h && hasRequired) {
             return;
         }
         blurDirty = false;
         blurWidth = w;
         blurHeight = h;
 
-        if (!canBlur()) {
+        if (!wantBackdrop && !wantOptions) {
             clearBlurBitmaps();
             scrimOverlayView.invalidate();
             return;
@@ -1289,19 +1436,25 @@ public class MessageMenuPreviewCell extends FrameLayout implements CustomPrefere
             Utilities.stackBlurBitmap(raw, Math.max(12, Math.max(bw, bh) / 8));
 
             final boolean dark = isDark();
-            final ColorMatrix colorMatrixBg = new ColorMatrix();
-            AndroidUtilities.adjustSaturationColorMatrix(colorMatrixBg, dark ? 0.04f : 0.25f);
-            AndroidUtilities.adjustBrightnessColorMatrix(colorMatrixBg, dark ? -0.04f : -0.07f);
-            final Bitmap nextBlur = AndroidUtilities.applyColorMatrix(raw, colorMatrixBg);
-            nextBlur.setHasAlpha(false);
-
-            final ColorMatrix colorMatrixOptions = new ColorMatrix();
-            colorMatrixOptions.setSaturation(dark ? 2f : 3f);
-            if (!dark) {
-                AndroidUtilities.adjustBrightnessColorMatrix(colorMatrixOptions, -0.07f);
+            Bitmap nextBlur = null;
+            if (wantBackdrop) {
+                final ColorMatrix colorMatrixBg = new ColorMatrix();
+                AndroidUtilities.adjustSaturationColorMatrix(colorMatrixBg, dark ? 0.04f : 0.25f);
+                AndroidUtilities.adjustBrightnessColorMatrix(colorMatrixBg, dark ? -0.04f : -0.07f);
+                nextBlur = AndroidUtilities.applyColorMatrix(raw, colorMatrixBg);
+                nextBlur.setHasAlpha(false);
             }
-            final Bitmap nextOptions = AndroidUtilities.applyColorMatrix(raw, colorMatrixOptions);
-            nextOptions.setHasAlpha(false);
+
+            Bitmap nextOptions = null;
+            if (wantOptions) {
+                final ColorMatrix colorMatrixOptions = new ColorMatrix();
+                colorMatrixOptions.setSaturation(dark ? 2f : 3f);
+                if (!dark) {
+                    AndroidUtilities.adjustBrightnessColorMatrix(colorMatrixOptions, -0.07f);
+                }
+                nextOptions = AndroidUtilities.applyColorMatrix(raw, colorMatrixOptions);
+                nextOptions.setHasAlpha(false);
+            }
 
             raw.recycle();
             raw = null;
@@ -1316,21 +1469,30 @@ public class MessageMenuPreviewCell extends FrameLayout implements CustomPrefere
         }
     }
 
-    private void replaceBlurBitmaps(Bitmap nextBlur, Bitmap nextOptions, int w, int h) {
+    private void replaceBlurBitmaps(@Nullable Bitmap nextBlur, @Nullable Bitmap nextOptions, int w, int h) {
         final Bitmap oldBlur = blurBitmap;
         final Bitmap oldOptions = optionsBitmap;
 
         blurBitmap = nextBlur;
         optionsBitmap = nextOptions;
 
-        blurBitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        blurBitmapShader = new BitmapShader(nextBlur, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-        blurBitmapPaint.setShader(blurBitmapShader);
+        if (nextBlur != null && !nextBlur.isRecycled()) {
+            blurBitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            blurBitmapShader = new BitmapShader(nextBlur, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+            blurBitmapPaint.setShader(blurBitmapShader);
+        } else {
+            blurBitmapPaint = null;
+            blurBitmapShader = null;
+        }
 
-        glassSourceBitmap.setBitmap(nextOptions);
-        glassMatrix.reset();
-        glassMatrix.setScale((float) w / Math.max(1, nextOptions.getWidth()), (float) h / Math.max(1, nextOptions.getHeight()));
-        glassSourceBitmap.setMatrix(glassMatrix);
+        if (nextOptions != null && !nextOptions.isRecycled()) {
+            glassSourceBitmap.setBitmap(nextOptions);
+            glassMatrix.reset();
+            glassMatrix.setScale((float) w / Math.max(1, nextOptions.getWidth()), (float) h / Math.max(1, nextOptions.getHeight()));
+            glassSourceBitmap.setMatrix(glassMatrix);
+        } else {
+            glassSourceBitmap.setBitmap(null);
+        }
 
         syncGlassDrawableOffsets();
         glassFactory.invalidateAllLinkedViews();
@@ -1343,18 +1505,22 @@ public class MessageMenuPreviewCell extends FrameLayout implements CustomPrefere
         }
     }
 
-    private void clearBlurBitmaps() {
+    private void clearBackdropBlurBitmap() {
         final Bitmap oldBlur = blurBitmap;
-        final Bitmap oldOptions = optionsBitmap;
         blurBitmap = null;
-        optionsBitmap = null;
         blurBitmapPaint = null;
         blurBitmapShader = null;
-        glassSourceBitmap.setBitmap(null);
-        glassFactory.invalidateAllLinkedViews();
         if (oldBlur != null && !oldBlur.isRecycled()) {
             oldBlur.recycle();
         }
+    }
+
+    private void clearBlurBitmaps() {
+        clearBackdropBlurBitmap();
+        final Bitmap oldOptions = optionsBitmap;
+        optionsBitmap = null;
+        glassSourceBitmap.setBitmap(null);
+        glassFactory.invalidateAllLinkedViews();
         if (oldOptions != null && !oldOptions.isRecycled()) {
             oldOptions.recycle();
         }
@@ -1370,22 +1536,21 @@ public class MessageMenuPreviewCell extends FrameLayout implements CustomPrefere
             canvas.drawRect(0, 0, width, height, classicDimPaint);
         }
         if (t > 0f) {
-            if (blurBitmapPaint != null && blurBitmap != null && !blurBitmap.isRecycled()) {
+            final boolean hasBlur = blurBitmapPaint != null && blurBitmap != null && !blurBitmap.isRecycled();
+            final float bp = hasBlur ? Utilities.clamp01(backdropBlurProgress) : 0f;
+            if (bp > 0.001f) {
                 blurMatrix.reset();
                 blurMatrix.postScale(
                         (float) width / Math.max(1, blurBitmap.getWidth()),
                         (float) height / Math.max(1, blurBitmap.getHeight())
                 );
                 blurBitmapShader.setLocalMatrix(blurMatrix);
-                blurBitmapPaint.setAlpha(Math.round(0xFF * t));
+                blurBitmapPaint.setAlpha(Math.round(0xFF * t * bp));
                 canvas.drawRect(0, 0, width, height, blurBitmapPaint);
-
-                scrimVeilPaint.setAlpha(Math.round(veilMaxAlpha * t));
-                canvas.drawRect(0, 0, width, height, scrimVeilPaint);
-            } else {
-                scrimVeilPaint.setAlpha(Math.round(fallbackMaxAlpha * t));
-                canvas.drawRect(0, 0, width, height, scrimVeilPaint);
             }
+            final float veilAlpha = lerp((float) fallbackMaxAlpha, (float) veilMaxAlpha, bp) * t;
+            scrimVeilPaint.setAlpha(Math.round(veilAlpha));
+            canvas.drawRect(0, 0, width, height, scrimVeilPaint);
         }
     }
 
@@ -1416,14 +1581,11 @@ public class MessageMenuPreviewCell extends FrameLayout implements CustomPrefere
         final int pillH = dp(REACTIONS_PILL_HEIGHT_DP);
         reactionsElevatedY = topInset - padV;
         selectedElevatedY = topInset + pillH + dp(MENU_CARD_GAP_DP);
-        final int menuVisualTopElevated = selectedElevatedY + selectedH + dp(MENU_CARD_GAP_DP);
+        menuVisualTopElevated = selectedElevatedY + selectedH + dp(MENU_CARD_GAP_DP);
 
         final int reactionsClassicPillTop = selectedClassicY + selectedH + dp(6);
         reactionsClassicY = reactionsClassicPillTop - padV;
-        final int menuVisualTopClassic = reactionsClassicPillTop + pillH + dp(10);
-
-        menuTopClassic = menuVisualTopClassic - menuBgPaddings.top;
-        menuTopElevated = menuVisualTopElevated - menuBgPaddings.top;
+        menuVisualTopClassic = reactionsClassicPillTop + pillH + dp(10);
 
         final int height = Math.max(dp(PREVIEW_HEIGHT_DP), menuVisualTopClassic + dp(188) + bottomInset);
         final int exactH = MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY);
@@ -1431,7 +1593,7 @@ public class MessageMenuPreviewCell extends FrameLayout implements CustomPrefere
         scrimOverlayView.measure(exactW, exactH);
 
         final boolean elevated = ExteraConfig.getElevatedMessageMenu();
-        final boolean targetGrouped = ExteraConfig.getGroupMessageMenu();
+        final boolean targetGrouped = ExteraConfig.getMessageMenuGroupingMode() != MessageMenuGroupingMode.OFF;
         final int activeMenuVisualTop = elevated ? menuVisualTopElevated : menuVisualTopClassic;
         final int availMenuVisualH = Math.max(dp(120), height - bottomInset - activeMenuVisualTop);
 
@@ -1645,6 +1807,14 @@ public class MessageMenuPreviewCell extends FrameLayout implements CustomPrefere
         if (elevatedAnimator != null) {
             elevatedAnimator.cancel();
             elevatedAnimator = null;
+        }
+        if (backdropBlurAnimator != null) {
+            backdropBlurAnimator.cancel();
+            backdropBlurAnimator = null;
+        }
+        if (actionRowAboveAnimator != null) {
+            actionRowAboveAnimator.cancel();
+            actionRowAboveAnimator = null;
         }
         if (menuTransitionAnimator != null) {
             menuTransitionAnimator.cancel();

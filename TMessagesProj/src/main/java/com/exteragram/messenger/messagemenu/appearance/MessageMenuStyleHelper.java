@@ -99,19 +99,31 @@ public final class MessageMenuStyleHelper {
         return panel;
     }
 
+    private static FrameLayout createClassicCardPanel(ChatScrimPopupContainerLayout popup, BlurredBackgroundDrawableViewFactory factory,
+                                                      Theme.ResourcesProvider resourcesProvider, int currentAccount, View content) {
+        if (content instanceof ActionRow row) {
+            return wrapActionRow(popup.getContext(), factory, resourcesProvider, currentAccount, row);
+        }
+        final FrameLayout panel = createCompactPanel(popup.getContext(), factory, resourcesProvider, currentAccount);
+        if (!GlassMenuHelper.isEnabled(currentAccount, resourcesProvider)) {
+            ThemeBind.drawableColorFilter(panel, panel.getBackground(), Theme.key_actionBarDefaultSubmenuBackground,
+                    resourcesProvider, PorterDuff.Mode.MULTIPLY);
+        }
+        panel.addView(content, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 11, 11, 11, 11));
+        return panel;
+    }
+
+    public static void addClassicTopCard(ChatScrimPopupContainerLayout popup, BlurredBackgroundDrawableViewFactory factory,
+                                         Theme.ResourcesProvider resourcesProvider, int currentAccount, View content, boolean hasReactions) {
+        final FrameLayout panel = createClassicCardPanel(popup, factory, resourcesProvider, currentAccount, content);
+        popup.addView(panel, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT,
+                hasReactions ? 16 : 0, 0, hasReactions ? 36 : 0, 0));
+        popup.applyViewTop(panel);
+    }
+
     public static void addClassicCard(ChatScrimPopupContainerLayout popup, BlurredBackgroundDrawableViewFactory factory,
                                       Theme.ResourcesProvider resourcesProvider, int currentAccount, View content, boolean hasReactions) {
-        final FrameLayout panel;
-        if (content instanceof ActionRow row) {
-            panel = wrapActionRow(popup.getContext(), factory, resourcesProvider, currentAccount, row);
-        } else {
-            panel = createCompactPanel(popup.getContext(), factory, resourcesProvider, currentAccount);
-            if (!GlassMenuHelper.isEnabled(currentAccount, resourcesProvider)) {
-                ThemeBind.drawableColorFilter(panel, panel.getBackground(), Theme.key_actionBarDefaultSubmenuBackground,
-                        resourcesProvider, PorterDuff.Mode.MULTIPLY);
-            }
-            panel.addView(content, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 11, 11, 11, 11));
-        }
+        final FrameLayout panel = createClassicCardPanel(popup, factory, resourcesProvider, currentAccount, content);
         popup.addView(panel, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT,
                 hasReactions ? 16 : 0, -8, hasReactions ? 36 : 0, 0));
         popup.applyViewBottom(panel);

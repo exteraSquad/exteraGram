@@ -98,6 +98,7 @@ public class SettingsRegistry {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ? "hideKeyboardOnScroll" : null,
             "glassMessageMenu",
             "elevatedMessageMenu",
+            "elevatedMessageMenuBlur",
             "inlineHighlights",
             "inlineNumberFormat",
 

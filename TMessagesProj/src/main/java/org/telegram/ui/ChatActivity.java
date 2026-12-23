@@ -193,6 +193,7 @@ import com.exteragram.messenger.utils.chats.GlassMenuHelper;
 import com.exteragram.messenger.utils.chats.SwipeAction;
 import com.exteragram.messenger.utils.chats.SwipeActionsHelper;
 import com.exteragram.messenger.ExteraFileHandler;
+import com.exteragram.messenger.MessageMenuGroupingMode;
 import com.exteragram.messenger.utils.text.LocaleUtils;
 import com.exteragram.messenger.utils.system.SystemUtils;
 import com.exteragram.messenger.translator.TranslationProviders;
@@ -6707,7 +6708,7 @@ public class ChatActivity extends BaseFragment implements
                         }
                     }
                 }
-                if (mcell != null && !skipDraw) {
+                if (mcell != null && !skipDraw && !messageMenuController.shouldSkipAvatarDraw(child)) {
                     final MessageObject message = mcell.getMessageObject();
                     final MessageObject.GroupedMessagePosition position = mcell.getCurrentPosition();
                     final ImageReceiver imageReceiver = mcell.getAvatarImage();
@@ -35065,9 +35066,10 @@ public class ChatActivity extends BaseFragment implements
                                             presentFragment(fragment);
                                             closeMenu(true, false);
                                         }).setOnHeightChangedListener((view, newHeight) -> {
-                                            cachedHeights.put(position, head + newHeight);
+                                            int curHead = (backCell.getMeasuredHeight() > 0 ? backCell.getMeasuredHeight() : AndroidUtilities.dp(44)) + AndroidUtilities.dp(44 + 8);
+                                            cachedHeights.put(position, curHead + newHeight);
                                             if (pager.getCurrentItem() == position)
-                                                popupLayout.getSwipeBack().setNewForegroundHeight(foregroundIndex[0], head + newHeight, true);
+                                                popupLayout.getSwipeBack().setNewForegroundHeight(foregroundIndex[0], curHead + newHeight, true);
                                         });
                                 if (index < 0) {
                                     v.setPredictiveCount(finalCount);
@@ -35188,8 +35190,9 @@ public class ChatActivity extends BaseFragment implements
                                             View.MeasureSpec.makeMeasureSpec(oldH, View.MeasureSpec.EXACTLY));
                                     }
 
+                                    int backH = backCell.getMeasuredHeight() > 0 ? backCell.getMeasuredHeight() : AndroidUtilities.dp(44);
                                     popupLayout.getSwipeBack().setNewForegroundHeight(foregroundIndex[0],
-                                            AndroidUtilities.dp(44 + 8) + addH + newHeight, true);
+                                            backH + AndroidUtilities.dp(8) + addH + newHeight, true);
                                 });
                         reactedView.setSeenCallback(reactedUsersListView::setSeenUsers);
                         linearLayout.addView(reactedUsersListView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 0, 1f));
@@ -35651,7 +35654,7 @@ public class ChatActivity extends BaseFragment implements
                 HighlightUiHelper.addMenuItems(this, popupLayout, selectedObject, themeDelegate, this::closeMenu);
 
                 // extera
-                if (ExteraConfig.getGroupMessageMenu() && items.size() > 5) {
+                if (ExteraConfig.getMessageMenuGroupingMode() != MessageMenuGroupingMode.OFF && items.size() > 5) {
                     boolean hasCopy = options.contains(OPTION_COPY);
                     boolean hasCopyPhoto = options.contains(OPTION_COPY_PHOTO);
                     boolean hasCopyNumber = options.contains(OPTION_COPY_PHONE_NUMBER);
@@ -35969,11 +35972,17 @@ public class ChatActivity extends BaseFragment implements
                 }
 
                 boolean showNoForwards = (isPeerNoForwards() || message.messageOwner.noforwards && currentUser != null && currentUser.bot) && message.messageOwner.action == null && message.isSent() && !message.isEditing() && chatMode != MODE_SCHEDULED && chatMode != MODE_SAVED && getDialogId() != UserObject.VERIFY;
+                final boolean actionRowOnTop = actionRow != null && ExteraConfig.getMessageMenuGroupingMode() == MessageMenuGroupingMode.TOP;
+                if (scrimPopupContainerLayout != null && actionRowOnTop) {
+                    popupLayout.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+                    MessageMenuStyleHelper.addClassicTopCard(scrimPopupContainerLayout, scrimBlur3Factory, themeDelegate,
+                            currentAccount, actionRow, isReactionsAvailable);
+                }
                 if (scrimPopupContainerLayout != null) {
-                    scrimPopupContainerLayout.addView(popupLayout, LayoutHelper.createLinearRelatively(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT, isReactionsAvailable ? 16 : 0, 0, isReactionsAvailable ? 36 : 0, 0));
+                    scrimPopupContainerLayout.addView(popupLayout, LayoutHelper.createLinearRelatively(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT, isReactionsAvailable ? 16 : 0, actionRowOnTop ? -8 : 0, isReactionsAvailable ? 36 : 0, 0));
                     scrimPopupContainerLayout.setPopupWindowLayout(popupLayout);
                 }
-                if (scrimPopupContainerLayout != null && actionRow != null) {
+                if (scrimPopupContainerLayout != null && actionRow != null && !actionRowOnTop) {
                     popupLayout.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
 
                     MessageMenuStyleHelper.addClassicCard(scrimPopupContainerLayout, scrimBlur3Factory, themeDelegate,
@@ -36067,9 +36076,12 @@ public class ChatActivity extends BaseFragment implements
                         MessageEmojiPacks.addAll(stickerSets, messageStickerSets);
 
                         if (stickerSets.size() > 0 && !getMessagesController().premiumFeaturesBlocked()) {
-                            popupLayout.addView(new ActionBarPopupWindow.GapView(contentView.getContext(), themeDelegate), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 8));
+                            ActionBarPopupWindow.GapView gap = new ActionBarPopupWindow.GapView(contentView.getContext(), themeDelegate);
+                            gap.setTag(R.id.fit_width_tag, 1);
+                            popupLayout.addView(gap, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 8));
 
                             View button = new MessageContainsEmojiButton(currentAccount, contentView.getContext(), themeDelegate, stickerSets, MessageContainsEmojiButton.EMOJI_TYPE);
+                            button.setTag(R.id.fit_width_tag, 1);
                             button.setOnClickListener(e -> showMenuEmojiPacks(stickerSets));
                             popupLayout.addView(button, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
                             popupLayout.precalculateHeight();
@@ -36086,7 +36098,7 @@ public class ChatActivity extends BaseFragment implements
                 final MessageMenuRequest.Host menuHost = createMenuHost(menuTarget, menuTargetGroup);
                 final MessageMenuRequest request = new MessageMenuRequest(
                         menuHost, translation, v, message, groupedMessages, chatListView, sharedResources, themeDelegate,
-                        chatActivityFadeView, y, longpress, popupLayout, optionsView,
+                        chatActivityFadeView, sideControlsButtonsLayout, y, longpress, popupLayout, optionsView,
                         isReactionsAvailableFinal ? reactionsLayout : null, actionRow, elevatedExtraBottomViews
                 );
                 messageMenuController.show(this, request);

@@ -36,6 +36,7 @@ class MessageMenuPreferencesActivity : BasePreferencesActivity() {
         PREVIEW,
         STYLE,
         ELEVATED,
+        ELEVATED_BLUR,
         GROUP,
         COPY_PHOTO,
         SAVE,
@@ -83,8 +84,9 @@ class MessageMenuPreferencesActivity : BasePreferencesActivity() {
         items.add(UItem.asHeader(getString(R.string.Appearance)))
         items.add(uButton(MessageMenuItem.STYLE, getString(R.string.MessageMenuStyle), value = getMessageMenuStyleName(currentMessageMenuStyle()), linkAlias = "glassMessageMenu"))
         items.add(uCheck(MessageMenuItem.ELEVATED, getString(R.string.ElevatedMessageMenu), elevatedMessageMenu, getString(R.string.ElevatedMessageMenuInfo), linkAlias = "elevatedMessageMenu"))
-        items.add(uCheck(MessageMenuItem.GROUP, getString(R.string.GroupMessageMenu), groupMessageMenu, getString(R.string.GroupMessageMenuInfo), linkAlias = "groupMessageMenu"))
-        items.add(UItem.asShadow())
+        items.addIf(elevatedMessageMenu, uCheck(MessageMenuItem.ELEVATED_BLUR, getString(R.string.ElevatedMessageMenuBlur), elevatedMessageMenuBlur, linkAlias = "elevatedMessageMenuBlur"))
+        items.add(uButton(MessageMenuItem.GROUP, getString(R.string.GroupMessageMenu), value = getGroupingModeName(messageMenuGroupingMode), linkAlias = "groupMessageMenu"))
+        items.add(UItem.asShadow(getString(R.string.GroupMessageMenuInfo)))
 
         items.add(UItem.asHeader(getString(R.string.MessageMenuItems)))
         items.add(uCheck(MessageMenuItem.COPY_PHOTO, getString(R.string.CopyPhoto), showCopyPhotoButton, icon = R.drawable.msg_copy_photo, linkAlias = "messageMenuCopyPhoto"))
@@ -111,10 +113,15 @@ class MessageMenuPreferencesActivity : BasePreferencesActivity() {
                 toggleBooleanSettingAndRefresh(item) { elevatedMessageMenu = it }
                 previewCell?.updateElevated(true)
             }
-            MessageMenuItem.GROUP -> {
-                toggleBooleanSettingAndRefresh(item) { groupMessageMenu = it }
-                previewCell?.updateMenuItems(MessageMenuPreviewCell.ITEM_GROUP_TOGGLE, groupMessageMenu, true)
+            MessageMenuItem.ELEVATED_BLUR -> {
+                toggleBooleanSettingAndRefresh(item) { elevatedMessageMenuBlur = it }
+                previewCell?.updateBackdropBlur(true)
             }
+            MessageMenuItem.GROUP ->
+                showListDialog(item, MessageMenuGroupingMode.entries.map(::getGroupingModeName).toTypedArray(), getString(R.string.GroupMessageMenu), messageMenuGroupingMode.ordinal) { i ->
+                    messageMenuGroupingMode = MessageMenuGroupingMode.entries[i]
+                    previewCell?.updateGroupingMode(true)
+                }
             MessageMenuItem.COPY_PHOTO -> toggleMenuItem(item, MessageMenuPreviewCell.ITEM_COPY_PHOTO) { showCopyPhotoButton = it }
             MessageMenuItem.SAVE -> toggleMenuItem(item, MessageMenuPreviewCell.ITEM_SAVE) { showSaveMessageButton = it }
             MessageMenuItem.REPEAT -> toggleMenuItem(item, MessageMenuPreviewCell.ITEM_REPEAT) { showRepeatMessageButton = it }
@@ -143,6 +150,14 @@ class MessageMenuPreferencesActivity : BasePreferencesActivity() {
             MessageMenuStyle.DEFAULT -> R.string.Default
             MessageMenuStyle.FROSTED -> R.string.MessageMenuStyleFrosted
             MessageMenuStyle.GLASS -> R.string.MessageMenuStyleGlass
+        }
+    )
+
+    private fun getGroupingModeName(mode: MessageMenuGroupingMode): CharSequence = getString(
+        when (mode) {
+            MessageMenuGroupingMode.OFF -> R.string.MessageMenuGroupingOff
+            MessageMenuGroupingMode.BOTTOM -> R.string.MessageMenuGroupingBottom
+            MessageMenuGroupingMode.TOP -> R.string.MessageMenuGroupingTop
         }
     )
 

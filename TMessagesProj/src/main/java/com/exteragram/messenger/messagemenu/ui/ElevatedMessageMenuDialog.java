@@ -24,14 +24,19 @@ import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.AttachedSurfaceControl;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.SurfaceControl;
 import android.view.TextureView;
 import android.view.View;
 import android.view.ViewGroup;
@@ -44,11 +49,12 @@ import android.widget.ScrollView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.graphics.Insets;
-import androidx.core.view.OneShotPreDrawListener;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.MessageMenuGroupingMode;
 import com.exteragram.messenger.messagemenu.MessageMenuController;
 import com.exteragram.messenger.messagemenu.MessageMenuRequest;
 import com.exteragram.messenger.messagemenu.appearance.MessageMenuBackdrop;
@@ -94,7 +100,7 @@ public final class ElevatedMessageMenuDialog extends Dialog {
     private final Window sourceWindow;
     private final Runnable onFinalClosed;
 
-    private final FrameLayout windowView;
+    private final MenuWindowView windowView;
     private final StackScrollView stackViewport;
     private final FrameLayout stageHost;
     private final MenuStackLayout menuStack;
@@ -120,7 +126,10 @@ public final class ElevatedMessageMenuDialog extends Dialog {
     private final GradientClip reactionsGradientClip = new GradientClip();
     private final RectF stackFadeRect = new RectF();
     private final RectF reactionsFadeRect = new RectF();
+    private final RectF sideOverlayRect = new RectF();
+    private final Paint sideControlsOverlayPaint = new Paint();
     private final Runnable reflowRunnable = this::reflowIfActive;
+    private final Runnable firstFrameFallback = this::onFirstFrameFallback;
 
     private final View primaryMenuView;
     private final List<FrameLayout> bottomCardWrappers = new ArrayList<>();
@@ -131,6 +140,7 @@ public final class ElevatedMessageMenuDialog extends Dialog {
     private float originStageY;
     private float originClipTop;
     private float originClipBottom;
+    private float originAvatarMaxY;
     private boolean originAvailable = true;
     private int messageNaturalHeight;
     private int measuredStageWidth;
@@ -198,6 +208,7 @@ public final class ElevatedMessageMenuDialog extends Dialog {
         this.request = request;
         sourceWindow = context.getWindow();
         this.onFinalClosed = onFinalClosed;
+        sideControlsOverlayPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP));
 
         windowView = new MenuWindowView(context);
         windowView.setOnClickListener(v -> dismiss(true));
@@ -258,6 +269,11 @@ public final class ElevatedMessageMenuDialog extends Dialog {
                 }
             }
         };
+        menuStack.setOnNaturalSizeChanged(() -> {
+            if (layoutInitialized && !dismissing) {
+                requestReflow();
+            }
+        });
         menuStack.setPivotY(0f);
         menuStack.setAlpha(0f);
         stageHost.addView(menuStack, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.LEFT));
@@ -332,7 +348,11 @@ public final class ElevatedMessageMenuDialog extends Dialog {
                     request.actionRow
             );
             bottomCardWrappers.add(actionRowWrapper);
-            menuStack.addBottomCard(actionRowWrapper);
+            if (ExteraConfig.getMessageMenuGroupingMode() == MessageMenuGroupingMode.TOP) {
+                menuStack.addTopCard(actionRowWrapper);
+            } else {
+                menuStack.addBottomCard(actionRowWrapper);
+            }
         }
         for (int i = 0, size = request.extraBottomViews.size(); i < size; i++) {
             final View extra = request.extraBottomViews.get(i);
@@ -1055,6 +1075,7 @@ public final class ElevatedMessageMenuDialog extends Dialog {
         stageView.release();
         reactionsDrivenBySpatial = false;
         windowView.removeCallbacks(reflowRunnable);
+        windowView.removeCallbacks(firstFrameFallback);
         dismissReactionsWindow(false);
         if (request.popupLayout != null) {
             request.popupLayout.setOnSizeChangedListener(null);
@@ -1155,6 +1176,8 @@ public final class ElevatedMessageMenuDialog extends Dialog {
         originStageY = bestOriginY;
         originClipTop = clipTop;
         originClipBottom = clipBottom;
+        request.chatListView.getLocationOnScreen(locTmp2);
+        originAvatarMaxY = (locTmp2[1] - winY) + request.chatListView.getMeasuredHeight() - request.chatListView.getPaddingBottom();
         return true;
     }
 
@@ -1552,6 +1575,7 @@ public final class ElevatedMessageMenuDialog extends Dialog {
         stageView.setCompactScrimAlpha(clampedAlpha);
         if (dismissingWithAlpha) {
             stageView.setViewportReveal(false, 0f, stageView.getHeight(), 1f);
+            stageView.setAvatarMaxY(false, 0f);
             final float progress = Math.max(clampedSpatial, clampedAlpha);
             final float stageAlpha = fadeStageStartProgress > 0f ? Utilities.clamp01(progress / fadeStageStartProgress) : 0f;
             stageLayer.setAlpha(stageAlpha);
@@ -1560,6 +1584,7 @@ public final class ElevatedMessageMenuDialog extends Dialog {
             }
         } else if (!originAvailable) {
             stageView.setViewportReveal(false, 0f, stageView.getHeight(), 1f);
+            stageView.setAvatarMaxY(false, 0f);
             stageLayer.setTranslationX(layoutResult.stageX);
             stageLayer.setTranslationY(layoutResult.stageY + stageSwipeShiftY - stackViewport.getTop() + reflowStageShiftY);
             final float s = lerp(0.96f, layoutResult.bubbleScale, spatial);
@@ -1567,18 +1592,32 @@ public final class ElevatedMessageMenuDialog extends Dialog {
             stageLayer.setScaleY(s);
             stageLayer.setAlpha(clampedAlpha);
         } else {
+            final float stageWindowY = stageCurrentY - stackViewport.getScrollY();
             if (layoutResult.stackScrollRange > 0 || (!isStageScrollable() && stageSwipeShiftY != 0f)) {
                 computeStageClipBounds(stageClipTmp);
-                final float stageWindowY = stageCurrentY - stackViewport.getScrollY();
                 final float top = Math.max(stackViewport.getTop(), stageClipTmp[0]) - stageWindowY;
                 final float bottom = Math.min(stackViewport.getBottom(), stageClipTmp[1]) - stageWindowY;
                 stageView.setViewportReveal(true, top, bottom, 0f);
+                final float targetAvatarMaxY = layoutResult.stackScrollRange > 0
+                        ? Math.min(stackViewport.getBottom(), lastSafeBottom > 0 ? lastSafeBottom : stackViewport.getBottom())
+                        : Math.min(stackViewport.getBottom(), stageClipTmp[1]);
+                final float avatarWinMaxY = lerp(originAvatarMaxY, targetAvatarMaxY, clampedSpatial);
+                stageView.setAvatarMaxY(true, avatarWinMaxY - stageWindowY);
             } else if (isStageScrollable() && clampedSpatial < 0.999f) {
                 final float animClipTop = lerp(originClipTop, layoutResult.stageY, clampedSpatial);
                 final float animClipBottom = lerp(originClipBottom, layoutResult.stageY + layoutResult.stageMaxHeight, clampedSpatial);
                 stageView.setViewportReveal(true, animClipTop - stageCurrentY, animClipBottom - stageCurrentY, animator.getEffectsProgress());
+                final float avatarWinMaxY = lerp(originAvatarMaxY, layoutResult.stageY + layoutResult.stageMaxHeight, clampedSpatial);
+                stageView.setAvatarMaxY(true, avatarWinMaxY - stageCurrentY);
             } else {
                 stageView.setViewportReveal(false, 0f, stageView.getHeight(), 1f);
+                if (clampedSpatial < 0.999f) {
+                    final float targetAvatarMaxY = Math.max(originAvatarMaxY, layoutResult.stageY + layoutResult.stageMaxHeight);
+                    final float avatarWinMaxY = lerp(originAvatarMaxY, targetAvatarMaxY, clampedSpatial);
+                    stageView.setAvatarMaxY(true, avatarWinMaxY - stageWindowY);
+                } else {
+                    stageView.setAvatarMaxY(false, 0f);
+                }
             }
             stageLayer.setTranslationX(layoutResult.stageX);
             stageLayer.setTranslationY(stageCurrentY - stackViewport.getTop() + reflowStageShiftY);
@@ -1723,7 +1762,7 @@ public final class ElevatedMessageMenuDialog extends Dialog {
             return 0f;
         }
         final int visibleH = request.popupLayout.getVisibleHeight();
-        final float menuY = layoutResult.menuY - stackViewport.getScrollY();
+        final float menuY = layoutResult.menuY - stackViewport.getScrollY() + menuStack.getPrimaryMenuTopOffset(swipeBackProgress);
         final float minY = lastSafeTop - menuBgPaddings.top;
         final float maxY = Math.max(minY, lastSafeBottom - visibleH + menuBgPaddings.bottom);
         float swipeShiftY = Utilities.clamp(menuY, maxY, minY) - menuY;
@@ -1788,35 +1827,154 @@ public final class ElevatedMessageMenuDialog extends Dialog {
         return menuStack.isInsideVisibleCard(x, y);
     }
 
+    private void onFirstFrameFallback() {
+        windowView.onFirstFrameCommitted();
+    }
+
+    private boolean computeVisibleSideControlsBounds(
+            @NonNull View sideControlsView,
+            float sideDx,
+            float sideDy,
+            float stageTop,
+            float stageBottom,
+            float clipTop,
+            float clipBottom,
+            @NonNull RectF outRect
+    ) {
+        if (clipBottom <= clipTop) {
+            return false;
+        }
+        final int pad = dp(6);
+        float minL = Float.MAX_VALUE;
+        float minT = Float.MAX_VALUE;
+        float maxR = -Float.MAX_VALUE;
+        float maxB = -Float.MAX_VALUE;
+        if (sideControlsView instanceof ViewGroup group) {
+            for (int i = 0, count = group.getChildCount(); i < count; i++) {
+                final View btn = group.getChildAt(i);
+                if (btn.getVisibility() != View.VISIBLE || btn.getAlpha() <= 0.001f || btn.getWidth() <= 0 || btn.getHeight() <= 0) {
+                    continue;
+                }
+                final float l = sideDx + btn.getX() - pad;
+                final float t = sideDy + btn.getY() - pad;
+                final float r = sideDx + btn.getX() + btn.getWidth() + pad;
+                final float b = sideDy + btn.getY() + btn.getHeight() + pad;
+                if (b <= stageTop || t >= stageBottom || b <= clipTop || t >= clipBottom) {
+                    continue;
+                }
+                minL = Math.min(minL, l);
+                minT = Math.min(minT, t);
+                maxR = Math.max(maxR, r);
+                maxB = Math.max(maxB, b);
+            }
+        } else {
+            minL = sideDx;
+            minT = sideDy;
+            maxR = sideDx + sideControlsView.getWidth();
+            maxB = sideDy + sideControlsView.getHeight();
+        }
+        if (minL >= maxR || minT >= maxB) {
+            return false;
+        }
+        final float clippedT = Math.max(clipTop, minT);
+        final float clippedB = Math.min(clipBottom, maxB);
+        if (clippedB <= clippedT) {
+            return false;
+        }
+        outRect.set(Math.max(0f, minL), clippedT, Math.min(stageHost.getWidth(), maxR), clippedB);
+        return !outRect.isEmpty();
+    }
+
     private final class MenuWindowView extends FrameLayout {
+        private static final long FIRST_FRAME_FALLBACK_DELAY_MS = 100L;
+
         private float downX;
         private float downY;
         private float lastPullY;
         private boolean trackingPull;
         private boolean pulling;
+        private boolean firstFrameCommitArmed;
         private boolean firstFrameCommitted;
+        private boolean waitingPreTiramisuShow;
 
         MenuWindowView(Context context) {
             super(context);
             setClipChildren(false);
             setClipToPadding(false);
-            OneShotPreDrawListener.add(this, () -> {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && isHardwareAccelerated()) {
-                    getViewTreeObserver().registerFrameCommitCallback(this::onFirstFrameCommitted);
-                } else {
-                    postOnAnimation(this::onFirstFrameCommitted);
+        }
+
+        private void armFirstFrameCommit() {
+            if (firstFrameCommitArmed || firstFrameCommitted) {
+                return;
+            }
+            firstFrameCommitArmed = true;
+            postDelayed(firstFrameFallback, FIRST_FRAME_FALLBACK_DELAY_MS);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && isHardwareAccelerated()) {
+                final AttachedSurfaceControl surfaceControl = getRootSurfaceControl();
+                if (surfaceControl != null) {
+                    final SurfaceControl.Transaction tx = new SurfaceControl.Transaction();
+                    tx.addTransactionCommittedListener(getContext().getMainExecutor(), this::onFirstFrameCommitted);
+                    final boolean applied = surfaceControl.applyTransactionOnDraw(tx);
+                    tx.close();
+                    if (applied) {
+                        return;
+                    }
                 }
-            });
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && isHardwareAccelerated()) {
+                getViewTreeObserver().registerFrameCommitCallback(this::onPreTiramisuFrameDrawn);
+            } else {
+                postOnAnimation(this::onPreTiramisuFrameDrawn);
+            }
+        }
+
+        private void onPreTiramisuFrameDrawn() {
+            if (firstFrameCommitted || !isAttachedToWindow() || !isActive()) {
+                return;
+            }
+            if (hasWindowFocus()) {
+                onFirstFrameCommitted();
+                return;
+            }
+            waitingPreTiramisuShow = true;
+            postOnAnimation(() -> postOnAnimation(this::onFirstFrameCommitted));
+        }
+
+        @Override
+        public void onWindowFocusChanged(boolean hasWindowFocus) {
+            super.onWindowFocusChanged(hasWindowFocus);
+            if (hasWindowFocus && waitingPreTiramisuShow && !firstFrameCommitted) {
+                onFirstFrameCommitted();
+            }
         }
 
         private void onFirstFrameCommitted() {
-            if (!isAttachedToWindow() || !isActive()) {
+            removeCallbacks(firstFrameFallback);
+            waitingPreTiramisuShow = false;
+            if (firstFrameCommitted || !isAttachedToWindow() || !isActive()) {
                 return;
             }
             firstFrameCommitted = true;
-            if (openAnimationRequested) {
-                updateSourceVisibility();
+            updateSourceVisibility();
+            startOpenAnimationIfNeeded();
+        }
+
+        private void startOpenAnimationIfNeeded() {
+            if (openAnimationRequested || dismissing || !layoutInitialized) {
+                return;
             }
+            openAnimationRequested = true;
+            prepareReactionsForOpen();
+            animator.animate(MessageMenuAnimator.Transition.OPEN, () -> {
+                openAnimationFinished = true;
+                if (reactionsDrivenBySpatial && reactionsView != null) {
+                    reactionsDrivenBySpatial = false;
+                    reactionsView.setTransitionProgress(1f);
+                }
+                if (!dismissing) {
+                    request.host.focusFirstItem();
+                }
+            });
         }
 
         private void updateSourceVisibility() {
@@ -1838,20 +1996,9 @@ public final class ElevatedMessageMenuDialog extends Dialog {
             if (!dismissing && layoutInitialized) {
                 if (firstFrameCommitted) {
                     updateSourceVisibility();
-                }
-                if (!openAnimationRequested) {
-                    openAnimationRequested = true;
-                    prepareReactionsForOpen();
-                    animator.animate(MessageMenuAnimator.Transition.OPEN, () -> {
-                        openAnimationFinished = true;
-                        if (reactionsDrivenBySpatial && reactionsView != null) {
-                            reactionsDrivenBySpatial = false;
-                            reactionsView.setTransitionProgress(1f);
-                        }
-                        if (!dismissing) {
-                            request.host.focusFirstItem();
-                        }
-                    });
+                    startOpenAnimationIfNeeded();
+                } else {
+                    armFirstFrameCommit();
                 }
             }
         }
@@ -1994,30 +2141,53 @@ public final class ElevatedMessageMenuDialog extends Dialog {
                 return super.drawChild(canvas, child, drawingTime);
             }
 
-            float top = childTop - margin;
-            float bottom = Math.max(childBottom, childTop + child.getHeight() * scale) + margin;
+            final float stageVisualTop = childTop - margin;
+            final float stageVisualBottom = Math.max(childBottom, childTop + child.getHeight() * scale) + margin;
+            float top = stageVisualTop;
+            float bottom = stageVisualBottom;
             final ChatActivityFadeView fadeView = request.fadeView;
+            final View sideControlsView = request.sideControlsView;
             final float fadeAlpha = 1f - animator.getEffectsProgress();
             float fadeDx = 0f;
             float fadeDy = 0f;
             boolean edgeFade = false;
+            float sideDx = 0f;
+            float sideDy = 0f;
+            boolean sideControlsOverlay = false;
             if (stage) {
                 computeStageClipBounds(stageClipTmp);
                 final int offsetY = vpTop - stackViewport.getTop();
                 top = stageClipTmp[0] + offsetY;
                 bottom = stageClipTmp[1] + offsetY;
-                if (!dismissingWithAlpha && originAvailable && fadeAlpha > 0.001f && bottom > top
-                        && fadeView != null && fadeView.getVisibility() == VISIBLE && fadeView.isAttachedToWindow()) {
-                    getLocationOnScreen(locTmp1);
-                    fadeView.getLocationOnScreen(locTmp2);
-                    fadeDx = locTmp2[0] - locTmp1[0];
-                    fadeDy = locTmp2[1] - locTmp1[1];
-                    edgeFade = fadeView.intersectsEdgeFade(top - fadeDy, bottom - fadeDy);
+                if (!dismissingWithAlpha && originAvailable && fadeAlpha > 0.001f && bottom > top) {
+                    final boolean canFade = fadeView != null && fadeView.getVisibility() == VISIBLE && fadeView.isAttachedToWindow();
+                    final boolean canSide = sideControlsView != null && sideControlsView.getVisibility() == VISIBLE
+                            && sideControlsView.getAlpha() > 0.001f && sideControlsView.isAttachedToWindow();
+                    if (canFade || canSide) {
+                        getLocationOnScreen(locTmp1);
+                    }
+                    if (canFade) {
+                        fadeView.getLocationOnScreen(locTmp2);
+                        fadeDx = locTmp2[0] - locTmp1[0];
+                        fadeDy = locTmp2[1] - locTmp1[1];
+                        edgeFade = fadeView.intersectsEdgeFade(top - fadeDy, bottom - fadeDy);
+                    }
+                    if (canSide) {
+                        sideControlsView.getLocationOnScreen(locTmp2);
+                        sideDx = locTmp2[0] - locTmp1[0];
+                        sideDy = locTmp2[1] - locTmp1[1];
+                        sideControlsOverlay = computeVisibleSideControlsBounds(
+                                sideControlsView, sideDx, sideDy,
+                                stageVisualTop, stageVisualBottom,
+                                Math.max(top, vpTop), Math.min(bottom, vpBottom),
+                                sideOverlayRect
+                        );
+                    }
                 }
             }
             final float layerTop = Math.max(top, vpTop);
             final float layerBottom = Math.min(bottom, vpBottom);
-            final boolean needLayer = (edgeFade || stackFade) && layerBottom > layerTop;
+            final boolean needLayer = (edgeFade || sideControlsOverlay || stackFade) && layerBottom > layerTop;
             final int save = needLayer ? canvas.saveLayer(0f, layerTop, getWidth(), layerBottom, null) : canvas.save();
             if (stage) {
                 canvas.clipRect(0f, top, getWidth(), bottom);
@@ -2028,6 +2198,17 @@ public final class ElevatedMessageMenuDialog extends Dialog {
                 canvas.translate(fadeDx, fadeDy);
                 fadeView.drawEdgeFadeOverContent(canvas, -fadeDx, top - fadeDy, getWidth() - fadeDx, bottom - fadeDy, fadeAlpha);
                 canvas.restore();
+            }
+            if (needLayer && sideControlsOverlay) {
+                sideControlsOverlayPaint.setAlpha(Math.round(0xFF * fadeAlpha * sideControlsView.getAlpha()));
+                final int scSave = canvas.saveLayer(
+                        sideOverlayRect.left, sideOverlayRect.top,
+                        sideOverlayRect.right, sideOverlayRect.bottom,
+                        sideControlsOverlayPaint
+                );
+                canvas.translate(sideDx, sideDy);
+                sideControlsView.draw(canvas);
+                canvas.restoreToCount(scSave);
             }
             if (needLayer && topAlpha > 0.001f) {
                 stackFadeRect.set(0f, vpTop, getWidth(), vpTop + topFadeH);

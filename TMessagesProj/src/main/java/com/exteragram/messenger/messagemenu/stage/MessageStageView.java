@@ -152,6 +152,8 @@ public final class MessageStageView extends RecyclerListView {
     private float viewportRevealTop;
     private float viewportRevealBottom;
     private float viewportFadeScale = 1f;
+    private boolean hasAvatarMaxY;
+    private float avatarMaxY;
     private boolean hasGroup;
     private boolean groupEdgePinnedTop;
     private boolean groupEdgePinnedBottom;
@@ -477,6 +479,16 @@ public final class MessageStageView extends RecyclerListView {
         viewportRevealTop = localTop;
         viewportRevealBottom = localBottom;
         viewportFadeScale = clampedFade;
+        if (changed) {
+            invalidate();
+        }
+    }
+
+    public void setAvatarMaxY(boolean active, float localMaxY) {
+        final boolean changed = hasAvatarMaxY != active
+                || (active && Math.abs(avatarMaxY - localMaxY) > 0.25f);
+        hasAvatarMaxY = active;
+        avatarMaxY = localMaxY;
         if (changed) {
             invalidate();
         }
@@ -1272,7 +1284,9 @@ public final class MessageStageView extends RecyclerListView {
         }
         final int top = Math.round(cell.getPaddingTopAnimated());
         final int cellBottom = top + cell.getLayoutHeight() + Math.round(cell.getTransitionParams().deltaBottom);
-        final int maxY = hasViewportReveal ? Math.round(viewportRevealBottom) : (getMeasuredHeight() - getPaddingBottom());
+        final int maxY = hasAvatarMaxY
+                ? Math.round(avatarMaxY)
+                : hasViewportReveal ? Math.round(viewportRevealBottom) : (getMeasuredHeight() - getPaddingBottom());
         int y;
         if (cell.isPlayingRound() || cell.getTransitionParams().animatePlayingRound) {
             if (cell.getTransitionParams().animatePlayingRound) {
@@ -1290,11 +1304,8 @@ public final class MessageStageView extends RecyclerListView {
             if (y - dp(48) < top) {
                 y = top + dp(48);
             }
-            if (!cell.drawPinnedBottom() && y > cellBottom) {
+            if (y > cellBottom) {
                 y = cellBottom;
-            }
-            if (y > maxY && cell.drawPinnedBottom()) {
-                y = maxY;
             }
         }
         final float oldY = avatar.getImageY();
@@ -1336,18 +1347,18 @@ public final class MessageStageView extends RecyclerListView {
         if (cell.drawPinnedBottom() && !request.sourceHasStickyAvatar) {
             return;
         }
-        final int top = Math.round(cell.getY()) + cell.getPaddingTop();
-        final int cellBottom = top + cell.getLayoutHeight() + Math.round(cell.getDeltaBottom());
-        final int maxY = hasViewportReveal ? Math.round(viewportRevealBottom) : (getMeasuredHeight() - getPaddingBottom());
+        final int cellTop = Math.round(cell.getY()) + cell.getPaddingTop();
+        final int top = hasGroup ? getPaddingTop() : cellTop;
+        final int cellBottom = cellTop + cell.getLayoutHeight() + Math.round(cell.getDeltaBottom());
+        final int maxY = hasAvatarMaxY
+                ? Math.round(avatarMaxY)
+                : hasViewportReveal ? Math.round(viewportRevealBottom) : (getMeasuredHeight() - getPaddingBottom());
         int y = Math.min(maxY, cellBottom);
         if (y - dp(48) < top) {
             y = top + dp(48);
         }
-        if (!cell.drawPinnedBottom() && y > cellBottom) {
+        if (y > cellBottom) {
             y = cellBottom;
-        }
-        if (y > maxY && cell.drawPinnedBottom()) {
-            y = maxY;
         }
         final float tx = cell.getSlidingOffsetX() + cell.getCheckBoxTranslation();
         canvas.save();

@@ -93,6 +93,7 @@ public class PreferencesUtils {
             BackupItem.ofBoolean("useSystemFonts"),
             BackupItem.ofBoolean("hideKeyboardOnScroll"),
             BackupItem.ofBoolean("glassMessageMenu"),
+            BackupItem.ofBoolean("groupMessageMenu"),
             BackupItem.ofBoolean("springAnimations"),
             BackupItem.ofBoolean("aospTransitions"),
     };
