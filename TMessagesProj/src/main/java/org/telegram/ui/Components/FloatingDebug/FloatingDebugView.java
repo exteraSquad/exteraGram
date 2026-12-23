@@ -372,6 +372,11 @@ public class FloatingDebugView extends FrameLayout implements NotificationCenter
         super.onAttachedToWindow();
 
         float savedX = mPrefs.getFloat("x", -1), savedY = mPrefs.getFloat("y", -1);
+        if (!mPrefs.getBoolean("vovaCenteredPosition", false)) {
+            savedX = -1;
+            savedY = -1;
+            mPrefs.edit().putBoolean("vovaCenteredPosition", true).apply();
+        }
         DisplayMetrics displayMetrics = getResources().getDisplayMetrics();
         float defaultX = (displayMetrics.widthPixels - AndroidUtilities.dp(56)) / 2f;
         float defaultY = AndroidUtilities.dp(88);
