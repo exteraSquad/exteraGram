@@ -93,11 +93,11 @@ jobs:
       - name: Configure VovaGram Desktop
         shell: pwsh
         env:
-          TDESKTOP_API_ID: ${{ secrets.TELEGRAM_APP_ID }}
-          TDESKTOP_API_HASH: ${{ secrets.TELEGRAM_APP_HASH }}
+          TDESKTOP_API_ID: ${{ secrets.TELEGRAM_DESKTOP_APP_ID }}
+          TDESKTOP_API_HASH: ${{ secrets.TELEGRAM_DESKTOP_APP_HASH }}
         run: |
           if ([string]::IsNullOrWhiteSpace($env:TDESKTOP_API_ID) -or [string]::IsNullOrWhiteSpace($env:TDESKTOP_API_HASH)) {
-            throw "Set TELEGRAM_APP_ID and TELEGRAM_APP_HASH in repository Actions secrets. These are the same credentials used by the Android build."
+            throw "Set TELEGRAM_DESKTOP_APP_ID and TELEGRAM_DESKTOP_APP_HASH in repository Actions secrets for the VovaGram Desktop build."
           }
           Push-Location "$env:GITHUB_WORKSPACE\desktop\tdesktop\Telegram"
           & ".\configure.bat" x64 -D "TDESKTOP_API_ID=$env:TDESKTOP_API_ID" -D "TDESKTOP_API_HASH=$env:TDESKTOP_API_HASH" -D "DESKTOP_APP_DISABLE_AUTOUPDATE=ON"
