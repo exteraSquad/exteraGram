@@ -105,7 +105,7 @@ object IconManager {
         "photo_placeholder_in", "photo_tooltip2",
         "photoview_placeholder", "screencast_big", "scrollbar_vertical_thumb",
         "scrollbar_vertical_thumb_inset",
-        "newmsg_divider", "ic_launcher_dr",
+        "newmsg_divider",
         "smiles_info", "sms_bubble", "sms_devices", "stats_tooltip", "sticker", "story_camera",
         "theme_preview_image", "transparent", "venue_tooltip", "videopreview",
         "bluecounter", "photobadge", "photos_rounded", "calendar_date", "menu_copy", "redcircle",
@@ -125,6 +125,7 @@ object IconManager {
             || name.contains("googlepay")
             || name.contains("shadow")
             || name.startsWith("ic_monochrome")
+            || name.startsWith("ic_launcher_")
             || name.startsWith("nocover")
             || name.startsWith("gradient_")
             || name.startsWith("stickers_back_")
