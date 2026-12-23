@@ -2696,6 +2696,15 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 }
                 super.onMeasure(widthSpec, heightSpec);
             }
+
+            @Override
+            protected void onChildPressed(View child, float x, float y, boolean pressed) {
+                if (attachToolbar != null && pressed && child instanceof AttachButtonBase) {
+                    final GlassTabView tab = ((AttachButtonBase) child).glassTabView;
+                    tab.drawableHotspotChanged(x - child.getX() - tab.getX(), y - child.getY() - tab.getY());
+                }
+                super.onChildPressed(child, x, y, pressed);
+            }
         };
         buttonsRecyclerView.setClipChildren(true);
         buttonsRecyclerView.setClipToPadding(false);
