@@ -561,10 +561,18 @@ public class ConnectionsManager extends BaseController {
                         FileLog.dumpResponseAndRequest(currentAccount, finalObject, resp, error, requestMsgId, finalStartRequestTime, requestToken);
                     }
                     SensitivePaymentForms.remember(currentAccount, paymentRequest, resp);
-                    PluginsHooks.PostRequestResult postHookResult = hooks.executePostRequestHook(requestName, currentAccount, resp, error);
-                    final TLObject finalResponse = postHookResult.getResponse();
-                    final TLRPC.TL_error finalError = postHookResult.getError();
+                    final TLObject rawResponse = resp;
+                    final TLRPC.TL_error rawError = error;
                     Utilities.stageQueue.postRunnable(() -> {
+                        TLObject finalResponse = rawResponse;
+                        TLRPC.TL_error finalError = rawError;
+                        try {
+                            PluginsHooks.PostRequestResult postHookResult = hooks.executePostRequestHook(requestName, currentAccount, rawResponse, rawError);
+                            finalResponse = postHookResult.getResponse();
+                            finalError = postHookResult.getError();
+                        } catch (Exception e) {
+                            FileLog.e(e);
+                        }
                         if (onComplete != null) {
                             onComplete.run(finalResponse, finalError);
                         } else if (onCompleteTimestamp != null) {
