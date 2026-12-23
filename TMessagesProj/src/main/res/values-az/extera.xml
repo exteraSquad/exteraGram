@@ -10,7 +10,7 @@
 
 -->
 <resources>
-    <string name="Preferences">VovaGram tənzimləmələri</string>
+    <string name="Preferences">vovaGram tənzimləmələri</string>
     <!-- Main Menu -->
     <string name="Links">Bağlantılar</string>
     <string name="Crowdin">Tərcümə</string>
@@ -138,8 +138,8 @@
     <string name="CopyID">İstifadəçi ID-sini kopyala</string>
     <!-- Other -->
     <string name="RestartRequired">Effektiv olmaq üçün Tətbiqi yenidən başladın.</string>
-    <string name="ResetPreferences">**VovaGram** tənzimləmələri sıfırlandı.</string>
-    <string name="ResetPreferencesInfo">**bütün** VovaGram tənzimləmələrini defolt olaraq sıfırlamaq istədiyinizə əminsiniz?</string>
+    <string name="ResetPreferences">**vovaGram** tənzimləmələri sıfırlandı.</string>
+    <string name="ResetPreferencesInfo">**bütün** vovaGram tənzimləmələrini defolt olaraq sıfırlamaq istədiyinizə əminsiniz?</string>
     <string name="UserNotFound">Bu **ID** ilə istifadəçi tapılmadı.</string>
     <string name="PhotoCopied">Foto buferə kopyalandı.</string>
     <string name="MutualContactInfo">Bu əlaqə qarşılıqlıdır.</string>

@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="TMessagesProj/src/main/res-appicons/mipmap-xxxhdpi/ic_launcher.webp" width="96" alt="VovaGram">
+  <img src="TMessagesProj/src/main/res-appicons/mipmap-xxxhdpi/ic_launcher.webp" width="96" alt="vovaGram">
 </p>
 
-<h1 align="center">VovaGram</h1>
+<h1 align="center">vovaGram</h1>
 
 <p align="center">
   An Android Telegram client focused on Material 3 Expressive and Google Pixel UI.
@@ -14,7 +14,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-orange.svg" alt="License"></a>
 </p>
 
-## What VovaGram adds
+## What vovaGram adds
 
 - Material 3 / Pixel UI interface work, themes and alternative app icons.
 - Python plugins with their own settings and SDK ([`plugins-pysdk`](plugins-pysdk/README.md)).
@@ -79,7 +79,7 @@ A `full` build compiles the plugins SDK from `plugins-pysdk/` and downloads the 
 
 ## Translations
 
-Telegram's own strings come from the [official translations](https://translations.telegram.org/en/android/). VovaGram-specific strings are kept with the Android resources.
+Telegram's own strings come from the [official translations](https://translations.telegram.org/en/android/). vovaGram-specific strings are kept with the Android resources.
 
 ## Thanks
 
@@ -112,4 +112,4 @@ The workflow runs:
 
 Gradle dependencies, build state and Android SDK packages are cached between GitHub Actions runs.
 
-Push to `daungram-material-rework` to build automatically. Download `VovaGram-full-arm64-debug` from the completed run's **Artifacts** section.
+Push to `daungram-material-rework` to build automatically. Download `vovaGram-full-arm64-debug` from the completed run's **Artifacts** section.
