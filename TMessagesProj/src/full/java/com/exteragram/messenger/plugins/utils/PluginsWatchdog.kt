@@ -31,7 +31,6 @@ import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.LaunchActivity
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.ScheduledThreadPoolExecutor
@@ -39,11 +38,11 @@ import java.util.concurrent.TimeUnit
 import kotlin.system.exitProcess
 
 class PluginsWatchdog(private val controller: PluginsController) {
-    private data class ExecutionInfo(val pluginId: String)
+    private data class ExecutionInfo(val pluginId: String, val startTimeNs: Long)
 
     private val executingPlugins = ConcurrentHashMap<Thread, ExecutionInfo>()
     private val frozenExecutions = ConcurrentHashMap<Thread, ExecutionInfo>()
-    private val scheduledChecks = ConcurrentHashMap<Thread, ScheduledFuture<*>>()
+    private var checkerFuture: ScheduledFuture<*>? = null
     private var scheduler: ScheduledExecutorService? = null
 
     fun start() {
@@ -52,16 +51,18 @@ class PluginsWatchdog(private val controller: PluginsController) {
             return
         }
 
-        scheduler = ScheduledThreadPoolExecutor(1).apply {
+        val executor = ScheduledThreadPoolExecutor(1).apply {
             removeOnCancelPolicy = true
         }
+        scheduler = executor
+        checkerFuture = executor.scheduleWithFixedDelay({
+            checkFrozenExecutions()
+        }, CHECK_INTERVAL_SECONDS, CHECK_INTERVAL_SECONDS, TimeUnit.SECONDS)
     }
 
     fun stop() {
-        for (check in scheduledChecks.values) {
-            check.cancel(false)
-        }
-        scheduledChecks.clear()
+        checkerFuture?.cancel(false)
+        checkerFuture = null
         scheduler?.shutdownNow()
         scheduler = null
         for (info in frozenExecutions.values) {
@@ -71,12 +72,43 @@ class PluginsWatchdog(private val controller: PluginsController) {
         executingPlugins.clear()
     }
 
+    private fun checkFrozenExecutions() {
+        if (executingPlugins.isEmpty()) {
+            return
+        }
+        try {
+            val nowNs = System.nanoTime()
+            var stateChanged = false
+            for ((thread, info) in executingPlugins) {
+                if (nowNs - info.startTimeNs < FROZEN_TIMEOUT_NS) {
+                    continue
+                }
+                executingPlugins.computeIfPresent(thread) { _, currentInfo ->
+                    if (currentInfo === info && frozenExecutions.putIfAbsent(thread, info) == null) {
+                        val plugin = controller.plugins[info.pluginId]
+                        if (plugin != null && !plugin.isNotResponding()) {
+                            plugin.setNotResponding(true)
+                            stateChanged = true
+                        }
+                    }
+                    currentInfo
+                }
+            }
+            if (stateChanged) {
+                NotificationCenter.getGlobalInstance()
+                    .postNotificationNameOnUIThread(NotificationCenter.pluginIsNotResponding)
+            }
+        } catch (e: Exception) {
+            FileLog.e(e)
+        }
+    }
+
     fun onPluginExecutionStarted(pluginId: String?) {
         if (pluginId == null) {
             return
         }
         val thread = Thread.currentThread()
-        val info = ExecutionInfo(pluginId)
+        val info = ExecutionInfo(pluginId, System.nanoTime())
         executingPlugins[thread] = info
         val previousFrozenExecution = frozenExecutions.remove(thread)
         if (previousFrozenExecution != null) {
@@ -88,42 +120,12 @@ class PluginsWatchdog(private val controller: PluginsController) {
                     .postNotificationNameOnUIThread(NotificationCenter.pluginIsNotResponding)
             }
         }
-        scheduledChecks.remove(thread)?.cancel(false)
-        val currentScheduler = scheduler ?: return
-        try {
-            scheduledChecks[thread] = currentScheduler.schedule({
-                try {
-                    var stateChanged = false
-                    executingPlugins.computeIfPresent(thread) { _, currentInfo ->
-                        if (currentInfo === info) {
-                            frozenExecutions[thread] = info
-                            val plugin = controller.plugins[pluginId]
-                            if (plugin != null && !plugin.isNotResponding()) {
-                                plugin.setNotResponding(true)
-                                stateChanged = true
-                            }
-                        }
-                        currentInfo
-                    }
-                    if (stateChanged) {
-                        NotificationCenter.getGlobalInstance()
-                            .postNotificationNameOnUIThread(NotificationCenter.pluginIsNotResponding)
-                    }
-                } catch (e: Exception) {
-                    FileLog.e(e)
-                }
-            }, 5, TimeUnit.SECONDS)
-        } catch (_: RejectedExecutionException) {
-            executingPlugins.remove(thread, info)
-        }
     }
 
     fun onPluginExecutionFinished(pluginId: String) {
         val thread = Thread.currentThread()
         val info = executingPlugins[thread]
         if (info != null && info.pluginId == pluginId && executingPlugins.remove(thread, info)) {
-            scheduledChecks.remove(thread)?.cancel(false)
-
             val frozenExecution = frozenExecutions.remove(thread)
             if (frozenExecution != null && frozenExecutions.values.none { it.pluginId == frozenExecution.pluginId }) {
                 controller.plugins[frozenExecution.pluginId]?.setNotResponding(false)
@@ -175,6 +177,9 @@ class PluginsWatchdog(private val controller: PluginsController) {
     }
 
     companion object {
+        private const val CHECK_INTERVAL_SECONDS = 1L
+        private val FROZEN_TIMEOUT_NS = TimeUnit.SECONDS.toNanos(5)
+
         @JvmStatic
         fun showNotRespondingAlert(plugin: Plugin) {
             val fragment = LaunchActivity.getSafeLastFragment() ?: return
