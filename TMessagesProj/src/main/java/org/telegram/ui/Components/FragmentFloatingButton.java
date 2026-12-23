@@ -5,12 +5,18 @@ import static org.telegram.messenger.AndroidUtilities.dpf2;
 import static org.telegram.messenger.AndroidUtilities.lerp;
 
 import android.annotation.SuppressLint;
+import android.content.res.ColorStateList;
+import android.graphics.Outline;
+import android.os.Build;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.PorterDuff;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewOutlineProvider;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 
@@ -18,13 +24,17 @@ import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.RawRes;
+import androidx.core.graphics.ColorUtils;
 
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.utils.ViewOutlineProviderImpl;
 
+import com.google.android.material.color.MaterialColors;
+
 import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.utils.ui.FabUiHelper;
 import com.exteragram.messenger.utils.ui.UIUtil;
+import com.exteragram.messenger.utils.ui.VovaMaterialShapes;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
 import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl;
@@ -75,11 +85,30 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
 
         ScaleStateListAnimator.apply(this);
         if (!isSubButton) {
-            setOutlineProvider(
-                    ExteraConfig.getSquareFab()
-                            ? ViewOutlineProviderImpl.boundsWithPaddingRoundRect(0, dp(FabUiHelper.getFabCornerRadiusDp()))
-                            : ViewOutlineProviderImpl.BOUNDS_OVAL
-            );
+            if (FabUiHelper.isMaterial3Fab()) {
+                setOutlineProvider(new ViewOutlineProvider() {
+                    @Override
+                    public void getOutline(View view, Outline outline) {
+                        if (Build.VERSION.SDK_INT >= 30 && view.getWidth() > 0 && view.getHeight() > 0) {
+                            android.graphics.Path path = VovaMaterialShapes.androidPathForFab(0, 0, view.getWidth(), view.getHeight());
+                            if (path.isConvex()) {
+                                outline.setConvexPath(path);
+                                outline.setAlpha(1f);
+                            } else {
+                                outline.setEmpty();
+                            }
+                        } else {
+                            outline.setOval(0, 0, view.getWidth(), view.getHeight());
+                        }
+                    }
+                });
+            } else {
+                setOutlineProvider(
+                        ExteraConfig.getSquareFab()
+                                ? ViewOutlineProviderImpl.boundsWithPaddingRoundRect(0, dp(FabUiHelper.getFabCornerRadiusDp()))
+                                : ViewOutlineProviderImpl.BOUNDS_OVAL
+                );
+            }
             setTranslationZ(dpf2(FabUiHelper.getFabElevationDp()));
         }
 
@@ -177,6 +206,38 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
                 setBackground(themedBackground = Theme.createInsetRoundRectDrawable(themedBackgroundPressedColor = pressedColor, rad, dp(FabUiHelper.getSubFabPaddingDp())));
             }
         } else {
+            if (FabUiHelper.isMaterial3Fab()) {
+                final int iconColor = MaterialColors.getColor(
+                        getContext(),
+                        com.google.android.material.R.attr.colorOnPrimaryContainer,
+                        Theme.getColor(Theme.key_chats_actionIcon, resourcesProvider)
+                );
+                final int containerColor = MaterialColors.getColor(
+                        getContext(),
+                        com.google.android.material.R.attr.colorPrimaryContainer,
+                        Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider)
+                );
+                final int rippleColor = ColorUtils.setAlphaComponent(
+                        MaterialColors.getColor(
+                                getContext(),
+                                androidx.appcompat.R.attr.colorPrimary,
+                                iconColor
+                        ),
+                        0x33
+                );
+                imageView.setColorFilter(iconColor, PorterDuff.Mode.SRC_IN);
+                progressView.setProgressColor(iconColor);
+                setBackground(new RippleDrawable(
+                        ColorStateList.valueOf(rippleColor),
+                        new ColorDrawable(containerColor),
+                        null
+                ));
+                themedIconColor = iconColor;
+                themedIconColorSet = true;
+                themedBackgroundColor = containerColor;
+                themedBackgroundPressedColor = rippleColor;
+                return;
+            }
             final int iconColor = Theme.getColor(Theme.key_chats_actionIcon, resourcesProvider);
             if (iconColor != themedIconColor || !themedIconColorSet) {
                 themedIconColor = iconColor;
@@ -238,6 +299,13 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
     public void draw(@NonNull Canvas canvas) {
         if (iBlur3Background != null) {
             iBlur3Background.draw(canvas);
+        }
+        if (!isSubButton && FabUiHelper.isMaterial3Fab() && getWidth() > 0 && getHeight() > 0) {
+            int save = canvas.save();
+            canvas.clipPath(VovaMaterialShapes.androidPathForFab(0, 0, getWidth(), getHeight()));
+            super.draw(canvas);
+            canvas.restoreToCount(save);
+            return;
         }
         super.draw(canvas);
     }

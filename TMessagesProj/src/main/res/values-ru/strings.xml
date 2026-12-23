@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="AppName">Telegram</string>
-    <string name="AppNameBeta">Telegram Beta</string>
+    <string name="AppName">vovaGram</string>
+    <string name="AppNameBeta">vovaGram Beta</string>
     <string name="LanguageName">Русский</string>
     <string name="English">Английский</string>
     <string name="LanguageNameInEnglish">Russian</string>
@@ -263,4 +263,9 @@
     <string name="RemindTodayAt">\'Отправить сегодня в\' HH:mm</string>
     <string name="RemindDayAt">\'Отправить\' d MMM \'в\' HH:mm</string>
     <string name="RemindDayYearAt">\'Напомнить\' d MMM yyyy \'в\' HH:mm</string>
+    <string name="DaunGramPixelPreset">Pixel UI — применить стиль</string>\n    <string name="DaunGramPixelPresetInfo">Включает доступные стили Material 3 Expressive во всём клиенте</string>\n    <string name="VovaMaterialAvatarShape">Форма аватара</string>
+    <string name="VovaMaterialFabShape">Форма FAB</string>
+    <string name="VovaMaterialMotionScheme">Схема анимации</string>
+    <string name="VovaMaterialExpressive">Выразительная</string>
+    <string name="VovaMaterialStandard">Стандартная</string>
 </resources>

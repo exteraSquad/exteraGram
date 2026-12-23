@@ -37,11 +37,11 @@ public final class MaterialSliderUiHelper {
                 context,
                 com.google.android.material.R.style.Theme_Material3_DayNight
         ));
-        slider.setTrackHeight(dp(8));
-        slider.setThumbHeight(dp(24));
-        slider.setThumbWidth(dp(3));
+        slider.setTrackHeight(dp(4));
+        slider.setThumbHeight(dp(20));
+        slider.setThumbWidth(dp(20));
         slider.setTrackStopIndicatorSize(0);
-        slider.setHaloRadius(0);
+        slider.setHaloRadius(dp(24));
         slider.setLabelBehavior(LABEL_GONE);
         return slider;
     }

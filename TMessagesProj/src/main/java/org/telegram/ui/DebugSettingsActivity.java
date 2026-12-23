@@ -176,9 +176,7 @@ public class DebugSettingsActivity extends UniversalFragment {
             items.add(UItem.asButton(ID_PERFORMANCE_CLASS, "Force performance class"));
         }
         items.add(UItem.asButton(ID_MEMORY_DUMP, "Make Memory Dump"));
-        if (BuildVars.DEBUG_PRIVATE_VERSION) {
-            items.add(UItem.asCheck(ID_FLOATING_DEBUG, getString(R.string.FloatingDebugEnable)).setChecked(SharedConfig.isFloatingDebugActive));
-        }
+        items.add(UItem.asCheck(ID_FLOATING_DEBUG, getString(R.string.FloatingDebugEnable)).setChecked(SharedConfig.isFloatingDebugActive));
         items.add(UItem.asCheck(ID_EXPERIMENTAL, "Experimental settings").setChecked(SharedSettings.experimentalSettingsAllowed.get()));
         items.add(UItem.asShadow(null));
 

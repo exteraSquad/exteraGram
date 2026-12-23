@@ -1,0 +1,62 @@
+name: daunGram Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build-full-arm64:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout source and submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android build packages
+        run: |
+          sdkmanager "platforms;android-37" "build-tools;36.0.0" "ndk;29.0.14206865" "cmake;4.0.0"
+          yes | sdkmanager --licenses
+
+      - name: Configure Telegram API keys
+        env:
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+        run: |
+          if [ -z "$TG_API_ID" ] || [ -z "$TG_API_HASH" ]; then
+            echo "::error::Set TG_API_ID and TG_API_HASH in repository Actions secrets."
+            exit 1
+          fi
+          printf 'APP_ID=%s\nAPP_HASH="%s"\nMAPS_V2_API=""\n' "$TG_API_ID" "$TG_API_HASH" > API_KEYS
+
+      - name: Build full arm64 debug APK
+        run: ./gradlew --no-daemon :TMessagesProj:assembleFullArm64Debug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: daunGram-full-arm64-debug
+          path: TMessagesProj/build/outputs/apk/full/arm64/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14

@@ -218,7 +218,12 @@ public class AvatarCornersPreviewCell extends FrameLayout implements CustomPrefe
         online.addCircle(dotX, dotY, outerR, Path.Direction.CCW);
         canvas.clipPath(online, Region.Op.DIFFERENCE);
 
-        canvas.drawRoundRect(rect, ExteraConfig.getAvatarCorners(56), ExteraConfig.getAvatarCorners(56), brightMockPaint);
+        if ("Circle".equals(VovaMaterialShapes.selectedShapeName())) {
+            float avatarRadius = ExteraConfig.getAvatarCorners(avatarSize);
+            canvas.drawRoundRect(rect, avatarRadius, avatarRadius, brightMockPaint);
+        } else {
+            canvas.drawPath(VovaMaterialShapes.androidPathForAvatar(avatarStart, avatarTop, avatarSize, avatarSize), brightMockPaint);
+        }
 
         canvas.restore();
 

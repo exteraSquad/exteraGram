@@ -1266,7 +1266,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
 
         searchClearButton = new ImageView(context);
         searchClearButton.setScaleType(ImageView.ScaleType.CENTER);
-        searchClearButton.setImageResource(R.drawable.ic_close_white);
+        searchClearButton.setImageResource(R.drawable.vova_symbol_close);
         searchClearButton.setContentDescription(LocaleController.getString(R.string.ClearButton));
         searchClearButton.setOnClickListener(v -> {
             if (searchField.length() != 0) {
@@ -1449,7 +1449,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
 
         BackButtonView(Context context) {
             super(context);
-            closeDrawable = ContextCompat.getDrawable(context, R.drawable.ic_ab_close).mutate();
+            closeDrawable = ContextCompat.getDrawable(context, R.drawable.vova_symbol_close).mutate();
             updateColors();
         }
 

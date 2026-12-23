@@ -3,17 +3,79 @@
 
     <!--THEMES-->
 
-    <style name="Theme.TMessages.Start" parent="Theme.AppCompat.Light">
+    <style name="Theme.TMessages.Start" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">@color/dg_m3_primary</item>
+        <item name="colorOnPrimary">@color/dg_m3_on_primary</item>
+        <item name="colorPrimaryContainer">@color/dg_m3_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/dg_m3_on_primary_container</item>
+        <item name="colorSecondary">@color/dg_m3_secondary</item>
+        <item name="colorOnSecondary">@color/dg_m3_on_secondary</item>
+        <item name="colorSecondaryContainer">@color/dg_m3_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/dg_m3_on_secondary_container</item>
+        <item name="colorTertiary">@color/dg_m3_tertiary</item>
+        <item name="colorOnTertiary">@color/dg_m3_on_tertiary</item>
+        <item name="colorTertiaryContainer">@color/dg_m3_tertiary_container</item>
+        <item name="colorOnTertiaryContainer">@color/dg_m3_on_tertiary_container</item>
+        <item name="colorError">@color/dg_m3_error</item>
+        <item name="colorOnError">@color/dg_m3_on_error</item>
+        <item name="colorErrorContainer">@color/dg_m3_error_container</item>
+        <item name="colorOnErrorContainer">@color/dg_m3_on_error_container</item>
+        <item name="colorSurface">@color/dg_m3_surface</item>
+        <item name="colorOnSurface">@color/dg_m3_on_surface</item>
+        <item name="colorSurfaceVariant">@color/dg_m3_surface_variant</item>
+        <item name="colorOnSurfaceVariant">@color/dg_m3_on_surface_variant</item>
+        <item name="colorOutline">@color/dg_m3_outline</item>
+        <item name="colorOutlineVariant">@color/dg_m3_outline_variant</item>
+        <item name="colorSurfaceContainer">@color/dg_m3_surface_container</item>
+
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:actionBarStyle">@style/ActionBar.Transparent.TMessages.Start</item>
-        <item name="android:colorBackground">@android:color/white</item>
-        <item name="android:windowBackground">@android:color/white</item>
+        <item name="colorAccent">@color/dg_m3_primary</item>
+        <item name="android:colorAccent">@color/dg_m3_primary</item>
+        <item name="android:statusBarColor">@color/dg_m3_surface</item>
+        <item name="android:navigationBarColor">@color/dg_m3_surface</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:colorBackground">@color/dg_m3_surface</item>
+        <item name="android:windowBackground">@color/dg_m3_surface</item>
         <item name="android:windowContentOverlay">@null</item>
         <item name="android:textViewStyle">@style/MyTextViewStyle</item>
     </style>
 
-    <style name="Theme.TMessages" parent="Theme.AppCompat.Light">
+    <style name="Theme.TMessages" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorTertiary">@color/dg_m3_tertiary</item>
+        <item name="colorOnTertiary">@color/dg_m3_on_tertiary</item>
+        <item name="colorTertiaryContainer">@color/dg_m3_tertiary_container</item>
+        <item name="colorOnTertiaryContainer">@color/dg_m3_on_tertiary_container</item>
+        <item name="colorError">@color/dg_m3_error</item>
+        <item name="colorOnError">@color/dg_m3_on_error</item>
+        <item name="colorErrorContainer">@color/dg_m3_error_container</item>
+        <item name="colorOnErrorContainer">@color/dg_m3_on_error_container</item>
+        <item name="colorOutlineVariant">@color/dg_m3_outline_variant</item>
+        <item name="colorSurfaceInverse">@color/dg_m3_inverse_surface</item>
+        <item name="colorOnSurfaceInverse">@color/dg_m3_inverse_on_surface</item>
+        <item name="colorPrimaryInverse">@color/dg_m3_inverse_primary</item>
+        <item name="colorSurfaceDim">@color/dg_m3_surface_dim</item>
+        <item name="colorSurfaceBright">@color/dg_m3_surface_bright</item>
+        <item name="colorSurfaceContainerLowest">@color/dg_m3_surface_container_lowest</item>
+        <item name="colorSurfaceContainerLow">@color/dg_m3_surface_container_low</item>
+        <item name="colorSurfaceContainer">@color/dg_m3_surface_container</item>
+        <item name="colorSurfaceContainerHigh">@color/dg_m3_surface_container_high</item>
+        <item name="colorSurfaceContainerHighest">@color/dg_m3_surface_container_highest</item>
+
+        <item name="colorPrimary">@color/dg_m3_primary</item>
+        <item name="colorOnPrimary">@color/dg_m3_on_primary</item>
+        <item name="colorPrimaryContainer">@color/dg_m3_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/dg_m3_on_primary_container</item>
+        <item name="colorSecondary">@color/dg_m3_secondary</item>
+        <item name="colorOnSecondary">@color/dg_m3_on_secondary</item>
+        <item name="colorSecondaryContainer">@color/dg_m3_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/dg_m3_on_secondary_container</item>
+        <item name="colorSurface">@color/dg_m3_surface</item>
+        <item name="colorOnSurface">@color/dg_m3_on_surface</item>
+        <item name="colorSurfaceVariant">@color/dg_m3_surface_variant</item>
+        <item name="colorOnSurfaceVariant">@color/dg_m3_on_surface_variant</item>
+        <item name="colorOutline">@color/dg_m3_outline</item>
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowActionBarOverlay">false</item>
@@ -27,13 +89,50 @@
         <item name="android:textViewStyle">@style/MyTextViewStyle</item>
     </style>
 
-    <style name="Theme.TMessages.Dark" parent="Theme.AppCompat.DayNight">
+    <style name="Theme.TMessages.Dark" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorTertiary">@color/dg_m3_dark_tertiary</item>
+        <item name="colorOnTertiary">@color/dg_m3_dark_on_tertiary</item>
+        <item name="colorTertiaryContainer">@color/dg_m3_dark_tertiary_container</item>
+        <item name="colorOnTertiaryContainer">@color/dg_m3_dark_on_tertiary_container</item>
+        <item name="colorError">@color/dg_m3_dark_error</item>
+        <item name="colorOnError">@color/dg_m3_dark_on_error</item>
+        <item name="colorErrorContainer">@color/dg_m3_dark_error_container</item>
+        <item name="colorOnErrorContainer">@color/dg_m3_dark_on_error_container</item>
+        <item name="colorOutlineVariant">@color/dg_m3_dark_outline_variant</item>
+        <item name="colorSurfaceInverse">@color/dg_m3_dark_inverse_surface</item>
+        <item name="colorOnSurfaceInverse">@color/dg_m3_dark_inverse_on_surface</item>
+        <item name="colorPrimaryInverse">@color/dg_m3_dark_inverse_primary</item>
+        <item name="colorSurfaceDim">@color/dg_m3_dark_surface_dim</item>
+        <item name="colorSurfaceBright">@color/dg_m3_dark_surface_bright</item>
+        <item name="colorSurfaceContainerLowest">@color/dg_m3_dark_surface_container_lowest</item>
+        <item name="colorSurfaceContainerLow">@color/dg_m3_dark_surface_container_low</item>
+        <item name="colorSurfaceContainer">@color/dg_m3_dark_surface_container</item>
+        <item name="colorSurfaceContainerHigh">@color/dg_m3_dark_surface_container_high</item>
+        <item name="colorSurfaceContainerHighest">@color/dg_m3_dark_surface_container_highest</item>
+
+        <item name="colorPrimary">@color/dg_m3_dark_primary</item>
+        <item name="colorOnPrimary">@color/dg_m3_dark_on_primary</item>
+        <item name="colorSecondary">@color/dg_m3_dark_secondary</item>
+        <item name="colorSurface">@color/dg_m3_dark_surface</item>
+        <item name="colorOnSurface">@color/dg_m3_dark_on_surface</item>
+        <item name="colorPrimaryContainer">@color/dg_m3_dark_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/dg_m3_dark_on_primary_container</item>
+        <item name="colorSecondaryContainer">@color/dg_m3_dark_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/dg_m3_dark_on_secondary_container</item>
+        <item name="colorSurfaceVariant">@color/dg_m3_dark_surface_variant</item>
+        <item name="colorOnSurfaceVariant">@color/dg_m3_dark_on_surface_variant</item>
+        <item name="colorOutline">@color/dg_m3_dark_outline</item>
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowActionBarOverlay">false</item>
         <item name="android:windowContentOverlay">@null</item>
-        <item name="android:colorBackground">@android:color/black</item>
-        <item name="android:windowBackground">@android:color/black</item>
+        <item name="colorAccent">@color/dg_m3_dark_primary</item>
+        <item name="android:colorAccent">@color/dg_m3_dark_primary</item>
+        <item name="android:statusBarColor">@color/dg_m3_dark_surface</item>
+        <item name="android:navigationBarColor">@color/dg_m3_dark_surface</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:colorBackground">@color/dg_m3_dark_surface</item>
+        <item name="android:windowBackground">@color/dg_m3_dark_surface</item>
         <item name="android:itemTextAppearance">@style/ActionBar.Transparent.TMessages.Item</item>
         <item name="android:listViewStyle">@style/Theme.TMessages.ListView</item>
         <item name="android:listChoiceBackgroundIndicator">@drawable/list_selector_ex</item>

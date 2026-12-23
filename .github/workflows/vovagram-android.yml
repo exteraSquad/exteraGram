@@ -1,0 +1,112 @@
+name: VovaGram Android build
+
+concurrency:
+  group: vovagram-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches:
+      - daungram-material-rework
+  pull_request:
+    branches:
+      - daungram-material-rework
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout with submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Cache Gradle dependencies and build state
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Set up Python 3.11 for Android build plugins
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+
+      - name: Cache Android SDK packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            /usr/local/lib/android/sdk/platforms
+            /usr/local/lib/android/sdk/build-tools
+            /usr/local/lib/android/sdk/ndk
+            /usr/local/lib/android/sdk/cmake
+          key: android-sdk-ubuntu-api37-bt36-ndk29-cmake411-v1
+
+      - name: Cache ExteraGram plugin analyzer
+        uses: actions/cache@v4
+        with:
+          path: Tools/temp/analyzer.zip
+          key: extera-plugin-analyzer-stable-1.4.6.4-arm64-v1
+
+      - name: Download and verify ExteraGram plugin analyzer
+        shell: bash
+        run: |
+          mkdir -p Tools/temp
+          ANALYZER="Tools/temp/analyzer.zip"
+          ANALYZER_URL="https://github.com/exteraSquad/plugins-pysdk-builds/releases/download/sdk-v1.4.6.4-stable-41641758760-1/analyzer.zip"
+          ANALYZER_SHA256="381d981e85858d99475986edf47545eb32472b9b29c86b40b722958efc586088"
+          if [ ! -f "$ANALYZER" ]; then
+            curl --fail --location --retry 3 --retry-all-errors --connect-timeout 20 "$ANALYZER_URL" --output "$ANALYZER"
+          fi
+          echo "$ANALYZER_SHA256  $ANALYZER" | sha256sum --check -
+
+      - name: Install Android build tools
+        run: |
+          sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "ndk;29.0.14206865" "cmake;4.1.1"
+
+      - name: Configure API keys
+        run: |
+          cat > API_KEYS <<'EOF'
+          APP_ID=${{ secrets.TELEGRAM_APP_ID }}
+          APP_HASH=\"${{ secrets.TELEGRAM_APP_HASH }}\"
+          MAPS_V2_API=${{ secrets.MAPS_V2_API }}
+          EOF
+
+      - name: Build VovaGram Full ARM64 Debug APK
+        run: ./gradlew :TMessagesProj:assembleFullArm64Debug --stacktrace
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_HOME }}
+          EXTERA_ANALYZER_DIR: ${{ github.workspace }}/Tools/temp
+
+      - name: Locate generated APK
+        id: locate-apk
+        shell: bash
+        run: |
+          APK_PATH="$(find . -type f -name '*.apk' -not -path './.git/*' | head -n 1)"
+          if [ -z "$APK_PATH" ]; then
+            echo "No APK found anywhere in the workspace."
+            find TMessagesProj/build/outputs -maxdepth 8 -type f -print 2>/dev/null || true
+            exit 1
+          fi
+          echo "Found APK: $APK_PATH"
+          echo "path=$APK_PATH" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: VovaGram-full-arm64-debug
+          path: ${{ steps.locate-apk.outputs.path }}
+          if-no-files-found: error
+          retention-days: 14

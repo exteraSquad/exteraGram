@@ -179,7 +179,7 @@ android {
         debug {
             debuggable false
             jniDebuggable false
-            signingConfig signingConfigs.release
+            signingConfig signingConfigs.debug
             minifyEnabled false
             shrinkResources false
             multiDexEnabled true
@@ -297,7 +297,7 @@ androidComponents {
         def baseVersionCode = android.defaultConfig.versionCode
 
         variant.outputs.each { output ->
-            output.outputFileName.set("exteraGram-${appTypeFlavorName}-${buildTypePrefix}${abi}-${formattedDate}.apk")
+            output.outputFileName.set("VovaGram-${appTypeFlavorName}-${buildTypePrefix}${abi}-${formattedDate}.apk")
             output.versionCode.set(baseVersionCode * (isPmBuild == "true" ? 100 : 10) + abiVersionCode)
         }
     }
@@ -321,6 +321,8 @@ dependencies {
     implementation 'androidx.annotation:annotation-jvm:1.11.0'
 
     implementation 'com.google.android.material:material:1.14.0'
+    implementation 'androidx.compose.material3:material3:1.5.0-beta02'
+    implementation 'androidx.graphics:graphics-shapes:1.1.0'
     implementation 'androidx.palette:palette-ktx:1.1.0'
     implementation 'androidx.dynamicanimation:dynamicanimation-ktx:1.1.0'
     implementation 'androidx.interpolator:interpolator:1.0.0'

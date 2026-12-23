@@ -51,6 +51,8 @@ class SwitchGroup @JvmOverloads constructor(
 
     fun onChanged(runnable: () -> Unit) = apply { onChanged = runnable }
 
+    fun expand() = apply { expanded = true }
+
     fun markNew(alias: String) = apply { children.last().newFeatureAlias = alias }
 
     fun add(

@@ -27,13 +27,15 @@ import com.exteragram.messenger.pillstack.ui.PillStackPreferencesActivity
 import com.exteragram.messenger.preferences.BasePreferencesActivity
 import com.exteragram.messenger.preferences.SwitchGroup
 import com.exteragram.messenger.preferences.appearance.components.AvatarCornersPreviewCell
+import com.exteragram.messenger.preferences.appearance.components.VovaMaterialShapeAdapter
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.exteragram.messenger.preferences.appearance.components.ChatListPreviewCell
-import com.exteragram.messenger.preferences.appearance.components.FabShapeCell
 import com.exteragram.messenger.preferences.appearance.components.FilterTabsPreviewCell
 import com.exteragram.messenger.preferences.utils.SettingsRegistry
 import com.exteragram.messenger.utils.addIf
 import com.exteragram.messenger.utils.folders.FolderCounters
-import com.exteragram.messenger.utils.network.RemoteUtils
+import com.exteragram.messenger.utils.ui.VovaMaterialMotion
+import com.exteragram.messenger.utils.ui.VovaMaterialShapes
 import com.exteragram.messenger.utils.text.LocaleUtils
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.LocaleController
@@ -56,6 +58,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
     }
 
     enum class AppearanceItem {
+        PIXEL_UI_PRESET,
         AVATAR_CORNERS_PREVIEW,
         SINGLE_CORNER_RADIUS,
         CHAT_LIST_PREVIEW,
@@ -94,7 +97,10 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
         NEW_NAVIGATION_BAR_STYLE,
         NEW_FAB_STYLE,
         NEW_PROFILE_ACTIONS_STYLE,
-        NEW_PLAYER_STYLE;
+        NEW_PLAYER_STYLE,
+        AVATAR_MATERIAL_SHAPE,
+        MOTION_SCHEME,
+        FAB_MATERIAL_SHAPE;
 
         val id: Int = ordinal + 1
     }
@@ -109,7 +115,6 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
     private var avatarCornersPreviewCell: AvatarCornersPreviewCell? = null
     private var chatListPreviewCell: ChatListPreviewCell? = null
     private var filterTabsPreviewCell: FilterTabsPreviewCell? = null
-    private var fabShapeCell: FabShapeCell? = null
 
     private var appIconDrawableIcon: AppIcon? = null
     private var appIconDrawableShape = false
@@ -117,6 +122,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
 
     private val md3Styles =
         SwitchGroup(this, AppearanceItem.MD3_STYLES, R.string.MaterialDesign3, linkAlias = "md3Styles").apply {
+            expand()
             onChanged(this@AppearancePreferencesActivity::updateMD3Styles)
             add(AppearanceItem.NEW_LOADING_STYLE, R.string.NewLoadingStyle, ::newLoadingStyle)
             add(AppearanceItem.NEW_SLIDER_STYLE, R.string.NewSliderStyle, ::newSliderStyle)
@@ -163,19 +169,19 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
     }
 
     override fun createView(context: Context): View {
-        avatarCornersPreviewCell = AvatarCornersPreviewCell(context, this, resourceProvider, RemoteUtils.getIntConfigValue(RemoteUtils.PREFERENCES_PREVIEW_STYLE, 0))
+        avatarCornersPreviewCell = AvatarCornersPreviewCell(context, this, resourceProvider, AvatarCornersPreviewCell.Mode.MOCK.ordinal)
         chatListPreviewCell = ChatListPreviewCell(context)
         filterTabsPreviewCell = FilterTabsPreviewCell(context)
-        fabShapeCell = object : FabShapeCell(context) {
-            override fun rebuildFragments() = parentLayout.rebuildFragments(0)
-        }
         return super.createView(context)
     }
 
     override fun getTitle(): String = getString(R.string.Appearance)
 
     override fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
+        items.add(UItem.asHeader(getString(R.string.VovaMaterialAvatarSection)))
         items.add(UItem.asCustom(AppearanceItem.AVATAR_CORNERS_PREVIEW.id, avatarCornersPreviewCell).setLinkAlias("avatarCorners", this))
+        items.add(uButton(AppearanceItem.AVATAR_MATERIAL_SHAPE, getString(R.string.VovaMaterialAvatarShape) + " · Material 3", value = VovaMaterialShapes.selectedShapeDisplayName(), linkAlias = "materialAvatarShape"))
+        items.add(uButton(AppearanceItem.MOTION_SCHEME, getString(R.string.VovaMaterialMotionScheme) + " · Material 3", value = VovaMaterialMotion.currentScheme().name.lowercase().replaceFirstChar { it.uppercase() }, linkAlias = "materialMotionScheme"))
         items.add(uCheck(AppearanceItem.SINGLE_CORNER_RADIUS, getString(R.string.SingleCornerRadius), singleCornerRadius, linkAlias = "singleCornerRadius"))
         items.add(UItem.asShadow(getString(R.string.SingleCornerRadiusInfo)))
 
@@ -213,8 +219,8 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
         items.add(uButton(AppearanceItem.PILL_STACK, getString(R.string.PillStackPills), R.drawable.outline_header_search, subtext = getString(R.string.PillStackPillsInfo), linkAlias = "pillStack"))
         items.add(UItem.asShadow())
 
-        items.add(UItem.asHeader(getString(R.string.Appearance)))
-        items.add(UItem.asCustom(AppearanceItem.FAB_SHAPE.id, fabShapeCell).setLinkAlias("fabShape", this))
+        items.add(UItem.asHeader(getString(R.string.VovaMaterialInterfaceSection)))
+        items.add(uButton(AppearanceItem.FAB_MATERIAL_SHAPE, getString(R.string.VovaMaterialFabShape) + " · Material 3", value = VovaMaterialShapes.selectedFabShapeDisplayName(), linkAlias = "materialFabShape"))
         items.add(uCheck(AppearanceItem.USE_SYSTEM_FONTS, getString(R.string.UseSystemFonts), useSystemFonts, linkAlias = "useSystemFonts"))
         items.add(uCheck(AppearanceItem.USE_SYSTEM_EMOJI, getString(R.string.UseSystemEmoji), SharedConfig.useSystemEmoji, linkAlias = "useSystemEmoji"))
         md3Styles.fill(items)
@@ -242,6 +248,43 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
         if (item.id <= 0 || item.id > AppearanceItem.entries.size) return
         val clickedItem = AppearanceItem.entries[item.id - 1]
         when (clickedItem) {
+            AppearanceItem.FAB_MATERIAL_SHAPE -> {
+                val shapes = VovaMaterialShapes.shapeNames()
+                MaterialAlertDialogBuilder(view.context)
+                    .setTitle(getString(R.string.VovaMaterialFabShape))
+                    .setAdapter(VovaMaterialShapeAdapter(view.context, shapes, VovaMaterialShapes.selectedFabShapeName())) { dialog, index ->
+                        VovaMaterialShapes.setSelectedFabShape(shapes[index])
+                        VovaMaterialMotion.selectionFeedback(view)
+                        parentLayout.rebuildFragments(REBUILD_FLAG_REBUILD_LAST)
+                        dialog.dismiss()
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            }
+            AppearanceItem.MOTION_SCHEME -> {
+                val options = arrayOf(getString(R.string.VovaMaterialExpressive), getString(R.string.VovaMaterialStandard))
+                val selected = if (VovaMaterialMotion.currentScheme() == VovaMaterialMotion.Scheme.EXPRESSIVE) 0 else 1
+                showListDialog(item, options, "Material 3 motion", selected) { index ->
+                    VovaMaterialMotion.setScheme(
+                        if (index == 0) VovaMaterialMotion.Scheme.EXPRESSIVE else VovaMaterialMotion.Scheme.STANDARD
+                    )
+                    VovaMaterialMotion.selectionFeedback(view)
+                    listView.adapter?.update(true)
+                }
+            }
+            AppearanceItem.AVATAR_MATERIAL_SHAPE -> {
+                val shapes = VovaMaterialShapes.shapeNames()
+                MaterialAlertDialogBuilder(view.context)
+                    .setTitle(getString(R.string.VovaMaterialAvatarShape))
+                    .setAdapter(VovaMaterialShapeAdapter(view.context, shapes, VovaMaterialShapes.selectedShapeName())) { dialog, index ->
+                        VovaMaterialShapes.setSelectedShape(shapes[index])
+                        VovaMaterialMotion.selectionFeedback(view)
+                        parentLayout.rebuildFragments(REBUILD_FLAG_REBUILD_LAST)
+                        dialog.dismiss()
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            }
             AppearanceItem.SINGLE_CORNER_RADIUS -> {
                 toggleBooleanSettingAndRefresh(item) { singleCornerRadius = it }
                 parentLayout.rebuildFragments(0)
@@ -366,7 +409,6 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
         listView.invalidateItemDecorations()
         avatarCornersPreviewCell?.invalidate()
         chatListPreviewCell?.invalidate()
-        fabShapeCell?.invalidate()
         filterTabsPreviewCell?.invalidate()
         parentLayout.rebuildFragments(0)
     }

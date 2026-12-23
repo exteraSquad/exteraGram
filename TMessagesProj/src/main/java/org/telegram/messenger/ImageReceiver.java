@@ -8,6 +8,7 @@
 
 package org.telegram.messenger;
 
+import com.exteragram.messenger.utils.ui.VovaMaterialShapes;
 import static org.telegram.messenger.ImageLoader.getHttpUrlExtension;
 
 import android.graphics.Bitmap;
@@ -323,6 +324,8 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
     private boolean forceNotMedia;
     private boolean forceCrossfade;
     private boolean useRoundRadius = true;
+    private boolean useMaterialAvatarShape;
+    private static final int[] MATERIAL_AVATAR_ZERO_RADIUS = new int[4];
     private final int[] roundRadius = new int[4];
     private int[] emptyRoundRadius;
     private boolean isRoundRect = true;
@@ -510,6 +513,8 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                 }
             }
         }
+        useMaterialAvatarShape = true;
+        updateMaterialAvatarShape();
 
     }
 
@@ -570,6 +575,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
     }
 
     public void setImage(ImageLocation mediaLocation, String mediaFilter, ImageLocation imageLocation, String imageFilter, ImageLocation thumbLocation, String thumbFilter, Drawable thumb, long size, String ext, Object parentObject, int cacheType) {
+        useMaterialAvatarShape = false;
         if (allowLoadingOnAttachedOnly && !attachedToWindow) {
             if (setImageBackup == null) {
                 setImageBackup = new SetImageBackup();
@@ -1067,11 +1073,19 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
         return true;
     }
 
+    private void updateMaterialAvatarShape() {
+        if (!useMaterialAvatarShape) return;
+        if (currentImageDrawable != null) updateDrawableRadius(currentImageDrawable);
+        if (currentMediaDrawable != null) updateDrawableRadius(currentMediaDrawable);
+        if (currentThumbDrawable != null) updateDrawableRadius(currentThumbDrawable);
+        if (staticThumbDrawable != null) updateDrawableRadius(staticThumbDrawable);
+    }
+
     private void updateDrawableRadius(Drawable drawable) {
         if (drawable == null) {
             return;
         }
-        int[] r = getRoundRadius(true);
+        int[] r = useMaterialAvatarShape && !VovaMaterialShapes.selectedShapeName().equals("Circle") ? MATERIAL_AVATAR_ZERO_RADIUS : getRoundRadius(true);
         if (drawable instanceof ClipRoundedDrawable) {
             ((ClipRoundedDrawable) drawable).setRadii(r[0], r[1], r[2], r[3]);
         } else if ((hasRoundRadius() || gradientShader != null) && (drawable instanceof BitmapDrawable || drawable instanceof AvatarDrawable)) {
@@ -1094,6 +1108,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
     }
 
     public void clearImage() {
+        useMaterialAvatarShape = false;
         for (int a = 0; a < 4; a++) {
             recycleBitmap(null, a);
         }
@@ -1287,7 +1302,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
             imageW = this.imageW;
             drawRegion = this.drawRegion;
             colorFilter = this.colorFilter;
-            roundRadius = this.roundRadius;
+            roundRadius = useMaterialAvatarShape && !VovaMaterialShapes.selectedShapeName().equals("Circle") ? MATERIAL_AVATAR_ZERO_RADIUS : this.roundRadius;
         }
         if (!useRoundRadius) roundRadius = emptyRoundRadius;
         if (drawable instanceof BitmapDrawable) {
@@ -1880,6 +1895,11 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
     }
 
     public boolean draw(Canvas canvas, BackgroundThreadDrawHolder backgroundThreadDrawHolder) {
+        boolean materialAvatarClip = useMaterialAvatarShape && backgroundThreadDrawHolder == null && !VovaMaterialShapes.selectedShapeName().equals("Circle");
+        if (materialAvatarClip) {
+            canvas.save();
+            canvas.clipPath(VovaMaterialShapes.androidPathForAvatar(imageX, imageY, imageW, imageH));
+        }
         boolean result = false;
         if (gradientBitmap != null && currentImageKey != null) {
             canvas.save();
@@ -2112,6 +2132,9 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
             for (int i = 0; i < decorators.size(); i++) {
                 decorators.get(i).onDraw(canvas, this);
             }
+        }
+        if (materialAvatarClip) {
+            canvas.restore();
         }
         return result;
     }

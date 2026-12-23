@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="AppName">Telegram</string>
-    <string name="AppNameBeta">Telegram Beta</string>
+    <string name="AppName">vovaGram</string>
+    <string name="AppNameBeta">vovaGram Beta</string>
     <string name="LanguageName">English</string>
     <string name="English">English</string>
     <string name="LanguageNameInEnglish">English</string>
@@ -11680,4 +11680,9 @@
     <string name="FpnvConsentSimSlot">SIM Slot</string>
     <string name="FpnvConsentSimSlotValue">SIM %1$d</string>
     <string name="FpnvConsentPhoneNumber">Phone Number</string>
+    <string name="DaunGramPixelPreset">Apply Pixel UI preset</string>\n    <string name="DaunGramPixelPresetInfo">Enables the available Material 3 Expressive styles across the client</string>\n    <string name="VovaMaterialAvatarShape">Avatar shape</string>
+    <string name="VovaMaterialFabShape">FAB shape</string>
+    <string name="VovaMaterialMotionScheme">Motion scheme</string>
+    <string name="VovaMaterialExpressive">Expressive</string>
+    <string name="VovaMaterialStandard">Standard</string>
 </resources>

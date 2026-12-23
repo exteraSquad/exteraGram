@@ -244,6 +244,7 @@ public class ImageUpdater implements NotificationCenter.NotificationCenterDelega
         canSelectVideo = allowVideo;
         this.supportEmojiMarkup = supportEmojiMarkup;
         this.setForType = setForType;
+        useAttachMenu = setForType != FOR_TYPE_USER;
     }
 
     public void setCanSelectVideo(boolean canSelectVideo) {
@@ -718,6 +719,12 @@ public class ImageUpdater implements NotificationCenter.NotificationCenterDelega
     }
 
     public void onRequestPermissionsResultFragment(int requestCode, String[] permissions, int[] grantResults) {
+        if (requestCode == BasePermissionsActivity.REQUEST_CODE_EXTERNAL_STORAGE_FOR_AVATAR) {
+            if (grantResults == null || grantResults.length == 0 || grantResults[0] != PackageManager.PERMISSION_GRANTED) {
+                openSystemPhotoPicker();
+            }
+            return;
+        }
         if (chatAttachAlert != null) {
             if (requestCode == 17) {
                 chatAttachAlert.getPhotoLayout().checkCamera(false);
@@ -752,19 +759,31 @@ public class ImageUpdater implements NotificationCenter.NotificationCenterDelega
 
             @Override
             public void startPhotoSelectActivity() {
-                try {
-                    Intent photoPickerIntent = new Intent(Intent.ACTION_GET_CONTENT);
-                    photoPickerIntent.setType("image/*");
-                    parentFragment.startActivityForResult(photoPickerIntent, 14);
-                } catch (Exception e) {
-                    FileLog.e(e);
-                }
+                openSystemPhotoPicker();
             }
         });
         parentFragment.presentFragment(fragment);
     }
 
+    private void openSystemPhotoPicker() {
+        if (parentFragment == null || parentFragment.getParentActivity() == null) {
+            return;
+        }
+        try {
+            Intent photoPickerIntent = new Intent(Intent.ACTION_GET_CONTENT);
+            photoPickerIntent.setType("image/*");
+            photoPickerIntent.addCategory(Intent.CATEGORY_OPENABLE);
+            photoPickerIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            parentFragment.startActivityForResult(photoPickerIntent, 14);
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+    }
+
     private void startCrop(String path, Uri uri) {
+        if (parentFragment == null || parentFragment.getParentActivity() == null) {
+            return;
+        }
         AndroidUtilities.runOnUIThread(() -> {
             try {
                 LaunchActivity activity = (LaunchActivity) parentFragment.getParentActivity();
@@ -825,29 +844,51 @@ public class ImageUpdater implements NotificationCenter.NotificationCenterDelega
     }
 
     public void onActivityResult(int requestCode, int resultCode, Intent data) {
-        if (resultCode == Activity.RESULT_OK) {
-            if (requestCode == 0 || requestCode == 2) {
-                createChatAttachView();
-                if (chatAttachAlert != null) {
-                    chatAttachAlert.onActivityResultFragment(requestCode, data, currentPicturePath);
-                }
+        if (resultCode != Activity.RESULT_OK) {
+            if (requestCode == 13 || requestCode == 15) {
                 currentPicturePath = null;
-            } else if (requestCode == 13) {
-                parentFragment.getParentActivity().overridePendingTransition(R.anim.alpha_in, R.anim.alpha_out);
+            }
+            return;
+        }
+        if (parentFragment == null) {
+            currentPicturePath = null;
+            return;
+        }
+        if (requestCode == 0 || requestCode == 2) {
+            createChatAttachView();
+            if (chatAttachAlert != null) {
+                chatAttachAlert.onActivityResultFragment(requestCode, data, currentPicturePath);
+            }
+            currentPicturePath = null;
+        } else if (requestCode == 13) {
+            Activity activity = parentFragment.getParentActivity();
+            String photoPath = currentPicturePath;
+            currentPicturePath = null;
+            if (activity != null && photoPath != null && new File(photoPath).exists()) {
+                activity.overridePendingTransition(R.anim.alpha_in, R.anim.alpha_out);
                 PhotoViewer.getInstance().setParentActivity(parentFragment);
-                Pair<Integer, Integer> orientation = AndroidUtilities.getImageOrientation(currentPicturePath);
-                openPhotoForEdit(currentPicturePath, null, orientation, false);
-                AndroidUtilities.addMediaToGallery(currentPicturePath);
-                currentPicturePath = null;
-            } else if (requestCode == 14) {
-                if (data == null || data.getData() == null) {
-                    return;
-                }
+                Pair<Integer, Integer> orientation = AndroidUtilities.getImageOrientation(photoPath);
+                openPhotoForEdit(photoPath, null, orientation, false);
+                AndroidUtilities.addMediaToGallery(photoPath);
+            } else if (data != null && data.getData() != null) {
                 startCrop(null, data.getData());
-            } else if (requestCode == 15) {
-                openPhotoForEdit(currentPicturePath, null, 0, true);
-                AndroidUtilities.addMediaToGallery(currentPicturePath);
-                currentPicturePath = null;
+            } else if (data != null && data.getExtras() != null) {
+                Object thumbnail = data.getExtras().get("data");
+                if (thumbnail instanceof Bitmap) {
+                    processBitmap(false, (Bitmap) thumbnail, null);
+                }
+            }
+        } else if (requestCode == 14) {
+            if (data == null || data.getData() == null) {
+                return;
+            }
+            startCrop(null, data.getData());
+        } else if (requestCode == 15) {
+            String videoPath = currentPicturePath;
+            currentPicturePath = null;
+            if (videoPath != null && new File(videoPath).exists()) {
+                openPhotoForEdit(videoPath, null, 0, true);
+                AndroidUtilities.addMediaToGallery(videoPath);
             }
         }
     }
