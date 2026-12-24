@@ -714,7 +714,16 @@ public final class ExportParser {
         result.out = data.out;
         result.selfId = context.selfPeerId;
         result.peerId = MessageObject.getPeerId(data.peer_id);
-        result.fromId = data.from_id != null ? MessageObject.getPeerId(data.from_id) : result.peerId;
+        long explicitFromId = data.from_id != null ? MessageObject.getPeerId(data.from_id) : 0;
+        boolean hasExplicitFrom = explicitFromId != 0
+                && ((data.flags & TLRPC.MESSAGE_FLAG_HAS_FROM_ID) != 0 || explicitFromId != result.peerId);
+        if (hasExplicitFrom) {
+            result.fromId = explicitFromId;
+        } else if (data.out && !data.post && result.peerId > 0 && result.selfId != 0) {
+            result.fromId = result.selfId;
+        } else {
+            result.fromId = result.peerId;
+        }
         if (data.reply_to instanceof TLRPC.TL_messageReplyHeader header && header.reply_to_msg_id != 0) {
             result.replyToMsgId = header.reply_to_msg_id;
             result.replyToPeerId = header.reply_to_peer_id != null ? MessageObject.getPeerId(header.reply_to_peer_id) : 0;
@@ -736,7 +745,16 @@ public final class ExportParser {
         if (data.fwd_from != null) {
             result.forwardedFromId = data.fwd_from.from_id != null ? MessageObject.getPeerId(data.fwd_from.from_id) : 0;
             result.forwardedFromName = nonNull(data.fwd_from.from_name);
-            result.forwardedDate = data.fwd_from.date;
+            if (result.forwardedFromId == 0 && result.forwardedFromName.isEmpty()) {
+                if (data.fwd_from.saved_from_id != null) {
+                    result.forwardedFromId = MessageObject.getPeerId(data.fwd_from.saved_from_id);
+                } else if (!TextUtils.isEmpty(data.fwd_from.saved_from_name)) {
+                    result.forwardedFromName = data.fwd_from.saved_from_name;
+                } else if (data.fwd_from.saved_out && result.selfId != 0) {
+                    result.forwardedFromId = result.selfId;
+                }
+            }
+            result.forwardedDate = data.fwd_from.date != 0 ? data.fwd_from.date : data.fwd_from.saved_date;
             result.savedFromChatId = data.fwd_from.saved_from_peer != null ? MessageObject.getPeerId(data.fwd_from.saved_from_peer) : 0;
             result.forwarded = result.forwardedFromId != 0 || !result.forwardedFromName.isEmpty();
             result.showForwardedAsOriginal = result.forwarded && result.savedFromChatId != 0;

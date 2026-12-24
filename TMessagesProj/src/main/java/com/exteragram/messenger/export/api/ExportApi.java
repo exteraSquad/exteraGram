@@ -20,6 +20,8 @@ import com.exteragram.messenger.export.output.Result;
 
 import org.telegram.messenger.DispatchQueue;
 import org.telegram.messenger.FileLog;
+import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
@@ -78,6 +80,7 @@ public class ExportApi {
     private static final int MESSAGES_SLICE_LIMIT = 100;
     private static final int TOP_PEER_SLICE_LIMIT = 100;
     private static final int LOCATION_CACHE_SIZE = 100_000;
+    private static final int PEER_CACHE_SIZE = 20_000;
     private static final int MAX_EMOJI_PER_REQUEST = 100;
     private static final int STORIES_SLICE_LIMIT = 100;
     private static final int PROFILE_MUSIC_SLICE_LIMIT = 100;
@@ -209,11 +212,18 @@ public class ExportApi {
             return size() > LOCATION_CACHE_SIZE;
         }
     };
+    private final Map<Long, ExportData.Peer> knownPeers = new LinkedHashMap<>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Long, ExportData.Peer> eldest) {
+            return size() > PEER_CACHE_SIZE;
+        }
+    };
 
     private ExportSettings settings;
     private OutputFile.Stats stats;
     private Long takeoutId;
     private long selfId;
+    private ExportData.Peer selfPeer;
     private boolean cancelled;
 
     private StartProcess startProcess;
@@ -389,6 +399,8 @@ public class ExportApi {
                 for (Object object : vector.objects) {
                     if (object instanceof TLRPC.User user && user.self) {
                         selfId = user.id;
+                        selfPeer = new ExportData.Peer(ExportParser.parseUser(user));
+                        rememberPeer(selfPeer);
                     }
                 }
             }
@@ -551,6 +563,7 @@ public class ExportApi {
             boolean slice = chats instanceof TLRPC.TL_messages_chatsSlice;
             process.fullCount = slice ? chats.count : chats.chats.size();
             process.finished = !slice || chats.chats.isEmpty();
+            rememberPeers(null, chats.chats);
             appendChatsSlice(process, process.info.left, ExportParser.parseLeftChannelsInfo(chats).left, splits.size() - 1);
             if (process.progress != null && !process.progress.run(process.info.left.size())) {
                 return;
@@ -583,6 +596,7 @@ public class ExportApi {
                 return;
             }
             boolean finished = !(dialogs instanceof TLRPC.TL_messages_dialogsSlice) || dialogs.dialogs.isEmpty();
+            rememberPeers(dialogs.users, dialogs.chats);
             ExportData.DialogsInfo info = ExportParser.parseDialogsInfo(dialogs);
             dialogsProcess.processedCount += info.chats.size();
             ExportData.DialogInfo last = info.chats.isEmpty() ? new ExportData.DialogInfo() : info.chats.get(info.chats.size() - 1);
@@ -627,19 +641,30 @@ public class ExportApi {
                         }
                     }
                 }
+                rememberPeers(users, null);
                 appendSinglePeerDialogs(singlePeerDialogsFromUsers(peer, users));
             });
         } else if (peer instanceof TLRPC.TL_inputPeerChat) {
             TLRPC.TL_messages_getChats request = new TLRPC.TL_messages_getChats();
             request.id.add(peer.chat_id);
-            mainRequest(request, response -> appendSinglePeerDialogs(singlePeerDialogsFromChats(peer.chat_id, response)));
+            mainRequest(request, response -> {
+                if (response instanceof TLRPC.messages_Chats chats) {
+                    rememberPeers(null, chats.chats);
+                }
+                appendSinglePeerDialogs(singlePeerDialogsFromChats(peer.chat_id, response));
+            });
         } else if (peer instanceof TLRPC.TL_inputPeerChannel) {
             TLRPC.TL_channels_getChannels request = new TLRPC.TL_channels_getChannels();
             TLRPC.TL_inputChannel channel = new TLRPC.TL_inputChannel();
             channel.channel_id = peer.channel_id;
             channel.access_hash = peer.access_hash;
             request.id.add(channel);
-            mainRequest(request, response -> appendSinglePeerDialogs(singlePeerDialogsFromChats(peer.channel_id, response)));
+            mainRequest(request, response -> {
+                if (response instanceof TLRPC.messages_Chats chats) {
+                    rememberPeers(null, chats.chats);
+                }
+                appendSinglePeerDialogs(singlePeerDialogsFromChats(peer.channel_id, response));
+            });
         } else {
             error("Unexpected peer type in requestSinglePeerDialog.");
         }
@@ -705,6 +730,7 @@ public class ExportApi {
         return mainRequest(request, response -> {
             ExportData.DialogsInfo migrated = new ExportData.DialogsInfo();
             if (response instanceof TLRPC.TL_messages_chatFull full && full.full_chat != null && full.full_chat.migrated_from_chat_id != 0) {
+                rememberPeers(null, full.chats);
                 TLRPC.TL_messages_chats chats = new TLRPC.TL_messages_chats();
                 chats.chats = full.chats;
                 migrated = singlePeerDialogsFromChats(full.full_chat.migrated_from_chat_id, chats);
@@ -1326,10 +1352,143 @@ public class ExportApi {
         if (slice.list.isEmpty()) {
             chatProcess.lastSlice = true;
         }
+        enrichSlicePeers(slice);
         chatProcess.slice = slice;
         chatProcess.fileIndex = 0;
         collectMessagesCustomEmoji(slice);
         resolveCustomEmoji();
+    }
+
+    private void rememberPeer(ExportData.Peer peer) {
+        if (peer != null && peer.id() != 0 && !peer.name().isEmpty()) {
+            knownPeers.put(peer.id(), peer);
+        }
+    }
+
+    private void rememberPeers(Map<Long, ExportData.Peer> peers) {
+        for (ExportData.Peer peer : peers.values()) {
+            rememberPeer(peer);
+        }
+    }
+
+    private void rememberPeers(List<TLRPC.User> users, List<TLRPC.Chat> chats) {
+        rememberPeers(ExportParser.parsePeersLists(users, chats));
+    }
+
+    private void fillMissingPeer(Map<Long, ExportData.Peer> peers, long peerId) {
+        if (peerId == 0 || peers.containsKey(peerId)) {
+            return;
+        }
+        if (peerId == selfId && selfPeer != null) {
+            peers.put(peerId, selfPeer);
+            return;
+        }
+        ExportData.Peer cached = knownPeers.get(peerId);
+        if (cached != null) {
+            peers.put(peerId, cached);
+            return;
+        }
+        MessagesController controller = MessagesController.getInstance(account);
+        if (peerId > 0) {
+            TLRPC.User user = controller.getUser(peerId);
+            if (user != null && !user.deleted) {
+                ExportData.Peer parsed = new ExportData.Peer(ExportParser.parseUser(user));
+                if (!parsed.name().isEmpty()) {
+                    peers.put(peerId, parsed);
+                    rememberPeer(parsed);
+                }
+            }
+        } else {
+            TLRPC.Chat chat = controller.getChat(-peerId);
+            if (chat != null) {
+                ExportData.Peer parsed = new ExportData.Peer(ExportParser.parseChat(chat));
+                if (!parsed.name().isEmpty()) {
+                    peers.put(peerId, parsed);
+                    rememberPeer(parsed);
+                }
+            }
+        }
+    }
+
+    private void fillActionPeers(Map<Long, ExportData.Peer> peers, TLRPC.MessageAction action) {
+        if (action == null) {
+            return;
+        }
+        if (action.users != null) {
+            for (long userId : action.users) {
+                fillMissingPeer(peers, userId);
+            }
+        }
+        if (action.user_id != 0) {
+            fillMissingPeer(peers, action.user_id);
+        }
+        if (action.inviter_id != 0) {
+            fillMissingPeer(peers, action.inviter_id);
+        }
+        if (action instanceof TLRPC.TL_messageActionGeoProximityReached reached) {
+            if (reached.from_id != null) {
+                fillMissingPeer(peers, MessageObject.getPeerId(reached.from_id));
+            }
+            if (reached.to_id != null) {
+                fillMissingPeer(peers, MessageObject.getPeerId(reached.to_id));
+            }
+        } else if (action instanceof TLRPC.TL_messageActionRequestedPeer requested && requested.peers != null) {
+            for (TLRPC.Peer peer : requested.peers) {
+                fillMissingPeer(peers, MessageObject.getPeerId(peer));
+            }
+        } else if (action instanceof TLRPC.TL_messageActionPaymentRefunded refunded && refunded.peer != null) {
+            fillMissingPeer(peers, MessageObject.getPeerId(refunded.peer));
+        } else if (action instanceof TLRPC.TL_messageActionPrizeStars prize && prize.boost_peer != null) {
+            fillMissingPeer(peers, MessageObject.getPeerId(prize.boost_peer));
+        } else if (action instanceof TLRPC.TL_messageActionNewCreatorPending pending) {
+            fillMissingPeer(peers, pending.new_creator_id);
+        } else if (action instanceof TLRPC.TL_messageActionChangeCreator change) {
+            fillMissingPeer(peers, change.new_creator_id);
+        } else if (action instanceof TLRPC.TL_messageActionManagedBotCreated created) {
+            fillMissingPeer(peers, created.bot_id);
+        }
+    }
+
+    private void enrichSlicePeers(ExportData.MessagesSlice slice) {
+        rememberPeers(slice.peers);
+        fillMissingPeer(slice.peers, selfId);
+        if (chatProcess != null && chatProcess.info != null) {
+            fillMissingPeer(slice.peers, chatProcess.info.peerId);
+        }
+        for (ExportData.Message message : slice.list) {
+            fillMissingPeer(slice.peers, message.fromId);
+            fillMissingPeer(slice.peers, message.peerId);
+            fillMissingPeer(slice.peers, message.selfId);
+            fillMissingPeer(slice.peers, message.forwardedFromId);
+            fillMissingPeer(slice.peers, message.savedFromChatId);
+            fillMissingPeer(slice.peers, message.viaBotId);
+            fillMissingPeer(slice.peers, message.replyToPeerId);
+            for (ExportData.Reaction reaction : message.reactions) {
+                for (ExportData.Reaction.Recent recent : reaction.recent) {
+                    fillMissingPeer(slice.peers, recent.peerId());
+                }
+            }
+            Object content = message.media.content;
+            if (content instanceof ExportData.StoryReference story) {
+                fillMissingPeer(slice.peers, story.peerId);
+            } else if (content instanceof ExportData.TodoList todo) {
+                for (ExportData.TodoList.Completion completion : todo.completions.values()) {
+                    fillMissingPeer(slice.peers, completion.peerId());
+                }
+            } else if (content instanceof ExportData.GiveawayStart giveaway) {
+                for (long channelId : giveaway.channels) {
+                    fillMissingPeer(slice.peers, -channelId);
+                }
+            } else if (content instanceof ExportData.GiveawayResults giveaway) {
+                if (giveaway.channel != 0) {
+                    fillMissingPeer(slice.peers, -giveaway.channel);
+                }
+                for (long winner : giveaway.winners) {
+                    fillMissingPeer(slice.peers, winner);
+                }
+            }
+            fillActionPeers(slice.peers, message.action);
+        }
     }
 
     private static long customEmojiId(String data) {
