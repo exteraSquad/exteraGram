@@ -12044,35 +12044,67 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         return createVideoThumbnailAtTime(filePath, time, null, false);
     }
 
-    public static Bitmap createVideoThumbnailAtTime(String filePath, long time, int[] orientation, boolean precise) {
-        Bitmap bitmap = null;
-        if (precise) {
-            AnimatedFileDrawable fileDrawable = new AnimatedFileDrawable(new File(filePath), true, 0, 0, null, null, null, 0, 0, true, null);
-            bitmap = fileDrawable.getFrameAtTime(time, precise);
+    private static Bitmap createVideoThumbnailWithDecoder(String filePath, long timeMs, int[] orientation, boolean applyOrientation) {
+        if (TextUtils.isEmpty(filePath)) {
+            return null;
+        }
+        AnimatedFileDrawable fileDrawable = null;
+        try {
+            fileDrawable = new AnimatedFileDrawable(new File(filePath), true, 0, 0, null, null, null, 0, 0, true, null);
+            Bitmap bitmap = fileDrawable.getFrameAtTime(Math.max(0L, timeMs), true);
+            int rot = fileDrawable.getOrientation();
             if (orientation != null) {
-                orientation[0] = fileDrawable.getOrientation();
+                orientation[0] = rot;
+            } else if (applyOrientation && bitmap != null && rot != 0) {
+                Matrix matrix = new Matrix();
+                matrix.postRotate(rot);
+                Bitmap rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight(), matrix, true);
+                if (rotated != bitmap) {
+                    bitmap.recycle();
+                }
+                bitmap = rotated;
             }
-            fileDrawable.recycle();
+            return bitmap;
+        } catch (Throwable ignore) {
+            return null;
+        } finally {
+            if (fileDrawable != null) {
+                fileDrawable.recycle();
+            }
+        }
+    }
+
+    public static Bitmap createVideoThumbnailAtTime(String filePath, long time, int[] orientation, boolean precise) {
+        if (TextUtils.isEmpty(filePath)) {
+            return null;
+        }
+        if (precise) {
+            Bitmap bitmap = createVideoThumbnailWithDecoder(filePath, time, orientation, false);
+            if (bitmap != null) {
+                return bitmap;
+            }
+        }
+        Bitmap bitmap = null;
+        long timeUs = precise ? Math.max(0L, time * 1000L) : Math.max(0L, time);
+        MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+        try {
+            retriever.setDataSource(filePath);
+            bitmap = retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_NEXT_SYNC);
             if (bitmap == null) {
-                return createVideoThumbnailAtTime(filePath, time, orientation, false);
+                bitmap = retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST);
             }
-        } else {
-            MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+            if (bitmap != null && orientation != null) {
+                orientation[0] = 0;
+            }
+        } catch (Exception ignore) {
+        } finally {
             try {
-                retriever.setDataSource(filePath);
-                bitmap = retriever.getFrameAtTime(time, MediaMetadataRetriever.OPTION_NEXT_SYNC);
-                if (bitmap == null) {
-                    bitmap = retriever.getFrameAtTime(time, MediaMetadataRetriever.OPTION_CLOSEST);
-                }
-            } catch (Exception ignore) {
-                // Assume this is a corrupt video file.
-            } finally {
-                try {
-                    retriever.release();
-                } catch (Throwable ex) {
-                    // Ignore failures while cleaning up.
-                }
+                retriever.release();
+            } catch (Throwable ex) {
             }
+        }
+        if (bitmap == null && !precise) {
+            bitmap = createVideoThumbnailWithDecoder(filePath, timeUs / 1000L, orientation, orientation == null);
         }
         return bitmap;
     }
