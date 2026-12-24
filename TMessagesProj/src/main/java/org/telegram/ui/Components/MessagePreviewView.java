@@ -399,6 +399,9 @@ public class MessagePreviewView extends FrameLayout {
 
                         canvas.save();
                         canvas.scale(cell.getScaleX(), cell.getScaleY(), cell.getPivotX(), cell.getPivotY());
+                        if (cell.getMessageObject() != null) {
+                            cell.setupTextColors();
+                        }
                         cell.drawContent(canvas, true);
                         cell.layoutTextXY(true);
                         cell.drawMessageText(canvas);

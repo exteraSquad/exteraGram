@@ -92,7 +92,7 @@ public class MessagePreviewParams {
                     selectedIds.add(selectionKey);
                 }
 
-                MessageObject previewMessage = toPreviewMessage(messageObject, out, type);
+                MessageObject previewMessage = toPreviewMessage(messageObject, out, type, newDialogId);
                 previewSelectionKeys.put(previewMessage, selectionKey);
                 if (!hasSpoilers) {
                     for (TLRPC.MessageEntity e : previewMessage.messageOwner.entities) {
@@ -102,7 +102,6 @@ public class MessagePreviewParams {
                         }
                     }
                 }
-                previewMessage.messageOwner.dialog_id = newDialogId;
                 if (previewMessage.getGroupId() != 0) {
                     MessageObject.GroupedMessages groupedMessages = groupedMessagesMap.get(previewMessage.getGroupId(), null);
                     if (groupedMessages == null) {
@@ -494,8 +493,9 @@ public class MessagePreviewParams {
         return forwardMessages.getSelectedCount();
     }
 
-    private MessageObject toPreviewMessage(MessageObject messageObject, Boolean out, final int msgtype) {
+    private MessageObject toPreviewMessage(MessageObject messageObject, Boolean out, final int msgtype, long newDialogId) {
         TLRPC.Message message = new TLRPC.TL_message();
+        message.dialog_id = newDialogId;
         if (msgtype != 1) {
             message.date = ConnectionsManager.getInstance(messageObject.currentAccount).getCurrentTime();
         } else {
@@ -570,24 +570,42 @@ public class MessagePreviewParams {
             }
         }
 
-        MessageObject previewMessage = new MessageObject(messageObject.currentAccount, message, true, false) {
-            @Override
-            public void generateLayout(TLRPC.User fromUser) {
-                super.generateLayout(fromUser);
-                if (msgtype == 2) {
-                    checkCurrentLink(this);
+        MessageObject previewMessage;
+        if (msgtype == 0) {
+            previewMessage = new MessageObject(messageObject.currentAccount, message, true, false) {
+                @Override
+                public boolean isOutOwner() {
+                    return true;
                 }
-            }
 
-            @Override
-            public boolean needDrawForwarded() {
-                if (hideForwardSendersName) {
-                    return false;
+                @Override
+                public boolean needDrawForwarded() {
+                    if (hideForwardSendersName) {
+                        return false;
+                    }
+                    return super.needDrawForwarded();
                 }
-                return super.needDrawForwarded();
-            }
-        };
-        previewMessage.previewForward = msgtype == 0;
+            };
+            previewMessage.previewForward = true;
+        } else {
+            previewMessage = new MessageObject(messageObject.currentAccount, message, true, false) {
+                @Override
+                public void generateLayout(TLRPC.User fromUser) {
+                    super.generateLayout(fromUser);
+                    if (msgtype == 2) {
+                        checkCurrentLink(this);
+                    }
+                }
+
+                @Override
+                public boolean needDrawForwarded() {
+                    if (hideForwardSendersName) {
+                        return false;
+                    }
+                    return super.needDrawForwarded();
+                }
+            };
+        }
 //        previewMessage.forceAvatar = msgtype == 1 && !message.out;
         previewMessage.preview = true;
         return previewMessage;
