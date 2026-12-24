@@ -21,7 +21,9 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.PorterDuff;
 import android.graphics.RectF;
+import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
@@ -44,6 +46,7 @@ import com.exteragram.messenger.feed.FeedTranslationHelper;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -64,12 +67,14 @@ import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.INavigationLayout;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.ChatActivityContainer;
 import org.telegram.ui.LaunchActivity;
 import org.telegram.ui.MainTabsActivity;
 import org.telegram.ui.MainTabsActivityController;
 import org.telegram.ui.NewsActivity;
+import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.AnimatedTextView;
 import org.telegram.ui.Components.Bulletin;
 import org.telegram.ui.Components.BulletinFactory;
@@ -120,6 +125,7 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
     private GiftMarketMorphMenu modeMenu;
     private AnimatedTextView titleOverlay;
     private Runnable titleOverlayEnd;
+    private Drawable modeArrowDrawable;
     private ValueAnimator headerButtonsAnimator;
     private Boolean titleRecommendations;
     private final int[] backdropLocation = new int[2];
@@ -267,6 +273,7 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
             titleOverlay = null;
         }
         titleRecommendations = null;
+        modeArrowDrawable = null;
         if (chatContainer != null && chatContainer.chatActivity != null) {
             if (!hasMainTabs && embeddedChatCreated) {
                 chatContainer.chatActivity.saveFeedScrollPosition();
@@ -689,9 +696,7 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
         otherItem = menu.getItem(feed_other);
         translateItem = menu.getItem(feed_translate);
         updateHeaderButtons(false);
-        if (hasMainTabs) {
-            applyMainTabsHeaderLayout();
-        }
+        updateHeaderAvatarLayout();
         ActionBar.ActionBarMenuOnItemClick chatClickListener = chatActionBar.getActionBarMenuOnItemClick();
         chatActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
@@ -751,6 +756,7 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
                 && translateController.isTranslateDialogHidden(FeedTranslationHelper.FEED_DIALOG_ID)
                 && translateController.isDialogTranslatable(FeedTranslationHelper.FEED_DIALOG_ID);
         translateItem.setVisibility(visible ? View.VISIBLE : View.GONE);
+        updateHeaderAvatarLayout();
     }
 
     private void applyFloatingWindowLayout() {
@@ -772,7 +778,25 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
         }
     }
 
-    private void applyMainTabsHeaderLayout() {
+    private int getVisibleHeaderButtonCount() {
+        if (searchOpen) {
+            return 0;
+        }
+        boolean recommendations = FeedController.getInstance(currentAccount).isRecommendationsMode();
+        int count = recommendations
+                ? (searchItem != null ? 1 : 0) + (otherItem != null ? 1 : 0)
+                : (markReadItem != null ? 1 : 0) + (settingsItem != null ? 1 : 0);
+        if (translateItem != null) {
+            TranslateController translateController = MessagesController.getInstance(currentAccount).getTranslateController();
+            if (translateController.isTranslateDialogHidden(FeedTranslationHelper.FEED_DIALOG_ID)
+                    && translateController.isDialogTranslatable(FeedTranslationHelper.FEED_DIALOG_ID)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private void updateHeaderAvatarLayout() {
         if (chatContainer == null || chatContainer.chatActivity == null || chatContainer.chatActivity.avatarContainer == null) {
             return;
         }
@@ -780,9 +804,23 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
         if (!(layoutParams instanceof ViewGroup.MarginLayoutParams marginLayoutParams)) {
             return;
         }
-        int leftMargin = dp(ExteraConfig.getNewChatHeaderStyle() ? 12 : 0) + headerAvatarShift;
-        if (marginLayoutParams.leftMargin != leftMargin) {
-            marginLayoutParams.leftMargin = leftMargin;
+        boolean changed = false;
+        if (hasMainTabs) {
+            int leftMargin = dp(ExteraConfig.getNewChatHeaderStyle() ? 12 : 0) + headerAvatarShift;
+            if (marginLayoutParams.leftMargin != leftMargin) {
+                marginLayoutParams.leftMargin = leftMargin;
+                changed = true;
+            }
+        }
+        int visibleButtons = getVisibleHeaderButtonCount();
+        if (visibleButtons > 0) {
+            int rightMargin = dp(52 + (visibleButtons - 1) * 40);
+            if (marginLayoutParams.rightMargin != rightMargin) {
+                marginLayoutParams.rightMargin = rightMargin;
+                changed = true;
+            }
+        }
+        if (changed) {
             chatContainer.chatActivity.avatarContainer.setLayoutParams(marginLayoutParams);
         }
     }
@@ -844,7 +882,7 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
         }
         if (shift != headerAvatarShift) {
             headerAvatarShift = shift;
-            applyMainTabsHeaderLayout();
+            updateHeaderAvatarLayout();
         }
     }
 
@@ -1115,8 +1153,8 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
     }
 
     private void updateModeUi(boolean animated) {
-        setupChatTitle(animated);
         updateHeaderButtons(animated);
+        setupChatTitle(animated);
         ChatSearchTabs host = chatContainer != null && chatContainer.chatActivity != null ? chatContainer.chatActivity.hashtagSearchTabs : null;
         if (host != null && categoryTabs != null && host.isShown() != shouldShowCategoryTabs()) {
             host.show(shouldShowCategoryTabs());
@@ -1137,6 +1175,7 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
                 && translateController.isTranslateDialogHidden(FeedTranslationHelper.FEED_DIALOG_ID)
                 && translateController.isDialogTranslatable(FeedTranslationHelper.FEED_DIALOG_ID);
         collectHeaderButton(translateItem, showTranslate, hide, show);
+        updateHeaderAvatarLayout();
         if (headerButtonsAnimator != null) {
             ValueAnimator animator = headerButtonsAnimator;
             headerButtonsAnimator = null;
@@ -1385,15 +1424,9 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
         boolean titleChanged = titleRecommendations == null || titleRecommendations != recommendations;
         titleRecommendations = recommendations;
         CharSequence title = LocaleController.getString(recommendations ? R.string.FeedRecommendations : R.string.Feed);
-        if (recommendations || FeedRecommendations.getInstance(currentAccount).isAvailable()) {
-            SpannableStringBuilder text = new SpannableStringBuilder(title).append(" \uFFFC");
-            ColoredImageSpan arrow = new ColoredImageSpan(getContext(), R.drawable.news_menu_arrow, ColoredImageSpan.ALIGN_CENTER);
-            arrow.setSize(dp(18));
-            text.setSpan(arrow, text.length() - 1, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            title = text;
-        }
+        boolean showArrow = recommendations || FeedRecommendations.getInstance(currentAccount).isAvailable();
         if (titleChanged || titleOverlayEnd == null) {
-            setHeaderTitle(title, animated && titleChanged);
+            setHeaderTitle(title, showArrow, animated && titleChanged);
         }
         chatContainer.chatActivity.avatarContainer.setFeedAvatar();
         chatContainer.chatActivity.avatarContainer.setOnClickListener(v -> showModeMenu());
@@ -1402,7 +1435,32 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
         updateFeedTranslateActionBarItem();
     }
 
-    private void setHeaderTitle(CharSequence title, boolean animated) {
+    private CharSequence buildOverlayTitle(CharSequence title) {
+        SpannableStringBuilder text = new SpannableStringBuilder(title).append(" \uFFFC");
+        ColoredImageSpan arrow = new ColoredImageSpan(getContext(), R.drawable.news_menu_arrow, ColoredImageSpan.ALIGN_CENTER);
+        arrow.setSize(dp(18));
+        text.setSpan(arrow, text.length() - 1, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return text;
+    }
+
+    private Drawable getModeArrowDrawable(SimpleTextView titleView) {
+        if (modeArrowDrawable == null) {
+            Context context = getContext();
+            if (context == null) {
+                return null;
+            }
+            Drawable raw = ContextCompat.getDrawable(context, R.drawable.news_menu_arrow);
+            if (raw == null) {
+                return null;
+            }
+            Drawable arrow = raw.mutate();
+            ThemeBind.drawableColorFilter(titleView, arrow, Theme.key_actionBarDefaultTitle, chatContainer.chatActivity.getResourceProvider(), PorterDuff.Mode.SRC_IN);
+            modeArrowDrawable = new AnimatedEmojiDrawable.WrapSizeDrawable(arrow, dp(18), dp(18));
+        }
+        return modeArrowDrawable;
+    }
+
+    private void setHeaderTitle(CharSequence title, boolean showArrow, boolean animated) {
         ChatAvatarContainer avatarContainer = chatContainer.chatActivity.avatarContainer;
         SimpleTextView titleView = avatarContainer.getTitleTextView();
         if (titleOverlayEnd != null) {
@@ -1412,6 +1470,7 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
         if (!animated || !(fragmentView instanceof FrameLayout) || titleView.getWidth() <= 0) {
             hideTitleOverlay(titleView);
             avatarContainer.setTitle(title);
+            titleView.setRightDrawable(showArrow ? getModeArrowDrawable(titleView) : null);
             return;
         }
         if (titleOverlay == null) {
@@ -1436,12 +1495,14 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
             fragmentView.getLocationInWindow(rootLocation);
             titleOverlay.setTranslationX(backdropLocation[0] - rootLocation[0]);
             titleOverlay.setTranslationY(backdropLocation[1] - rootLocation[1]);
-            titleOverlay.setText(titleView.getText(), false);
+            CharSequence prevTitle = titleView.getText();
+            titleOverlay.setText(showArrow ? buildOverlayTitle(prevTitle) : prevTitle, false);
             titleOverlay.setVisibility(View.VISIBLE);
             titleView.setAlpha(0f);
         }
-        titleOverlay.setText(title, true);
+        titleOverlay.setText(showArrow ? buildOverlayTitle(title) : title, true);
         avatarContainer.setTitle(title);
+        titleView.setRightDrawable(showArrow ? getModeArrowDrawable(titleView) : null);
         titleOverlayEnd = () -> {
             titleOverlayEnd = null;
             hideTitleOverlay(titleView);
