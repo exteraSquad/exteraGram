@@ -21,6 +21,7 @@ import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.dynamicanimation.animation.SpringForce;
 
 import com.exteragram.messenger.utils.AppUtils;
+import com.exteragram.messenger.utils.ui.MonetUtils;
 import com.exteragram.messenger.utils.ui.predictiveback.PredictiveBackAnimationHelper;
 import com.exteragram.messenger.utils.ui.predictiveback.PredictiveBackHandler;
 
@@ -152,6 +153,9 @@ public abstract class RightSlidingDialogContainer extends FrameLayout {
             oldFragment.onFragmentDestroy();
             removeView(oldFragment.getFragmentView());
             removeView(oldFragment.getActionBar());
+            if (oldFragment instanceof BaseFragmentWithFullscreen) {
+                removeView(((BaseFragmentWithFullscreen) oldFragment).getFullscreenView());
+            }
             notificationsLocker.unlock();
             return;
         }
@@ -185,6 +189,9 @@ public abstract class RightSlidingDialogContainer extends FrameLayout {
             oldFragment.onFragmentDestroy();
             removeView(oldFragment.getFragmentView());
             removeView(oldFragment.getActionBar());
+            if (oldFragment instanceof BaseFragmentWithFullscreen) {
+                removeView(((BaseFragmentWithFullscreen) oldFragment).getFullscreenView());
+            }
             notificationsLocker.unlock();
         });
         replaceAnimation.start();
@@ -243,6 +250,10 @@ public abstract class RightSlidingDialogContainer extends FrameLayout {
             LayoutParams layoutParams = (LayoutParams) currentFragmentView.getLayoutParams();
             layoutParams.leftMargin = AndroidUtilities.dp(getRightPaddingSize());
             layoutParams.topMargin = ActionBar.getCurrentActionBarHeight() + stausBarHeight + fragmentViewPadding;
+        }
+        if (currentFragmentFullscreenView != null) {
+            LayoutParams layoutParams = (LayoutParams) currentFragmentFullscreenView.getLayoutParams();
+            layoutParams.topMargin = ActionBar.getCurrentActionBarHeight() + stausBarHeight;
         }
         if (currentActionBarView != null) {
             LayoutParams layoutParams = (LayoutParams) currentActionBarView.getLayoutParams();
@@ -610,7 +621,8 @@ public abstract class RightSlidingDialogContainer extends FrameLayout {
             if (actionModePaint == null) {
                 actionModePaint = new Paint();
             }
-            actionModePaint.setColor(Theme.getColor(Theme.key_actionBarActionModeDefault));
+            final boolean isActionMode = currentActionBarView.getActionMode() != null && currentActionBarView.getActionMode().getAlpha() > 0;
+            actionModePaint.setColor(Theme.getColor(isActionMode ? Theme.key_actionBarActionModeDefault : MonetUtils.dialogsBackgroundKey()));
             if (alpha == 1) {
                 canvas.save();
             } else {

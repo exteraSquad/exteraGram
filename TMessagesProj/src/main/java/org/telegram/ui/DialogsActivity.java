@@ -7684,13 +7684,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 && !rightSlidingDialogContainer.hasFragment()
                 && (getLastStoryViewer() == null || !getLastStoryViewer().attachedToParent())
                 && (actionBar == null || !actionBar.isSearchFieldVisible())
+                && !animatorSearchVisible.getValue()
                 && onBackPressed(false);
     }
 
     @Override
     public PredictiveBackHandler getPredictiveBackHandler() {
         final PredictiveBackHandler handler = super.getPredictiveBackHandler();
-        if (handler != null || hasShownSheet() || actionBar != null && actionBar.isSearchFieldVisible() || rightSlidingDialogContainer == null || !rightSlidingDialogContainer.canCloseByPredictiveBack()
+        if (handler != null || hasShownSheet() || actionBar != null && actionBar.isSearchFieldVisible() || animatorSearchVisible.getValue() || rightSlidingDialogContainer == null || !rightSlidingDialogContainer.canCloseByPredictiveBack()
                 || !rightSlidingDialogContainer.getFragment().onBackPressed(false)) {
             return handler;
         }
@@ -7705,26 +7706,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
         if (hasShownSheet()) {
             if (invoked) closeSheet();
-            return false;
-        } else if (rightSlidingDialogContainer.hasFragment() && rightSlidingDialogContainer.getFragment().onBackPressed(invoked)) {
-            if (invoked) {
-                rightSlidingDialogContainer.finishPreview();
-                if (searchViewPager != null) {
-                    searchViewPager.updateTabs();
-                }
-            }
-            return false;
-        } else if (filterOptions != null) {
-            if (invoked) {
-                filterOptions.dismiss();
-                filterOptions = null;
-            }
-            return false;
-        } else if (filterTabsView != null && filterTabsView.isEditing()) {
-            if (invoked) {
-                filterTabsView.setIsEditing(false);
-                showDoneItem(false);
-            }
             return false;
         } else if (actionBar != null && actionBar.isActionModeShowed()) {
             if (invoked) {
@@ -7743,6 +7724,28 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     fragmentSearchFieldWatcher.toggleSearch(false);
                     fragmentSearchField.editText.clearFocus();
                 }
+            }
+            return false;
+        } else if (rightSlidingDialogContainer.hasFragment()) {
+            if (rightSlidingDialogContainer.getFragment().onBackPressed(invoked)) {
+                if (invoked) {
+                    rightSlidingDialogContainer.finishPreview();
+                    if (searchViewPager != null) {
+                        searchViewPager.updateTabs();
+                    }
+                }
+            }
+            return false;
+        } else if (filterOptions != null) {
+            if (invoked) {
+                filterOptions.dismiss();
+                filterOptions = null;
+            }
+            return false;
+        } else if (filterTabsView != null && filterTabsView.isEditing()) {
+            if (invoked) {
+                filterTabsView.setIsEditing(false);
+                showDoneItem(false);
             }
             return false;
         } else if (filterTabsView != null && filterTabsView.getVisibility() == View.VISIBLE && !tabsAnimationInProgress && !filterTabsView.isAnimatingIndicator() && !startedTracking && !filterTabsView.isFirstTabSelected()) {
@@ -14559,7 +14562,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void checkUi_mainTabsVisible() {
-        final boolean mainTabsVisible = BottomNavigationBar.visible() && !searching && !isMainTabsHiddenByScroll() && !isParentPreviewActive() && (blurredView == null || blurredView.getBackground() == null || blurredView.getVisibility() == View.GONE);
+        final boolean rightSearching = rightSlidingDialogContainer != null && rightSlidingDialogContainer.getFragment() instanceof TopicsFragment && ((TopicsFragment) rightSlidingDialogContainer.getFragment()).isSearching();
+        final boolean mainTabsVisible = BottomNavigationBar.visible() && !searching && !rightSearching && !isMainTabsHiddenByScroll() && !isParentPreviewActive() && (blurredView == null || blurredView.getBackground() == null || blurredView.getVisibility() == View.GONE);
         final boolean mainTabsVisibilityChanged = animatorBottomTabsOffset.getValue() != mainTabsVisible;
         animatorBottomTabsOffset.setValue(mainTabsVisible, true);
         if (mainTabsVisibilityChanged && BottomNavigationBar.floating()) {

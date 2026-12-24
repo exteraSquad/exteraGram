@@ -812,45 +812,38 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
         ActionBarMenu menu = actionBar.createMenu();
         menu.setTranslationX(-dp(5));
 
-        if (parentDialogsActivity != null) {
-            searchItem = menu.addItem(0, R.drawable.outline_header_search);
-            searchItem.setOnClickListener(e -> {
-                openParentSearch();
-            });
-        } else {
-            searchItem = menu.addItem(0, R.drawable.outline_header_search);
-            searchItem.setIsSearchField(true).setActionBarMenuItemSearchListener(new ActionBarMenuItem.ActionBarMenuItemSearchListener() {
-                @Override
-                public void onSearchExpand() {
-                    animateToSearchView(true);
-                    searchContainer.setSearchString("");
-                    searchContainer.setAlpha(0);
-                    searchContainer.emptyView.showProgress(true, false);
-                }
+        searchItem = menu.addItem(0, R.drawable.outline_header_search);
+        searchItem.setIsSearchField(true).setActionBarMenuItemSearchListener(new ActionBarMenuItem.ActionBarMenuItemSearchListener() {
+            @Override
+            public void onSearchExpand() {
+                animateToSearchView(true);
+                searchContainer.setSearchString("");
+                searchContainer.setAlpha(0);
+                searchContainer.emptyView.showProgress(true, false);
+            }
 
-                @Override
-                public void onSearchCollapse() {
-                    animateToSearchView(false);
-                }
+            @Override
+            public void onSearchCollapse() {
+                animateToSearchView(false);
+            }
 
-                @Override
-                public void onTextChanged(EditText editText) {
-                    String text = editText.getText().toString();
-                    searchContainer.setSearchString(text);
-                }
+            @Override
+            public void onTextChanged(EditText editText) {
+                String text = editText.getText().toString();
+                searchContainer.setSearchString(text);
+            }
 
-                @Override
-                public void onSearchFilterCleared(FiltersView.MediaFilterData filterData) {
+            @Override
+            public void onSearchFilterCleared(FiltersView.MediaFilterData filterData) {
 
-                }
-            });
-            searchItem.setSearchPaddingStart(56);
-            searchItem.setSearchFieldHint(getString(R.string.Search));
-            EditTextBoldCursor editText = searchItem.getSearchField();
-            ThemeBind.textColor(editText, Theme.key_windowBackgroundWhiteBlackText, getResourceProvider());
-            ThemeBind.hintTextColor(editText, Theme.key_player_time, getResourceProvider());
-            ThemeBind.cursorColor(editText, Theme.key_chat_messagePanelCursor, getResourceProvider());
-        }
+            }
+        });
+        searchItem.setSearchPaddingStart(56);
+        searchItem.setSearchFieldHint(getString(R.string.Search));
+        EditTextBoldCursor editText = searchItem.getSearchField();
+        ThemeBind.textColor(editText, Theme.key_windowBackgroundWhiteBlackText, getResourceProvider());
+        ThemeBind.hintTextColor(editText, Theme.key_player_time, getResourceProvider());
+        ThemeBind.cursorColor(editText, Theme.key_chat_messagePanelCursor, getResourceProvider());
         other = menu.addItem(0, R.drawable.ic_ab_other, themeDelegate);
         other.setContentDescription(getString(R.string.AccDescrMoreOptions));
         other.addSubItem(toggle_id, R.drawable.msg_discussion, getString(R.string.TopicViewAsMessages));
@@ -1551,10 +1544,8 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
         presentFragment(chatActivity);
     }
 
-    private void openParentSearch() {
-        if (parentDialogsActivity != null && parentDialogsActivity.searchItem != null) {
-            parentDialogsActivity.searchItem.performClick();
-        }
+    public boolean isSearching() {
+        return searching;
     }
 
     @Override
@@ -2115,16 +2106,25 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
             }
             fullscreenView.addView(searchTabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 44));
         }
+        if (showSearch) {
+            searchTabsView.setVisibility(View.VISIBLE);
+        }
         searchAnimator = ValueAnimator.ofFloat(searchAnimationProgress, showSearch ? 1f : 0);
         AndroidUtilities.updateViewVisibilityAnimated(searchContainer, false, 1f, true);
-        if (parentDialogsActivity != null && parentDialogsActivity.rightSlidingDialogContainer != null) {
-            parentDialogsActivity.rightSlidingDialogContainer.enabled = !showSearch;
+        if (parentDialogsActivity != null) {
+            if (parentDialogsActivity.rightSlidingDialogContainer != null) {
+                parentDialogsActivity.rightSlidingDialogContainer.enabled = !showSearch;
+            }
+            parentDialogsActivity.updateMainTabsVisibility();
+        }
+        if (inPreviewMode) {
+            actionBar.setInterceptTouches(showSearch);
         }
         animateSearchWithScale = !showSearch && searchContainer.getVisibility() == View.VISIBLE && searchContainer.getAlpha() == 1f;
         searchAnimator.addUpdateListener(animation -> updateSearchProgress((Float) animation.getAnimatedValue()));
         searchContainer.setVisibility(View.VISIBLE);
         if (!showSearch) {
-            other.setVisibility(View.VISIBLE);
+            other.setVisibility(openedForSelect ? View.GONE : View.VISIBLE);
         } else {
             AndroidUtilities.requestAdjustResize(getParentActivity(), classGuid);
             updateCreateTopicButton(false);
@@ -2140,6 +2140,9 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
                 } else {
                     AndroidUtilities.setAdjustResizeToNothing(getParentActivity(), classGuid);
                     searchContainer.setVisibility(View.GONE);
+                    if (searchTabsView != null) {
+                        searchTabsView.setVisibility(View.GONE);
+                    }
                     updateCreateTopicButton(true);
                 }
             }
@@ -2712,7 +2715,7 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
         }
         checkUi_listViewPadding();
 
-        other.setVisibility(openedForSelect ? View.GONE : View.VISIBLE);
+        other.setVisibility(openedForSelect || searching ? View.GONE : View.VISIBLE);
         addMemberSubMenu.setVisibility(ChatObject.canAddUsers(chatLocal) ? View.VISIBLE : View.GONE);
         boostGroupSubmenu.setVisibility(ChatObject.isBoostSupported(chatLocal) && (getUserConfig().isPremium() || ChatObject.isBoosted(chatFull) || ChatObject.hasAdminRights(chatLocal)) ? View.VISIBLE : View.GONE);
         deleteChatSubmenu.setVisibility(chatLocal != null && !chatLocal.creator && !ChatObject.isNotInChat(chatLocal) ? View.VISIBLE : View.GONE);
