@@ -52,6 +52,12 @@ public final class PlayerColors {
     private static final float SETTINGS_MIN_TONE_DELTA = 5f;
     private static final float SETTINGS_SWITCH_TRACK_TONE_LIGHT = 78f;
     private static final double SETTINGS_SWITCH_TRACK_CHROMA = 12.0;
+    private static final float UNDO_BG_TONE_DARK = 22f;
+    private static final float UNDO_BG_TONE_LIGHT = 20f;
+    private static final double UNDO_BG_CHROMA_DARK = 8.0;
+    private static final double UNDO_BG_CHROMA_LIGHT = 6.0;
+    private static final float UNDO_INFO_TONE_LIGHT = 95f;
+    private static final double UNDO_INFO_CHROMA = 4.0;
 
     public int background;
     public int surfaceContainer;
@@ -333,6 +339,9 @@ public final class PlayerColors {
         overrides.put(Theme.key_dialog_inlineProgress, accent);
         overrides.put(Theme.key_dialog_inlineProgressBackground, surfaceContainer);
         overrides.put(Theme.key_windowBackgroundWhiteBlueText, accent);
+        overrides.put(Theme.key_undo_background, withTone(accent, dark ? UNDO_BG_TONE_DARK : UNDO_BG_TONE_LIGHT, dark ? UNDO_BG_CHROMA_DARK : UNDO_BG_CHROMA_LIGHT));
+        overrides.put(Theme.key_undo_infoColor, dark ? text : withTone(accent, UNDO_INFO_TONE_LIGHT, UNDO_INFO_CHROMA));
+        overrides.put(Theme.key_undo_cancelColor, dark ? accent : MaterialColors.getColorRoles(accent, false).getAccent());
         final int error = withTone(ERROR_SEED, dark ? ERROR_TONE_DARK : ERROR_TONE_LIGHT, ERROR_MAX_CHROMA);
         overrides.put(Theme.key_text_RedRegular, error);
         overrides.put(Theme.key_text_RedBold, error);
