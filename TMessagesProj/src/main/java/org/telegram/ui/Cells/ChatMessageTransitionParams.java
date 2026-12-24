@@ -970,6 +970,10 @@ public class ChatMessageTransitionParams {
         moveCaption = false;
         animateDrawingTimeAlpha = false;
         transitionBotButtons.clear();
+        if (animateButton && cell.radialProgress != null) {
+            int buttonSize = cell.documentAttachType == ChatMessageCell.DOCUMENT_ATTACH_TYPE_DOCUMENT && cell.drawPhotoImage ? dp(48) : dp(44);
+            cell.radialProgress.setProgressRect(cell.buttonX, cell.buttonY, cell.buttonX + buttonSize, cell.buttonY + buttonSize);
+        }
         animateButton = false;
         animateBotButtonsChanged = false;
         animateWidthForButton = false;

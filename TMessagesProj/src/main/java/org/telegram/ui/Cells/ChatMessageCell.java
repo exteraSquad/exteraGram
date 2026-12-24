@@ -13954,7 +13954,11 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         if (transitionParams.animateButton) {
             buttonX = AndroidUtilities.lerp(transitionParams.animateFromButtonX, this.buttonX, transitionParams.animateChangeProgress);
             buttonY = AndroidUtilities.lerp(transitionParams.animateFromButtonY, this.buttonY, transitionParams.animateChangeProgress);
-            radialProgress.setProgressRect((int) buttonX, (int) buttonY, (int) buttonX + dp(44), (int) buttonY + dp(44));
+            int buttonSize = documentAttachType == DOCUMENT_ATTACH_TYPE_DOCUMENT && drawPhotoImage ? dp(48) : dp(44);
+            radialProgress.setProgressRect((int) buttonX, (int) buttonY, (int) buttonX + buttonSize, (int) buttonY + buttonSize);
+        } else if (documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC || documentAttachType == DOCUMENT_ATTACH_TYPE_AUDIO || documentAttachType == DOCUMENT_ATTACH_TYPE_DOCUMENT) {
+            int buttonSize = documentAttachType == DOCUMENT_ATTACH_TYPE_DOCUMENT && drawPhotoImage ? dp(48) : dp(44);
+            radialProgress.setProgressRect(this.buttonX, this.buttonY, this.buttonX + buttonSize, this.buttonY + buttonSize);
         }
         updateSeekBarWaveformWidth(canvas);
         forceNotDrawTime = currentMessagesGroup != null || delegate != null && delegate.getChatMode() == ChatActivity.MODE_WELCOME_MESSAGES;
