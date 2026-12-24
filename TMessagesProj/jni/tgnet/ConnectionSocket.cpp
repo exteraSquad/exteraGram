@@ -89,7 +89,18 @@ void ConnectionSocket::openConnection(std::string address, uint16_t port, std::s
 
     if (!proxyAddress->empty()) {
         if (LOGS_ENABLED) DEBUG_D("connection(%p) connecting via proxy %s:%d secret[%d]", this, proxyAddress->c_str(), proxyPort, (int) proxySecret->size());
-        if ((socketFd = socket(AF_INET, SOCK_STREAM, 0)) < 0) {
+        std::string host = *proxyAddress;
+        if (host.size() > 2 && host.front() == '[' && host.back() == ']') {
+            host = host.substr(1, host.size() - 2);
+        }
+        socketAddress.sin_family = AF_INET;
+        socketAddress.sin_port = htons(proxyPort);
+        socketAddress6.sin6_family = AF_INET6;
+        socketAddress6.sin6_port = htons(proxyPort);
+        const bool literalIpv4 = inet_pton(AF_INET, host.c_str(), &socketAddress.sin_addr.s_addr) == 1;
+        const bool literalIpv6 = !literalIpv4 && inet_pton(AF_INET6, host.c_str(), &socketAddress6.sin6_addr.s6_addr) == 1;
+        ipv6 = literalIpv6;
+        if ((socketFd = socket(ipv6 ? AF_INET6 : AF_INET, SOCK_STREAM, 0)) < 0) {
             if (LOGS_ENABLED) DEBUG_E("connection(%p) can't create proxy socket", this);
             closeSocket(1, -1);
             return;
@@ -115,48 +126,29 @@ void ConnectionSocket::openConnection(std::string address, uint16_t port, std::s
                 tempBuffer = new ByteArray(tempBuffLength);
             }
         }
-        socketAddress.sin_family = AF_INET;
-        socketAddress.sin_port = htons(proxyPort);
-        bool continueCheckAddress;
-        if (inet_pton(AF_INET, proxyAddress->c_str(), &socketAddress.sin_addr.s_addr) != 1) {
-            continueCheckAddress = true;
-            if (LOGS_ENABLED) DEBUG_D("connection(%p) not ipv4 address %s", this, proxyAddress->c_str());
-        } else {
-            ipv6 = false;
-            continueCheckAddress = false;
-        }
-        if (continueCheckAddress) {
-            if (inet_pton(AF_INET6, proxyAddress->c_str(), &socketAddress6.sin6_addr.s6_addr) != 1) {
-                continueCheckAddress = true;
-                if (LOGS_ENABLED) DEBUG_D("connection(%p) not ipv6 address %s", this, proxyAddress->c_str());
-            } else {
-                ipv6 = true;
-                continueCheckAddress = false;
-            }
-            if (continueCheckAddress) {
+        if (!literalIpv4 && !literalIpv6) {
 #ifdef USE_DELEGATE_HOST_RESOLVE
-                waitingForHostResolve = *proxyAddress;
-                ConnectionsManager::getInstance(instanceNum).delegate->getHostByName(*proxyAddress, instanceNum, this);
-                return;
+            waitingForHostResolve = *proxyAddress;
+            ConnectionsManager::getInstance(instanceNum).delegate->getHostByName(*proxyAddress, instanceNum, this);
+            return;
 #else
-                struct hostent *he;
-                if ((he = gethostbyname(proxyAddress->c_str())) == nullptr) {
-                    if (LOGS_ENABLED) DEBUG_E("connection(%p) can't resolve host %s address", this, proxyAddress->c_str());
-                    closeSocket(1, -1);
-                    return;
-                }
-                struct in_addr **addr_list = (struct in_addr **) he->h_addr_list;
-                if (addr_list[0] != nullptr) {
-                    socketAddress.sin_addr.s_addr = addr_list[0]->s_addr;
-                    if (LOGS_ENABLED) DEBUG_D("connection(%p) resolved host %s address %x", this, proxyAddress->c_str(), addr_list[0]->s_addr);
-                    ipv6 = false;
-                } else {
-                    if (LOGS_ENABLED) DEBUG_E("connection(%p) can't resolve host %s address", this, proxyAddress->c_str());
-                    closeSocket(1, -1);
-                    return;
-                }
-#endif
+            struct hostent *he;
+            if ((he = gethostbyname(proxyAddress->c_str())) == nullptr) {
+                if (LOGS_ENABLED) DEBUG_E("connection(%p) can't resolve host %s address", this, proxyAddress->c_str());
+                closeSocket(1, -1);
+                return;
             }
+            struct in_addr **addr_list = (struct in_addr **) he->h_addr_list;
+            if (addr_list[0] != nullptr) {
+                socketAddress.sin_addr.s_addr = addr_list[0]->s_addr;
+                if (LOGS_ENABLED) DEBUG_D("connection(%p) resolved host %s address %x", this, proxyAddress->c_str(), addr_list[0]->s_addr);
+                ipv6 = false;
+            } else {
+                if (LOGS_ENABLED) DEBUG_E("connection(%p) can't resolve host %s address", this, proxyAddress->c_str());
+                closeSocket(1, -1);
+                return;
+            }
+#endif
         }
     } else {
         proxyAuthState = 0;

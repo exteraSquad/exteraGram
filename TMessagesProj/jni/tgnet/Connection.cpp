@@ -346,6 +346,7 @@ void Connection::connect() {
             tcpAddress = currentDatacenter->getCurrentAddress(currentAddressFlags);
         }
     }
+    currentAddressFlags |= ipv6;
     if (tcpAddress == nullptr) {
         hostAddress = "";
     } else {
