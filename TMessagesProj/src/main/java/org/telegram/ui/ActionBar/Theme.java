@@ -9232,6 +9232,25 @@ public class Theme {
             mapCompact(COMPACT_DIRECT, key_chat_linkSelectBackground, key_chat_outLinkSelectBackground);
             mapCompact(COMPACT_DIRECT, key_chat_inTextSelectionHighlight, key_chat_outTextSelectionHighlight);
             mapCompact(COMPACT_DIRECT, key_chat_inCodeBackground, key_chat_outCodeBackground);
+            mapCompact(COMPACT_DIRECT, key_chat_inArticleCodeBackground, key_chat_outArticleCodeBackground);
+            mapCompact(COMPACT_DIRECT, key_chat_inArticleCodeScrollbar, key_chat_outArticleCodeScrollbar);
+            mapCompact(COMPACT_DIRECT, key_chat_inArticleDetailsArrow, key_chat_outArticleDetailsArrow);
+            mapCompact(COMPACT_DIRECT, key_chat_inArticleDetailsLine, key_chat_outArticleDetailsLine);
+            mapCompact(COMPACT_DIRECT, key_chat_msgIvButtonDefaultIn, key_chat_msgIvButtonDefaultOut);
+            mapCompact(COMPACT_DIRECT, key_chat_msgIvButtonDefaultInPressed, key_chat_msgIvButtonDefaultOutPressed);
+            mapCompact(COMPACT_DIRECT, key_chat_msgIvButtonDefaultInText, key_chat_msgIvButtonDefaultOutText);
+            mapCompact(COMPACT_DIRECT, key_chat_msgIvButtonPrimaryIn, key_chat_msgIvButtonPrimaryOut);
+            mapCompact(COMPACT_DIRECT, key_chat_msgIvButtonPrimaryInPressed, key_chat_msgIvButtonPrimaryOutPressed);
+            mapCompact(COMPACT_DIRECT, key_chat_msgIvButtonPrimaryInText, key_chat_msgIvButtonPrimaryOutText);
+            mapCompact(COMPACT_DIRECT, key_chat_msgIvButtonDangerIn, key_chat_msgIvButtonDangerOut);
+            mapCompact(COMPACT_DIRECT, key_chat_msgIvButtonDangerInPressed, key_chat_msgIvButtonDangerOutPressed);
+            mapCompact(COMPACT_DIRECT, key_chat_msgIvButtonDangerInText, key_chat_msgIvButtonDangerOutText);
+            mapCompact(COMPACT_DIRECT, key_chat_msgIvButtonSuccessIn, key_chat_msgIvButtonSuccessOut);
+            mapCompact(COMPACT_DIRECT, key_chat_msgIvButtonSuccessInPressed, key_chat_msgIvButtonSuccessOutPressed);
+            mapCompact(COMPACT_DIRECT, key_chat_msgIvButtonSuccessInText, key_chat_msgIvButtonSuccessOutText);
+            mapCompact(COMPACT_DIRECT, key_chat_msgIvButtonDefaultInlineIn, key_chat_msgIvButtonDefaultInlineOut);
+            mapCompact(COMPACT_DIRECT, key_chat_msgIvButtonDefaultInlineInPressed, key_chat_msgIvButtonDefaultInlineOutPressed);
+            mapCompact(COMPACT_DIRECT, key_chat_msgIvButtonDefaultInlineInText, key_chat_msgIvButtonDefaultInlineOutText);
         }
         return compactColorMap;
     }

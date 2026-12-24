@@ -5439,7 +5439,7 @@ public class RichMessageLayout {
             }
             this.styleKeys = styleKeys;
 
-            colorSpan = new ForegroundColorSpanThemable(styleKeys.getTextKey(out));
+            colorSpan = new ForegroundColorSpanThemable(styleKeys.getTextKey(out), layout::getThemedColor);
             colorSpan.setAlpha(isDisabled ? 0.5f : 1f);
             final SpannableStringBuilder formatted = new SpannableStringBuilder(formattedText);
             // applied last so it wins over whatever coloring formatText produced
@@ -5467,11 +5467,17 @@ public class RichMessageLayout {
         }
 
         public void updateColors() {
+            updateColors(true);
+        }
+
+        private void updateColors(boolean invalidate) {
             final Theme.ResourcesProvider resourcesProvider = layout.resourcesProvider;
             final boolean isDark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
+            final boolean isCompact = (layout.messageObject != null && layout.messageObject.isCompactMode()) || Theme.isCompactMode(resourcesProvider);
+            final boolean useOut = out && !isCompact;
             final boolean isOutInDarkWithGradient;
 
-            if (out && isDark) {
+            if (useOut && isDark) {
                 final int gradientColor1 = layout.getThemedColor(Theme.key_chat_outBubbleGradient1);
                 final int gradientColor2 = layout.getThemedColor(Theme.key_chat_outBubbleGradient2);
                 final int gradientColor3 = layout.getThemedColor(Theme.key_chat_outBubbleGradient3);
@@ -5489,9 +5495,9 @@ public class RichMessageLayout {
                 colors = Theme.IvButtonColors.DEFAULT;
             }
 
-            final int backgroundColorKey = colors.getBackgroundKey(out);
-            final int backgroundPressedColorKey = colors.getBackgroundPressedKey(out);
-            final int textColorKey = colors.getTextKey(out);
+            final int backgroundColorKey = colors.getBackgroundKey(useOut);
+            final int backgroundPressedColorKey = colors.getBackgroundPressedKey(useOut);
+            final int textColorKey = colors.getTextKey(useOut);
 
             final int textColor = layout.getThemedColor(textColorKey);
 
@@ -5510,11 +5516,15 @@ public class RichMessageLayout {
                 backgroundColor = Theme.multAlpha(layout.getThemedColor(textColorKey), colors == Theme.IvButtonColors.DEFAULT ? 0.08f : 0.1f);
                 backgroundPressedColor = Theme.multAlpha(layout.getThemedColor(textColorKey), 0.16f);
             }
-            setTextColorKey(textColorKey);
+            setTextColorKey(textColorKey, invalidate);
         }
 
         // the span resolves the key itself on every draw; color does not affect metrics, so no re-layout is needed
         public void setTextColorKey(int colorKey) {
+            setTextColorKey(colorKey, true);
+        }
+
+        private void setTextColorKey(int colorKey, boolean invalidate) {
             textColorKey = colorKey;
             int textColorToSet = layout.getThemedColor(colorKey);
             if (isDisabled) {
@@ -5523,11 +5533,13 @@ public class RichMessageLayout {
             if (textColorToSet != textColor || textColorFilter == null) {
                 textColor = textColorToSet;
                 textColorFilter = new PorterDuffColorFilter(textColor, PorterDuff.Mode.SRC_IN);
+                if (iconDrawable != null) {
+                    iconDrawable.setColorFilter(new PorterDuffColorFilter(textColor, PorterDuff.Mode.MULTIPLY));
+                }
             }
             colorSpan.setColorKey(colorKey);
-            invalidateRunnable.run();
-            if (iconDrawable != null) {
-                iconDrawable.setColorFilter(new PorterDuffColorFilter(textColor, PorterDuff.Mode.MULTIPLY));
+            if (invalidate) {
+                invalidateRunnable.run();
             }
         }
 
@@ -5621,6 +5633,7 @@ public class RichMessageLayout {
         }
 
         public void draw(Canvas canvas) {
+            updateColors(false);
             final float s = getPressScale();
             canvas.save();
 
