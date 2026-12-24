@@ -805,12 +805,44 @@ public class LPhotoPaintView extends SizeNotifierFrameLayoutPhoto implements IPh
 
                     @Override
                     public void onDrawImageOverCanvas(Bitmap bitmap, Canvas canvas) {
-                        Matrix matrix = renderView.getMatrix();
+                        if (originalBitmap == null || originalBitmap.isRecycled()
+                                || originalBitmap.getWidth() <= 0 || originalBitmap.getHeight() <= 0
+                                || renderView.getWidth() <= 0 || renderView.getHeight() <= 0) {
+                            return;
+                        }
                         canvas.save();
-                        canvas.translate(renderView.getX(), renderView.getY());
-                        canvas.concat(matrix);
-                        canvas.scale(renderView.getWidth() / (float) originalBitmap.getWidth(), renderView.getHeight() / (float) originalBitmap.getHeight(), 0, 0);
+                        if (currentCropState != null) {
+                            clipCropRect(canvas, renderView);
+                        }
+                        canvas.translate(renderView.getLeft(), renderView.getTop());
+                        canvas.concat(renderView.getMatrix());
+                        canvas.save();
+                        int rot = ((originalBitmapRotation % 360) + 360) % 360;
+                        if (rot != 0) {
+                            canvas.rotate(rot, renderView.getWidth() / 2f, renderView.getHeight() / 2f);
+                            if (rot == 90 || rot == 270) {
+                                canvas.translate((renderView.getWidth() - renderView.getHeight()) / 2f, (renderView.getHeight() - renderView.getWidth()) / 2f);
+                            }
+                        }
+                        float targetW = rot == 90 || rot == 270 ? renderView.getHeight() : renderView.getWidth();
+                        float targetH = rot == 90 || rot == 270 ? renderView.getWidth() : renderView.getHeight();
+                        canvas.scale(targetW / (float) originalBitmap.getWidth(), targetH / (float) originalBitmap.getHeight(), 0, 0);
                         canvas.drawBitmap(originalBitmap, 0, 0, null);
+                        canvas.restore();
+                        if (renderView.isAvailable()) {
+                            Bitmap paintBitmap = null;
+                            try {
+                                paintBitmap = renderView.getBitmap();
+                                if (paintBitmap != null) {
+                                    canvas.drawBitmap(paintBitmap, 0, 0, null);
+                                }
+                            } catch (Throwable ignore) {
+                            } finally {
+                                if (paintBitmap != null && !paintBitmap.isRecycled()) {
+                                    paintBitmap.recycle();
+                                }
+                            }
+                        }
                         canvas.restore();
                     }
 
@@ -822,7 +854,7 @@ public class LPhotoPaintView extends SizeNotifierFrameLayoutPhoto implements IPh
                     @Override
                     public boolean isPipetteAvailable() {
                         // TODO: Get bitmap from VideoPlayer to support videos
-                        return originalBitmap != null;
+                        return originalBitmap != null && !originalBitmap.isRecycled();
                     }
 
                     @Override
@@ -1292,26 +1324,7 @@ public class LPhotoPaintView extends SizeNotifierFrameLayoutPhoto implements IPh
         }
         if ((child == renderView || child == renderInputView || child == entitiesView && entitiesView.getClipChildren() || child == selectionContainerView && selectionContainerView.getClipChildren()) && currentCropState != null) {
             canvas.save();
-
-            int status = (Build.VERSION.SDK_INT >= 21 && !inBubbleMode ? AndroidUtilities.statusBarHeight : 0);
-            int actionBarHeight = ActionBar.getCurrentActionBarHeight();
-            int actionBarHeight2 = actionBarHeight + status;
-
-            int vw = child.getMeasuredWidth();
-            int vh = child.getMeasuredHeight();
-            int tr = currentCropState.transformRotation;
-            if (tr == 90 || tr == 270) {
-                int temp = vw;
-                vw = vh;
-                vh = temp;
-            }
-
-            int w = (int) (vw * currentCropState.cropPw * child.getScaleX() / currentCropState.cropScale);
-            int h = (int) (vh * currentCropState.cropPh * child.getScaleY() / currentCropState.cropScale);
-            float x = (float) Math.ceil((getMeasuredWidth() - w) / 2f) + transformX;
-            float y = (getMeasuredHeight() - emojiPadding - actionBarHeight2 - dp(48) + getAdditionalBottom() - h) / 2f + dp(8) + status + transformY;
-
-            canvas.clipRect(Math.max(0, x), Math.max(0, y), Math.min(x + w, getMeasuredWidth()), Math.min(getMeasuredHeight(), y + h));
+            clipCropRect(canvas, child);
             restore = true;
         }
         boolean result = super.drawChild(canvas, child, drawingTime);
@@ -1319,6 +1332,28 @@ public class LPhotoPaintView extends SizeNotifierFrameLayoutPhoto implements IPh
             canvas.restore();
         }
         return result;
+    }
+
+    private void clipCropRect(Canvas canvas, View child) {
+        int status = (Build.VERSION.SDK_INT >= 21 && !inBubbleMode ? AndroidUtilities.statusBarHeight : 0);
+        int actionBarHeight = ActionBar.getCurrentActionBarHeight();
+        int actionBarHeight2 = actionBarHeight + status;
+
+        int vw = child.getMeasuredWidth();
+        int vh = child.getMeasuredHeight();
+        int tr = currentCropState.transformRotation;
+        if (tr == 90 || tr == 270) {
+            int temp = vw;
+            vw = vh;
+            vh = temp;
+        }
+
+        int w = (int) (vw * currentCropState.cropPw * child.getScaleX() / currentCropState.cropScale);
+        int h = (int) (vh * currentCropState.cropPh * child.getScaleY() / currentCropState.cropScale);
+        float x = (float) Math.ceil((getMeasuredWidth() - w) / 2f) + transformX;
+        float y = (getMeasuredHeight() - emojiPadding - actionBarHeight2 - dp(48) + getAdditionalBottom() - h) / 2f + dp(8) + status + transformY;
+
+        canvas.clipRect(Math.max(0, x), Math.max(0, y), Math.min(x + w, getMeasuredWidth()), Math.min(getMeasuredHeight(), y + h));
     }
 
     private ViewGroup getBarView() {
