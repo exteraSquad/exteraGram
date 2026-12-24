@@ -244,12 +244,12 @@ public final class PlayerColors {
         if (!fromCover) {
             return base;
         }
-        return new CoverResourcesProvider(base, buildOverrides(), dark);
+        return new CoverResourcesProvider(base, buildOverrides(), dark, true);
     }
 
     public Theme.ResourcesProvider wrapSettings(Theme.ResourcesProvider base) {
         if (!fromCover) {
-            return new CoverResourcesProvider(base, new SparseIntArray(), dark);
+            return new CoverResourcesProvider(base, new SparseIntArray(), dark, false);
         }
         final SparseIntArray overrides = buildOverrides();
         final int basePage = Theme.getColor(Theme.key_windowBackgroundGray, base);
@@ -281,7 +281,7 @@ public final class PlayerColors {
         overrides.put(Theme.key_switchTrackBlueSelectorChecked, ColorUtils.setAlphaComponent(accent, 0x24));
         overrides.put(Theme.key_settings_listSelector, ColorUtils.setAlphaComponent(text, 0x14));
         overrides.put(Theme.key_sheet_scrollUp, ColorUtils.setAlphaComponent(textSecondary, 0x60));
-        return new CoverResourcesProvider(base, overrides, dark);
+        return new CoverResourcesProvider(base, overrides, dark, true);
     }
 
     private SparseIntArray buildOverrides() {
@@ -343,12 +343,14 @@ public final class PlayerColors {
 
         private final Theme.ResourcesProvider base;
         private final boolean dark;
+        private final boolean monet;
         private final Paint dividerPaint = new Paint();
 
-        CoverResourcesProvider(Theme.ResourcesProvider base, SparseIntArray overrides, boolean dark) {
+        CoverResourcesProvider(Theme.ResourcesProvider base, SparseIntArray overrides, boolean dark, boolean monet) {
             super(base);
             this.base = base;
             this.dark = dark;
+            this.monet = monet;
             sparseIntArray = overrides;
         }
 
@@ -380,7 +382,7 @@ public final class PlayerColors {
 
         @Override
         public boolean isMonet() {
-            return base != null ? base.isMonet() : Theme.isCurrentThemeMonet();
+            return monet || (base != null ? base.isMonet() : Theme.isCurrentThemeMonet());
         }
     }
 }
