@@ -46,6 +46,7 @@ import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.TextureView;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -1022,13 +1023,17 @@ public class PaintView extends SizeNotifierFrameLayoutPhoto implements IPhotoPai
 
                     @Override
                     public void onDrawImageOverCanvas(Bitmap bitmap, Canvas canvas) {
-                        Matrix matrix = renderView.getMatrix();
-                        canvas.save();
-                        canvas.translate(renderView.getX(), renderView.getY());
-                        canvas.concat(matrix);
-                        canvas.scale(renderView.getWidth() / (float) originalBitmap.getWidth(), renderView.getHeight() / (float) originalBitmap.getHeight(), 0, 0);
-                        canvas.drawBitmap(originalBitmap, 0, 0, null);
-                        canvas.restore();
+                        if (originalBitmap != null && !originalBitmap.isRecycled()) {
+                            Matrix matrix = renderView.getMatrix();
+                            canvas.save();
+                            canvas.translate(renderView.getLeft(), renderView.getTop());
+                            canvas.concat(matrix);
+                            canvas.scale(renderView.getWidth() / (float) originalBitmap.getWidth(), renderView.getHeight() / (float) originalBitmap.getHeight(), 0, 0);
+                            canvas.drawBitmap(originalBitmap, 0, 0, null);
+                            canvas.restore();
+                        } else if (previewView != null) {
+                            drawPreviewForPipette(canvas);
+                        }
                     }
 
                     @Override
@@ -1038,8 +1043,7 @@ public class PaintView extends SizeNotifierFrameLayoutPhoto implements IPhotoPai
 
                     @Override
                     public boolean isPipetteAvailable() {
-                        // TODO: Get bitmap from VideoPlayer to support videos
-                        return originalBitmap != null;
+                        return (originalBitmap != null && !originalBitmap.isRecycled()) || previewView != null;
                     }
 
                     @Override
@@ -5670,5 +5674,109 @@ public class PaintView extends SizeNotifierFrameLayoutPhoto implements IPhotoPai
 
     protected void onPhotoEntityCropClick(PhotoView photoView) {
 
+    }
+
+    private void drawTextureViewForPipette(Canvas canvas, TextureView textureView) {
+        if (textureView == null || textureView.getVisibility() != VISIBLE || textureView.getAlpha() <= 0f || !textureView.isAvailable()) {
+            return;
+        }
+        int w = textureView.getWidth();
+        int h = textureView.getHeight();
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        Bitmap texBitmap = null;
+        try {
+            texBitmap = textureView.getBitmap();
+            if (texBitmap == null) {
+                return;
+            }
+            canvas.save();
+            if (textureView.getAlpha() < 1f) {
+                canvas.saveLayerAlpha(0, 0, w, h, Math.round(textureView.getAlpha() * 255f));
+            }
+            Matrix transform = new Matrix();
+            textureView.getTransform(transform);
+            canvas.concat(transform);
+            canvas.drawBitmap(texBitmap, 0, 0, null);
+            if (textureView.getAlpha() < 1f) {
+                canvas.restore();
+            }
+            canvas.restore();
+        } catch (Throwable ignore) {
+        } finally {
+            if (texBitmap != null && !texBitmap.isRecycled()) {
+                texBitmap.recycle();
+            }
+        }
+    }
+
+    private void drawTextureDescendantsForPipette(Canvas canvas, ViewGroup group) {
+        for (int i = 0, count = group.getChildCount(); i < count; i++) {
+            View child = group.getChildAt(i);
+            if (child == null || child.getVisibility() != VISIBLE || child.getAlpha() <= 0f) {
+                continue;
+            }
+            canvas.save();
+            canvas.translate(child.getLeft(), child.getTop());
+            canvas.concat(child.getMatrix());
+            if (child instanceof TextureView) {
+                drawTextureViewForPipette(canvas, (TextureView) child);
+            } else if (child instanceof ViewGroup) {
+                if (child.getWidth() > 0 && child.getHeight() > 0 && ((ViewGroup) child).getClipChildren()) {
+                    canvas.clipRect(0, 0, child.getWidth(), child.getHeight());
+                }
+                drawTextureDescendantsForPipette(canvas, (ViewGroup) child);
+            }
+            canvas.restore();
+        }
+    }
+
+    private void drawPreviewForPipette(Canvas canvas) {
+        if (previewView == null) {
+            return;
+        }
+        View previewContainer = previewView.getParent() instanceof View ? (View) previewView.getParent() : null;
+        boolean sameParent = previewContainer != null && previewContainer.getParent() == PaintView.this.getParent();
+        canvas.save();
+        if (sameParent) {
+            canvas.translate(previewContainer.getLeft() - PaintView.this.getX(), previewContainer.getTop() - PaintView.this.getY());
+            canvas.concat(previewContainer.getMatrix());
+            canvas.clipRect(0, 0, previewContainer.getWidth(), previewContainer.getHeight());
+            if (previewView.getVisibility() == VISIBLE && previewView.getAlpha() > 0f) {
+                canvas.save();
+                canvas.translate(previewView.getLeft(), previewView.getTop());
+                canvas.concat(previewView.getMatrix());
+                canvas.clipRect(0, 0, previewView.getWidth(), previewView.getHeight());
+                previewView.draw(canvas);
+                drawTextureDescendantsForPipette(canvas, previewView);
+                canvas.restore();
+            }
+            if (renderView != null && renderView.getVisibility() == VISIBLE && renderView.getAlpha() > 0f) {
+                canvas.save();
+                canvas.translate(renderView.getLeft(), renderView.getTop());
+                canvas.concat(renderView.getMatrix());
+                drawTextureViewForPipette(canvas, renderView);
+                canvas.restore();
+            }
+            if (entitiesView != null && entitiesView.getVisibility() == VISIBLE && entitiesView.getAlpha() > 0f) {
+                canvas.save();
+                canvas.translate(entitiesView.getLeft(), entitiesView.getTop());
+                canvas.concat(entitiesView.getMatrix());
+                entitiesView.draw(canvas);
+                drawTextureDescendantsForPipette(canvas, entitiesView);
+                canvas.restore();
+            }
+        } else {
+            int[] pvLoc = new int[2];
+            int[] myLoc = new int[2];
+            previewView.getLocationInWindow(pvLoc);
+            PaintView.this.getLocationInWindow(myLoc);
+            canvas.translate(pvLoc[0] - myLoc[0], pvLoc[1] - myLoc[1]);
+            canvas.clipRect(0, 0, previewView.getWidth(), previewView.getHeight());
+            previewView.draw(canvas);
+            drawTextureDescendantsForPipette(canvas, previewView);
+        }
+        canvas.restore();
     }
 }
