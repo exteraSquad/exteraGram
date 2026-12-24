@@ -232,6 +232,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
     private PlayerColors themeColors;
     private final PlayerColors colors;
     private PlayerColors targetColors;
+    private PlayerColors settingsColors;
     private ValueAnimator colorAnimator;
     private boolean speedMenuShown;
     private PlayerSettingsSheet settingsSheet;
@@ -908,7 +909,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
 
     @Override
     public Theme.ResourcesProvider getSheetResourcesProvider() {
-        return (targetColors != null ? targetColors : colors).wrapSettings(baseResourcesProvider);
+        return resolveColors(themeColors.dark).wrapSettings(baseResourcesProvider);
     }
 
     private Theme.ResourcesProvider getThemedResourcesProvider() {
@@ -1350,7 +1351,8 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         if (fragment == null) {
             return;
         }
-        final PlayerSettingsSheet sheet = new PlayerSettingsSheet(getContext(), fragment, getSheetResourcesProvider(), new PlayerSettingsSheet.Delegate() {
+        final PlayerColors initialSettingsColors = resolveColors(themeColors.dark);
+        final PlayerSettingsSheet sheet = new PlayerSettingsSheet(getContext(), fragment, initialSettingsColors.wrapSettings(baseResourcesProvider), new PlayerSettingsSheet.Delegate() {
             @Override
             public void onCoverColorsChanged() {
                 if (ExteraConfig.getPlayerCoverColors() && coverView.hasBitmap()) {
@@ -1406,9 +1408,11 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         sheet.setOnHideListener(d -> {
             if (settingsSheet == sheet) {
                 settingsSheet = null;
+                settingsColors = null;
             }
         });
         settingsSheet = sheet;
+        settingsColors = initialSettingsColors;
         sheet.show();
     }
 
@@ -1798,12 +1802,8 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         });
     }
 
-    private void updateCoverColors(boolean animated) {
-        if (coverColorsWait.shouldWait(lastMessageObject)) {
-            return;
-        }
-        final boolean dark = themeColors.dark || canvasShown && mode == MODE_COVER;
-        PlayerColors target = dark == themeColors.dark ? themeColors : PlayerColors.fromSeed(themeColors.accent, true);
+    private PlayerColors resolveColors(boolean dark) {
+        PlayerColors target = dark == themeColors.dark ? themeColors : PlayerColors.fromSeed(themeColors.accent, dark);
         if (ExteraConfig.getPlayerCoverColors() && lastMessageObject != null) {
             final Integer seed = CoverColorExtractor.getCachedSeed(lastMessageObject);
             if (seed != null && seed != CoverColorExtractor.NO_SEED) {
@@ -1814,7 +1814,20 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
                 }
             }
         }
-        animateColors(target, animated);
+        return target;
+    }
+
+    private void updateCoverColors(boolean animated) {
+        if (coverColorsWait.shouldWait(lastMessageObject)) {
+            return;
+        }
+        final boolean dark = themeColors.dark || canvasShown && mode == MODE_COVER;
+        final PlayerColors sheetTarget = resolveColors(themeColors.dark);
+        if (settingsSheet != null && !sheetTarget.equalsTo(settingsColors)) {
+            settingsColors = sheetTarget;
+            settingsSheet.updateColors(sheetTarget.wrapSettings(baseResourcesProvider));
+        }
+        animateColors(resolveColors(dark), animated);
     }
 
     private void animateColors(PlayerColors target, boolean animated) {
@@ -1822,9 +1835,6 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
             return;
         }
         targetColors = target;
-        if (settingsSheet != null) {
-            settingsSheet.updateColors(target.wrapSettings(baseResourcesProvider));
-        }
         if (colorAnimator != null) {
             colorAnimator.cancel();
             colorAnimator = null;
@@ -2500,6 +2510,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         final ThemeDescription.ThemeDescriptionDelegate delegate = () -> {
             themeColors = PlayerColors.fromTheme(baseResourcesProvider);
             targetColors = null;
+            settingsColors = null;
             updateCoverColors(false);
         };
         final int[] keys = {

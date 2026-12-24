@@ -123,7 +123,7 @@ public final class PlayerColors {
         return o != null && background == o.background && surfaceContainer == o.surfaceContainer && surfaceOverlay == o.surfaceOverlay && text == o.text
                 && textSecondary == o.textSecondary && icon == o.icon && accent == o.accent && onAccent == o.onAccent
                 && tonal == o.tonal && onTonal == o.onTonal && wave == o.wave && track == o.track && buffer == o.buffer
-                && divider == o.divider && Arrays.equals(glow, o.glow) && dark == o.dark;
+                && divider == o.divider && Arrays.equals(glow, o.glow) && dark == o.dark && fromCover == o.fromCover;
     }
 
     public static PlayerColors fromTheme(Theme.ResourcesProvider resourcesProvider) {
@@ -253,9 +253,11 @@ public final class PlayerColors {
         }
         final SparseIntArray overrides = buildOverrides();
         final int basePage = Theme.getColor(Theme.key_windowBackgroundGray, base);
-        final float baseCardTone = ColorTones.getTone(Theme.getColor(Theme.key_windowBackgroundWhite, base));
-        final float basePageTone = ColorTones.getTone(basePage);
-        final boolean black = dark && basePage == Color.BLACK;
+        final int baseCard = Theme.getColor(Theme.key_windowBackgroundWhite, base);
+        final boolean baseDark = !ColorTones.isLightSurface(baseCard);
+        final float baseCardTone = baseDark == dark ? ColorTones.getTone(baseCard) : ColorTones.getTone(surfaceContainer);
+        final float basePageTone = baseDark == dark ? ColorTones.getTone(basePage) : ColorTones.getTone(background);
+        final boolean black = dark && baseDark && basePage == Color.BLACK;
         final float cardTone = dark ? Math.max(baseCardTone, basePageTone + SETTINGS_MIN_TONE_DELTA) : baseCardTone;
         final float pageTone = dark ? basePageTone : Math.min(basePageTone, baseCardTone - SETTINGS_MIN_TONE_DELTA);
         final int container = withTone(background, cardTone, SETTINGS_SURFACE_CHROMA);
