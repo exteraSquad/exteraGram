@@ -2293,13 +2293,13 @@ public class RichMessageLayout {
             final int start = out.length();
             out.append(alt);
             final int end = out.length();
-            final boolean inButton = BitwiseUtils.hasFlag(flags, TEXT_FLAG_BLOCK_BUTTON);
             final int block = flags & TEXT_FLAG_BLOCKS;
+            final boolean inButton = block == TEXT_FLAG_BLOCK_BUTTON;
             final AnimatedEmojiSpan emojiSpan;
             if (block >= TEXT_FLAG_BLOCK_HEADING1 && block <= TEXT_FLAG_BLOCK_HEADING6) {
                 final TextPaint headingPaint = new TextPaint(textPaint);
                 new StyleSpan(this, flags, true).applyStyle(headingPaint);
-                emojiSpan = new AnimatedEmojiSpan(customEmoji.document_id, .85f, headingPaint.getFontMetricsInt());
+                emojiSpan = new AnimatedEmojiSpan(customEmoji.document_id, headingPaint.getFontMetricsInt());
             } else {
                 emojiSpan = new AnimatedEmojiSpan(customEmoji.document_id, inButton ? 1 : 1.2f, null)
                     .setSize(dp(4 + fontSize + (inButton ? -2 : 4)));
@@ -2590,7 +2590,6 @@ public class RichMessageLayout {
         public Text(RichMessageLayout root, CharSequence text, int width, Layout.Alignment alignment, float lineSpacingMultiplier) {
             this.root = root;
             Paint.FontMetricsInt emojiMetrics = root.textPaint.getFontMetricsInt();
-            boolean heading = false;
             if (text instanceof Spanned) {
                 for (StyleSpan span : ((Spanned) text).getSpans(0, text.length(), StyleSpan.class)) {
                     final int block = span.flags & TEXT_FLAG_BLOCKS;
@@ -2598,12 +2597,11 @@ public class RichMessageLayout {
                         final TextPaint headingPaint = new TextPaint(root.textPaint);
                         span.applyStyle(headingPaint);
                         emojiMetrics = headingPaint.getFontMetricsInt();
-                        heading = true;
                         break;
                     }
                 }
             }
-            text = Emoji.replaceEmoji(text, emojiMetrics, false, heading ? .85f : 1f);
+            text = Emoji.replaceEmoji(text, emojiMetrics, false, 1f);
             text = configureEmojiLineHeights(text, root.textPaint);
             emojiOnlyCount = RichTextStyle.emojiOnlyCount(text);
             if (emojiOnlyCount == 0 && text instanceof Spanned) {
@@ -5665,25 +5663,22 @@ public class RichMessageLayout {
 
             final int textBaseLine = text.getBaseline();
             final boolean emojiOnly = text.getEmojiOnlyCount() > 0;
+            final float textY;
             if (emojiOnly) {
-                // The emoji's drawn square is taller than this compact inline button. Center its
-                // complete inner line box instead of aligning its unusually tall font metrics to
-                // the text baseline; otherwise emoji-only buttons sit below direct-emoji rows.
-                canvas.translate(getTextX() - text.left, (getHeight() - text.getHeight()) / 2f);
+                textY = (getHeight() - text.getHeight()) / 2f;
             } else if (textBaseLine > 0) {
-                if (inline) {
-                    final int baselineY = getHeight() * 43 / 56;
-                    canvas.translate(getTextX() - text.left, - textBaseLine + baselineY);
-                } else {
-                    final int baselineY = getHeight() * 65 / 102;
-                    canvas.translate(getTextX() - text.left, - textBaseLine + baselineY);
-                }
+                final int baselineY = inline ? getHeight() * 43 / 56 : getHeight() * 65 / 102;
+                textY = -textBaseLine + baselineY;
             } else {
-                canvas.translate(getTextX() - text.left, (getHeight() - text.getHeight()) / 2f - dp(1));
+                textY = (getHeight() - text.getHeight()) / 2f - dp(1);
             }
+            canvas.translate(getTextX() - text.left, textY);
             text.draw(canvas);
             if (layout.isOverlayActive()) {
-                canvas.translate(0, dp(emojiOnly ? 0 : link ? 0.66f : 2));
+                final float emojiOffsetY = emojiOnly ? 0 : (getHeight() - text.getHeight()) / 2f - textY;
+                if (emojiOffsetY != 0) {
+                    canvas.translate(0, emojiOffsetY);
+                }
 
                 if (link) {
                     final int linkColor = text.layout.getPaint().linkColor;
