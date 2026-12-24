@@ -11543,6 +11543,11 @@ public class ChatActivityEnterView extends FrameLayout implements
             }
         }
         if (dictHoldMode && !dictVideoAllowed) currentModeVideo = false; // [DICT-VOICE] video messages are forbidden too: always the voice flow
+        if (audioToSend != null) {
+            currentModeVideo = false;
+        } else if (videoToSendMessageObject != null) {
+            currentModeVideo = true;
+        }
         setRecordVideoButtonVisible(currentModeVideo, false);
         if (recordDot != null) recordDot.setDictBin(dictHold());
         if (audioVideoSendButton != null) audioVideoSendButton.invalidate(); // the dictation / camera glyph
@@ -13155,6 +13160,8 @@ public class ChatActivityEnterView extends FrameLayout implements
                         expandStickersButton.setVisibility(GONE);
                     }
                     if (attachLayout != null) {
+                        attachLayoutAlpha = 0.0f;
+                        updateAttachLayoutParams();
                         attachLayout.setVisibility(GONE);
                         if (delegate != null && getVisibility() == VISIBLE) {
                             delegate.onAttachButtonHidden();
@@ -13389,6 +13396,8 @@ public class ChatActivityEnterView extends FrameLayout implements
                         expandStickersButton.setVisibility(GONE);
                     }
                     if (attachLayout != null) {
+                        attachLayoutAlpha = 0.0f;
+                        updateAttachLayoutParams();
                         attachLayout.setVisibility(GONE);
                         if (delegate != null && getVisibility() == VISIBLE) {
                             delegate.onAttachButtonHidden();
@@ -15246,6 +15255,8 @@ public class ChatActivityEnterView extends FrameLayout implements
             setSlowModeButtonVisible(false);
             cancelBotButton.setVisibility(GONE);
             audioVideoButtonContainer.setVisibility(GONE);
+            attachLayoutAlpha = 0.0f;
+            updateAttachLayoutParams();
             attachLayout.setVisibility(GONE);
             if (attachButton != null) {
                 attachButton.setAlpha(attachButtonAlpha = 0.0f);
@@ -19048,6 +19059,10 @@ public class ChatActivityEnterView extends FrameLayout implements
                 float left = args.length >= 5 ? (float) args[4] : 0.0f;
                 float right = args.length >= 6 ? (float) args[5] : 1.0f;
                 if (audioToSend != null) {
+                    isInVideoMode = false;
+                    if (audioVideoSendButton != null) {
+                        audioVideoSendButton.setState(ChatActivityEnterViewAnimatedIconView.State.VOICE, false);
+                    }
                     createRecordAudioPanel();
                     if (recordedAudioPanel == null) {
                         return;

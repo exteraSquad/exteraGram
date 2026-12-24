@@ -3293,6 +3293,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             public void hideActionMode() {
                 super.hideActionMode();
                 animatorActionModeVisible.setValue(false, true);
+                if (menuDrawable != null && getBackButton() != null
+                        && !(getBackButton().getDrawable() instanceof MenuDrawable)) {
+                    setBackButtonDrawable(menuDrawable);
+                }
             }
         };
         actionBar.setAllowOverlayTitle(true);
