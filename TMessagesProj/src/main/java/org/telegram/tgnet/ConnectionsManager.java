@@ -65,10 +65,13 @@ import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.InterfaceAddress;
 import java.net.NetworkInterface;
+import java.net.Proxy;
 import java.net.URL;
 import java.net.URLConnection;
+import java.net.UnknownHostException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Date;
 import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.List;
@@ -84,6 +87,12 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import javax.net.ssl.SSLException;
+
+import okhttp3.Dns;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
+
 public class ConnectionsManager extends BaseController {
 
     private final PluginsHooks hooks = PluginsController.getInstance();
@@ -125,6 +134,9 @@ public class ConnectionsManager extends BaseController {
 
     public final static byte USE_IPV4_ONLY = 0;
     public final static byte USE_IPV6_ONLY = 1;
+    private static final byte FORCE_IPV6 = 3;
+    private static final String FORCE_IPV6_PREF = "forceIpv6";
+    private static final String DNS_USER_AGENT = "Mozilla/5.0 (iPhone; CPU iPhone OS 10_0 like Mac OS X) AppleWebKit/602.1.38 (KHTML, like Gecko) Version/10.0 Mobile/14A5297c Safari/602.1";
     public final static byte USE_IPV4_IPV6_RANDOM = 2;
 
     private static long lastDnsRequestTime;
@@ -743,6 +755,26 @@ public class ConnectionsManager extends BaseController {
         native_setNetworkAvailable(currentAccount, ApplicationLoader.isNetworkOnline(), ApplicationLoader.getCurrentNetworkType(), ApplicationLoader.isConnectionSlow());
     }
 
+    public static boolean isIpv6Forced() {
+        return ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE)
+                .getBoolean(FORCE_IPV6_PREF, false);
+    }
+
+    public static void setForceIpv6(boolean enabled) {
+        SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE);
+        preferences.edit().putBoolean(FORCE_IPV6_PREF, enabled).apply();
+        if (enabled) {
+            WebProxyTransport.stopConnectionCheck();
+        }
+        for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
+            getInstance(account).checkConnection();
+        }
+        ProxySettings settings = ProxySettings.fromSharedPreferences(preferences);
+        if (preferences.getBoolean("proxy_enabled", false) && settings.getType() == ProxySettings.Type.WEB) {
+            setProxySettings(true, settings);
+        }
+    }
+
     public void setPushConnectionEnabled(boolean value) {
         native_setPushConnectionEnabled(currentAccount, value);
     }
@@ -790,7 +822,7 @@ public class ConnectionsManager extends BaseController {
             packageId = "";
         }
 
-        native_init(currentAccount, version, layer, apiId, deviceModel, systemVersion, appVersion, langCode, systemLangCode, configPath, logPath, regId, cFingerprint, installer, packageId, timezoneOffset, userId, userPremium, enablePushConnection, ApplicationLoader.isNetworkOnline(), ApplicationLoader.getCurrentNetworkType(), SharedConfig.measureDevicePerformanceClass());
+        native_init(currentAccount, version, layer, apiId, deviceModel, systemVersion, appVersion, langCode, systemLangCode, configPath, logPath, regId, cFingerprint, installer, packageId, timezoneOffset, userId, userPremium, enablePushConnection, ApplicationLoader.isNetworkOnline(), ApplicationLoader.getCurrentNetworkType(), SharedConfig.measureDevicePerformanceClass(), isIpv6Forced());
         checkConnection();
     }
 
@@ -1015,15 +1047,16 @@ public class ConnectionsManager extends BaseController {
         AndroidUtilities.runOnUIThread(() -> NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.needShowAlert, 3));
     }
 
-    public static void getHostByName(String hostName, long address) {
+    public static void getHostByName(String hostName, long address, boolean ipv6Only) {
         AndroidUtilities.runOnUIThread(() -> {
-            ResolvedDomain resolvedDomain = dnsCache.get(hostName);
+            String cacheKey = ipv6Only ? "ipv6:" + hostName : hostName;
+            ResolvedDomain resolvedDomain = dnsCache.get(cacheKey);
             if (resolvedDomain != null && SystemClock.elapsedRealtime() - resolvedDomain.ttl < 5 * 60 * 1000) {
                 native_onHostNameResolved(hostName, address, resolvedDomain.getAddress());
             } else {
-                ResolveHostByNameTask task = resolvingHostnameTasks.get(hostName);
+                ResolveHostByNameTask task = resolvingHostnameTasks.get(cacheKey);
                 if (task == null) {
-                    task = new ResolveHostByNameTask(hostName);
+                    task = new ResolveHostByNameTask(hostName, cacheKey, ipv6Only);
                     try {
                         task.executeOnExecutor(DNS_THREAD_POOL_EXECUTOR, null, null, null);
                     } catch (Throwable e) {
@@ -1031,7 +1064,7 @@ public class ConnectionsManager extends BaseController {
                         native_onHostNameResolved(hostName, address, "");
                         return;
                     }
-                    resolvingHostnameTasks.put(hostName, task);
+                    resolvingHostnameTasks.put(cacheKey, task);
                 }
                 task.addAddress(address);
             }
@@ -1125,7 +1158,7 @@ public class ConnectionsManager extends BaseController {
     public static native void native_applyDatacenterAddress(int currentAccount, int datacenterId, String ipAddress, int port);
     public static native int native_getConnectionState(int currentAccount);
     public static native void native_setUserId(int currentAccount, long id);
-    public static native void native_init(int currentAccount, int version, int layer, int apiId, String deviceModel, String systemVersion, String appVersion, String langCode, String systemLangCode, String configPath, String logPath, String regId, String cFingerprint, String installer, String packageId, int timezoneOffset, long userId, boolean userPremium, boolean enablePushConnection, boolean hasNetwork, int networkType, int performanceClass);
+    public static native void native_init(int currentAccount, int version, int layer, int apiId, String deviceModel, String systemVersion, String appVersion, String langCode, String systemLangCode, String configPath, String logPath, String regId, String cFingerprint, String installer, String packageId, int timezoneOffset, long userId, boolean userPremium, boolean enablePushConnection, boolean hasNetwork, int networkType, int performanceClass, boolean forceIpv6);
     public static native void native_setProxySettings(int currentAccount, String address, int port, String username, String password, String secret);
     public static native void native_setLangCode(int currentAccount, String langCode);
     public static native void native_setRegId(int currentAccount, String regId);
@@ -1169,6 +1202,9 @@ public class ConnectionsManager extends BaseController {
 
     @SuppressLint("NewApi")
     protected byte getIpStrategy() {
+        if (isIpv6Forced()) {
+            return FORCE_IPV6;
+        }
         if (BuildVars.LOGS_ENABLED) {
             try {
                 NetworkInterface networkInterface;
@@ -1251,11 +1287,14 @@ public class ConnectionsManager extends BaseController {
     private static class ResolveHostByNameTask extends AsyncTask<Void, Void, ResolvedDomain> {
 
         private ArrayList<Long> addresses = new ArrayList<>();
-        private String currentHostName;
+        private final String currentHostName;
+        private final String cacheKey;
+        private final boolean ipv6Only;
 
-        public ResolveHostByNameTask(String hostName) {
-            super();
+        public ResolveHostByNameTask(String hostName, String cacheKey, boolean ipv6Only) {
             currentHostName = hostName;
+            this.cacheKey = cacheKey;
+            this.ipv6Only = ipv6Only;
         }
 
         public void addAddress(long address) {
@@ -1266,6 +1305,18 @@ public class ConnectionsManager extends BaseController {
         }
 
         protected ResolvedDomain doInBackground(Void... voids) {
+            if (ipv6Only) {
+                try {
+                    ArrayList<String> addresses = new ArrayList<>();
+                    for (InetAddress address : lookupIpv6(currentHostName)) {
+                        addresses.add(address.getHostAddress());
+                    }
+                    return new ResolvedDomain(addresses, SystemClock.elapsedRealtime());
+                } catch (Exception e) {
+                    FileLog.e(e);
+                }
+                return null;
+            }
             ByteArrayOutputStream outbuf = null;
             InputStream httpConnectionStream = null;
             boolean done = false;
@@ -1340,7 +1391,7 @@ public class ConnectionsManager extends BaseController {
         @Override
         protected void onPostExecute(final ResolvedDomain result) {
             if (result != null) {
-                dnsCache.put(currentHostName, result);
+                dnsCache.put(cacheKey, result);
                 for (int a = 0, N = addresses.size(); a < N; a++) {
                     native_onHostNameResolved(currentHostName, addresses.get(a), result.getAddress());
                 }
@@ -1349,7 +1400,37 @@ public class ConnectionsManager extends BaseController {
                     native_onHostNameResolved(currentHostName, addresses.get(a), "");
                 }
             }
-            resolvingHostnameTasks.remove(currentHostName);
+            resolvingHostnameTasks.remove(cacheKey);
+        }
+    }
+
+    private static List<InetAddress> lookupIpv6(String hostName) throws UnknownHostException {
+        List<InetAddress> addresses = new ArrayList<>();
+        for (InetAddress address : Dns.SYSTEM.lookup(hostName)) {
+            if (address instanceof Inet6Address && !address.isLinkLocalAddress()) {
+                addresses.add(address);
+            }
+        }
+        if (addresses.isEmpty()) {
+            throw new UnknownHostException(hostName);
+        }
+        return addresses;
+    }
+
+    private static final class Ipv6DnsClient {
+        private static final OkHttpClient INSTANCE = new OkHttpClient.Builder()
+                .proxy(Proxy.NO_PROXY)
+                .dns(ConnectionsManager::lookupIpv6)
+                .connectTimeout(5, TimeUnit.SECONDS)
+                .readTimeout(5, TimeUnit.SECONDS)
+                .followRedirects(false)
+                .build();
+
+        private static Response query(URL url) throws java.io.IOException {
+            return INSTANCE.newCall(new Request.Builder().url(url)
+                    .header("User-Agent", DNS_USER_AGENT)
+                    .header("Accept", "application/dns-json")
+                    .build()).execute();
         }
     }
 
@@ -1376,13 +1457,20 @@ public class ConnectionsManager extends BaseController {
                     padding.append(characters.charAt(Utilities.random.nextInt(characters.length())));
                 }
                 URL downloadUrl = new URL("https://dns.google.com/resolve?name=" + domain + "&type=ANY&random_padding=" + padding);
-                URLConnection httpConnection = downloadUrl.openConnection();
-                httpConnection.addRequestProperty("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 10_0 like Mac OS X) AppleWebKit/602.1.38 (KHTML, like Gecko) Version/10.0 Mobile/14A5297c Safari/602.1");
-                httpConnection.setConnectTimeout(5000);
-                httpConnection.setReadTimeout(5000);
-                httpConnection.connect();
-                httpConnectionStream = httpConnection.getInputStream();
-                responseDate = (int) (httpConnection.getDate() / 1000);
+                if (isIpv6Forced()) {
+                    Response response = Ipv6DnsClient.query(downloadUrl);
+                    httpConnectionStream = response.body().byteStream();
+                    Date date = response.headers().getDate("Date");
+                    responseDate = date == null ? 0 : (int) (date.getTime() / 1000);
+                } else {
+                    URLConnection httpConnection = downloadUrl.openConnection();
+                    httpConnection.addRequestProperty("User-Agent", DNS_USER_AGENT);
+                    httpConnection.setConnectTimeout(5000);
+                    httpConnection.setReadTimeout(5000);
+                    httpConnection.connect();
+                    httpConnectionStream = httpConnection.getInputStream();
+                    responseDate = (int) (httpConnection.getDate() / 1000);
+                }
 
                 outbuf = new ByteArrayOutputStream();
 
@@ -1496,14 +1584,21 @@ public class ConnectionsManager extends BaseController {
                     padding.append(characters.charAt(Utilities.random.nextInt(characters.length())));
                 }
                 URL downloadUrl = new URL("https://mozilla.cloudflare-dns.com/dns-query?name=" + domain + "&type=TXT&random_padding=" + padding);
-                URLConnection httpConnection = downloadUrl.openConnection();
-                httpConnection.addRequestProperty("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 10_0 like Mac OS X) AppleWebKit/602.1.38 (KHTML, like Gecko) Version/10.0 Mobile/14A5297c Safari/602.1");
-                httpConnection.addRequestProperty("accept", "application/dns-json");
-                httpConnection.setConnectTimeout(5000);
-                httpConnection.setReadTimeout(5000);
-                httpConnection.connect();
-                httpConnectionStream = httpConnection.getInputStream();
-                responseDate = (int) (httpConnection.getDate() / 1000);
+                if (isIpv6Forced()) {
+                    Response response = Ipv6DnsClient.query(downloadUrl);
+                    httpConnectionStream = response.body().byteStream();
+                    Date date = response.headers().getDate("Date");
+                    responseDate = date == null ? 0 : (int) (date.getTime() / 1000);
+                } else {
+                    URLConnection httpConnection = downloadUrl.openConnection();
+                    httpConnection.addRequestProperty("User-Agent", DNS_USER_AGENT);
+                    httpConnection.addRequestProperty("accept", "application/dns-json");
+                    httpConnection.setConnectTimeout(5000);
+                    httpConnection.setReadTimeout(5000);
+                    httpConnection.connect();
+                    httpConnectionStream = httpConnection.getInputStream();
+                    responseDate = (int) (httpConnection.getDate() / 1000);
+                }
 
                 outbuf = new ByteArrayOutputStream();
 

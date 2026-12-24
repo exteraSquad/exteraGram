@@ -33,7 +33,7 @@ public:
     bool isDisconnected();
     void dropConnection();
     void setOverrideProxy(std::string address, uint16_t port, std::string username, std::string password, std::string secret);
-    void onHostNameResolved(std::string host, std::string ip, bool ipv6);
+    void onHostNameResolved(std::string host, std::string ip);
 
 protected:
     int32_t instanceNum;

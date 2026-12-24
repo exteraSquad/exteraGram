@@ -387,6 +387,9 @@ void *ConnectionsManager::ThreadProc(void *data) {
 #ifdef ANDROID
     javaVm->AttachCurrentThread(&jniEnv[networkManager->instanceNum], nullptr);
 #endif
+    if (networkManager->ipStrategy == FORCE_IPV6) {
+        networkManager->checkPendingTasks();
+    }
     if (networkManager->currentUserId != 0 && networkManager->pushConnectionEnabled) {
         Datacenter *datacenter = networkManager->getDatacenterWithId(networkManager->currentDatacenterId);
         if (datacenter != nullptr) {
@@ -3759,7 +3762,7 @@ void ConnectionsManager::applyDnsConfig(NativeByteBuffer *buffer, std::string ph
     });
 }
 
-void ConnectionsManager::init(uint32_t version, int32_t layer, int32_t apiId, std::string deviceModel, std::string systemVersion, std::string appVersion, std::string langCode, std::string systemLangCode, std::string configPath, std::string logPath, std::string regId, std::string cFingerpting, std::string installerId, std::string packageId, int32_t timezoneOffset, int64_t userId, bool userPremium, bool isPaused, bool enablePushConnection, bool hasNetwork, int32_t networkType, int32_t performanceClass) {
+void ConnectionsManager::init(uint32_t version, int32_t layer, int32_t apiId, std::string deviceModel, std::string systemVersion, std::string appVersion, std::string langCode, std::string systemLangCode, std::string configPath, std::string logPath, std::string regId, std::string cFingerpting, std::string installerId, std::string packageId, int32_t timezoneOffset, int64_t userId, bool userPremium, bool isPaused, bool enablePushConnection, bool hasNetwork, int32_t networkType, int32_t performanceClass, bool forceIpv6) {
     currentVersion = version;
     currentLayer = layer;
     currentApiId = apiId;
@@ -3781,6 +3784,9 @@ void ConnectionsManager::init(uint32_t version, int32_t layer, int32_t apiId, st
     currentNetworkType = networkType;
     networkAvailable = hasNetwork;
     currentPerformanceClass = performanceClass;
+    if (forceIpv6) {
+        ipStrategy = FORCE_IPV6;
+    }
     if (isPaused) {
         lastPauseTime = getCurrentTimeMonotonicMillis();
     }
@@ -3973,10 +3979,20 @@ void ConnectionsManager::setNetworkAvailable(bool value, int32_t type, bool slow
     });
 }
 
-void ConnectionsManager::setIpStrategy(uint8_t value) {
-    scheduleTask([&, value] {
+void ConnectionsManager::setIpStrategy(uint8_t value, bool fallback) {
+    scheduleTask([&, value, fallback] {
+        if (fallback && ipStrategy == FORCE_IPV6) {
+            return;
+        }
+        bool forceChanged = (ipStrategy == FORCE_IPV6) != (value == FORCE_IPV6);
         lastProtocolUsefullData = false;
         ipStrategy = value;
+        if (forceChanged) {
+            for (auto &datacenter : datacenters) {
+                datacenter.second->suspendConnections(true);
+            }
+            processRequestQueue(0, 0);
+        }
     });
 }
 

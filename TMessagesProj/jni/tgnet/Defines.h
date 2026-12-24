@@ -33,6 +33,7 @@
 
 #define USE_IPV4_ONLY 0
 #define USE_IPV6_ONLY 1
+#define FORCE_IPV6 3
 #define USE_IPV4_IPV6_RANDOM 2
 
 #define NETWORK_TYPE_MOBILE 0
@@ -152,7 +153,7 @@ typedef struct ConnectiosManagerDelegate {
     virtual void onBytesReceived(int32_t amount, int32_t networkType, int32_t instanceNum) = 0;
     virtual void onRequestNewServerIpAndPort(int32_t second, int32_t instanceNum) = 0;
     virtual void onProxyError(int32_t instanceNum) = 0;
-    virtual void getHostByName(std::string domain, int32_t instanceNum, ConnectionSocket *socket) = 0;
+    virtual void getHostByName(std::string domain, int32_t instanceNum, ConnectionSocket *socket, bool ipv6Only) = 0;
     virtual int32_t getInitFlags(int32_t instanceNum) = 0;
     virtual void onPremiumFloodWait(int32_t instanceNum, int32_t requestToken, bool isUpload) = 0;
     virtual void onIntegrityCheckClassic(int32_t instanceNum, int32_t requestToken, std::string project, std::string nonce) = 0;

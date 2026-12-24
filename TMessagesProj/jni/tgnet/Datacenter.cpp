@@ -8,6 +8,7 @@
 
 #include <stdlib.h>
 #include <algorithm>
+#include <arpa/inet.h>
 #include <openssl/rand.h>
 #include <openssl/sha.h>
 #include <openssl/bn.h>
@@ -29,6 +30,14 @@
 #include "Handshake.h"
 
 thread_local static SHA256_CTX sha256Ctx;
+
+static bool isIpv6Address(const std::string &address, const char *expected) {
+    in6_addr actualAddress;
+    in6_addr expectedAddress;
+    return inet_pton(AF_INET6, address.c_str(), &actualAddress) == 1 &&
+           inet_pton(AF_INET6, expected, &expectedAddress) == 1 &&
+           memcmp(&actualAddress, &expectedAddress, sizeof(in6_addr)) == 0;
+}
 
 Datacenter::Datacenter(int32_t instance, uint32_t id) {
     instanceNum = instance;
@@ -192,6 +201,7 @@ Datacenter::Datacenter(int32_t instance, NativeByteBuffer *data) {
         currentPortNumIpv6Download = 0;
         currentAddressNumIpv6Download = 0;
     }
+    repairDc4Ipv6Addresses();
 }
 
 TcpAddress *Datacenter::getCurrentAddress(uint32_t flags) {
@@ -495,6 +505,42 @@ void Datacenter::resetAddressAndPortNum() {
     storeCurrentAddressAndPortNum();
 }
 
+void Datacenter::repairDc4Ipv6Addresses() {
+    if (datacenterId != 4 || isCdnDatacenter || ConnectionsManager::getInstance(instanceNum).testBackend) {
+        return;
+    }
+
+    const auto belongsToDc2 = [](const TcpAddress &endpoint) {
+        return isIpv6Address(endpoint.address, "2001:67c:4e8:f002::a");
+    };
+    const auto invalidRegular = std::remove_if(addressesIpv6.begin(), addressesIpv6.end(), belongsToDc2);
+    const auto invalidMedia = std::remove_if(addressesIpv6Download.begin(), addressesIpv6Download.end(), belongsToDc2);
+    const bool removedRegular = invalidRegular != addressesIpv6.end();
+    const bool removedMedia = invalidMedia != addressesIpv6Download.end();
+    addressesIpv6.erase(invalidRegular, addressesIpv6.end());
+    addressesIpv6Download.erase(invalidMedia, addressesIpv6Download.end());
+
+    if (removedMedia) {
+        currentAddressNumIpv6Download = 0;
+        currentPortNumIpv6Download = 0;
+    }
+    if (removedRegular || removedMedia || addressesIpv6.empty()) {
+        // The built-in DC4 endpoint is a regular endpoint, so leave it out of the media-only list.
+        static constexpr char dc4Address[] = "2001:67c:4e8:f004::a";
+        auto canonical = std::find_if(addressesIpv6.begin(), addressesIpv6.end(), [](const TcpAddress &endpoint) {
+            return isIpv6Address(endpoint.address, dc4Address);
+        });
+        if (canonical == addressesIpv6.end()) {
+            addressesIpv6.emplace(addressesIpv6.begin(), dc4Address, 443, TcpAddressFlagIpv6, "");
+        } else {
+            std::rotate(addressesIpv6.begin(), canonical, canonical + 1);
+        }
+        currentAddressNumIpv6 = 0;
+        currentPortNumIpv6 = 0;
+        if (LOGS_ENABLED) DEBUG_D("dc4 IPv6 routing repaired; regular endpoint %s", dc4Address);
+    }
+}
+
 void Datacenter::replaceAddresses(std::vector<TcpAddress> &newAddresses, uint32_t flags) {
     isCdnDatacenter = (flags & 8) != 0;
     TcpAddress *currentTcpAddress = getCurrentAddress(flags);
@@ -513,6 +559,9 @@ void Datacenter::replaceAddresses(std::vector<TcpAddress> &newAddresses, uint32_
         } else {
             addressesIpv4 = newAddresses;
         }
+    }
+    if ((flags & TcpAddressFlagIpv6) != 0) {
+        repairDc4Ipv6Addresses();
     }
     TcpAddress *newTcpAddress = getCurrentAddress(flags);
     std::string newAddress = newTcpAddress != nullptr ? newTcpAddress->address : "";
@@ -1478,7 +1527,7 @@ bool Datacenter::isExportingAuthorization() {
 bool Datacenter::hasMediaAddress() {
     std::vector<TcpAddress> *addresses;
     int strategy = ConnectionsManager::getInstance(instanceNum).getIpStratagy();
-    if (strategy == USE_IPV6_ONLY) {
+    if (strategy == USE_IPV6_ONLY || (strategy == FORCE_IPV6 && ConnectionsManager::getInstance(instanceNum).proxyAddress.empty())) {
         addresses = &addressesIpv6Download;
     } else {
         addresses = &addressesIpv4Download;
