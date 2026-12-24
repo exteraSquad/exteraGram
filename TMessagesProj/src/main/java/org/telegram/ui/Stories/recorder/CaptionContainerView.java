@@ -21,7 +21,6 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.PorterDuff;
-import android.graphics.PorterDuffColorFilter;
 import android.graphics.PorterDuffXfermode;
 import android.graphics.RadialGradient;
 import android.graphics.Rect;
@@ -401,7 +400,7 @@ public class CaptionContainerView extends FrameLayout {
         applyButton = new BounceableImageView(context);
         ScaleStateListAnimator.apply(applyButton, 0.05f, 1.25f);
         applyButtonCheck = context.getResources().getDrawable(R.drawable.input_done).mutate();
-        ThemeBind.drawableColorFilter(this, applyButtonCheck, Theme.key_dialogFloatingIcon, PorterDuff.Mode.SRC_IN);
+        ThemeBind.drawableColorFilter(this, applyButtonCheck, Theme.key_dialogFloatingIcon, resourcesProvider, PorterDuff.Mode.SRC_IN);
         applyButtonDrawable = new CombinedDrawable(Theme.createCircleDrawable(AndroidUtilities.dp(18), Theme.getColor(Theme.key_chat_editMediaButton, resourcesProvider)), applyButtonCheck, 0, AndroidUtilities.dp(1));
         applyButtonDrawable.setCustomSize(AndroidUtilities.dp(36), AndroidUtilities.dp(36));
         applyButton.setImageDrawable(applyButtonDrawable);
@@ -1391,7 +1390,7 @@ public class CaptionContainerView extends FrameLayout {
 
     public void updateColors(Theme.ResourcesProvider resourcesProvider) {
         this.resourcesProvider = resourcesProvider;
-        applyButtonCheck.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_dialogFloatingIcon), PorterDuff.Mode.SRC_IN));
+        ThemeBind.drawableColorFilter(this, applyButtonCheck, Theme.key_dialogFloatingIcon, resourcesProvider, PorterDuff.Mode.SRC_IN);
         applyButtonDrawable.setBackgroundDrawable(Theme.createCircleDrawable(AndroidUtilities.dp(16), Theme.getColor(Theme.key_chat_editMediaButton, resourcesProvider)));
     }
 
