@@ -6316,12 +6316,13 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             if (switchingToIndex < 0 || (switchingToIndex >= imagesArr.size() && switchingToIndex >= avatarsArr.size())) {
                 return;
             }
-            File f = !isCurrentAvatarSet() &&
-                    (
-                            (switchingToIndex >= 0 && switchingToIndex < imagesArr.size() && imagesArr.get(switchingToIndex) != null && imagesArr.get(switchingToIndex).isVideo()) ||
-                                    (switchingToIndex >= 0 && switchingToIndex < avatarsArr.size() && avatarsArr.get(switchingToIndex) != null && !avatarsArr.get(switchingToIndex).video_sizes.isEmpty())
-                    )
-                    ? getFrameAsFile() : getPhoto();
+            MessageObject searchMessage = switchingToIndex < imagesArr.size() ? imagesArr.get(switchingToIndex) : null;
+            TLRPC.Photo searchAvatar = switchingToIndex < avatarsArr.size() ? avatarsArr.get(switchingToIndex) : null;
+            boolean useFrame = (searchMessage != null && (searchMessage.isVideo() && !searchMessage.isLivePhoto() || searchMessage.isGif() || searchMessage.isNewGif() || searchMessage.isRoundVideo() || isEmbedVideo))
+                    || (searchAvatar != null && !searchAvatar.video_sizes.isEmpty())
+                    || (switchingToIndex < imagesArrLocationsVideo.size() && switchingToIndex < imagesArrLocations.size() && imagesArrLocationsVideo.get(switchingToIndex) != null && imagesArrLocationsVideo.get(switchingToIndex) != imagesArrLocations.get(switchingToIndex))
+                    || (centerImage != null && centerImage.getAnimation() != null);
+            File f = useFrame ? getFrameAsFile() : getPhoto();
 
             menuItem.toggleSubMenu();
 
@@ -8513,38 +8514,49 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
     private File getFrameAsFile() {
         Bitmap bitmap = null;
+        boolean shouldRecycle = false;
         try {
             if (usedSurfaceView) {
-                Drawable drawable = textureImageView.getDrawable();
+                Drawable drawable = textureImageView != null && textureImageView.getVisibility() == View.VISIBLE ? textureImageView.getDrawable() : null;
                 if (drawable instanceof BitmapDrawable) {
                     bitmap = ((BitmapDrawable) drawable).getBitmap();
-                } else {
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && firstFrameRendered && aspectRatioFrameLayout != null && aspectRatioFrameLayout.getVisibility() == View.VISIBLE && videoSurfaceView != null && videoSurfaceView.getWidth() > 0 && videoSurfaceView.getHeight() > 0 && videoSurfaceView.getHolder().getSurface().isValid()) {
                     bitmap = Bitmaps.createBitmap(videoSurfaceView.getWidth(), videoSurfaceView.getHeight(), Bitmap.Config.ARGB_8888);
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                        AndroidUtilities.getBitmapFromSurface(videoSurfaceView, bitmap);
-                    }
+                    shouldRecycle = true;
+                    AndroidUtilities.getBitmapFromSurface(videoSurfaceView, bitmap);
                 }
-            } else if (videoTextureView != null && videoTextureView.isAvailable()) {
+            } else if (videoTextureView != null && videoTextureView.isAvailable() && videoTextureView.getWidth() > 0 && videoTextureView.getHeight() > 0 && (textureUploaded || firstFrameRendered)) {
                 bitmap = Bitmaps.createBitmap(videoTextureView.getWidth(), videoTextureView.getHeight(), Bitmap.Config.ARGB_8888);
+                shouldRecycle = true;
                 videoTextureView.getBitmap(bitmap);
             }
         } catch (Throwable e) {
-            if (bitmap != null) {
+            if (shouldRecycle && bitmap != null) {
                 bitmap.recycle();
-                bitmap = null;
             }
+            bitmap = null;
+            shouldRecycle = false;
             FileLog.e(e);
         }
 
-        if (bitmap == null) {
-            if (centerImage != null) {
-                ImageReceiver.BitmapHolder bitmapHolder = centerImage.getBitmapSafe();
-                if (bitmapHolder != null && bitmapHolder.bitmap != null) {
-                    try {
-                        bitmap = bitmapHolder.bitmap.copy(Bitmap.Config.ARGB_8888, true);
-                    } catch (Throwable e) {
-                        FileLog.e(e);
+        if (bitmap == null && centerImage != null) {
+            ImageReceiver.BitmapHolder bitmapHolder = centerImage.getBitmapSafe();
+            if (bitmapHolder != null) {
+                try {
+                    if (bitmapHolder.bitmap != null && !bitmapHolder.bitmap.isRecycled()) {
+                        if (bitmapHolder.orientation % 360 != 0) {
+                            Matrix matrix = new Matrix();
+                            matrix.postRotate(bitmapHolder.orientation);
+                            bitmap = Bitmap.createBitmap(bitmapHolder.bitmap, 0, 0, bitmapHolder.bitmap.getWidth(), bitmapHolder.bitmap.getHeight(), matrix, true);
+                        } else {
+                            bitmap = bitmapHolder.bitmap.copy(Bitmap.Config.ARGB_8888, true);
+                        }
+                        shouldRecycle = bitmap != bitmapHolder.bitmap;
                     }
+                } catch (Throwable e) {
+                    FileLog.e(e);
+                } finally {
+                    bitmapHolder.release();
                 }
             }
         }
@@ -8557,6 +8569,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             return SystemUtils.getFileFromBitmap(bitmap);
         } catch (Exception ignored) {
             return null;
+        } finally {
+            if (shouldRecycle) {
+                bitmap.recycle();
+            }
         }
     }
 
