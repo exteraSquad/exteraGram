@@ -26,6 +26,7 @@ import android.graphics.Path;
 import android.graphics.RectF;
 import android.os.Bundle;
 import android.text.TextPaint;
+import android.util.Pair;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
@@ -41,6 +42,8 @@ import com.exteragram.messenger.utils.ui.material.Material3Tokens;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.Utilities;
+
+import java.util.List;
 
 public class WavySeekBar extends View {
 
@@ -125,6 +128,10 @@ public class WavySeekBar extends View {
 
     private boolean loading;
     private float loadingProgress;
+
+    private float[] timestamps;
+    private float[] cutPoints;
+    private float timestampsAppearing;
 
 
     public WavySeekBar(Context context) {
@@ -259,6 +266,47 @@ public class WavySeekBar extends View {
         bufferedProgress = Utilities.clamp01(bufferedProgress);
         if (this.bufferedProgress != bufferedProgress) {
             this.bufferedProgress = bufferedProgress;
+            invalidate();
+        }
+    }
+
+    public void setTimestamps(List<? extends Pair<Float, ?>> timestamps) {
+        if (timestamps == null || timestamps.isEmpty()) {
+            if (this.timestamps != null) {
+                this.timestamps = null;
+                timestampsAppearing = 0f;
+                invalidate();
+            }
+            return;
+        }
+        final int size = timestamps.size();
+        if (this.timestamps != null && this.timestamps.length == size) {
+            boolean same = true;
+            for (int i = 0; i < size; i++) {
+                final Pair<Float, ?> pair = timestamps.get(i);
+                final float pos = pair != null && pair.first != null ? pair.first : -1f;
+                if (Float.compare(this.timestamps[i], pos) != 0) {
+                    same = false;
+                    break;
+                }
+            }
+            if (same) {
+                return;
+            }
+        }
+        final float[] next = new float[size];
+        for (int i = 0; i < size; i++) {
+            final Pair<Float, ?> pair = timestamps.get(i);
+            next[i] = pair != null && pair.first != null ? pair.first : -1f;
+        }
+        this.timestamps = next;
+        invalidate();
+    }
+
+    public void setTimestampsAppearing(float appearing) {
+        appearing = Utilities.clamp01(appearing);
+        if (this.timestampsAppearing != appearing) {
+            this.timestampsAppearing = appearing;
             invalidate();
         }
     }
@@ -455,21 +503,89 @@ public class WavySeekBar extends View {
         lastFrameTime = now;
     }
 
+    private int collectCuts(float x0, float x1, float fullHalfInset) {
+        if (timestamps == null || timestamps.length == 0 || timestampsAppearing <= 0f) {
+            return 0;
+        }
+        if (cutPoints == null || cutPoints.length < timestamps.length) {
+            cutPoints = new float[timestamps.length];
+        }
+        final float minEdge = fullHalfInset + dpf2(2f);
+        final float minGap = fullHalfInset * 2f + dpf2(2f);
+        float lastX = x0;
+        int count = 0;
+        for (int i = 0; i < timestamps.length; i++) {
+            final float pos = timestamps[i];
+            if (!(pos > 0f && pos < 1f)) {
+                continue;
+            }
+            final float tx = lerp(x0, x1, pos);
+            if (tx - x0 < minEdge || x1 - tx < minEdge) {
+                continue;
+            }
+            if (count > 0 && tx - lastX < minGap) {
+                continue;
+            }
+            cutPoints[count++] = tx;
+            lastX = tx;
+        }
+        return count;
+    }
+
+    private void drawSegmentedLine(Canvas canvas, float rangeStart, float rangeEnd, float cy, float x0, float x1, int cutCount, float halfInset) {
+        if (cutCount == 0) {
+            if (rangeEnd > rangeStart) {
+                canvas.drawLine(rangeStart, cy, rangeEnd, cy, linePaint);
+            }
+            return;
+        }
+        for (int i = 0; i <= cutCount; i++) {
+            final float segL = i == 0 ? x0 : cutPoints[i - 1] + halfInset;
+            if (segL >= rangeEnd) {
+                break;
+            }
+            final float segR = i == cutCount ? x1 : cutPoints[i] - halfInset;
+            final float l = Math.max(segL, rangeStart);
+            final float r = Math.min(segR, rangeEnd);
+            if (r - l >= 0.5f) {
+                canvas.drawLine(l, cy, r, cy, linePaint);
+            }
+        }
+    }
+
+    private void drawWaveSegment(Canvas canvas, float start, float end, float cy, float a, float k, float step) {
+        if (a < 0.25f) {
+            canvas.drawLine(start, cy, end, cy, linePaint);
+            return;
+        }
+        wavePath.rewind();
+        wavePath.moveTo(start, cy + a * (float) Math.sin(start * k + phase));
+        for (float x = start + step; x < end; x += step) {
+            wavePath.lineTo(x, cy + a * (float) Math.sin(x * k + phase));
+        }
+        wavePath.lineTo(end, cy + a * (float) Math.sin(end * k + phase));
+        canvas.drawPath(wavePath, linePaint);
+    }
+
     private void drawWave(Canvas canvas, float x0, float x1, float cy, float p, float hx) {
         advancePhase();
         final float lineWidth = getLineWidth();
         final float half = lerp(handleWidth / 2f + dpf2(HANDLE_GAP_DP), lineWidth / 2f, collapse);
+        final float gap = Math.max(dpf2(1f), lineWidth * 0.5f);
+        final float fullHalfInset = lineWidth / 2f + gap / 2f;
+        final int cutCount = collectCuts(x0, x1, fullHalfInset);
+        final float halfInset = lineWidth / 2f + gap * timestampsAppearing / 2f;
         final float startIn = Math.min(x1, hx + half);
         linePaint.setStrokeWidth(lineWidth);
         if (startIn < x1) {
             final float bx = Math.min(x1, lerp(x0, x1, Math.max(bufferedProgress, p)));
             if (x1 - bx >= 0.5f) {
                 linePaint.setColor(trackColor);
-                canvas.drawLine(startIn, cy, x1, cy, linePaint);
+                drawSegmentedLine(canvas, startIn, x1, cy, x0, x1, cutCount, halfInset);
             }
             if (bx > startIn) {
                 linePaint.setColor(bufferColor);
-                canvas.drawLine(startIn, cy, bx, cy, linePaint);
+                drawSegmentedLine(canvas, startIn, bx, cy, x0, x1, cutCount, halfInset);
             }
         }
         final float endA = hx - half;
@@ -477,18 +593,23 @@ public class WavySeekBar extends View {
             final float ramp = p < RAMP ? p / RAMP : p > 1f - RAMP ? (1f - p) / RAMP : 1f;
             final float a = amplitude * Utilities.clamp01(ramp) * (1f - collapse);
             linePaint.setColor(waveColor);
-            if (a < 0.25f) {
-                canvas.drawLine(x0, cy, endA, cy, linePaint);
+            final float k = 2f * (float) Math.PI / dpf2(wavelength);
+            final float step = dpf2(WAVE_STEP_DP);
+            if (cutCount == 0) {
+                drawWaveSegment(canvas, x0, endA, cy, a, k, step);
             } else {
-                final float k = 2f * (float) Math.PI / dpf2(wavelength);
-                final float step = dpf2(WAVE_STEP_DP);
-                wavePath.rewind();
-                wavePath.moveTo(x0, cy + a * (float) Math.sin(x0 * k + phase));
-                for (float x = x0 + step; x < endA; x += step) {
-                    wavePath.lineTo(x, cy + a * (float) Math.sin(x * k + phase));
+                for (int i = 0; i <= cutCount; i++) {
+                    final float segL = i == 0 ? x0 : cutPoints[i - 1] + halfInset;
+                    if (segL >= endA) {
+                        break;
+                    }
+                    final float segR = i == cutCount ? x1 : cutPoints[i] - halfInset;
+                    final float l = Math.max(segL, x0);
+                    final float r = Math.min(segR, endA);
+                    if (r - l >= 0.5f) {
+                        drawWaveSegment(canvas, l, r, cy, a, k, step);
+                    }
                 }
-                wavePath.lineTo(endA, cy + a * (float) Math.sin(endA * k + phase));
-                canvas.drawPath(wavePath, linePaint);
             }
         }
     }
