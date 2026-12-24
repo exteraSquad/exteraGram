@@ -55,6 +55,9 @@ public class SupporterBottomSheet extends SupporterSheet {
             setBadge(customBadge.getDocumentId());
             setContent(formatOtherTitle(previewPeer), null);
             addNumberPill(BadgesController.getNumber(previewPeer), true);
+            if (previewPeer instanceof TLRPC.User user) {
+                setSupporterSince(user.id);
+            }
             if (!TextUtils.isEmpty(badgeText)) {
                 addCaptionBubble(BadgesController.formatBadgeCaption(badgeText, DialogObject.getName(previewPeer), baseFragment, this::dismiss));
             }
@@ -79,6 +82,9 @@ public class SupporterBottomSheet extends SupporterSheet {
         if (number != null) {
             getArrowView().setNumber(BadgesController.formatNumber(number));
             addNumberPill(number, false);
+        }
+        if (!self && peer instanceof TLRPC.User user && BadgesController.INSTANCE.isSupporter(user.id)) {
+            setSupporterSince(user.id);
         }
         SupporterPerks.addTo(context, this::addView, resourcesProvider, null, null, null);
 

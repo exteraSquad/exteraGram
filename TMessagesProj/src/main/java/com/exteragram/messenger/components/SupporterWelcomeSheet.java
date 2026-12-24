@@ -74,6 +74,9 @@ public class SupporterWelcomeSheet extends SupporterSheet {
             numberView.setColors(getArrowView().color1, getArrowView().color2);
             addHeaderAccessory(numberView);
         }
+        if (mode == MODE_INFO) {
+            setSupporterSince(userId);
+        }
 
         final String channelLink = RemoteUtils.getStringConfigValue(RemoteUtils.SUPPORTERS_CHANNEL_LINK, "");
         SupporterPerks.addTo(context, this::addView, resourcesProvider, () -> {

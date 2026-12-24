@@ -208,12 +208,16 @@ object UIUtil {
         -128f, 23f, 20f, 0.225f,
     )
 
+    @JvmOverloads
     fun drawNowPlayingPattern(
         canvas: Canvas,
         pattern: Drawable,
         w: Float,
         h: Float,
-        alpha: Float
+        alpha: Float,
+        excludeCx: Float = 0f,
+        excludeCy: Float = 0f,
+        excludeRadius: Float = 0f
     ) {
         if (alpha <= 0.0f) return
 
@@ -223,12 +227,24 @@ object UIUtil {
             val y = nowPlayingPattern[i + 1]
             val size = nowPlayingPattern[i + 2]
             val thisAlpha = nowPlayingPattern[i + 3]
+            val cx = w + AndroidUtilities.dpf2(x)
+            val cy = h / 2f + AndroidUtilities.dpf2(y)
+            val half = AndroidUtilities.dpf2(size) / 2.0f
+            if (excludeRadius > 0f) {
+                val dx = cx - excludeCx
+                val dy = cy - excludeCy
+                val minDist = excludeRadius + half
+                if (dx * dx + dy * dy < minDist * minDist) {
+                    i += 4
+                    continue
+                }
+            }
 
             pattern.setBounds(
-                (w + AndroidUtilities.dpf2(x) - AndroidUtilities.dpf2(size) / 2.0f).toInt(),
-                (h / 2f + AndroidUtilities.dpf2(y) - AndroidUtilities.dpf2(size) / 2.0f).toInt(),
-                (w + AndroidUtilities.dpf2(x) + AndroidUtilities.dpf2(size) / 2.0f).toInt(),
-                (h / 2f + AndroidUtilities.dpf2(y) + AndroidUtilities.dpf2(size) / 2.0f).toInt()
+                (cx - half).toInt(),
+                (cy - half).toInt(),
+                (cx + half).toInt(),
+                (cy + half).toInt()
             )
             pattern.alpha = (0xFF * alpha * thisAlpha).toInt()
             pattern.draw(canvas)

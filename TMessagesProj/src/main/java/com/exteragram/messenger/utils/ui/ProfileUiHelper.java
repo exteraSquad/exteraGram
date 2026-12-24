@@ -155,29 +155,59 @@ public final class ProfileUiHelper {
         return dy;
     }
 
-    public static void anchorTopChild(LinearLayoutManager layoutManager, RecyclerView.State state) {
-        if (state.isPreLayout() || layoutManager.hasPendingScrollPosition()) {
-            return;
-        }
-        int anchorPosition = RecyclerView.NO_POSITION;
-        int anchorTop = Integer.MAX_VALUE;
+    public static View findTopChild(LinearLayoutManager layoutManager) {
+        View topChild = null;
+        int topCoord = Integer.MAX_VALUE;
         for (int i = 0; i < layoutManager.getChildCount(); i++) {
             final View child = layoutManager.getChildAt(i);
             if (child == null) {
                 continue;
             }
             final RecyclerView.LayoutParams params = (RecyclerView.LayoutParams) child.getLayoutParams();
-            final int position = params.getViewLayoutPosition();
-            if (params.isItemRemoved() || position < 0 || position >= state.getItemCount()) {
+            if (params.isItemRemoved() || params.getViewAdapterPosition() == RecyclerView.NO_POSITION) {
                 continue;
             }
             final int top = layoutManager.getDecoratedTop(child) - params.topMargin;
+            if (top < topCoord) {
+                topCoord = top;
+                topChild = child;
+            }
+        }
+        return topChild;
+    }
+
+    public static void anchorTopChild(LinearLayoutManager layoutManager, RecyclerView.State state) {
+        if (state.isPreLayout() || layoutManager.hasPendingScrollPosition()) {
+            return;
+        }
+        int anchorPosition = RecyclerView.NO_POSITION;
+        int anchorTop = Integer.MAX_VALUE;
+        int removedHeaderTop = Integer.MAX_VALUE;
+        for (int i = 0; i < layoutManager.getChildCount(); i++) {
+            final View child = layoutManager.getChildAt(i);
+            if (child == null) {
+                continue;
+            }
+            final RecyclerView.LayoutParams params = (RecyclerView.LayoutParams) child.getLayoutParams();
+            final int top = layoutManager.getDecoratedTop(child) - params.topMargin;
+            if (params.isItemRemoved()) {
+                if (top > 0 && top < removedHeaderTop) {
+                    removedHeaderTop = top;
+                }
+                continue;
+            }
+            final int position = params.getViewLayoutPosition();
+            if (position < 0 || position >= state.getItemCount()) {
+                continue;
+            }
             if (top < anchorTop) {
                 anchorTop = top;
                 anchorPosition = position;
             }
         }
-        if (anchorPosition != RecyclerView.NO_POSITION) {
+        if (removedHeaderTop < anchorTop && state.getItemCount() > 0) {
+            layoutManager.scrollToPositionWithOffset(0, removedHeaderTop - layoutManager.getPaddingTop());
+        } else if (anchorPosition != RecyclerView.NO_POSITION) {
             layoutManager.scrollToPositionWithOffset(anchorPosition, anchorTop - layoutManager.getPaddingTop());
         }
     }

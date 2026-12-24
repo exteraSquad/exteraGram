@@ -108,6 +108,7 @@
      public static **[] values();
      public static ** valueOf(java.lang.String);
 }
+-keep class com.exteragram.messenger.api.model.** { *; }
 
 -keep class com.exteragram.messenger.utils.network.ExchangeRates$State { *; }
 -keep class com.exteragram.messenger.utils.network.ExchangeRates$CoinbaseResponse { *; }

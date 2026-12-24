@@ -141,6 +141,9 @@ import com.exteragram.messenger.icons.IconManager;
 import com.exteragram.messenger.api.ApiController;
 import com.exteragram.messenger.api.db.ExteraDatabase;
 import com.exteragram.messenger.api.dto.BadgeDTO;
+import com.exteragram.messenger.api.dto.GamePresenceDTO;
+import com.exteragram.messenger.api.dto.ProfileExtrasDTO;
+import com.exteragram.messenger.api.dto.ProfileLinkDTO;
 import com.exteragram.messenger.badges.BadgesController;
 import com.exteragram.messenger.export.ui.ExportActivity;
 import com.exteragram.messenger.export.ui.ExportUiHelper;
@@ -149,8 +152,11 @@ import com.exteragram.messenger.components.supporter.SupporterBadgeHint;
 import com.exteragram.messenger.components.supporter.SupporterBadgeLanding;
 import com.exteragram.messenger.components.supporter.SupporterEnterFrom;
 import com.exteragram.messenger.nowplaying.NowPlayingController;
+import com.exteragram.messenger.nowplaying.ui.SetupNowPlayingActivity;
 import com.exteragram.messenger.nowplaying.ui.components.NowPlayingCard;
 import com.exteragram.messenger.nowplaying.ui.components.NowPlayingCardData;
+import com.exteragram.messenger.profile.ProfileExtrasController;
+import com.exteragram.messenger.profile.ui.ProfileLinkCell;
 import com.exteragram.messenger.plugins.PluginsConstants;
 import com.exteragram.messenger.plugins.PluginsController;
 import com.exteragram.messenger.plugins.ui.PluginsActivity;
@@ -670,7 +676,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private final static int report = 24;
 
     private NowPlayingCardData nowPlayingCardData;
+    private GamePresenceDTO gamePresence;
+    private List<ProfileLinkDTO> profileLinks;
     private boolean nowPlayingLoading;
+    private Runnable pendingExtrasUpdate;
+    private boolean pendingRebindActivity;
+    private boolean pendingRebindLinks;
 
     private final static int edit_info = 30;
     private final static int logout = 31;
@@ -825,6 +836,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     private int nowPlayingRow;
     private int nowPlayingSectionRow;
+    private int profileLinksStartRow;
+    private int profileLinksEndRow;
+    private int profileLinksSectionRow;
 
     private boolean hoursExpanded;
     private boolean hoursShownMine;
@@ -2670,12 +2684,17 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     }
 
     private Job nowPlayingJob;
+    private int nowPlayingRequestId;
     private final Handler nowPlayingHandler = new Handler(Looper.getMainLooper());
     private Runnable nowPlayingRunnable;
     private static final long NOW_PLAYING_UPDATE_INTERVAL = Duration.ofSeconds(15).toMillis();
     private static final long NOW_PLAYING_THRESHOLD = 325L;
 
     private void checkNowPlaying(boolean force) {
+        checkNowPlaying(force, false);
+    }
+
+    private void checkNowPlaying(boolean force, boolean bypassCache) {
         if (userId == getUserConfig().getClientUserId() && !myProfile) {
             return;
         }
@@ -2687,6 +2706,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
         TLRPC.User user = getMessagesController().getUser(userId);
         if (user == null || (UserObject.isUserSelf(user) && !myProfile)) {
+            nowPlayingLoading = false;
             return;
         }
         TLRPC.Document savedMusic;
@@ -2696,48 +2716,117 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             savedMusic = null;
         }
         nowPlayingLoading = true;
-        nowPlayingJob = NowPlayingController.getCurrentPlayingTrack(userId, savedMusic, BadgesController.INSTANCE.hasBadge(user), (nowPlayingDTO, responseTime) -> {
-            if (getParentActivity() == null) {
+        final int requestId = ++nowPlayingRequestId;
+        final boolean checkApi = BadgesController.INSTANCE.hasBadge(user);
+        nowPlayingJob = ProfileExtrasController.loadProfileExtras(userId, savedMusic, checkApi, bypassCache, (nowPlayingDTO, extras, responseTime) -> {
+            if (getParentActivity() == null || requestId != nowPlayingRequestId) {
+                if (requestId == nowPlayingRequestId) {
+                    nowPlayingLoading = false;
+                }
+                return;
+            }
+
+            final boolean apiFailed = checkApi && extras == null;
+            final GamePresenceDTO newGamePresence = apiFailed ? gamePresence : (extras != null ? extras.getGamePresence() : null);
+            final List<ProfileLinkDTO> newLinks = apiFailed ? profileLinks : (extras != null ? extras.getLinks() : null);
+            final boolean gameChanged = !Objects.equals(gamePresence, newGamePresence);
+            final boolean linksChanged = !Objects.equals(profileLinks, newLinks);
+            final boolean extrasChanged = gameChanged || linksChanged;
+
+            if (apiFailed && nowPlayingCardData != null && !"TELEGRAM".equals(nowPlayingCardData.getNowPlayingDTO().getPlatform())) {
                 nowPlayingLoading = false;
                 return;
             }
 
             if (nowPlayingDTO == null || !nowPlayingDTO.isPlaying()) {
                 nowPlayingLoading = false;
-                if (nowPlayingCardData != null) {
-                    AndroidUtilities.runOnUIThread(() -> {
-                        if (getParentActivity() == null) {
-                            return;
-                        }
-                        nowPlayingCardData = null;
-                        updateListAnimated(false);
-                    });
+                ProfileExtrasController.cacheCard(userId, null);
+                if (nowPlayingCardData != null || extrasChanged) {
+                    applyProfileExtrasUpdate(null, newGamePresence, newLinks, nowPlayingCardData != null || gameChanged, linksChanged);
                 }
                 return;
             }
 
             if (nowPlayingCardData != null
                     && Objects.equals(nowPlayingCardData.getNowPlayingDTO().getTrackName(), nowPlayingDTO.getTrackName())
-                    && Objects.equals(nowPlayingCardData.getNowPlayingDTO().getArtists(), nowPlayingDTO.getArtists())) {
+                    && Objects.equals(nowPlayingCardData.getNowPlayingDTO().getArtists(), nowPlayingDTO.getArtists())
+                    && Objects.equals(nowPlayingCardData.getNowPlayingDTO().getCoverUrl(), nowPlayingDTO.getCoverUrl())
+                    && Objects.equals(nowPlayingCardData.getNowPlayingDTO().getPlatform(), nowPlayingDTO.getPlatform())) {
                 nowPlayingLoading = false;
+                if (extrasChanged) {
+                    applyProfileExtrasUpdate(nowPlayingCardData, newGamePresence, newLinks, gameChanged, linksChanged);
+                }
                 return;
             }
 
-            NowPlayingCardData.create(nowPlayingDTO, savedMusic, data -> AndroidUtilities.runOnUIThread(() -> {
-                if (getParentActivity() == null) {
+            NowPlayingCardData.create(nowPlayingDTO, savedMusic, data -> {
+                final long delay = openAnimationInProgress && responseTime < NOW_PLAYING_THRESHOLD
+                        ? NOW_PLAYING_THRESHOLD - responseTime
+                        : 0;
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (getParentActivity() == null || requestId != nowPlayingRequestId) {
+                        if (requestId == nowPlayingRequestId) {
+                            nowPlayingLoading = false;
+                        }
+                        return;
+                    }
+
                     nowPlayingLoading = false;
-                    return;
-                }
-
-                nowPlayingLoading = false;
-                if (user.profile_color != null) {
-                    data.setUserEmoji(user.profile_color.background_emoji_id);
-                }
-                nowPlayingCardData = data;
-
-                updateListAnimated(false);
-            }, responseTime < NOW_PLAYING_THRESHOLD ? NOW_PLAYING_THRESHOLD - responseTime : 0));
+                    if (user.profile_color != null) {
+                        data.setUserEmoji(user.profile_color.background_emoji_id);
+                    }
+                    ProfileExtrasController.cacheCard(userId, data);
+                    applyProfileExtrasUpdate(data, newGamePresence, newLinks, true, linksChanged);
+                }, delay);
+            });
         });
+    }
+
+    private void applyProfileExtrasUpdate(NowPlayingCardData newCard, GamePresenceDTO newGamePresence, List<ProfileLinkDTO> newLinks, boolean rebindActivity, boolean rebindLinks) {
+        if (listView != null && (listView.isInLayout() || listView.isComputingLayout())) {
+            pendingRebindActivity |= rebindActivity;
+            pendingRebindLinks |= rebindLinks;
+            if (pendingExtrasUpdate != null) {
+                listView.removeCallbacks(pendingExtrasUpdate);
+            }
+            pendingExtrasUpdate = () -> {
+                pendingExtrasUpdate = null;
+                final boolean activity = pendingRebindActivity;
+                final boolean links = pendingRebindLinks;
+                pendingRebindActivity = false;
+                pendingRebindLinks = false;
+                if (getParentActivity() != null) {
+                    applyProfileExtrasUpdate(newCard, newGamePresence, newLinks, activity, links);
+                }
+            };
+            if (listView.isAttachedToWindow()) {
+                listView.post(pendingExtrasUpdate);
+            }
+            return;
+        }
+        if (pendingExtrasUpdate != null && listView != null) {
+            listView.removeCallbacks(pendingExtrasUpdate);
+            pendingExtrasUpdate = null;
+            rebindActivity |= pendingRebindActivity;
+            rebindLinks |= pendingRebindLinks;
+            pendingRebindActivity = false;
+            pendingRebindLinks = false;
+        }
+        final int oldNowPlayingRow = nowPlayingRow;
+        final int oldLinksStartRow = profileLinksStartRow;
+        final int oldLinksCount = oldLinksStartRow >= 0 ? profileLinksEndRow - oldLinksStartRow : 0;
+        nowPlayingCardData = newCard;
+        gamePresence = newGamePresence;
+        profileLinks = newLinks;
+        updateListAnimated(false);
+        if (listAdapter == null) return;
+        if (rebindActivity && oldNowPlayingRow >= 0 && nowPlayingRow >= 0) {
+            listAdapter.notifyItemChanged(nowPlayingRow);
+        }
+        if (rebindLinks && oldLinksCount > 0 && profileLinksStartRow >= 0 && profileLinksEndRow > profileLinksStartRow) {
+            final int rebindCount = Math.min(oldLinksCount, profileLinksEndRow - profileLinksStartRow);
+            listAdapter.notifyItemRangeChanged(profileLinksStartRow, rebindCount);
+        }
     }
 
     @Override
@@ -2792,6 +2881,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             getNotificationCenter().addWeakObserver(this, NotificationCenter.botInfoDidLoad);
             getNotificationCenter().addWeakObserver(this, NotificationCenter.userInfoDidLoad);
             getNotificationCenter().addWeakObserver(this, NotificationCenter.privacyRulesUpdated);
+            getNotificationCenter().addWeakObserver(this, NotificationCenter.nowPlayingUpdated);
             NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.reloadInterface);
 
             userBlocked = getMessagesController().blockePeers.indexOfKey(userId) >= 0;
@@ -2869,6 +2959,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if ((userId == selfId || dialogId == selfId) && !myProfile) {
             myProfile = true;
             // AndroidUtilities.printStackTrace("myProfile flag debug");
+        }
+        if (userId != 0 && !(userId == selfId && !myProfile)) {
+            profileLinks = ProfileExtrasController.getCachedLinks(userId);
+            gamePresence = ProfileExtrasController.getCachedGamePresence(userId);
+            nowPlayingCardData = ProfileExtrasController.getCachedCard(userId);
         }
 
         navigationBarAnimationColorFrom = arguments.getInt("navBarColor", 0);
@@ -2965,7 +3060,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             @Override
             public void run() {
                 if (fragmentView != null && fragmentView.isAttachedToWindow()) {
-                    checkNowPlaying(false);
+                    checkNowPlaying(false, true);
                     nowPlayingHandler.postDelayed(this, NOW_PLAYING_UPDATE_INTERVAL);
                 }
             }
@@ -3088,6 +3183,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             getNotificationCenter().removeObserver(this, NotificationCenter.botInfoDidLoad);
             getNotificationCenter().removeObserver(this, NotificationCenter.userInfoDidLoad);
             getNotificationCenter().removeObserver(this, NotificationCenter.privacyRulesUpdated);
+            getNotificationCenter().removeObserver(this, NotificationCenter.nowPlayingUpdated);
             NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.reloadInterface);
             getMessagesController().cancelLoadFullUser(userId);
         } else if (chatId != 0) {
@@ -3118,8 +3214,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             AndroidUtilities.runOnUIThread(runnable);
         }
 
+        nowPlayingRequestId++;
         if (nowPlayingJob != null && nowPlayingJob.isActive()) {
             nowPlayingJob.cancel(null);
+        }
+        if (pendingExtrasUpdate != null && listView != null) {
+            listView.removeCallbacks(pendingExtrasUpdate);
+            pendingExtrasUpdate = null;
         }
 
         Bulletin.removeDelegate(this);
@@ -3943,16 +4044,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         listView.setBottomGlowOffset(0);
                     }
                     int currentPaddingTop = listView.getPaddingTop();
-                    View view = null;
-                    int pos = RecyclerView.NO_POSITION;
-                    for (int i = 0; i < listView.getChildCount(); i++) {
-                        int p = listView.getChildAdapterPosition(listView.getChildAt(i));
-                        if (p != RecyclerView.NO_POSITION) {
-                            view = listView.getChildAt(i);
-                            pos = p;
-                            break;
-                        }
-                    }
+                    View view = ProfileUiHelper.findTopChild(layoutManager);
+                    int pos = view != null ? listView.getChildAdapterPosition(view) : RecyclerView.NO_POSITION;
                     if (view == null) {
                         view = listView.getChildAt(0);
                         if (view != null) {
@@ -5226,6 +5319,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 openAddMember();
             } else if (position == usernameRow) {
                 processOnClickOrPress(position, view, x, y);
+            } else if (position >= profileLinksStartRow && position < profileLinksEndRow) {
+                int linkIndex = position - profileLinksStartRow;
+                if (profileLinks != null && linkIndex >= 0 && linkIndex < profileLinks.size()) {
+                    AlertsCreator.showOpenUrlAlert(ProfileActivity.this, profileLinks.get(linkIndex).getUrl(), true, true, resourcesProvider);
+                }
             } else if (position == linkedCommunityRow) {
                 if (currentChat != null) {
                     showDialog(new CommunitySheet(this, currentChat.linked_community_id));
@@ -5794,6 +5892,18 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         FileLog.e(e);
                     }
                     return true;
+                } else if (position >= profileLinksStartRow && position < profileLinksEndRow) {
+                    int linkIndex = position - profileLinksStartRow;
+                    if (profileLinks != null && linkIndex >= 0 && linkIndex < profileLinks.size()) {
+                        ProfileLinkCell.showLinkMenu(
+                                ProfileActivity.this,
+                                view,
+                                profileLinks.get(linkIndex),
+                                myProfile ? () -> presentFragment(new SetupNowPlayingActivity()) : null
+                        );
+                        return true;
+                    }
+                    return false;
                 } else if (position == noteRow) {
                     editNotes(view, position);
                     return true;
@@ -10604,6 +10714,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 botInfo = info;
                 updateListAnimated(false);
             }
+        } else if (id == NotificationCenter.nowPlayingUpdated) {
+            if (userId != 0 && userId == getUserConfig().getClientUserId()) {
+                ProfileExtrasController.invalidate(userId);
+                checkNowPlaying(true);
+            }
         } else if (id == NotificationCenter.userInfoDidLoad) {
             final long uid = (Long) args[0];
             if (uid == userId) {
@@ -10633,6 +10748,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     }
                     if (myProfile) {
                         updateListAnimated(false);
+                        if (sharedMediaPreloader == null || sharedMediaPreloader.isMediaWasLoaded()) {
+                            resumeDelayedFragmentAnimation();
+                            needLayout(true);
+                        }
                     }
                 } else {
                     if (!openAnimationInProgress && !isCallAvailable) {
@@ -10972,7 +11091,17 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         updateProfileData(true);
 
-        nowPlayingHandler.postDelayed(nowPlayingRunnable, NOW_PLAYING_THRESHOLD);
+        nowPlayingHandler.removeCallbacks(nowPlayingRunnable);
+        final ProfileExtrasDTO cachedExtras = userId != 0 ? ProfileExtrasController.getCached(userId) : null;
+        final boolean hasLiveTrack = cachedExtras != null
+                && cachedExtras.getNowPlaying() != null
+                && cachedExtras.getNowPlaying().isPlaying();
+        final boolean hasSavedMusic = userInfo != null && userInfo.saved_music != null;
+        final boolean needsCard = (hasLiveTrack || hasSavedMusic) && nowPlayingCardData == null;
+        if (cachedExtras == null || needsCard) {
+            checkNowPlaying(false);
+        }
+        nowPlayingHandler.postDelayed(nowPlayingRunnable, NOW_PLAYING_UPDATE_INTERVAL);
 
         fixLayout();
         if (nameTextView != null) {
@@ -11210,11 +11339,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
         }
         if (isOpen) {
-            if (imageUpdater != null) {
-                transitionIndex = getNotificationCenter().setAnimationInProgress(transitionIndex, new int[]{NotificationCenter.dialogsNeedReload, NotificationCenter.closeChats, NotificationCenter.mediaCountDidLoad, NotificationCenter.mediaCountsDidLoad, NotificationCenter.userInfoDidLoad, NotificationCenter.needCheckSystemBarColors});
-            } else {
-                transitionIndex = getNotificationCenter().setAnimationInProgress(transitionIndex, new int[]{NotificationCenter.dialogsNeedReload, NotificationCenter.closeChats, NotificationCenter.mediaCountDidLoad, NotificationCenter.mediaCountsDidLoad, NotificationCenter.needCheckSystemBarColors});
-            }
+            transitionIndex = getNotificationCenter().setAnimationInProgress(transitionIndex, new int[]{NotificationCenter.dialogsNeedReload, NotificationCenter.closeChats, NotificationCenter.mediaCountDidLoad, NotificationCenter.mediaCountsDidLoad, NotificationCenter.userInfoDidLoad, NotificationCenter.needCheckSystemBarColors});
             if (!backward && getParentActivity() != null && navigationBarAnimationColorFrom == 0) {
                 navigationBarAnimationColorFrom = getParentActivity().getWindow().getNavigationBarColor();
             }
@@ -12163,6 +12288,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         lastSectionRow = -1;
         nowPlayingRow = -1;
         nowPlayingSectionRow = -1;
+        profileLinksStartRow = -1;
+        profileLinksEndRow = -1;
+        profileLinksSectionRow = -1;
         visibleChatParticipants.clear();
         visibleSortedUsers.clear();
 
@@ -12292,7 +12420,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 boolean hasInfo = userInfo != null && !TextUtils.isEmpty(userInfo.about) || user != null && !TextUtils.isEmpty(username);
                 boolean hasPhone = user != null && (!TextUtils.isEmpty(user.phone) || !TextUtils.isEmpty(vcardPhone));
 
-                if (NowPlayingController.shouldShowCard(nowPlayingCardData)) {
+                if (NowPlayingController.shouldShowActivityCard(nowPlayingCardData, gamePresence)) {
                     nowPlayingRow = rowCount++;
                     nowPlayingSectionRow = rowCount++;
                 }
@@ -12342,6 +12470,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 }
                 infoEndRow = rowCount - 1;
                 infoSectionRow = rowCount++;
+
+                if (profileLinks != null && !profileLinks.isEmpty()) {
+                    profileLinksStartRow = rowCount;
+                    rowCount += profileLinks.size();
+                    profileLinksEndRow = rowCount;
+                    profileLinksSectionRow = rowCount++;
+                }
 
                 if (user != null && user.linked_community_id != 0) {
                     linkedCommunityRow = rowCount++;
@@ -12682,12 +12817,39 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 avatarImage.createBlurEffect(getActionsExtraHeight());
             }
         }
-        if (layoutManager != null && getHeaderExtraHeight() != oldHeaderExtraHeight) {
-            final View firstRow = layoutManager.findViewByPosition(0);
-            if (firstRow != null && firstRow.getTop() == oldHeaderExtraHeight) {
-                savedScrollPosition = 0;
-                savedScrollOffset = getHeaderExtraHeight();
-                layoutManager.scrollToPositionWithOffset(0, savedScrollOffset - listView.getPaddingTop());
+        final int newHeaderExtraHeight = getHeaderExtraHeight();
+        if (newHeaderExtraHeight != oldHeaderExtraHeight) {
+            if (!fragmentOpened) {
+                if (!isPulledDown) {
+                    if (listView != null && listView.getPaddingTop() == oldHeaderExtraHeight) {
+                        listView.setPadding(0, newHeaderExtraHeight, 0, listView.getPaddingBottom());
+                    }
+                    if (openAnimationInProgress && playProfileAnimation != 2 && initialAnimationExtraHeight == oldHeaderExtraHeight) {
+                        initialAnimationExtraHeight = newHeaderExtraHeight;
+                        extraHeight = initialAnimationExtraHeight * avatarAnimationProgress;
+                        needLayout(false);
+                    } else if (!openAnimationInProgress && extraHeight == oldHeaderExtraHeight) {
+                        extraHeight = newHeaderExtraHeight;
+                        needLayout(false);
+                    }
+                } else if (openAnimationInProgress && playProfileAnimation == 2 && listView != null) {
+                    final int delta = newHeaderExtraHeight - oldHeaderExtraHeight;
+                    listView.setPadding(0, listView.getPaddingTop() + delta, 0, listView.getPaddingBottom());
+                    initialAnimationExtraHeight += delta;
+                    extraHeight = initialAnimationExtraHeight * avatarAnimationProgress;
+                    if (layoutManager != null) {
+                        layoutManager.scrollToPositionWithOffset(0, (int) initialAnimationExtraHeight - listView.getPaddingTop());
+                    }
+                    needLayout(false);
+                }
+            }
+            if (layoutManager != null) {
+                final View firstRow = layoutManager.findViewByPosition(0);
+                if (firstRow != null && firstRow.getTop() == oldHeaderExtraHeight) {
+                    savedScrollPosition = 0;
+                    savedScrollOffset = newHeaderExtraHeight;
+                    layoutManager.scrollToPositionWithOffset(0, savedScrollOffset - listView.getPaddingTop());
+                }
             }
         }
     }
@@ -13627,6 +13789,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 ((ProfileChannelCell) view).updateColors();
             } else if (view instanceof NowPlayingCard) {
                 ((NowPlayingCard) view).updateColors();
+            } else if (view instanceof ProfileLinkCell) {
+                ((ProfileLinkCell) view).updateColors();
             }
             final int viewType = listAdapter.getItemViewType(listView.getChildAdapterPosition(view));
             listAdapter.setBackground(view, viewType);
@@ -14757,6 +14921,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 VIEW_TYPE_HEADER_EMPTY = 28,
                 VIEW_TYPE_MUSIC = 29,
                 VIEW_TYPE_NOW_PLAYING = 100,
+                VIEW_TYPE_PROFILE_LINKS = 101,
                 VIEW_TYPE_TEXT_DETAIL_MULTILINE_2 = 30,
                 VIEW_TYPE_EMPTY2 = 31,
                 VIEW_TYPE_TEXT2 = 32,
@@ -14870,21 +15035,21 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         protected void onCoverColorsExtracted(NowPlayingCardData data) {
                             if (nowPlayingCardData != null && nowPlayingCardData.getNowPlayingDTO() == data.getNowPlayingDTO()) {
                                 nowPlayingCardData = data;
+                                ProfileExtrasController.cacheCard(userId, data);
                             }
                         }
 
                         @Override
-                        protected boolean drawCardBackground(Canvas canvas, View view, RectF rect, float radius) {
-                            drawBackdropCard(canvas, view, rect, radius, radius, 1f);
+                        protected boolean drawCardBackground(Canvas canvas, View view, RectF rect, float topRadius, float bottomRadius) {
+                            drawBackdropCard(canvas, view, rect, topRadius, bottomRadius, 1f);
                             return true;
-                        }
-
-                        @Override
-                        protected float getContentLight() {
-                            return contentLight;
                         }
                     };
                     view.setTag(RecyclerListView.TAG_NOT_SECTION);
+                    break;
+                }
+                case VIEW_TYPE_PROFILE_LINKS: {
+                    view = new ProfileLinkCell(mContext, resourcesProvider);
                     break;
                 }
                 case VIEW_TYPE_USER: {
@@ -15632,8 +15797,21 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     break;
                 case VIEW_TYPE_NOW_PLAYING:
                     NowPlayingCard nowPlayingCard = (NowPlayingCard) holder.itemView;
-                    if (nowPlayingCardData != null) {
-                        nowPlayingCard.set(nowPlayingCardData);
+                    if (nowPlayingCardData != null || gamePresence != null) {
+                        nowPlayingCard.set(NowPlayingController.shouldShowCard(nowPlayingCardData) ? nowPlayingCardData : null, gamePresence);
+                    }
+                    break;
+                case VIEW_TYPE_PROFILE_LINKS:
+                    if (profileLinks != null && profileLinksStartRow >= 0) {
+                        int linkIndex = position - profileLinksStartRow;
+                        if (linkIndex >= 0 && linkIndex < profileLinks.size()) {
+                            ((ProfileLinkCell) holder.itemView).setLink(
+                                    profileLinks.get(linkIndex),
+                                    currentAccount,
+                                    needsDivider,
+                                    null
+                            );
+                        }
                     }
                     break;
                 case VIEW_TYPE_NOTIFICATIONS_CHECK:
@@ -16103,6 +16281,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 return VIEW_TYPE_NOTIFICATIONS_CHECK;
             } else if (position == nowPlayingRow) {
                 return VIEW_TYPE_NOW_PLAYING;
+            } else if (position >= profileLinksStartRow && position < profileLinksEndRow) {
+                return VIEW_TYPE_PROFILE_LINKS;
             } else if (position == notificationsSimpleRow) {
                 return VIEW_TYPE_NOTIFICATIONS_CHECK_SIMPLE;
             } else if (position == lastSectionRow || position == membersSectionRow || position == linkedCommunityDividerRow ||
@@ -16110,7 +16290,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     position == helpSectionCell || position == setAvatarSectionRow || position == passwordSuggestionSectionRow ||
                     position == phoneSuggestionSectionRow || position == premiumSectionsRow || position == reportDividerRow || position == inviteToBotDividerRow ||
                     position == channelDividerRow || position == graceSuggestionSectionRow || position == balanceDividerRow ||
-                    position == botPermissionsDivider || position == channelBalanceSectionRow || position == nowPlayingSectionRow || position == unofficialSecurityRiskDividerRow
+                    position == botPermissionsDivider || position == channelBalanceSectionRow || position == nowPlayingSectionRow || position == profileLinksSectionRow || position == unofficialSecurityRiskDividerRow
             ) {
                 return VIEW_TYPE_SHADOW;
             } else if (position >= membersStartRow && position < membersEndRow) {
@@ -17493,6 +17673,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             put(++pointer, setAvatarSectionRow, sparseIntArray);
             put(++pointer, nowPlayingRow, sparseIntArray);
             put(++pointer, nowPlayingSectionRow, sparseIntArray);
+            for (int i = 0; i < 4; i++) {
+                int row = profileLinksStartRow >= 0 && profileLinksStartRow + i < profileLinksEndRow ? profileLinksStartRow + i : -1;
+                put(++pointer, row, sparseIntArray);
+            }
+            put(++pointer, profileLinksSectionRow, sparseIntArray);
             put(++pointer, numberSectionRow, sparseIntArray);
             put(++pointer, numberRow, sparseIntArray);
             put(++pointer, setUsernameRow, sparseIntArray);
@@ -17532,8 +17717,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             put(++pointer, updateRemoteConfigRow, sparseIntArray);
             put(++pointer, switchBackendRow, sparseIntArray);
             put(++pointer, versionRow, sparseIntArray);
-            put(++pointer, emptyRow, sparseIntArray);
-            put(++pointer, emptyRow2, sparseIntArray);
+            put(++pointer, emptyRow >= 0 ? emptyRow : emptyRow2, sparseIntArray);
             put(++pointer, bottomPaddingRow, sparseIntArray);
             put(++pointer, infoHeaderRow, sparseIntArray);
             put(++pointer, infoHeaderRowEmpty, sparseIntArray);

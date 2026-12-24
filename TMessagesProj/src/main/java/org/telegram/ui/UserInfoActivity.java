@@ -21,10 +21,12 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.api.dto.ProfileDetailsDTO;
+import com.exteragram.messenger.api.model.GamePresenceServiceType;
 import com.exteragram.messenger.api.model.NowPlayingServiceType;
 import com.exteragram.messenger.badges.BadgesController;
-import com.exteragram.messenger.nowplaying.NowPlayingController;
 import com.exteragram.messenger.nowplaying.ui.SetupNowPlayingActivity;
+import com.exteragram.messenger.profile.ProfileExtrasController;
 
 import androidx.annotation.Keep;
 
@@ -71,6 +73,8 @@ import java.util.Calendar;
 import java.util.Collections;
 import java.util.Objects;
 
+import kotlinx.coroutines.Job;
+
 public class UserInfoActivity extends UniversalFragment implements NotificationCenter.NotificationCenterDelegate {
 
     private EditTextCell firstNameEdit;
@@ -112,6 +116,10 @@ public class UserInfoActivity extends UniversalFragment implements NotificationC
         getNotificationCenter().removeObserver(this, NotificationCenter.updateInterfaces);
         getNotificationCenter().removeObserver(this, NotificationCenter.nowPlayingUpdated);
         getNotificationCenter().removeObserver(this, NotificationCenter.updatedChatbot);
+        if (profileDetailsJob != null) {
+            profileDetailsJob.cancel(null);
+            profileDetailsJob = null;
+        }
         super.onFragmentDestroy();
         if (!wasSaved) {
             processDone(false);
@@ -403,8 +411,15 @@ public class UserInfoActivity extends UniversalFragment implements NotificationC
         }
         items.add(UItem.asShadow(birthdayInfo));
 
-        if (BadgesController.INSTANCE.hasBadge() && nowPlayingService != null) {
-            items.add(SettingsActivity.SettingCell.Factory.of(BUTTON_NOW_PLAYING, IconBackgroundColors.CYAN.top, IconBackgroundColors.CYAN.bottom, R.drawable.msg_filled_data_music, getString(R.string.ScrobblingService), null, nowPlayingService.getDisplayName()));
+        if (BadgesController.INSTANCE.hasBadge()) {
+            items.add(SettingsActivity.SettingCell.Factory.of(
+                    BUTTON_NOW_PLAYING,
+                    IconBackgroundColors.CYAN.top,
+                    IconBackgroundColors.CYAN.bottom,
+                    R.drawable.msg_filled_data_music,
+                    getString(R.string.ProfileActivitySettings),
+                    formatActivitySummary()
+            ));
         }
         channelRow = items.size();
         if (channel == null) {
@@ -604,14 +619,13 @@ public class UserInfoActivity extends UniversalFragment implements NotificationC
             if (listView != null) {
                 listView.adapter.update(true);
             }
-        } else if (id == NotificationCenter.privacyRulesUpdated || id == NotificationCenter.nowPlayingUpdated) {
-            if (id == NotificationCenter.nowPlayingUpdated) {
-                if (args[0] instanceof NowPlayingServiceType) {
-                    nowPlayingService = (NowPlayingServiceType) args[0];
-                }
-            } else {
-                updateBioInfo();
+        } else if (id == NotificationCenter.privacyRulesUpdated) {
+            updateBioInfo();
+            if (listView != null) {
+                listView.adapter.update(true);
             }
+        } else if (id == NotificationCenter.nowPlayingUpdated) {
+            profileDetails = ProfileExtrasController.getCachedDetails(getUserConfig().getClientUserId());
             if (listView != null) {
                 listView.adapter.update(true);
             }
@@ -646,7 +660,8 @@ public class UserInfoActivity extends UniversalFragment implements NotificationC
     private TL_account.TL_birthday currentBirthday;
     private long currentChannel;
 
-    private NowPlayingServiceType nowPlayingService;
+    private ProfileDetailsDTO profileDetails;
+    private Job profileDetailsJob;
     private TL_account.TL_birthday birthday;
     private TLRPC.Chat channel;
 
@@ -688,12 +703,23 @@ public class UserInfoActivity extends UniversalFragment implements NotificationC
         hadHours = userFull.business_work_hours != null;
         hadLocation = userFull.business_location != null;
 
-        NowPlayingController.getNowPlayingInfo(dto -> AndroidUtilities.runOnUIThread(() -> {
-            nowPlayingService = dto == null ? null : dto.getServiceType();
-            if (listView != null) {
-                listView.adapter.update(true);
+        if (BadgesController.INSTANCE.hasBadge()) {
+            profileDetails = ProfileExtrasController.getCachedDetails(selfId);
+            if (profileDetailsJob != null) {
+                profileDetailsJob.cancel(null);
             }
-        }, 100));
+            profileDetailsJob = ProfileExtrasController.loadOwnProfileDetails(currentAccount, details -> {
+                if (getParentActivity() == null || isFinishing()) {
+                    return;
+                }
+                if (details != null) {
+                    profileDetails = details;
+                    if (listView != null && listView.adapter != null) {
+                        listView.adapter.update(true);
+                    }
+                }
+            });
+        }
 
         checkDone(true);
 
@@ -1000,6 +1026,30 @@ public class UserInfoActivity extends UniversalFragment implements NotificationC
                 return item;
             }
         }
+    }
+
+    private String formatActivitySummary() {
+        if (profileDetails == null) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder();
+        if (profileDetails.getNowPlaying() != null
+                && profileDetails.getNowPlaying().getServiceType() != null
+                && profileDetails.getNowPlaying().getServiceType() != NowPlayingServiceType.NONE) {
+            sb.append(profileDetails.getNowPlaying().getServiceType().getDisplayName());
+        }
+        if (profileDetails.getGamePresence() != null
+                && profileDetails.getGamePresence().getServiceType() == GamePresenceServiceType.STEAM
+                && !TextUtils.isEmpty(profileDetails.getGamePresence().getIdentifier())) {
+            if (sb.length() > 0) sb.append(", ");
+            sb.append(getString(R.string.SteamPresence));
+        }
+        int linksCount = profileDetails.getLinks() != null ? profileDetails.getLinks().size() : 0;
+        if (linksCount > 0) {
+            if (sb.length() > 0) sb.append(" · ");
+            sb.append(LocaleController.formatPluralString("ProfileLinksCount", linksCount));
+        }
+        return sb.length() > 0 ? sb.toString() : null;
     }
 
     @Override
