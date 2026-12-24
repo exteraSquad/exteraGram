@@ -103,6 +103,7 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
     private int rowCount;
     private int mainHeaderRow;
     @Keep
+    private int forceIpv6Row;
     private int useProxyRow;
     private int proxyDisableRow;
     private int useProxyShadowRow;
@@ -577,7 +578,11 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
         itemTouchHelper.attachToRecyclerView(listView);
         listView.setOnItemClickListener((view, position) -> {
             int actualPosition = getItemPosition(view, position);
-            if (actualPosition == useProxyRow) {
+            if (actualPosition == forceIpv6Row) {
+                boolean enabled = !ConnectionsManager.isIpv6Forced();
+                ConnectionsManager.setForceIpv6(enabled);
+                ((TextCheckCell) view).setChecked(enabled);
+            } else if (actualPosition == useProxyRow) {
                 if (ProxyController.getInstance().getCurrentProxy() == null) {
                     if (!proxyList.isEmpty()) {
                         ProxyController.getInstance().setCurrentProxy(proxyList.get(0));
@@ -1045,9 +1050,8 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
 
     private void updateRows(boolean notify) {
         rowCount = 0;
+        forceIpv6Row = rowCount++;
         useProxyRow = rowCount++;
-        useProxyShadowRow = rowCount++;
-        mainHeaderRow = rowCount++;
         SharedConfig.ProxyInfo currentProxy = ProxyController.getInstance().getCurrentProxy();
         if (useProxySettings && currentProxy != null && ProxyController.getInstance().getProxyList().size() > 1 && IS_PROXY_ROTATION_AVAILABLE) {
             rotationRow = rowCount++;
@@ -1063,6 +1067,8 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
             rotationTimeoutRow = -1;
             rotationTimeoutInfoRow = -1;
         }
+        useProxyShadowRow = rowCount++;
+        mainHeaderRow = rowCount++;
         proxyDisableRow = rowCount++;
         proxyDisableShadowRow = rowCount++;
         connectionsHeaderRow = rowCount++;
@@ -1342,14 +1348,16 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
                 }
                 case VIEW_TYPE_TEXT_CHECK: {
                     TextCheckCell checkCell = (TextCheckCell) holder.itemView;
-                    if (position == rotationRow) {
+                    if (position == forceIpv6Row) {
+                        checkCell.setTextAndCheck(getString(R.string.ForceIpv6), ConnectionsManager.isIpv6Forced(), true);
+                    } else if (position == rotationRow) {
                         checkCell.setTextAndCheck(getString(R.string.UseProxyRotation), SharedConfig.proxyRotationEnabled, SharedConfig.proxyRotationEnabled);
                     }
                     break;
                 }
                 case VIEW_TYPE_PROXY_MAIN_CHECK: {
                     TextCheckCell checkCell = (TextCheckCell) holder.itemView;
-                    checkCell.setTextAndCheck(getString(R.string.UseProxySettings), useProxySettings, false);
+                    checkCell.setTextAndCheck(getString(R.string.UseProxySettings), useProxySettings, rotationRow >= 0);
                     checkCell.setBackgroundColor(Theme.getColor(useProxySettings ? Theme.key_windowBackgroundChecked : Theme.key_windowBackgroundUnchecked));
                     break;
                 }
@@ -1437,7 +1445,7 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
             int position = holder.getAdapterPosition();
-            return position == useProxyRow || position == proxyDisableRow || position == rotationRow || position == proxyAddRow || position == deleteAllRow || position >= proxyStartRow && position < proxyEndRow;
+            return position == forceIpv6Row || position == useProxyRow || position == proxyDisableRow || position == rotationRow || position == proxyAddRow || position == deleteAllRow || position >= proxyStartRow && position < proxyEndRow;
         }
 
         @Override
@@ -1495,6 +1503,8 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
                 return -3;
             } else if (position == useProxyRow) {
                 return -4;
+            } else if (position == forceIpv6Row) {
+                return -18;
             } else if (position == mainHeaderRow) {
                 return -16;
             } else if (position == proxyDisableRow) {
@@ -1526,7 +1536,7 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
                 return VIEW_TYPE_TEXT_SETTING;
             } else if (position == useProxyRow) {
                 return VIEW_TYPE_PROXY_MAIN_CHECK;
-            } else if (position == rotationRow) {
+            } else if (position == forceIpv6Row || position == rotationRow) {
                 return VIEW_TYPE_TEXT_CHECK;
             } else if (position == connectionsHeaderRow || position == mainHeaderRow) {
                 return VIEW_TYPE_HEADER;

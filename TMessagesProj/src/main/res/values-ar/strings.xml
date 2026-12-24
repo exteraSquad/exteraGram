@@ -583,6 +583,7 @@
     <string name="DeleteProxyConfirm">هل أردت فعلًا حذف هذا البروكسي؟</string>
     <string name="DeleteProxyMultiConfirm">هل أردت فعلًا حذف هذه البروكسيات؟</string>
     <string name="UseProxySettings">استخدام بروكسي</string>
+    <string name="ForceIpv6">فرض IPv6</string>
     <string name="UseProxyAddress">الخادم</string>
     <string name="UseProxyPassword">كلمة المرور</string>
     <string name="UseProxyPort">المنفذ</string>

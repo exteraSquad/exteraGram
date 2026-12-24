@@ -15,6 +15,8 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.net.http.SslError;
+import android.system.Os;
+import android.system.OsConstants;
 
 import androidx.webkit.JavaScriptReplyProxy;
 import androidx.webkit.WebMessageCompat;
@@ -25,6 +27,7 @@ import org.json.JSONObject;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
+import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.ui.Components.ForegroundDetector;
 
 import java.io.ByteArrayInputStream;
@@ -146,6 +149,10 @@ public final class WebProxyTransport implements ForegroundDetector.Listener {
     public static int start(String address, String secret) {
         Address normalized = normalizeAddress(address);
         byte[] secretBytes = decodeSecret(secret);
+        if (normalized != null && ConnectionsManager.isIpv6Forced() && Os.inet_pton(OsConstants.AF_INET, normalized.host) == null) {
+            stop();
+            return 0;
+        }
         if (normalized == null || secretBytes == null || !isSupported()) {
             return 0;
         }
@@ -185,7 +192,8 @@ public final class WebProxyTransport implements ForegroundDetector.Listener {
     public static int startConnectionCheck(String address, String secret, ReadyCallback readyCallback) {
         Address normalized = normalizeAddress(address);
         byte[] secretBytes = decodeSecret(secret);
-        if (normalized == null || secretBytes == null || !isSupported()) {
+        if (normalized == null || secretBytes == null || !isSupported()
+                || ConnectionsManager.isIpv6Forced() && Os.inet_pton(OsConstants.AF_INET, normalized.host) == null) {
             return 0;
         }
         synchronized (staticLock) {

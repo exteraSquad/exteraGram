@@ -81,6 +81,7 @@ void ConnectionSocket::openConnection(std::string address, uint16_t port, std::s
     std::string *proxyAddress = &overrideProxyAddress;
     std::string *proxySecret = &overrideProxySecret;
     uint16_t proxyPort = overrideProxyPort;
+    const bool forceIpv6 = ConnectionsManager::getInstance(instanceNum).getIpStratagy() == FORCE_IPV6;
     if (proxyAddress->empty()) {
         proxyAddress = &ConnectionsManager::getInstance(instanceNum).proxyAddress;
         proxyPort = ConnectionsManager::getInstance(instanceNum).proxyPort;
@@ -89,7 +90,18 @@ void ConnectionSocket::openConnection(std::string address, uint16_t port, std::s
 
     if (!proxyAddress->empty()) {
         if (LOGS_ENABLED) DEBUG_D("connection(%p) connecting via proxy %s:%d secret[%d]", this, proxyAddress->c_str(), proxyPort, (int) proxySecret->size());
-        if ((socketFd = socket(AF_INET, SOCK_STREAM, 0)) < 0) {
+        std::string host = *proxyAddress;
+        if (host.size() > 2 && host.front() == '[' && host.back() == ']') {
+            host = host.substr(1, host.size() - 2);
+        }
+        socketAddress.sin_family = AF_INET;
+        socketAddress.sin_port = htons(proxyPort);
+        socketAddress6.sin6_family = AF_INET6;
+        socketAddress6.sin6_port = htons(proxyPort);
+        const bool literalIpv4 = inet_pton(AF_INET, host.c_str(), &socketAddress.sin_addr) == 1;
+        const bool literalIpv6 = !literalIpv4 && inet_pton(AF_INET6, host.c_str(), &socketAddress6.sin6_addr) == 1;
+        ipv6 = literalIpv6 || (!literalIpv4 && forceIpv6);
+        if ((socketFd = socket(ipv6 ? AF_INET6 : AF_INET, SOCK_STREAM, 0)) < 0) {
             if (LOGS_ENABLED) DEBUG_E("connection(%p) can't create proxy socket", this);
             closeSocket(1, -1);
             return;
@@ -115,51 +127,35 @@ void ConnectionSocket::openConnection(std::string address, uint16_t port, std::s
                 tempBuffer = new ByteArray(tempBuffLength);
             }
         }
-        socketAddress.sin_family = AF_INET;
-        socketAddress.sin_port = htons(proxyPort);
-        bool continueCheckAddress;
-        if (inet_pton(AF_INET, proxyAddress->c_str(), &socketAddress.sin_addr.s_addr) != 1) {
-            continueCheckAddress = true;
-            if (LOGS_ENABLED) DEBUG_D("connection(%p) not ipv4 address %s", this, proxyAddress->c_str());
-        } else {
-            ipv6 = false;
-            continueCheckAddress = false;
-        }
-        if (continueCheckAddress) {
-            if (inet_pton(AF_INET6, proxyAddress->c_str(), &socketAddress6.sin6_addr.s6_addr) != 1) {
-                continueCheckAddress = true;
-                if (LOGS_ENABLED) DEBUG_D("connection(%p) not ipv6 address %s", this, proxyAddress->c_str());
-            } else {
-                ipv6 = true;
-                continueCheckAddress = false;
-            }
-            if (continueCheckAddress) {
+        if (!literalIpv4 && !literalIpv6) {
 #ifdef USE_DELEGATE_HOST_RESOLVE
-                waitingForHostResolve = *proxyAddress;
-                ConnectionsManager::getInstance(instanceNum).delegate->getHostByName(*proxyAddress, instanceNum, this);
+                waitingForHostResolve = host;
+                socketAddress.sin_family = ipv6 ? AF_UNSPEC : AF_INET;
+                ConnectionsManager::getInstance(instanceNum).delegate->getHostByName(host, instanceNum, this, ipv6);
                 return;
 #else
-                struct hostent *he;
-                if ((he = gethostbyname(proxyAddress->c_str())) == nullptr) {
-                    if (LOGS_ENABLED) DEBUG_E("connection(%p) can't resolve host %s address", this, proxyAddress->c_str());
+                addrinfo hints = {};
+                hints.ai_family = ipv6 ? AF_INET6 : AF_INET;
+                hints.ai_socktype = SOCK_STREAM;
+                addrinfo *result = nullptr;
+                if (getaddrinfo(host.c_str(), nullptr, &hints, &result) != 0) {
                     closeSocket(1, -1);
                     return;
                 }
-                struct in_addr **addr_list = (struct in_addr **) he->h_addr_list;
-                if (addr_list[0] != nullptr) {
-                    socketAddress.sin_addr.s_addr = addr_list[0]->s_addr;
-                    if (LOGS_ENABLED) DEBUG_D("connection(%p) resolved host %s address %x", this, proxyAddress->c_str(), addr_list[0]->s_addr);
-                    ipv6 = false;
+                if (ipv6) {
+                    socketAddress6.sin6_addr = reinterpret_cast<sockaddr_in6 *>(result->ai_addr)->sin6_addr;
                 } else {
-                    if (LOGS_ENABLED) DEBUG_E("connection(%p) can't resolve host %s address", this, proxyAddress->c_str());
-                    closeSocket(1, -1);
-                    return;
+                    socketAddress.sin_addr = reinterpret_cast<sockaddr_in *>(result->ai_addr)->sin_addr;
                 }
+                freeaddrinfo(result);
 #endif
-            }
         }
     } else {
         proxyAuthState = 0;
+        if (forceIpv6 && !ipv6) {
+            closeSocket(1, -1);
+            return;
+        }
         if ((socketFd = socket(ipv6 ? AF_INET6 : AF_INET, SOCK_STREAM, 0)) < 0) {
             if (LOGS_ENABLED) DEBUG_E("connection(%p) can't create socket", this);
             closeSocket(1, -1);
@@ -206,6 +202,11 @@ void ConnectionSocket::openConnection(std::string address, uint16_t port, std::s
 }
 
 void ConnectionSocket::openConnectionInternal(bool ipv6) {
+    if (ipv6 && ConnectionsManager::getInstance(instanceNum).getIpStratagy() == FORCE_IPV6 &&
+        IN6_IS_ADDR_V4MAPPED(&socketAddress6.sin6_addr)) {
+        closeSocket(1, -1);
+        return;
+    }
     int epolFd = ConnectionsManager::getInstance(instanceNum).epolFd;
     int yes = 1;
     if (setsockopt(socketFd, IPPROTO_TCP, TCP_NODELAY, &yes, sizeof(int))) {
@@ -742,11 +743,14 @@ void ConnectionSocket::setOverrideProxy(std::string address, uint16_t port, std:
     overrideProxySecret = secret;
 }
 
-void ConnectionSocket::onHostNameResolved(std::string host, std::string ip, bool ipv6) {
-    ConnectionsManager::getInstance(instanceNum).scheduleTask([&, host, ip, ipv6] {
+void ConnectionSocket::onHostNameResolved(std::string host, std::string ip) {
+    ConnectionsManager::getInstance(instanceNum).scheduleTask([&, host, ip] {
         if (waitingForHostResolve == host) {
+            const bool ipv6 = socketAddress.sin_family == AF_UNSPEC;
             waitingForHostResolve = "";
-            if (ip.empty() || inet_pton(AF_INET, ip.c_str(), &socketAddress.sin_addr.s_addr) != 1) {
+            int parsed = ipv6 ? inet_pton(AF_INET6, ip.c_str(), &socketAddress6.sin6_addr)
+                              : inet_pton(AF_INET, ip.c_str(), &socketAddress.sin_addr);
+            if (parsed != 1) {
                 if (LOGS_ENABLED) DEBUG_E("connection(%p) can't resolve host %s address via delegate", this, host.c_str());
                 closeSocket(1, -1);
                 return;

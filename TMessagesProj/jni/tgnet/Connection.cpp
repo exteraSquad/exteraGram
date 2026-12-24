@@ -288,8 +288,10 @@ void Connection::connect() {
     connectionState = TcpConnectionStageConnecting;
     isMediaConnection = false;
     uint8_t strategy = ConnectionsManager::getInstance(currentDatacenter->instanceNum).getIpStratagy();
+    bool forceDirectIpv6 = strategy == FORCE_IPV6 && connectionType != ConnectionTypeProxy &&
+                           ConnectionsManager::getInstance(currentDatacenter->instanceNum).proxyAddress.empty();
     uint32_t ipv6;
-    if (strategy == USE_IPV6_ONLY) {
+    if (strategy == USE_IPV6_ONLY || forceDirectIpv6) {
         ipv6 = TcpAddressFlagIpv6;
     } else if (strategy == USE_IPV4_IPV6_RANDOM) {
         if (ConnectionsManager::getInstance(currentDatacenter->instanceNum).lastProtocolUsefullData) {
@@ -317,7 +319,7 @@ void Connection::connect() {
         } else {
             isMediaConnection = true;
         }
-        if (tcpAddress == nullptr && ipv6) {
+        if (tcpAddress == nullptr && ipv6 && !forceDirectIpv6) {
             ipv6 = 0;
             currentAddressFlags = TcpAddressFlagDownload | isStatic;
             tcpAddress = currentDatacenter->getCurrentAddress(currentAddressFlags);
@@ -328,17 +330,20 @@ void Connection::connect() {
                 isMediaConnection = true;
             }
         }
-    } else if (connectionType == ConnectionTypeTemp) {
+    } else if (connectionType == ConnectionTypeTemp && !forceDirectIpv6) {
         currentAddressFlags = TcpAddressFlagTemp;
         tcpAddress = currentDatacenter->getCurrentAddress(currentAddressFlags);
         ipv6 = 0;
     } else {
         currentAddressFlags = isStatic;
         tcpAddress = currentDatacenter->getCurrentAddress(currentAddressFlags | ipv6);
-        if (tcpAddress == nullptr && ipv6) {
+        if (tcpAddress == nullptr && ipv6 && !forceDirectIpv6) {
             ipv6 = 0;
             tcpAddress = currentDatacenter->getCurrentAddress(currentAddressFlags);
         }
+    }
+    if (forceDirectIpv6) {
+        currentAddressFlags |= ipv6;
     }
     if (tcpAddress == nullptr) {
         hostAddress = "";
@@ -695,7 +700,7 @@ void Connection::onDisconnectedInternal(int32_t reason, int32_t error) {
                 currentDatacenter->nextAddressOrPort(currentAddressFlags);
                 if (currentDatacenter->isRepeatCheckingAddresses() && (ConnectionsManager::getInstance(currentDatacenter->instanceNum).getIpStratagy() == USE_IPV4_ONLY || ConnectionsManager::getInstance(currentDatacenter->instanceNum).getIpStratagy() == USE_IPV6_ONLY)) {
                     if (LOGS_ENABLED) DEBUG_D("started retrying connection, set ipv4 ipv6 random strategy");
-                    ConnectionsManager::getInstance(currentDatacenter->instanceNum).setIpStrategy(USE_IPV4_IPV6_RANDOM);
+                    ConnectionsManager::getInstance(currentDatacenter->instanceNum).setIpStrategy(USE_IPV4_IPV6_RANDOM, true);
                 }
                 failedConnectionCount = 0;
             }
