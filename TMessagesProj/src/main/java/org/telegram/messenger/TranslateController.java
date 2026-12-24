@@ -877,6 +877,7 @@ public class TranslateController extends BaseController {
                         finalMessageObject.messageOwner.translatedText = null;
                         finalMessageObject.messageOwner.translatedVoiceTranscription = null;
                         finalMessageObject.messageOwner.translatedPoll = poll;
+                        finalMessageObject.translationRevision++;
                         if (keepReply) {
                             keepReplyMessage(finalMessageObject);
                         }

@@ -1917,6 +1917,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     private int lastRepliesCount;
     private float selectedBackgroundProgress;
     private boolean lastTranslated;
+    private int lastTranslationRevision;
+    private int lastReplyTranslationRevision;
 
     public float viewTop;
     public int backgroundHeight;
@@ -6807,7 +6809,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         boolean messageIdChanged = currentMessageObject == null || currentMessageObject.getId() != messageObject.getId();
         boolean messageChanged = widePostsChanged || widePostsExternalAvatarSuppressedChanged || widePostsEmbeddedProfileAvatarChanged || widePostsEmbeddedProfileResolvedChanged || currentMessageObject != messageObject || messageObject.forceUpdate || (isRoundVideo && isPlayingRound != (MediaController.getInstance().isPlayingMessage(currentMessageObject) && delegate != null && !delegate.keyboardIsOpened()));
         boolean dataChanged = currentMessageObject != null && currentMessageObject.getId() == messageObject.getId() && lastSendState == MessageObject.MESSAGE_SEND_STATE_EDITING && messageObject.isSent() ||
-                currentMessageObject == messageObject && (isUserDataChanged() || photoNotSet) ||
+                currentMessageObject == messageObject && (isUserDataChanged() || photoNotSet || isTranslationOutOfSync() || isReplyTranslationOutOfSync()) ||
                 lastPostAuthor != messageObject.messageOwner.post_author ||
                 wasPinned != isPinned ||
                 newReply != lastReplyMessage ||
@@ -6900,6 +6902,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             messageChanged = true;
         }
         if (messageChanged || dataChanged || groupChanged || pollChanged || widthChanged && messageObject.isPoll() || isPhotoDataChanged(messageObject) || pinnedBottom != bottomNear || pinnedTop != topNear || this.firstInChat != firstInChat) {
+            final int prevTotalHeight = totalHeight;
+            final int prevBackgroundWidth = backgroundWidth;
             postRunnableHolder.clear();
 
             if (stickerSetIcons != null) {
@@ -11203,6 +11207,15 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 unlockSpoilerEffect = null;
             }
             scheduleUpdateRelativeDates();
+            lastTranslationRevision = currentMessageObject.translationRevision;
+            lastReplyTranslationRevision = currentMessageObject.hasValidReplyMessageObject() ? currentMessageObject.replyMessageObject.translationRevision : 0;
+            if (attachedToWindow && !inLayout) {
+                if (totalHeight != prevTotalHeight) {
+                    requestLayout();
+                } else if (backgroundWidth != prevBackgroundWidth) {
+                    invalidate();
+                }
+            }
         }
         if (messageIdChanged) {
             if (location != null) {
@@ -13012,6 +13025,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             widePostsWidthChanged = getGroupPhotosWidth(currentMessageObject) != previousGroupWidth;
         }
         if (currentMessageObject != null && (currentMessageObject.checkLayout()
+                || isTranslationOutOfSync()
+                || isReplyTranslationOutOfSync()
                 || lastHeight != AndroidUtilities.displaySize.y
                 || widePosts && widePostsWidthChanged)) {
             inLayout = true;
@@ -13048,6 +13063,15 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         MessageObject messageObject = messageObjectToSet != null ? messageObjectToSet : currentMessageObject;
         currentMessageObject = null;
         setMessageObject(messageObject, currentMessagesGroup, pinnedBottom, pinnedTop, firstInChat);
+    }
+
+    public boolean isTranslationOutOfSync() {
+        return currentMessageObject != null && currentMessageObject.translationRevision != lastTranslationRevision;
+    }
+
+    public boolean isReplyTranslationOutOfSync() {
+        return currentMessageObject != null && currentMessageObject.hasValidReplyMessageObject()
+                && currentMessageObject.replyMessageObject.translationRevision != lastReplyTranslationRevision;
     }
 
     private int getGroupPhotosWidth() {

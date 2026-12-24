@@ -27522,7 +27522,7 @@ public class ChatActivity extends BaseFragment implements
                         ChatMessageCell cell = (ChatMessageCell) child;
                         MessageObject messageObject = cell.getMessageObject();
                         boolean update = false;
-                        if (messageObject != null && messageObject.updateTranslation(false)) {
+                        if (messageObject != null && (messageObject.updateTranslation(false) || cell.isTranslationOutOfSync())) {
                             update = true;
 
                             MessageObject pinnedMessageObject = pinnedMessageObjects.get(messageObject.getId());
@@ -27552,6 +27552,9 @@ public class ChatActivity extends BaseFragment implements
                                 if (messageObject.replyMessageObject.updateTranslation(true, dialogId)) {
                                     update = true;
                                 }
+                            }
+                            if (cell.isReplyTranslationOutOfSync()) {
+                                update = true;
                             }
                         }
 
@@ -28047,7 +28050,7 @@ public class ChatActivity extends BaseFragment implements
                     cellMessageObject.messageOwner.summaryText = messageObject.messageOwner.summaryText;
                     cellMessageObject.messageOwner.translatedSummaryText = messageObject.messageOwner.translatedSummaryText;
                     cellMessageObject.messageOwner.translatedSummaryLanguage = messageObject.messageOwner.translatedSummaryLanguage;
-                    if (cellMessageObject.updateTranslation(false)) {
+                    if (cellMessageObject.updateTranslation(false) || cell.isTranslationOutOfSync()) {
                         update = true;
                         ArrayList<Integer> dependentMessages = replyMessageOwners.get(cellMessageObject.getId());
                         if (dependentMessages != null) {
@@ -28070,7 +28073,7 @@ public class ChatActivity extends BaseFragment implements
                     cellMessageObject.replyMessageObject.messageOwner.translatedToLanguage = messageObject.messageOwner.translatedToLanguage;
                     cellMessageObject.replyMessageObject.messageOwner.translatedSummaryText = messageObject.messageOwner.translatedSummaryText;
                     cellMessageObject.replyMessageObject.messageOwner.translatedSummaryLanguage = messageObject.messageOwner.translatedSummaryLanguage;
-                    if (cellMessageObject.replyMessageObject.updateTranslation(false, getTranslateDialogId())) {
+                    if (cellMessageObject.replyMessageObject.updateTranslation(false, getTranslateDialogId()) || cell.isReplyTranslationOutOfSync()) {
                         update = true;
                     }
                 }
@@ -28112,7 +28115,7 @@ public class ChatActivity extends BaseFragment implements
                 if (cellMessageObject != null && messageIds.contains(cellMessageObject.getId()) && cellMessageObject.replyMessageObject != null && cellMessageObject.replyMessageObject.getId() == translatedReplyMessageObject.getId()) {
                     cellMessageObject.replyMessageObject.messageOwner.translatedText = translatedReplyMessageObject.messageOwner.translatedText;
                     cellMessageObject.replyMessageObject.messageOwner.translatedToLanguage = translatedReplyMessageObject.messageOwner.translatedToLanguage;
-                    if (cellMessageObject.replyMessageObject.updateTranslation(false, getTranslateDialogId())) {
+                    if (cellMessageObject.replyMessageObject.updateTranslation(false, getTranslateDialogId()) || cell.isReplyTranslationOutOfSync()) {
                         update = true;
                     }
                 }
@@ -42697,13 +42700,23 @@ public class ChatActivity extends BaseFragment implements
                         }
                     }
                 }
-                if (message.updateTranslation(false)) {
+                if (message.updateTranslation(false) || messageCell.isTranslationOutOfSync() || messageCell.isReplyTranslationOutOfSync()) {
+                    message.forceUpdate = true;
                     messageCell.setMessageObject(message, messageCell.getCurrentMessagesGroup(), messageCell.isPinnedBottom(), messageCell.isPinnedTop(), messageCell.isFirstInChat(), messageCell.isLastInChatList());
+                    messageCell.requestLayout();
                 } else {
                     MessageObject.GroupedMessages group = messageCell.getCurrentMessagesGroup();
                     if (group != null) {
+                        boolean groupUpdated = false;
                         for (int i = 0; i < group.messages.size(); ++i) {
-                            group.messages.get(i).updateTranslation();
+                            if (group.messages.get(i).updateTranslation()) {
+                                groupUpdated = true;
+                            }
+                        }
+                        if (groupUpdated) {
+                            message.forceUpdate = true;
+                            messageCell.setMessageObject(message, group, messageCell.isPinnedBottom(), messageCell.isPinnedTop(), messageCell.isFirstInChat(), messageCell.isLastInChatList());
+                            messageCell.requestLayout();
                         }
                     }
                 }

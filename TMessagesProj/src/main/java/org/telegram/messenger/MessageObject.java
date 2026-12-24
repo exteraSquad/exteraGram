@@ -3859,6 +3859,7 @@ public class MessageObject {
 
     public boolean translated = false;
     public boolean summarized = false;
+    public int translationRevision;
     public boolean updateTranslation(boolean force) {
         return updateTranslation(force, FeedTranslationHelper.getDialogIdForMessage(this));
     }
@@ -3888,6 +3889,7 @@ public class MessageObject {
             }
             summarized = true;
             translated = true;
+            translationRevision++;
             applyNewText(summarizeTranslatedText.text);
             generateCaption();
             return replyUpdated || true;
@@ -3902,6 +3904,7 @@ public class MessageObject {
             }
             summarized = true;
             translated = false;
+            translationRevision++;
             applyNewText(summarizedText.text);
             generateCaption();
             return replyUpdated || true;
@@ -3920,6 +3923,7 @@ public class MessageObject {
             }
             translated = true;
             summarized = false;
+            translationRevision++;
             if (type == TYPE_ARTICLE) {
                 generateLayout(null);
             } else if (translatedText != null) {
@@ -3930,6 +3934,7 @@ public class MessageObject {
         } else if (messageOwner != null && (force || translated || summarized)) {
             translated = false;
             summarized = false;
+            translationRevision++;
             if (type == TYPE_ARTICLE) {
                 generateLayout(null);
             } else {
@@ -3990,6 +3995,9 @@ public class MessageObject {
     }
 
     public void applyNewText() {
+        if (translated || summarized) {
+            translationRevision++;
+        }
         translated = false;
         summarized = false;
         applyNewText(messageOwner.message);
