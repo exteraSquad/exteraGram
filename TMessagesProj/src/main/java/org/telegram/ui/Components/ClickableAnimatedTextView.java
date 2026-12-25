@@ -12,7 +12,7 @@ import android.view.MotionEvent;
 
 import androidx.annotation.NonNull;
 
-public class ClickableAnimatedTextView extends AnimatedTextView {
+public class ClickableAnimatedTextView extends AnimatedTextView implements RecyclerListView.HitTestable {
 
     private final Rect bounds = new Rect();
     public ClickableAnimatedTextView(Context context) {
@@ -45,6 +45,11 @@ public class ClickableAnimatedTextView extends AnimatedTextView {
 
     public Rect getClickBounds() {
         return bounds;
+    }
+
+    @Override
+    public boolean hasClickableNodeAt(float x, float y) {
+        return isClickable() && getClickBounds().contains((int) x, (int) y);
     }
 
     private Drawable backgroundDrawable;
