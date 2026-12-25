@@ -12246,6 +12246,50 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         if (timeLayout != null && !isTimeHidden() && shouldDrawTimeOnMedia() && nameLeft < timeX + timeWidth + dp(10)) {
             y = Math.min(y, timeY - dp(48));
         }
+        boolean hasSideButton = drawSideButton != 0
+                && !(widePostsHideAuxiliaryActions && drawSideButton != SIDE_BUTTON_COMMENT)
+                && !(currentPosition != null && currentMessagesGroup != null && currentMessagesGroup.isDocuments && !currentPosition.last);
+        boolean hasTranscribeButton = documentAttachType == DOCUMENT_ATTACH_TYPE_ROUND && useTranscribeButton && !hasLinkPreview;
+        if (currentMessageObject.type != MessageObject.TYPE_EMOJIS && (hasSideButton || hasTranscribeButton)) {
+            float nameRight = nameLeft + nameWidth + dp(24);
+            float btnLeft = currentMessageObject.isOutOwner() ? getCurrentBackgroundLeft() - dp(40) : getCurrentBackgroundRight() + dp(8);
+            if (nameLeft < btnLeft + dp(38) && nameRight > btnLeft - dp(6)) {
+                float sideY = 0;
+                if (hasSideButton) {
+                    boolean tallComment = drawSideButton == SIDE_BUTTON_COMMENT && commentLayout != null;
+                    sideY = layoutHeight + transitionParams.deltaBottom - dp(41);
+                    if (currentMessageObject.shouldDrawReactions() && !reactionsLayoutInBubble.isSmall) {
+                        if (isRoundVideo) {
+                            sideY -= reactionsLayoutInBubble.getCurrentTotalHeight(transitionParams.animateChangeProgress) * (1f - getVideoTranscriptionProgress());
+                        } else if (reactionsLayoutInBubble.drawServiceShaderBackground > 0) {
+                            sideY -= reactionsLayoutInBubble.getCurrentTotalHeight(transitionParams.animateChangeProgress);
+                        }
+                    }
+                    sideY = Math.max(sideY, (layoutHeight + transitionParams.deltaBottom - dp(32)) / 2f);
+                    if (tallComment) {
+                        sideY -= dp(18);
+                    }
+                    if ((drawSideButton == SIDE_BUTTON_COMMENT || btnLeft + dp(32) < getMeasuredWidth())
+                            && sideY >= dp(35) && y - dp(5) < sideY + dp(tallComment ? 50 : 32) && y > sideY - dp(30)) {
+                        y = sideY - dp(30);
+                    }
+                }
+                if (hasTranscribeButton) {
+                    float transcribeY;
+                    if (drawSideButton != 0) {
+                        transcribeY = (hasSideButton ? sideY : sideStartY) - dp(40);
+                    } else {
+                        transcribeY = layoutHeight + transitionParams.deltaBottom - dp(28 - (drawPinnedBottom ? 2 : 0)) + dp(1.7f) - dp(12);
+                        if (!reactionsLayoutInBubble.isEmpty) {
+                            transcribeY -= reactionsLayoutInBubble.getCurrentTotalHeight(transitionParams.animateChangeProgress);
+                        }
+                    }
+                    if (transcribeY >= dp(35) && y - dp(5) < transcribeY + dp(32) && y > transcribeY - dp(30)) {
+                        y = transcribeY - dp(30);
+                    }
+                }
+            }
+        }
         return y;
     }
 
