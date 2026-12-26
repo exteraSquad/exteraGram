@@ -1914,10 +1914,13 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                         playMessage(playingMessageObject);
                     } else if (audioInfo == null) {
                         try {
-                            File cacheFile = FileLoader.getInstance(UserConfig.selectedAccount).getPathToMessage(playingMessageObject.messageOwner);
-                            audioInfo = AudioInfo.getAudioInfo(cacheFile);
+                            File cacheFile = FileLoader.getInstance(playingMessageObject.currentAccount).getPathToMessage(playingMessageObject.messageOwner);
+                            audioInfo = AudioInfoCache.get(cacheFile);
                         } catch (Exception e) {
                             FileLog.e(e);
+                        }
+                        if (audioInfo != null) {
+                            NotificationCenter.getInstance(playingMessageObject.currentAccount).postNotificationName(NotificationCenter.messagePlayingPlayStateChanged, playingMessageObject.getId());
                         }
                     }
                 }
@@ -2568,11 +2571,37 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                 audioVolumeAnimator.cancel();
             }
 
-            if (!CastSync.isActive() && audioPlayer.isPlaying() && playingMessageObject != null && !playingMessageObject.isVoice()) {
+            if (!CastSync.isActive() && audioPlayer.isPlaying() && playingMessageObject != null && !playingMessageObject.isVoice() && LaunchActivity.isResumed && ApplicationLoader.isScreenOn) {
                 VideoPlayer playerFinal = audioPlayer;
                 playerFinal.stopPausingOthers();
                 ValueAnimator valueAnimator = ValueAnimator.ofFloat(audioVolume, 0);
+                boolean[] released = new boolean[1];
+                Runnable[] releaseTimeout = new Runnable[1];
+                Runnable releaseOnce = () -> {
+                    if (released[0]) {
+                        return;
+                    }
+                    released[0] = true;
+                    AndroidUtilities.cancelRunOnUIThread(releaseTimeout[0]);
+                    try {
+                        playerFinal.releasePlayerDeferred(1000);
+                    } catch (Exception e) {
+                        FileLog.e(e);
+                    }
+                };
+                releaseTimeout[0] = () -> {
+                    if (released[0]) {
+                        return;
+                    }
+                    valueAnimator.removeAllListeners();
+                    valueAnimator.removeAllUpdateListeners();
+                    valueAnimator.cancel();
+                    releaseOnce.run();
+                };
                 valueAnimator.addUpdateListener(valueAnimator1 -> {
+                    if (released[0]) {
+                        return;
+                    }
                     float volume;
                     if (audioFocus != AUDIO_NO_FOCUS_CAN_DUCK) {
                         volume = VOLUME_NORMAL;
@@ -2584,15 +2613,12 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                 valueAnimator.addListener(new AnimatorListenerAdapter() {
                     @Override
                     public void onAnimationEnd(Animator animation) {
-                        try {
-                            playerFinal.releasePlayerDeferred(1000);
-                        } catch (Exception e) {
-                            FileLog.e(e);
-                        }
+                        releaseOnce.run();
                     }
                 });
                 valueAnimator.setDuration(300);
                 valueAnimator.start();
+                AndroidUtilities.runOnUIThread(releaseTimeout[0], 400);
             } else {
                 try {
                     audioPlayer.releasePlayerDeferred(1000);
@@ -4162,6 +4188,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                         clearPlaylist();
                     }
                 } else {
+                    audioInfo = null;
                     try {
                         audioInfo = AudioInfoCache.get(cacheFile);
                     } catch (Exception e) {
@@ -4209,7 +4236,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                 }
                 audioPlayer.setStreamType(useFrontSpeaker ? AudioManager.STREAM_VOICE_CALL : AudioManager.STREAM_MUSIC);
                 audioPlayer.play();
-                if (!messageObject.isVoice()) {
+                if (!messageObject.isVoice() && LaunchActivity.isResumed && ApplicationLoader.isScreenOn) {
                     if (audioVolumeAnimator != null) {
                         audioVolumeAnimator.removeAllListeners();
                         audioVolumeAnimator.cancel();
@@ -4514,7 +4541,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         stopProgressTimer();
         try {
             if (audioPlayer != null) {
-                if (smoothFade && !CastSync.isActive() && !playingMessageObject.isVoice() && (playingMessageObject.getDuration() * (1f - playingMessageObject.audioProgress) > 1) && LaunchActivity.isResumed) {
+                if (smoothFade && !CastSync.isActive() && !playingMessageObject.isVoice() && (playingMessageObject.getDuration() * (1f - playingMessageObject.audioProgress) > 1) && LaunchActivity.isResumed && ApplicationLoader.isScreenOn) {
                     if (audioVolumeAnimator != null) {
                         audioVolumeAnimator.removeAllUpdateListeners();
                         audioVolumeAnimator.cancel();
@@ -4572,7 +4599,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                 audioVolumeAnimator.removeAllListeners();
                 audioVolumeAnimator.cancel();
             }
-            if (!messageObject.isVoice() && !messageObject.isRoundVideo()) {
+            if (!messageObject.isVoice() && !messageObject.isRoundVideo() && LaunchActivity.isResumed && ApplicationLoader.isScreenOn) {
                 audioVolumeAnimator = ValueAnimator.ofFloat(audioVolume, 1f);
                 audioVolumeAnimator.addUpdateListener(audioVolumeUpdateListener);
                 audioVolumeAnimator.setDuration(300);

@@ -102,6 +102,7 @@ public class MusicPlayerService extends Service implements NotificationCenter.No
     public void onCreate() {
         audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            NotificationCenter.getInstance(a).addObserver(this, NotificationCenter.messagePlayingDidStart);
             NotificationCenter.getInstance(a).addObserver(this, NotificationCenter.messagePlayingDidSeek);
             NotificationCenter.getInstance(a).addObserver(this, NotificationCenter.messagePlayingPlayStateChanged);
             NotificationCenter.getInstance(a).addObserver(this, NotificationCenter.httpFileDidLoad);
@@ -427,6 +428,11 @@ public class MusicPlayerService extends Service implements NotificationCenter.No
 
             albumArt = audioInfo != null ? audioInfo.getSmallCover() : null;
             fullAlbumArt = audioInfo != null ? audioInfo.getCover() : null;
+            if (albumArt == null && fullAlbumArt != null) {
+                albumArt = fullAlbumArt;
+            } else if (fullAlbumArt == null && albumArt != null) {
+                fullAlbumArt = albumArt;
+            }
 
             loadingFilePath = null;
             imageReceiver.setImageBitmap((BitmapDrawable) null);
@@ -437,8 +443,8 @@ public class MusicPlayerService extends Service implements NotificationCenter.No
                 } else {
                     albumArt = loadArtworkFromUrl(artworkUrlBig, false, !forBitmap);
                 }
-            } else {
-                loadingFilePath = FileLoader.getInstance(UserConfig.selectedAccount).getPathToAttach(messageObject.getDocument()).getAbsolutePath();
+            } else if (albumArt == null && messageObject.getDocument() != null) {
+                loadingFilePath = FileLoader.getAttachFileName(messageObject.getDocument());
             }
         } else if (messageObject.isVoice() || messageObject.isRoundVideo()) {
             long senderId = messageObject.getSenderId();
@@ -581,8 +587,9 @@ public class MusicPlayerService extends Service implements NotificationCenter.No
                     .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, duration)
                     .putString(MediaMetadataCompat.METADATA_KEY_TITLE, contentTitle)
                     .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, audioInfo != null && messageObject.isMusic() ? audioInfo.getAlbum() : null);
-            if (fullAlbumArt != null && !fullAlbumArt.isRecycled()) {
-                meta.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, fullAlbumArt);
+            Bitmap sessionArtwork = fullAlbumArt != null && !fullAlbumArt.isRecycled() ? fullAlbumArt : albumArtPlaceholder;
+            if (sessionArtwork != null && !sessionArtwork.isRecycled()) {
+                meta.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, sessionArtwork);
             }
 
             MediaMetadataCompat metadata = meta.build();
@@ -887,6 +894,7 @@ public class MusicPlayerService extends Service implements NotificationCenter.No
             mediaSession.setActive(false);
         }
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            NotificationCenter.getInstance(a).removeObserver(this, NotificationCenter.messagePlayingDidStart);
             NotificationCenter.getInstance(a).removeObserver(this, NotificationCenter.messagePlayingDidSeek);
             NotificationCenter.getInstance(a).removeObserver(this, NotificationCenter.messagePlayingPlayStateChanged);
             NotificationCenter.getInstance(a).removeObserver(this, NotificationCenter.httpFileDidLoad);
@@ -894,9 +902,35 @@ public class MusicPlayerService extends Service implements NotificationCenter.No
         }
     }
 
+    private boolean matchesLoadingFile(Object[] args) {
+        if (TextUtils.isEmpty(loadingFilePath) || args == null || args.length == 0) {
+            return false;
+        }
+        if (args[0] instanceof String) {
+            String key = (String) args[0];
+            if (!TextUtils.isEmpty(key) && (loadingFilePath.equals(key) || loadingFilePath.endsWith("/" + key))) {
+                return true;
+            }
+        }
+        if (args.length > 1 && args[1] != null) {
+            String filePath = args[1] instanceof File ? ((File) args[1]).getAbsolutePath() : args[1].toString();
+            if (loadingFilePath.equals(filePath)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == NotificationCenter.messagePlayingPlayStateChanged) {
+        if (id == NotificationCenter.messagePlayingDidStart) {
+            MessageObject messageObject = MediaController.getInstance().getPlayingMessageObject();
+            if (messageObject != null && (messageObject.isMusic() || messageObject.isVoice() || messageObject.isRoundVideo()) && !messageObject.isVoiceOnce() && !messageObject.isRoundOnce()) {
+                createNotification(messageObject, false);
+            } else {
+                stopSelf();
+            }
+        } else if (id == NotificationCenter.messagePlayingPlayStateChanged) {
             MessageObject messageObject = MediaController.getInstance().getPlayingMessageObject();
             if (messageObject != null) {
                 createNotification(messageObject, false);
@@ -915,16 +949,9 @@ public class MusicPlayerService extends Service implements NotificationCenter.No
                         progress,
                         MediaController.getInstance().isMessagePaused() ? 0f : 1f);
             }
-        } else if (id == NotificationCenter.httpFileDidLoad) {
-            final String path = (String) args[0];
+        } else if (id == NotificationCenter.httpFileDidLoad || id == NotificationCenter.fileLoaded) {
             MessageObject messageObject = MediaController.getInstance().getPlayingMessageObject();
-            if (messageObject != null && loadingFilePath != null && loadingFilePath.equals(path)) {
-                createNotification(messageObject, false);
-            }
-        } else if (id == NotificationCenter.fileLoaded) {
-            final String path = (String) args[0];
-            MessageObject messageObject = MediaController.getInstance().getPlayingMessageObject();
-            if (messageObject != null && loadingFilePath != null && loadingFilePath.equals(path)) {
+            if (messageObject != null && matchesLoadingFile(args)) {
                 createNotification(messageObject, false);
             }
         }
