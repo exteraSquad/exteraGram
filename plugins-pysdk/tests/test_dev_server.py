@@ -87,14 +87,22 @@ class ServerTest(unittest.TestCase):
             time.sleep(0.01)
 
     def request(self, payload: dict) -> bytes:
-        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
-            client.settimeout(2)
-            client.connect(self.path)
-            client.sendall(json.dumps(payload).encode())
-            try:
-                return client.recv(4096)
-            except (ConnectionResetError, socket.timeout):
-                return b""
+        deadline = time.time() + 1.0
+        while True:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+                client.settimeout(2)
+                try:
+                    client.connect(self.path)
+                except ConnectionRefusedError:
+                    if time.time() >= deadline:
+                        raise
+                    time.sleep(0.005)
+                    continue
+                try:
+                    client.sendall(json.dumps(payload).encode())
+                    return client.recv(4096)
+                except (BrokenPipeError, ConnectionResetError, socket.timeout):
+                    return b""
 
     def test_untrusted_peer_is_disconnected_without_running_commands(self):
         self.peer_uid = 10234

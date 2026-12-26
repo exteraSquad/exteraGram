@@ -585,7 +585,7 @@ open class NowPlayingCard(
         val newPreviewUrl = dto.previewUrl
         if (newPreviewUrl != currentPreviewUrl) {
             currentPreviewUrl = newPreviewUrl
-            initializePlayer()
+            releasePlayer()
         }
     }
 
@@ -635,11 +635,11 @@ open class NowPlayingCard(
         steamRow.isClickable = !url.isNullOrBlank()
     }
 
-    private fun initializePlayer() {
+    private fun initializePlayer(): ExoPlayer? {
         releasePlayer()
-        val previewUrl = nowPlayingCardData?.nowPlayingDTO?.previewUrl ?: return
+        val previewUrl = nowPlayingCardData?.nowPlayingDTO?.previewUrl ?: return null
 
-        player = ExoPlayer.Builder(context).build().apply {
+        return ExoPlayer.Builder(context).build().apply {
             val dataSourceFactory = DefaultDataSource.Factory(context)
             val mediaSource = ProgressiveMediaSource.Factory(dataSourceFactory)
                 .createMediaSource(MediaItem.fromUri(previewUrl.toUri()))
@@ -661,21 +661,20 @@ open class NowPlayingCard(
                     }
                 }
             })
-        }
+        }.also { player = it }
     }
 
     private fun togglePlayPause() {
-        val currentPlayer = player ?: return
-
         if (isPlaying) {
-            currentPlayer.pause()
-        } else {
-            if (requestAudioFocus()) {
-                if (currentPlayer.playbackState == Player.STATE_ENDED) {
-                    currentPlayer.seekTo(0)
-                }
-                currentPlayer.play()
+            player?.pause()
+            return
+        }
+        val currentPlayer = player ?: initializePlayer() ?: return
+        if (requestAudioFocus()) {
+            if (currentPlayer.playbackState == Player.STATE_ENDED) {
+                currentPlayer.seekTo(0)
             }
+            currentPlayer.play()
         }
     }
 
@@ -799,9 +798,6 @@ open class NowPlayingCard(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         emoji.attach()
-        if (player == null && nowPlayingCardData != null && musicRow.isVisible) {
-            initializePlayer()
-        }
     }
 
     override fun onDetachedFromWindow() {

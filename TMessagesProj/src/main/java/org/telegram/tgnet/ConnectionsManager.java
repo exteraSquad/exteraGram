@@ -477,23 +477,26 @@ public class ConnectionsManager extends BaseController {
             FileLog.d("send request " + object + " with token = " + requestToken);
         }
         try {
-            String requestName = object.getClass().getSimpleName();
+            boolean runHooks = hooks.hasEventHooks();
+            String requestName = runHooks ? object.getClass().getSimpleName() : null;
 
-            TLObject modifiedRequest = hooks.executePreRequestHook(requestName, currentAccount, object);
-            if (modifiedRequest == null) {
-                if (BuildVars.LOGS_ENABLED) {
-                    FileLog.d("Request cancelled by pre-request hook: " + requestName);
-                }
-                Utilities.stageQueue.postRunnable(() -> {
-                    if (onComplete != null) {
-                        onComplete.run(null, null);
-                    } else if (onCompleteTimestamp != null) {
-                        onCompleteTimestamp.run(null, null, 0);
+            if (runHooks) {
+                TLObject modifiedRequest = hooks.executePreRequestHook(requestName, currentAccount, object);
+                if (modifiedRequest == null) {
+                    if (BuildVars.LOGS_ENABLED) {
+                        FileLog.d("Request cancelled by pre-request hook: " + requestName);
                     }
-                });
-                return;
+                    Utilities.stageQueue.postRunnable(() -> {
+                        if (onComplete != null) {
+                            onComplete.run(null, null);
+                        } else if (onCompleteTimestamp != null) {
+                            onCompleteTimestamp.run(null, null, 0);
+                        }
+                    });
+                    return;
+                }
+                object = modifiedRequest;
             }
-            object = modifiedRequest;
             object = FeedRequestNormalizer.normalize(currentAccount, object);
 
             NativeByteBuffer buffer = new NativeByteBuffer(object.getObjectSize());
@@ -566,12 +569,15 @@ public class ConnectionsManager extends BaseController {
                     Utilities.stageQueue.postRunnable(() -> {
                         TLObject finalResponse = rawResponse;
                         TLRPC.TL_error finalError = rawError;
-                        try {
-                            PluginsHooks.PostRequestResult postHookResult = hooks.executePostRequestHook(requestName, currentAccount, rawResponse, rawError);
-                            finalResponse = postHookResult.getResponse();
-                            finalError = postHookResult.getError();
-                        } catch (Exception e) {
-                            FileLog.e(e);
+                        if (hooks.hasEventHooks()) {
+                            try {
+                                String postRequestName = requestName != null ? requestName : finalObject.getClass().getSimpleName();
+                                PluginsHooks.PostRequestResult postHookResult = hooks.executePostRequestHook(postRequestName, currentAccount, rawResponse, rawError);
+                                finalResponse = postHookResult.getResponse();
+                                finalError = postHookResult.getError();
+                            } catch (Exception e) {
+                                FileLog.e(e);
+                            }
                         }
                         if (onComplete != null) {
                             onComplete.run(finalResponse, finalError);

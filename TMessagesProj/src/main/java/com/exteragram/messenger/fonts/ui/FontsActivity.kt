@@ -51,6 +51,8 @@ class FontsActivity : BasePreferencesActivity() {
 
     private var previewCell: MessagesPreviewCell? = null
     private var warningCell: View? = null
+    private var loadingList = false
+    private var preloadingPreviews = false
 
     override fun getTitle(): String = getString(R.string.Fonts)
 
@@ -61,7 +63,8 @@ class FontsActivity : BasePreferencesActivity() {
     }
 
     override fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
-        val selected = selectedFont()
+        val fonts = CustomFonts.cachedList()
+        val selected = if (fontMode == FontMode.CUSTOM) CustomFonts.cachedFind(customFontId) else null
         val cyrillicMatters = CustomFonts.cyrillicMatters()
 
         items.add(UItem.asCustom(ID_PREVIEW, previewCell))
@@ -77,7 +80,7 @@ class FontsActivity : BasePreferencesActivity() {
             FontCell.Factory.of(
                 ID_BUILT_IN,
                 FontCell.Data(getString(R.string.FontBuiltIn), null, FontUi.builtInTypeface, FontUi.builtInTypeface),
-                fontMode != FontMode.SYSTEM && selected == null,
+                fontMode == FontMode.BUILT_IN || (fontMode == FontMode.CUSTOM && fonts != null && selected == null),
             )
         )
         items.add(
@@ -90,8 +93,25 @@ class FontsActivity : BasePreferencesActivity() {
         items.add(UItem.asShadow())
 
         items.add(UItem.asHeader(getString(R.string.FontsCustom)))
-        for (font in CustomFonts.list()) {
-            items.add(FontUi.cell(CUSTOM_ID_FLAG or (font.id.hashCode() and CUSTOM_ID_MASK), font, selected?.id == font.id, cyrillicMatters))
+        if (fonts == null) {
+            if (!loadingList) {
+                loadingList = true
+                CustomFonts.preloadListAsync {
+                    loadingList = false
+                    if (fragmentView != null) listView.adapter?.update(false)
+                }
+            }
+        } else {
+            for (font in fonts) {
+                items.add(FontUi.cell(CUSTOM_ID_FLAG or (font.id.hashCode() and CUSTOM_ID_MASK), font, selected?.id == font.id, cyrillicMatters))
+            }
+            if (fonts.any { !CustomFonts.hasCachedPreview(it) } && !preloadingPreviews) {
+                preloadingPreviews = true
+                CustomFonts.preloadPreviewsAsync(fonts) {
+                    preloadingPreviews = false
+                    if (fragmentView != null) listView.adapter?.update(false)
+                }
+            }
         }
         items.add(FontUi.addButton(this, ID_ADD, getString(R.string.FontAdd)))
         items.add(UItem.asShadow(getString(R.string.FontsInfo)))
@@ -246,11 +266,12 @@ class FontsActivity : BasePreferencesActivity() {
                 .setTitle(getString(R.string.DeleteFont))
                 .setMessage(AndroidUtilities.replaceTags(LocaleController.formatString(R.string.DeleteFontInfo, font.name)))
                 .setPositiveButton(getString(R.string.Delete)) { _, _ ->
-                    CustomFonts.delete(font)
-                    if (onDeleted != null) {
-                        onDeleted()
-                    } else if (fragment.fragmentView != null) {
-                        fragment.listView.adapter?.update(true)
+                    CustomFonts.deleteAsync(font) {
+                        if (onDeleted != null) {
+                            if (!fragment.isFinished) onDeleted()
+                        } else if (fragment.fragmentView != null) {
+                            fragment.listView.adapter?.update(true)
+                        }
                     }
                 }
                 .setNegativeButton(getString(R.string.Cancel), null)

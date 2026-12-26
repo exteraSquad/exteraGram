@@ -24,7 +24,6 @@ import com.exteragram.messenger.fonts.FontFace
 import com.exteragram.messenger.fonts.FontFile
 import com.exteragram.messenger.fonts.FontRole
 import com.exteragram.messenger.preferences.BasePreferencesActivity
-import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.LocaleController
 import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.R
@@ -38,8 +37,10 @@ import kotlin.math.abs
 
 class FontStylesActivity(private val fontId: String) : BasePreferencesActivity() {
 
+    private var preloading = false
+
     private val font: CustomFont?
-        get() = CustomFonts.find(fontId)
+        get() = CustomFonts.cachedFind(fontId)
 
     override fun getTitle(): String = font?.name ?: getString(R.string.Fonts)
 
@@ -52,11 +53,32 @@ class FontStylesActivity(private val fontId: String) : BasePreferencesActivity()
         return view
     }
 
+    private fun requestPreload() {
+        if (preloading) return
+        preloading = true
+        CustomFonts.preloadStylesAsync(fontId) {
+            preloading = false
+            if (fragmentView != null) {
+                font?.let { actionBar?.setTitle(it.name) }
+                listView.adapter?.update(false)
+            }
+        }
+    }
+
     private class EditableRole(val face: FontFace, val role: FontRole, val editable: Boolean)
 
     override fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
-        val font = font ?: return
+        val font = font
+        if (font == null) {
+            if (CustomFonts.cachedList() == null) requestPreload()
+            return
+        }
+        if (font.faces.any { CustomFonts.cachedAxes(font, it) == null }) {
+            requestPreload()
+            return
+        }
         var hasEditable = false
+        var needsTypefacePreload = false
         items.add(UItem.asHeader(getString(R.string.FontStyles)))
         for (face in font.faces) {
             val roles = CustomFonts.roles(font, face)
@@ -64,7 +86,9 @@ class FontStylesActivity(private val fontId: String) : BasePreferencesActivity()
                 hasEditable = true
                 for (role in roles) {
                     val editable = CustomFonts.editableAxes(font, face, role).isNotEmpty()
-                    val roleTypeface = CustomFonts.roleTypeface(font, role)
+                    val cached = CustomFonts.hasCachedRoleTypeface(font, role)
+                    if (!cached) needsTypefacePreload = true
+                    val roleTypeface = if (cached) CustomFonts.cachedRoleTypeface(font, role) else null
                     items.add(
                         FontCell.Factory.of(
                             ROLE_ID_FLAG or (((face.file.hashCode() and 0x03ffffff) xor (role.ordinal shl 26))),
@@ -74,20 +98,24 @@ class FontStylesActivity(private val fontId: String) : BasePreferencesActivity()
                                 sample = roleTypeface,
                                 titleTypeface = roleTypeface,
                                 radio = false,
+                                pending = !cached,
                             ),
                             tag = EditableRole(face, role, editable),
                         )
                     )
                 }
             } else {
+                val cached = CustomFonts.hasCachedFaceTypeface(font, face)
+                if (!cached) needsTypefacePreload = true
                 items.add(
                     FontCell.Factory.of(
                         FACE_ID_FLAG or (face.file.hashCode() and FACE_ID_MASK),
                         FontCell.Data(
                             title = face.style,
                             subtitle = rolesLabel(roles),
-                            sample = CustomFonts.faceTypeface(font, face),
+                            sample = if (cached) CustomFonts.cachedFaceTypeface(font, face) else null,
                             radio = false,
+                            pending = !cached,
                         ),
                         tag = face,
                     )
@@ -100,14 +128,17 @@ class FontStylesActivity(private val fontId: String) : BasePreferencesActivity()
             items.add(UItem.asHeader(getString(R.string.FontFallbacks)))
             adapter.reorderSectionStart()
             for (fallback in CustomFonts.fallbacks(font)) {
+                val cached = CustomFonts.hasCachedPreview(fallback)
+                if (!cached) needsTypefacePreload = true
                 items.add(
                     FontCell.Factory.of(
                         FALLBACK_ID_FLAG or (fallback.id.hashCode() and FALLBACK_ID_MASK),
                         FontCell.Data(
                             title = fallback.name,
                             subtitle = FontUi.stylesLabel(fallback.isVariable, fallback.faces.size),
-                            sample = CustomFonts.previewTypeface(fallback),
+                            sample = if (cached) CustomFonts.cachedPreviewTypeface(fallback) else null,
                             radio = false,
+                            pending = !cached,
                             reorder = true,
                         ),
                         tag = fallback,
@@ -121,6 +152,7 @@ class FontStylesActivity(private val fontId: String) : BasePreferencesActivity()
         items.add(uButton(ID_SHARE, getString(R.string.FontShare), R.drawable.msg_share, searchable = false))
         items.add(uButton(ID_DELETE, getString(R.string.DeleteFont), R.drawable.msg_delete, red = true, searchable = false))
         items.add(UItem.asShadow())
+        if (needsTypefacePreload) requestPreload()
     }
 
     override fun onClick(item: UItem, view: View, position: Int, x: Float, y: Float) {
@@ -190,10 +222,8 @@ class FontStylesActivity(private val fontId: String) : BasePreferencesActivity()
             FontsActivity.confirmDelete(this, font, ::finishFragment)
             return
         }
-        val active = CustomFonts.isInUse(font)
-        AndroidUtilities.runOnUIThread {
-            CustomFonts.removeFace(font, face)
-            if (!active && fragmentView != null) listView.adapter?.update(true)
+        CustomFonts.removeFaceAsync(font, face) { applied ->
+            if (!applied && fragmentView != null) listView.adapter?.update(true)
         }
     }
 
@@ -237,14 +267,8 @@ class FontStylesActivity(private val fontId: String) : BasePreferencesActivity()
 
     private fun setFallbacks(ids: List<String>) {
         val font = font ?: return
-        val active = CustomFonts.isActive(font)
-        AndroidUtilities.runOnUIThread {
-            CustomFonts.setFallbacks(font, ids)
-            if (active) {
-                CustomFonts.apply()
-            } else if (fragmentView != null) {
-                listView.adapter?.update(true)
-            }
+        CustomFonts.setFallbacksAsync(font, ids) { applied ->
+            if (!applied && fragmentView != null) listView.adapter?.update(true)
         }
     }
 

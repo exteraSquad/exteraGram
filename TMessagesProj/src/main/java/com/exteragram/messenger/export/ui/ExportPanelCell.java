@@ -357,7 +357,34 @@ public class ExportPanelCell extends FrameLayout implements NotificationCenter.N
 
         void setClose() {
             closeMode = true;
+            lastWaveFrame = 0;
             invalidate();
+        }
+
+        @Override
+        public void onWindowFocusChanged(boolean hasWindowFocus) {
+            super.onWindowFocusChanged(hasWindowFocus);
+            if (!hasWindowFocus) {
+                lastWaveFrame = 0;
+            } else if (!closeMode && isShown()) {
+                invalidate();
+            }
+        }
+
+        @Override
+        protected void onVisibilityChanged(@NonNull View changedView, int visibility) {
+            super.onVisibilityChanged(changedView, visibility);
+            if (visibility != VISIBLE) {
+                lastWaveFrame = 0;
+            } else if (!closeMode && isShown() && hasWindowFocus()) {
+                invalidate();
+            }
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            super.onDetachedFromWindow();
+            lastWaveFrame = 0;
         }
 
         @Override
@@ -414,13 +441,18 @@ public class ExportPanelCell extends FrameLayout implements NotificationCenter.N
                 lastWaveFrame = 0;
                 return;
             }
-            final long now = AnimationUtils.currentAnimationTimeMillis();
-            if (lastWaveFrame != 0) {
-                wavePhase = (wavePhase + (now - lastWaveFrame) / 1000f * WAVE_SPEED_DP / WAVE_LENGTH_DP * 2f * (float) Math.PI) % (2f * (float) Math.PI * 1000f);
-            }
-            lastWaveFrame = now;
             final float ramp = p < WAVE_RAMP ? p / WAVE_RAMP : p > 1f - WAVE_RAMP ? (1f - p) / WAVE_RAMP : 1f;
             final float amplitude = dpf2(WAVE_AMPLITUDE_DP) * Utilities.clamp01(ramp);
+            final boolean animate = isShown() && hasWindowFocus() && amplitude >= 0.25f;
+            final long now = animate ? AnimationUtils.currentAnimationTimeMillis() : 0L;
+            if (animate) {
+                if (lastWaveFrame != 0) {
+                    wavePhase = (wavePhase + (now - lastWaveFrame) / 1000f * WAVE_SPEED_DP / WAVE_LENGTH_DP * 2f * (float) Math.PI) % (2f * (float) Math.PI * 1000f);
+                }
+                lastWaveFrame = now;
+            } else {
+                lastWaveFrame = 0;
+            }
             ringPaint.setColor(accent);
             if (amplitude < 0.25f) {
                 canvas.drawArc(rect, -90f, 360f * p, false, ringPaint);
@@ -443,7 +475,7 @@ public class ExportPanelCell extends FrameLayout implements NotificationCenter.N
                 }
                 canvas.drawPath(wavePath, ringPaint);
             }
-            if (isShown()) {
+            if (animate) {
                 postInvalidateDelayed(Math.max(0, now + WAVE_MIN_FRAME_GAP_MS - SystemClock.uptimeMillis()));
             }
         }

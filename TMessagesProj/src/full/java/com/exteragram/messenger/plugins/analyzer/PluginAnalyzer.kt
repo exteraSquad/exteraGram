@@ -31,6 +31,7 @@ import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.ApplicationLoader
 import org.telegram.messenger.DispatchQueue
 import org.telegram.messenger.FileLog
+import org.telegram.messenger.Utilities
 import org.telegram.tgnet.TLRPC
 import java.io.File
 import java.util.concurrent.CountDownLatch
@@ -100,8 +101,8 @@ object PluginAnalyzer {
     private const val ABORT_MEMORY = 2
     private const val ABORT_RELEASED = 3
 
-    private val queue = DispatchQueue("pluginAnalyzer")
-    private val watchQueue = DispatchQueue("pluginAnalyzerWatch")
+    private val queue by lazy { DispatchQueue("pluginAnalyzer") }
+    private val watchQueue by lazy { DispatchQueue("pluginAnalyzerWatch") }
 
     @Volatile
     private var binder: IBinder? = null
@@ -156,6 +157,7 @@ object PluginAnalyzer {
 
     private val buildId: String? by lazy { analyzerBuildId(ApplicationLoader.applicationContext) }
     private val updates by lazy { AnalyzerUpdateStore(ApplicationLoader.applicationContext) }
+    private val storeLock = Any()
     private val prepareRetryAfter = HashMap<String, Long>()
     private var catalogUpdate: AnalyzerUpdate? = null
     private var updateCatalog: AnalysisCatalog? = null
@@ -168,14 +170,16 @@ object PluginAnalyzer {
     }
 
     private val isInstalled: Boolean
-        get() = buildId != null || AnalyzerUpdate.enabled && updates.candidates().isNotEmpty()
+        get() = buildId != null || AnalyzerUpdate.enabled && synchronized(storeLock) { updates.candidates().isNotEmpty() }
 
     internal fun getUpdateInfo(callback: (UpdateInfo) -> Unit) {
-        queue.postRunnable {
-            val candidates = updates.candidates()
-            val pending = candidates.any(updates::isPending)
-            val active = candidates.firstOrNull { !updates.isPending(it) }
-            val info = UpdateInfo(active?.version, pending, buildId != null)
+        Utilities.globalQueue.postRunnable {
+            val info = synchronized(storeLock) {
+                val candidates = updates.candidates()
+                val pending = candidates.any(updates::isPending)
+                val active = candidates.firstOrNull { !updates.isPending(it) }
+                UpdateInfo(active?.version, pending, buildId != null)
+            }
             AndroidUtilities.runOnUIThread { callback(info) }
         }
     }
@@ -186,9 +190,9 @@ object PluginAnalyzer {
         skipped: MutableList<String>? = null,
         callback: (result: kotlin.Result<AnalyzerUpdater.Candidate?>, installed: Boolean) -> Unit,
     ) {
-        queue.postRunnable {
+        Utilities.globalQueue.postRunnable {
             val result = runCatching {
-                AnalyzerUpdater.select(response, { updates.canOffer(it, retryRejected) }, retryRejected, skipped)
+                AnalyzerUpdater.select(response, { synchronized(storeLock) { updates.canOffer(it, retryRejected) } }, retryRejected, skipped)
             }.onFailure { FileLog.e(it) }
             val installed = isInstalled
             AndroidUtilities.runOnUIThread { callback(result, installed) }
@@ -209,17 +213,19 @@ object PluginAnalyzer {
                     return@runCatching StageResult.FAILED to "downloaded ${file.length()} of ${candidate.document.size} bytes at ${file.path}"
                 }
                 val update = AnalyzerUpdate.read(file)
-                if (update != null && retryRejected) updates.forgetRejection(update)
-                val invalid = when {
-                    update == null -> AnalyzerUpdate.diagnose(file)
-                    update.version != candidate.version -> "manifest version is ${update.version}"
-                    updates.isRejected(update) -> "it failed to start earlier"
-                    else -> update.incompatibility()
-                }
-                when {
-                    invalid != null -> StageResult.INVALID to invalid
-                    updates.stage(requireNotNull(update), file) -> StageResult.STAGED to null
-                    else -> StageResult.FAILED to "not newer than the staged release or the archive does not verify"
+                synchronized(storeLock) {
+                    if (update != null && retryRejected) updates.forgetRejection(update)
+                    val invalid = when {
+                        update == null -> AnalyzerUpdate.diagnose(file)
+                        update.version != candidate.version -> "manifest version is ${update.version}"
+                        updates.isRejected(update) -> "it failed to start earlier"
+                        else -> update.incompatibility()
+                    }
+                    when {
+                        invalid != null -> StageResult.INVALID to invalid
+                        updates.stage(requireNotNull(update), file) -> StageResult.STAGED to null
+                        else -> StageResult.FAILED to "not newer than the staged release or the archive does not verify"
+                    }
                 }
             }.getOrElse { StageResult.FAILED to (it.message ?: it.javaClass.simpleName) }
             if (problem != null) FileLog.e("Analyzer package ${candidate.version}: $problem")
@@ -333,7 +339,7 @@ object PluginAnalyzer {
         try {
             val session = prepareRemote(task) ?: return Result(STATUS_CRASHED, snapshot, message = "service did not start", sha256 = sha256)
             remote = session.remote
-            trial = session.update?.takeIf { updates.isPending(it) }
+            trial = session.update?.takeIf { synchronized(storeLock) { updates.isPending(it) } }
             val expectedBuildId = session.update?.id ?: buildId
             current = Running(session.pid)
             running = current
@@ -354,7 +360,7 @@ object PluginAnalyzer {
                         }
                         val report = reply.readString()?.let { AnalyzerReport.parse(it, session.catalog) }
                         if (trial != null && report != null && !task.cancelled && current.abort.get() == ABORT_NONE) {
-                            runCatching { updates.accept(trial) }.onFailure { FileLog.e(it) }
+                            runCatching { synchronized(storeLock) { updates.accept(trial) } }.onFailure { FileLog.e(it) }
                             AndroidUtilities.runOnUIThread { AnalyzerUpdater.refreshInfo() }
                         }
                         Result(STATUS_DONE, snapshot, report = report, sha256 = sha256)
@@ -385,7 +391,7 @@ object PluginAnalyzer {
         } catch (e: RemoteException) {
             binder = null
             if (trial != null && current?.abort?.get() == ABORT_NONE) {
-                runCatching { updates.recordLoadFailure(trial) }.onFailure { FileLog.e(it) }
+                runCatching { synchronized(storeLock) { updates.recordLoadFailure(trial) } }.onFailure { FileLog.e(it) }
                 AndroidUtilities.runOnUIThread { AnalyzerUpdater.refreshInfo() }
             }
             val status = when (current?.abort?.get()) {
@@ -446,7 +452,7 @@ object PluginAnalyzer {
     private fun cachedReport(sha256: String, name: String): AnalyzerReport? {
         val session = prepared?.takeIf { it.remote.isBinderAlive }
         val update = if (session != null) session.update else readyUpdates().firstOrNull()
-        if (update != null && updates.isPending(update)) return null
+        if (update != null && synchronized(storeLock) { updates.isPending(update) }) return null
         val id = update?.id ?: buildId ?: return null
         val json = cache.get(id, sha256, name) ?: return null
         return try {
@@ -462,7 +468,7 @@ object PluginAnalyzer {
         if (!AnalyzerUpdate.enabled) return emptyList()
         val now = SystemClock.elapsedRealtime()
         prepareRetryAfter.entries.removeAll { it.value <= now }
-        return updates.candidates().filter { it.id !in prepareRetryAfter }
+        return synchronized(storeLock) { updates.candidates() }.filter { it.id !in prepareRetryAfter }
     }
 
     private fun catalogFor(update: AnalyzerUpdate): AnalysisCatalog {
@@ -484,7 +490,7 @@ object PluginAnalyzer {
                 catalogFor(candidate)
             } catch (e: Exception) {
                 FileLog.e(e)
-                runCatching { updates.invalidate(candidate) }.onFailure { FileLog.e(it) }
+                runCatching { synchronized(storeLock) { updates.invalidate(candidate) } }.onFailure { FileLog.e(it) }
                 continue
             }
             for (attempt in 1..2) {
@@ -507,7 +513,7 @@ object PluginAnalyzer {
                 }
                 if (task.cancelled || current.abort.get() == ABORT_RELEASED) return null
                 if (status == PluginAnalyzerService.PREPARE_OK && current.abort.get() == ABORT_NONE) {
-                    runCatching { updates.clearLoadFailures(candidate) }.onFailure { FileLog.e(it) }
+                    runCatching { synchronized(storeLock) { updates.clearLoadFailures(candidate) } }.onFailure { FileLog.e(it) }
                     return Session(remote, pid, catalog, candidate).also { prepared = it }
                 }
                 if (error != null) FileLog.e("Analyzer update ${candidate.release} failed to start: $error")
@@ -515,12 +521,12 @@ object PluginAnalyzer {
                 val invalid = status == PluginAnalyzerService.PREPARE_INVALID_ARCHIVE && current.abort.get() == ABORT_NONE
                 val failed = !rejected && !invalid && (died || current.abort.get() != ABORT_NONE ||
                     status == PluginAnalyzerService.PREPARE_LOAD_FAILED)
-                val dropped = failed && runCatching { updates.recordLoadFailure(candidate) }
+                val dropped = failed && runCatching { synchronized(storeLock) { updates.recordLoadFailure(candidate) } }
                     .onFailure { FileLog.e(it) }.getOrDefault(false)
                 if (rejected) {
                     discardUpdate(candidate)
                 } else if (invalid) {
-                    runCatching { updates.invalidate(candidate) }.onFailure { FileLog.e(it) }
+                    runCatching { synchronized(storeLock) { updates.invalidate(candidate) } }.onFailure { FileLog.e(it) }
                 } else if (!dropped && (attempt == 2 || current.abort.get() != ABORT_NONE)) {
                     prepareRetryAfter[candidate.id] = SystemClock.elapsedRealtime() + PREPARE_RETRY_MS
                 }
@@ -533,7 +539,7 @@ object PluginAnalyzer {
     }
 
     private fun discardUpdate(update: AnalyzerUpdate) {
-        runCatching { updates.reject(update) }.onFailure { FileLog.e(it) }
+        runCatching { synchronized(storeLock) { updates.reject(update) } }.onFailure { FileLog.e(it) }
     }
 
     private fun connectRemote(): Pair<IBinder, Int>? {

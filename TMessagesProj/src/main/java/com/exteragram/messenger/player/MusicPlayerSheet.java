@@ -28,6 +28,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
@@ -234,6 +235,10 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
     private PlayerColors targetColors;
     private PlayerColors settingsColors;
     private ValueAnimator colorAnimator;
+    private boolean navBarTransparentSet;
+    private Boolean lastLightNavBar;
+    private boolean lyricsColorsDirty;
+    private boolean queueColorsDirty;
     private boolean speedMenuShown;
     private PlayerSettingsSheet settingsSheet;
     private final CoverColorsWait coverColorsWait = new CoverColorsWait(ExteraConfig::getPlayerCoverColors, () -> updateCoverColors(true));
@@ -1522,6 +1527,13 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         final float modeTarget = newMode == MODE_COVER ? 0f : 1f;
         final float lyricsTarget = newMode == MODE_LYRICS ? 1f : 0f;
         final float queueTarget = newMode == MODE_QUEUE ? 1f : 0f;
+        if (mode == MODE_LYRICS && lyricsColorsDirty) {
+            lyricsColorsDirty = false;
+            lyricsView.setColors(colors.text, colors.textSecondary, colors.accent, colors.onAccent);
+        } else if (mode == MODE_QUEUE && queueColorsDirty) {
+            queueColorsDirty = false;
+            queueView.setColors(colors);
+        }
         if (animated) {
             Material3Tokens.animate(modeSpring, modeProgress, modeTarget);
             Material3Tokens.animate(lyricsSpring, lyricsAlpha, lyricsTarget);
@@ -1850,7 +1862,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         colorAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
         colorAnimator.addUpdateListener(a -> {
             colors.blend(from, target, (float) a.getAnimatedValue());
-            applyColors(colors);
+            applyColors(colors, true);
         });
         colorAnimator.addListener(new AnimatorListenerAdapter() {
             @Override
@@ -1858,7 +1870,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
                 if (colorAnimator == animation) {
                     colorAnimator = null;
                     colors.set(target);
-                    applyColors(colors);
+                    applyColors(colors, false);
                 }
             }
         });
@@ -1866,6 +1878,10 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
     }
 
     private void applyColors(PlayerColors c) {
+        applyColors(c, false);
+    }
+
+    private void applyColors(PlayerColors c, boolean animating) {
         setBackgroundColor(c.background);
         updateNavigationBar(c);
         collapseButton.setColorFilter(new PorterDuffColorFilter(c.icon, PorterDuff.Mode.SRC_IN));
@@ -1882,7 +1898,9 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
             }
             if (artist != null) {
                 artist.setTextColor(c.textSecondary);
-                artist.setBackground(Theme.createRadSelectorDrawable(ColorUtils.setAlphaComponent(c.text, 0x14), ARTIST_RADIUS_DP, ARTIST_RADIUS_DP));
+                if (!animating) {
+                    artist.setBackground(Theme.createRadSelectorDrawable(ColorUtils.setAlphaComponent(c.text, 0x14), ARTIST_RADIUS_DP, ARTIST_RADIUS_DP));
+                }
             }
         }
         coverView.setColors(c.tonal, c.onTonal);
@@ -1890,8 +1908,18 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         timeView.setTextColor(c.textSecondary);
         durationView.setTextColor(c.textSecondary);
         controlsView.setColors(c.tonal, c.onTonal, c.accent, c.onAccent);
-        lyricsView.setColors(c.text, c.textSecondary, c.accent, c.onAccent);
-        queueView.setColors(c);
+        if (!animating || lyricsAlpha > 0f || mode == MODE_LYRICS) {
+            lyricsColorsDirty = false;
+            lyricsView.setColors(c.text, c.textSecondary, c.accent, c.onAccent);
+        } else {
+            lyricsColorsDirty = true;
+        }
+        if (!animating || queueAlpha > 0f || mode == MODE_QUEUE) {
+            queueColorsDirty = false;
+            queueView.setColors(c);
+        } else {
+            queueColorsDirty = true;
+        }
         rhythmBackground.setColors(c.glow, c.background, c.dark);
         canvasBackground.setScrimColor(c.background);
         if (speedHintView != null) {
@@ -1904,8 +1932,16 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
     }
 
     private void updateNavigationBar(PlayerColors c) {
-        setOverlayNavBarColor(ColorUtils.setAlphaComponent(c.background, 0));
-        AndroidUtilities.setLightNavigationBar(this, !c.dark);
+        boolean resetOverlay = !navBarTransparentSet;
+        if (resetOverlay) {
+            navBarTransparentSet = true;
+            setOverlayNavBarColor(Color.TRANSPARENT);
+        }
+        final boolean light = !c.dark;
+        if (resetOverlay || lastLightNavBar == null || lastLightNavBar != light) {
+            lastLightNavBar = light;
+            AndroidUtilities.setLightNavigationBar(this, light);
+        }
     }
 
     private void updateStatusBar() {
@@ -2473,6 +2509,10 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         AndroidUtilities.cancelRunOnUIThread(rewindStepRunnable);
         AndroidUtilities.cancelRunOnUIThread(rewindSeek);
         seekPlateSpring.cancel();
+        modeSpring.cancel();
+        lyricsSpring.cancel();
+        queueSpring.cancel();
+        bufferSpring.cancel();
         if (colorAnimator != null) {
             colorAnimator.cancel();
             colorAnimator = null;

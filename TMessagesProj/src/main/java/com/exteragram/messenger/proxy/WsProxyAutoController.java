@@ -24,13 +24,15 @@ import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
+import org.telegram.ui.Components.ForegroundDetector;
 
-public final class WsProxyAutoController implements NotificationCenter.NotificationCenterDelegate {
+public final class WsProxyAutoController implements NotificationCenter.NotificationCenterDelegate, ForegroundDetector.Listener {
 
     private static final long AUTO_ENGAGE_DELAY_MS = 5_000L;
     private static final long AUTO_RELEASE_DELAY_MS = 25_000L;
     private static final long AUTO_CONNECTED_RELEASE_DELAY_MS = 60_000L;
     private static final long AUTO_REENGAGE_COOLDOWN_MS = 10_000L;
+    private static final int MAX_REENGAGE_BACKOFF_SHIFT = 5;
 
     private static final WsProxyAutoController INSTANCE = new WsProxyAutoController();
 
@@ -41,6 +43,7 @@ public final class WsProxyAutoController implements NotificationCenter.Notificat
     private boolean releaseScheduled;
     private boolean connectedSinceEngage;
     private long lastReleasedAtMs;
+    private int consecutiveReleaseCount;
 
     private final Runnable engageRunnable = () -> {
         engageScheduled = false;
@@ -75,6 +78,7 @@ public final class WsProxyAutoController implements NotificationCenter.Notificat
         autoEngaged = false;
         connectedSinceEngage = false;
         lastReleasedAtMs = SystemClock.elapsedRealtime();
+        consecutiveReleaseCount = Math.min(consecutiveReleaseCount + 1, MAX_REENGAGE_BACKOFF_SHIFT + 1);
         ConnectionsManager.setProxySettings(false, null);
         WsProxyTransport.notifyStateChanged();
         evaluateState();
@@ -94,6 +98,8 @@ public final class WsProxyAutoController implements NotificationCenter.Notificat
     public static void onModeChanged() {
         AndroidUtilities.runOnUIThread(() -> {
             INSTANCE.cancelTimers();
+            INSTANCE.consecutiveReleaseCount = 0;
+            INSTANCE.lastReleasedAtMs = 0L;
             if (ExteraConfig.getWsProxyMode() != WsProxyMode.AUTO || ApplicationLoader.isProxyDisabledForNetwork()) {
                 autoEngaged = false;
                 INSTANCE.connectedSinceEngage = false;
@@ -105,6 +111,10 @@ public final class WsProxyAutoController implements NotificationCenter.Notificat
     }
 
     public static void onNetworkStateChanged() {
+        if (ExteraConfig.getWsProxyMode() == WsProxyMode.OFF && !autoEngaged && !WsProxyTransport.isRunning()) {
+            WsProxyTransport.notifyStateChanged();
+            return;
+        }
         AndroidUtilities.runOnUIThread(() -> {
             if (autoEngaged && ApplicationLoader.isProxyDisabledForNetwork()) {
                 autoEngaged = false;
@@ -122,6 +132,7 @@ public final class WsProxyAutoController implements NotificationCenter.Notificat
     public static void onNetworkSwitched() {
         AndroidUtilities.runOnUIThread(() -> {
             INSTANCE.lastReleasedAtMs = 0L;
+            INSTANCE.consecutiveReleaseCount = 0;
             INSTANCE.connectedSinceEngage = false;
             if (ExteraConfig.getWsProxyMode() != WsProxyMode.AUTO) {
                 return;
@@ -141,6 +152,8 @@ public final class WsProxyAutoController implements NotificationCenter.Notificat
     public static void onCustomProxyEnabled() {
         AndroidUtilities.runOnUIThread(() -> {
             INSTANCE.cancelTimers();
+            INSTANCE.consecutiveReleaseCount = 0;
+            INSTANCE.lastReleasedAtMs = 0L;
             autoEngaged = false;
             INSTANCE.connectedSinceEngage = false;
             WsProxyTransport.notifyStateChanged();
@@ -156,10 +169,28 @@ public final class WsProxyAutoController implements NotificationCenter.Notificat
             NotificationCenter.getInstance(i).addObserver(this, NotificationCenter.didUpdateConnectionState);
         }
         NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.proxySettingsChanged);
+        ForegroundDetector detector = ForegroundDetector.getInstance();
+        if (detector != null) {
+            detector.addListener(this);
+        }
         if (!WsProxyTransport.isCustomProxyEnabled() && WsProxyTransport.shouldUse() != WsProxyTransport.isRunning()) {
             ConnectionsManager.setProxySettings(false, null);
         }
         evaluateState();
+    }
+
+    @Override
+    public void onBecameForeground() {
+        consecutiveReleaseCount = 0;
+        lastReleasedAtMs = 0L;
+        evaluateState();
+    }
+
+    @Override
+    public void onBecameBackground() {
+        if (!autoEngaged && consecutiveReleaseCount > 0) {
+            cancelEngageTimer();
+        }
     }
 
     @Override
@@ -202,19 +233,31 @@ public final class WsProxyAutoController implements NotificationCenter.Notificat
 
         if (!autoEngaged) {
             cancelReleaseTimer();
+            ForegroundDetector detector = ForegroundDetector.getInstance();
+            if (consecutiveReleaseCount > 0 && detector != null && detector.isBackground()) {
+                cancelEngageTimer();
+                return;
+            }
             if (state == ConnectionsManager.ConnectionStateConnecting && ApplicationLoader.isNetworkOnline()) {
                 if (!engageScheduled) {
                     long delay = AUTO_ENGAGE_DELAY_MS;
                     if (lastReleasedAtMs != 0L) {
+                        int shift = Math.min(Math.max(0, consecutiveReleaseCount - 1), MAX_REENGAGE_BACKOFF_SHIFT);
+                        long cooldown = AUTO_REENGAGE_COOLDOWN_MS << shift;
                         long sinceRelease = SystemClock.elapsedRealtime() - lastReleasedAtMs;
-                        if (sinceRelease < AUTO_REENGAGE_COOLDOWN_MS) {
-                            delay = Math.max(delay, AUTO_REENGAGE_COOLDOWN_MS - sinceRelease);
+                        if (sinceRelease < cooldown) {
+                            delay = Math.max(delay, cooldown - sinceRelease);
                         }
                     }
                     engageScheduled = true;
                     AndroidUtilities.runOnUIThread(engageRunnable, delay);
                 }
             } else {
+                if (state == ConnectionsManager.ConnectionStateConnected
+                        || state == ConnectionsManager.ConnectionStateUpdating) {
+                    consecutiveReleaseCount = 0;
+                    lastReleasedAtMs = 0L;
+                }
                 cancelEngageTimer();
             }
         } else {
@@ -222,6 +265,8 @@ public final class WsProxyAutoController implements NotificationCenter.Notificat
             if (state == ConnectionsManager.ConnectionStateConnected
                     || state == ConnectionsManager.ConnectionStateUpdating) {
                 connectedSinceEngage = true;
+                consecutiveReleaseCount = 0;
+                lastReleasedAtMs = 0L;
                 cancelReleaseTimer();
             } else if (state == ConnectionsManager.ConnectionStateConnectingToProxy && ApplicationLoader.isNetworkOnline()) {
                 if (!releaseScheduled) {

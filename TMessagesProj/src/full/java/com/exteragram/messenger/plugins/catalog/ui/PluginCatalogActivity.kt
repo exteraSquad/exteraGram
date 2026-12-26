@@ -449,6 +449,9 @@ class PluginCatalogActivity(private val repositoryId: Long) : BasePreferencesAct
         notificationCenter.addObserver(this, NotificationCenter.pluginCatalogUpdated)
         notificationCenter.addObserver(this, NotificationCenter.updateInterfaces)
         NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.pluginsUpdated)
+        if (PluginsController.getInstance().isRuntimeDeferred()) {
+            PluginsController.getInstance().ensureRuntimeStarted(null)
+        }
         reloadCatalog()
         controller.loadRepositories { repositories ->
             repository = repositories.firstOrNull { it.repositoryId == repositoryId }

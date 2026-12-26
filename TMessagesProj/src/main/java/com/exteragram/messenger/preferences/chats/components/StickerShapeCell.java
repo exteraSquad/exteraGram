@@ -101,9 +101,12 @@ public class StickerShapeCell extends LinearLayout implements CustomPreferenceCe
         private final boolean isRoundedAsMsg;
         private final TextPaint textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
+        private final Rect drawRect = new Rect();
         private final PreviewBackgroundDrawable backgroundDrawable = new PreviewBackgroundDrawable(10);
         private final AnimatedFloat selectionProgress = new AnimatedFloat(this, 0, 250, Easings.easeInOutQuad);
         private boolean selected;
+        private ShapeDrawable msgShapeDrawable;
+        private int lastBubbleRadius = -1;
 
         public StickerShape(Context context, boolean rounded, boolean roundedAsMsg) {
             super(context);
@@ -138,13 +141,15 @@ public class StickerShapeCell extends LinearLayout implements CustomPreferenceCe
             } else if (isRounded) {
                 canvas.drawRoundRect(rect, AndroidUtilities.dp(6), AndroidUtilities.dp(6), Theme.dialogs_onlineCirclePaint);
             } else {
-                @SuppressLint("DrawAllocation") Rect rect1 = new Rect();
-                rect.round(rect1);
+                rect.round(drawRect);
                 int rad = AndroidUtilities.dp(SharedConfig.bubbleRadius);
-                @SuppressLint("DrawAllocation") ShapeDrawable defaultDrawable = new ShapeDrawable(new RoundRectShape(new float[]{rad, rad, rad, rad, rad, rad, rad / 3, rad / 3}, null, null));
-                defaultDrawable.getPaint().setColor(Theme.dialogs_onlineCirclePaint.getColor());
-                defaultDrawable.setBounds(rect1);
-                defaultDrawable.draw(canvas);
+                if (msgShapeDrawable == null || lastBubbleRadius != rad) {
+                    lastBubbleRadius = rad;
+                    msgShapeDrawable = new ShapeDrawable(new RoundRectShape(new float[]{rad, rad, rad, rad, rad, rad, rad / 3f, rad / 3f}, null, null));
+                }
+                msgShapeDrawable.getPaint().setColor(Theme.dialogs_onlineCirclePaint.getColor());
+                msgShapeDrawable.setBounds(drawRect);
+                msgShapeDrawable.draw(canvas);
             }
         }
 

@@ -72,13 +72,15 @@ internal object FontUi {
 
     fun cell(id: Int, font: CustomFont, checked: Boolean, cyrillicMatters: Boolean): UItem {
         val warning = cyrillicMatters && !CustomFonts.coversCyrillic(font)
+        val cached = CustomFonts.hasCachedPreview(font)
         return FontCell.Factory.of(
             id,
             FontCell.Data(
                 title = font.name,
                 subtitle = if (warning) getString(R.string.FontNoCyrillicShort) else stylesLabel(font.isVariable, font.faces.size),
-                sample = CustomFonts.previewTypeface(font),
+                sample = if (cached) CustomFonts.cachedPreviewTypeface(font) else null,
                 warning = warning,
+                pending = !cached,
             ),
             checked,
             font,

@@ -16274,16 +16274,19 @@ public class MessagesController extends BaseController implements NotificationCe
 
     // must be run from Utilities.stageQueue
     public void processUpdates(TLRPC.Updates updates, boolean fromQueue) {
-        final TLRPC.Updates modifiedUpdates = hooks.executeUpdatesHook(
-                updates.getClass().getSimpleName(),
-                currentAccount,
-                updates
-        );
+        if (hooks.hasEventHooks()) {
+            final TLRPC.Updates modifiedUpdates = hooks.executeUpdatesHook(
+                    updates.getClass().getSimpleName(),
+                    currentAccount,
+                    updates
+            );
 
-        if (modifiedUpdates == null) {
-            return;
+            if (modifiedUpdates == null) {
+                return;
+            }
+            updates = modifiedUpdates;
         }
-        processUpdatesInternal(modifiedUpdates, fromQueue);
+        processUpdatesInternal(updates, fromQueue);
     }
 
     private void processUpdatesInternal(final TLRPC.Updates updates, boolean fromQueue) {
@@ -16929,15 +16932,18 @@ public class MessagesController extends BaseController implements NotificationCe
         int interfaceUpdateMask = 0;
         long clientUserId = getUserConfig().getClientUserId();
 
+        final boolean runUpdateHooks = hooks.hasEventHooks();
         for (int c = 0, size3 = updates.size(); c < size3; c++) {
             TLRPC.Update baseUpdate = updates.get(c);
 
             // exteraGram
-            TLRPC.Update hookedUpdate = hooks.executeUpdateHook(baseUpdate.getClass().getSimpleName(), currentAccount, baseUpdate);
-            if (hookedUpdate == null) {
-                continue;
+            if (runUpdateHooks) {
+                TLRPC.Update hookedUpdate = hooks.executeUpdateHook(baseUpdate.getClass().getSimpleName(), currentAccount, baseUpdate);
+                if (hookedUpdate == null) {
+                    continue;
+                }
+                baseUpdate = hookedUpdate;
             }
-            baseUpdate = hookedUpdate;
             // exteraGram
 
             if (BuildVars.LOGS_ENABLED && baseUpdate != null) {

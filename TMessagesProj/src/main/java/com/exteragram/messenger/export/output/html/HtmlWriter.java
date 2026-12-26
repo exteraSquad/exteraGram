@@ -751,6 +751,34 @@ public class HtmlWriter extends AbstractWriter {
         }
         block.append(summary.pushAbout(ExportEnvironment.ABOUT_TELEGRAM, summaryNeedDivider));
         result = summary.writeBlock(block.toString());
-        return result.isSuccess() ? summary.close() : result;
+        HtmlContext file = summary;
+        summary = null;
+        if (!result.isSuccess()) {
+            file.closeQuietly();
+            return result;
+        }
+        return file.close();
+    }
+
+    @Override
+    public void close() {
+        closeQuietly(summary);
+        summary = null;
+        closeQuietly(userpics);
+        userpics = null;
+        closeQuietly(stories);
+        stories = null;
+        closeQuietly(profileMusic);
+        profileMusic = null;
+        closeQuietly(chats);
+        chats = null;
+        closeQuietly(chat);
+        chat = null;
+    }
+
+    private static void closeQuietly(HtmlContext context) {
+        if (context != null) {
+            context.closeQuietly();
+        }
     }
 }

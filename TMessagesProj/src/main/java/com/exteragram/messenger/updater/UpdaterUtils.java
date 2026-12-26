@@ -66,6 +66,7 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.lang.ref.WeakReference;
 
 public class UpdaterUtils {
 
@@ -256,7 +257,7 @@ public class UpdaterUtils {
                 transfer(in, out);
                 session.fsync(out);
             }
-            ContextCompat.registerReceiver(context, receiver, new IntentFilter(action), ContextCompat.RECEIVER_NOT_EXPORTED);
+            ContextCompat.registerReceiver(ApplicationLoader.applicationContext, receiver, new IntentFilter(action), ContextCompat.RECEIVER_NOT_EXPORTED);
             receiver.markRegistered();
             session.commit(pending.getIntentSender());
         } catch (IOException | RuntimeException e) {
@@ -290,19 +291,25 @@ public class UpdaterUtils {
     }
 
     private static class InstallReceiver extends BroadcastReceiver {
-        private final Activity context;
+        private static final long REGISTER_TIMEOUT_MS = 5 * 60 * 1000L;
+
+        private final Context appContext;
+        private final WeakReference<Activity> activityRef;
         private final String packageName;
         private final Runnable onComplete;
+        private final Runnable timeoutRunnable = this::finish;
         private boolean registered;
 
         private InstallReceiver(Activity context, String packageName, Runnable onComplete) {
-            this.context = context;
+            this.appContext = context.getApplicationContext();
+            this.activityRef = new WeakReference<>(context);
             this.packageName = packageName;
             this.onComplete = onComplete;
         }
 
         private synchronized void markRegistered() {
             registered = true;
+            AndroidUtilities.runOnUIThread(timeoutRunnable, REGISTER_TIMEOUT_MS);
         }
 
         private synchronized void unregister() {
@@ -310,8 +317,9 @@ public class UpdaterUtils {
                 return;
             }
             registered = false;
+            AndroidUtilities.cancelRunOnUIThread(timeoutRunnable);
             try {
-                context.unregisterReceiver(this);
+                appContext.unregisterReceiver(this);
             } catch (IllegalArgumentException ignore) {
             }
         }
@@ -343,9 +351,10 @@ public class UpdaterUtils {
             switch (status) {
                 case PackageInstaller.STATUS_PENDING_USER_ACTION:
                     Intent confirmIntent = IntentCompat.getParcelableExtra(i, Intent.EXTRA_INTENT, Intent.class);
-                    if (confirmIntent != null && !context.isFinishing() && !context.isDestroyed()) {
+                    Activity activity = activityRef.get();
+                    if (confirmIntent != null && activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
                         try {
-                            context.startActivity(confirmIntent);
+                            activity.startActivity(confirmIntent);
                         } catch (Exception e) {
                             FileLog.e(e);
                             finish();
@@ -371,14 +380,15 @@ public class UpdaterUtils {
         private void handleFailure(Intent i) {
             int id = i.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, 0);
             if (id > 0) {
-                var installer = context.getPackageManager().getPackageInstaller();
+                var installer = appContext.getPackageManager().getPackageInstaller();
                 var info = installer.getSessionInfo(id);
                 if (info != null) {
                     installer.abandonSession(info.getSessionId());
                 }
             }
-            if (context instanceof LaunchActivity) {
-                ((LaunchActivity) context).showBulletin(factory -> factory.createErrorBulletin(LocaleController.formatString(R.string.UpdateFailedToInstall, i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE))));
+            Activity activity = activityRef.get();
+            if (activity instanceof LaunchActivity && !activity.isFinishing() && !activity.isDestroyed()) {
+                ((LaunchActivity) activity).showBulletin(factory -> factory.createErrorBulletin(LocaleController.formatString(R.string.UpdateFailedToInstall, i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE))));
             }
         }
     }

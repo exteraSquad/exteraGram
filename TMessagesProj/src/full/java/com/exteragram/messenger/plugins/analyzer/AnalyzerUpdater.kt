@@ -31,6 +31,7 @@ import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.R
 import org.telegram.messenger.UserConfig
+import org.telegram.messenger.Utilities
 import org.telegram.tgnet.TLRPC
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.Components.BulletinFactory
@@ -58,6 +59,9 @@ internal object AnalyzerUpdater {
         get() = status == Status.CHECKING || status == Status.LOADING
     private var prompt: WeakReference<AnalyzerUpdateAlert>? = null
     private var nextCheck = 0L
+    private var lastCheckTime = 0L
+    private var lastCheckLoaded = false
+    private var loadingLastCheck = false
     private var waitingInstall: Runnable? = null
     private var lastFailure: String? = null
 
@@ -73,10 +77,28 @@ internal object AnalyzerUpdater {
                 inProgress || prompt?.get()?.isShowing == true -> "An analyzer update check is already running"
                 !UserConfig.getInstance(account).isClientActivated -> "No active account"
                 !force && SystemClock.elapsedRealtime() < nextCheck -> "Analyzer update check is throttled"
+                !force && lastCheckLoaded && checkedRecently() -> "Analyzer update check is throttled"
                 else -> null
             }
             if (blocker != null) {
                 report?.invoke(blocker)
+                return@runOnUIThread
+            }
+            if (!force && !lastCheckLoaded) {
+                if (loadingLastCheck) {
+                    report?.invoke("An analyzer update check is already running")
+                    return@runOnUIThread
+                }
+                loadingLastCheck = true
+                Utilities.globalQueue.postRunnable {
+                    val last = preferences.getLong(KEY_LAST_CHECK, 0L)
+                    AndroidUtilities.runOnUIThread {
+                        loadingLastCheck = false
+                        lastCheckTime = last
+                        lastCheckLoaded = true
+                        check(force = false, source = source, report = report)
+                    }
+                }
                 return@runOnUIThread
             }
             status = Status.CHECKING
@@ -244,12 +266,22 @@ internal object AnalyzerUpdater {
     }
 
     private fun finish(success: Boolean, result: Status = Status.IDLE) {
-        nextCheck = SystemClock.elapsedRealtime() + TimeUnit.MINUTES.toMillis(if (success) 60 else 5)
+        nextCheck = SystemClock.elapsedRealtime() + if (success) CHECK_INTERVAL_MS else TimeUnit.MINUTES.toMillis(5)
+        if (success) {
+            val now = System.currentTimeMillis()
+            lastCheckTime = now
+            lastCheckLoaded = true
+            preferences.edit { putLong(KEY_LAST_CHECK, now) }
+        }
         status = result
         waitingInstall?.let {
             waitingInstall = null
             AndroidUtilities.runOnUIThread(it)
         }
+    }
+
+    private fun checkedRecently(): Boolean {
+        return lastCheckTime != 0L && kotlin.math.abs(System.currentTimeMillis() - lastCheckTime) < CHECK_INTERVAL_MS
     }
 
     fun clearResult() {
@@ -292,9 +324,11 @@ internal object AnalyzerUpdater {
 
     private const val KEY_SNOOZED_ID = "snoozed_id"
     private const val KEY_SNOOZED_UNTIL = "snoozed_until"
+    private const val KEY_LAST_CHECK = "last_check_time"
     private const val KEY_REJECTED = "rejected_documents"
     private const val KEY_REJECTED_APP = "rejected_app_version"
     private const val MAX_REJECTED = 16
+    private val CHECK_INTERVAL_MS = TimeUnit.MINUTES.toMillis(60)
     private val SNOOZE_MS = TimeUnit.DAYS.toMillis(1)
     private const val SEARCH_QUERY = "extera-analyzer"
     private val FILE_NAME = Regex("extera-analyzer-([0-9][0-9A-Za-z.-]{4,31})\\.zip")

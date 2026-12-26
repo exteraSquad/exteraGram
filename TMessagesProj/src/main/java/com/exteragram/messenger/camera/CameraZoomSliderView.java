@@ -159,6 +159,9 @@ public class CameraZoomSliderView extends View {
             Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG
     );
     private final Paint edgeFadePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private LinearGradient edgeFadeGradient;
+    private float lastEdgeFadeLeft = Float.NaN;
+    private float lastEdgeFadeRight = Float.NaN;
     private final Paint bubblePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint bubbleTextPaint = new Paint(
             Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG
@@ -507,27 +510,36 @@ public class CameraZoomSliderView extends View {
                 null
         );
         if (compactAlpha > 0.001f) {
-            int compactLayer = canvas.saveLayerAlpha(
-                    0.0f,
-                    0.0f,
-                    getWidth(),
-                    getHeight(),
-                    Math.round(compactAlpha * 255.0f)
-            );
-            drawToggleRow(canvas, 1.0f);
-            canvas.restoreToCount(compactLayer);
+            if (compactAlpha < 0.999f) {
+                int compactLayer = canvas.saveLayerAlpha(
+                        0.0f,
+                        0.0f,
+                        getWidth(),
+                        getHeight(),
+                        Math.round(compactAlpha * 255.0f)
+                );
+                drawToggleRow(canvas, 1.0f);
+                canvas.restoreToCount(compactLayer);
+            } else {
+                drawToggleRow(canvas, 1.0f);
+            }
         }
         if (rulerAlpha > 0.001f) {
-            int rulerLayer = canvas.saveLayerAlpha(
-                    0.0f,
-                    0.0f,
-                    getWidth(),
-                    getHeight(),
-                    Math.round(rulerAlpha * 255.0f)
-            );
-            drawBubble(canvas, 1.0f);
-            drawRuler(canvas, 1.0f);
-            canvas.restoreToCount(rulerLayer);
+            if (rulerAlpha < 0.999f) {
+                int rulerLayer = canvas.saveLayerAlpha(
+                        0.0f,
+                        0.0f,
+                        getWidth(),
+                        getHeight(),
+                        Math.round(rulerAlpha * 255.0f)
+                );
+                drawBubble(canvas, 1.0f);
+                drawRuler(canvas, 1.0f);
+                canvas.restoreToCount(rulerLayer);
+            } else {
+                drawBubble(canvas, 1.0f);
+                drawRuler(canvas, 1.0f);
+            }
         }
         if (!pillDrawn) {
             drawProtectionBackground(canvas);
@@ -733,15 +745,20 @@ public class CameraZoomSliderView extends View {
                 markerPaint
         );
 
-        edgeFadePaint.setShader(new LinearGradient(
-                rulerBounds.left,
-                0.0f,
-                rulerBounds.right,
-                0.0f,
-                new int[]{EDGE_FADE_COLOR, Color.BLACK, Color.BLACK, EDGE_FADE_COLOR},
-                new float[]{0.0f, 1.0f / 3.0f, 2.0f / 3.0f, 1.0f},
-                Shader.TileMode.CLAMP
-        ));
+        if (edgeFadeGradient == null || lastEdgeFadeLeft != rulerBounds.left || lastEdgeFadeRight != rulerBounds.right) {
+            lastEdgeFadeLeft = rulerBounds.left;
+            lastEdgeFadeRight = rulerBounds.right;
+            edgeFadeGradient = new LinearGradient(
+                    rulerBounds.left,
+                    0.0f,
+                    rulerBounds.right,
+                    0.0f,
+                    new int[]{EDGE_FADE_COLOR, Color.BLACK, Color.BLACK, EDGE_FADE_COLOR},
+                    new float[]{0.0f, 1.0f / 3.0f, 2.0f / 3.0f, 1.0f},
+                    Shader.TileMode.CLAMP
+            );
+        }
+        edgeFadePaint.setShader(edgeFadeGradient);
         edgeFadePaint.setXfermode(DST_IN_XFERMODE);
         canvas.drawRect(
                 rulerBounds.left,
@@ -787,16 +804,21 @@ public class CameraZoomSliderView extends View {
                 + dp(BUBBLE_VERTICAL_PADDING_DP)
                 - metrics.ascent;
 
-        int alphaLayer = canvas.saveLayerAlpha(
-                0.0f,
-                0.0f,
-                getWidth(),
-                getHeight(),
-                Math.round(bubbleAlpha * 255.0f)
-        );
-        canvas.drawRoundRect(bubbleBounds, height / 2.0f, height / 2.0f, bubblePaint);
-        canvas.drawText(text, bubbleBounds.centerX(), baseline, bubbleTextPaint);
-        canvas.restoreToCount(alphaLayer);
+        if (bubbleAlpha < 0.999f) {
+            int alphaLayer = canvas.saveLayerAlpha(
+                    0.0f,
+                    0.0f,
+                    getWidth(),
+                    getHeight(),
+                    Math.round(bubbleAlpha * 255.0f)
+            );
+            canvas.drawRoundRect(bubbleBounds, height / 2.0f, height / 2.0f, bubblePaint);
+            canvas.drawText(text, bubbleBounds.centerX(), baseline, bubbleTextPaint);
+            canvas.restoreToCount(alphaLayer);
+        } else {
+            canvas.drawRoundRect(bubbleBounds, height / 2.0f, height / 2.0f, bubblePaint);
+            canvas.drawText(text, bubbleBounds.centerX(), baseline, bubbleTextPaint);
+        }
     }
 
     @Override

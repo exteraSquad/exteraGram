@@ -14,6 +14,7 @@ _sdk_version.Z.c()
 import enum
 import json
 import os
+import selectors
 import shutil
 import socket
 import struct
@@ -87,6 +88,8 @@ class DevServer:
 
     _server_thread: Optional[threading.Thread] = None
     _server_socket: Optional[socket.socket] = None
+    _wake_read: Optional[socket.socket] = None
+    _wake_write: Optional[socket.socket] = None
     _is_running = False
     _active_debugging = False
     _active_platform = None
@@ -102,9 +105,17 @@ class DevServer:
             return cls._server_thread
 
         server_socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        wake_read, wake_write = socket.socketpair()
+        wake_read.setblocking(False)
+        wake_write.setblocking(False)
         cls._server_socket = server_socket
+        cls._wake_read = wake_read
+        cls._wake_write = wake_write
         cls._is_running = True
-        cls._server_thread = threading.Thread(target=cls._server_thread_function, args=(server_socket,))
+        cls._server_thread = threading.Thread(
+            target=cls._server_thread_function,
+            args=(server_socket, wake_read, wake_write),
+        )
         cls._server_thread.daemon = True
         cls._server_thread.start()
         _set_dev_mode(True)
@@ -123,8 +134,18 @@ class DevServer:
             cls.stop_remote_debugging(cls._active_platform)
 
         server_socket, cls._server_socket = cls._server_socket, None
+        wake_write, cls._wake_write = cls._wake_write, None
         server_thread = cls._server_thread
         cls._is_running = False
+        if wake_write:
+            try:
+                wake_write.send(b"\x01")
+            except OSError:
+                pass
+            try:
+                wake_write.close()
+            except OSError:
+                pass
         if server_socket:
             try:
                 server_socket.shutdown(socket.SHUT_RDWR)
@@ -156,36 +177,67 @@ class DevServer:
         return True
 
     @classmethod
-    def _server_thread_function(cls, server_socket: socket.socket):
+    def _server_thread_function(
+        cls,
+        server_socket: socket.socket,
+        wake_read: socket.socket,
+        wake_write: socket.socket,
+    ):
         try:
             server_socket.bind(cls._address())
             server_socket.listen(8)
-            server_socket.settimeout(cls.ACCEPT_TIMEOUT)
+            server_socket.setblocking(False)
             log(f"Server listening on localabstract:{cls.SOCKET_NAME}")
 
-            while cls._is_running and cls._server_socket is server_socket:
-                try:
-                    client_socket, _ = server_socket.accept()
-                    uid = cls._peer_uid(client_socket)
-                    if not cls._is_trusted_peer(uid):
-                        log(f"Rejected connection from uid {uid}")
-                        client_socket.close()
-                        continue
-                    log(f"Accepted connection from uid {uid}")
-                    threading.Thread(target=cls._handle_client, args=(client_socket,), daemon=True).start()
-                except socket.timeout:
-                    continue
-                except Exception as e:
-                    if cls._is_running and cls._server_socket is server_socket:
-                        log(f"Accept error: {e}\n{traceback.format_exc()}")
+            with selectors.DefaultSelector() as selector:
+                selector.register(server_socket, selectors.EVENT_READ)
+                selector.register(wake_read, selectors.EVENT_READ)
+
+                while cls._is_running and cls._server_socket is server_socket:
+                    try:
+                        events = selector.select()
+                    except (OSError, ValueError) as e:
+                        if cls._is_running and cls._server_socket is server_socket:
+                            log(f"Accept error: {e}\n{traceback.format_exc()}")
+                        break
+
+                    ready = {key.fileobj for key, _ in events}
+                    if wake_read in ready or not cls._is_running or cls._server_socket is not server_socket:
+                        break
+
+                    if server_socket in ready:
+                        try:
+                            client_socket, _ = server_socket.accept()
+                        except BlockingIOError:
+                            continue
+                        except Exception as e:
+                            if cls._is_running and cls._server_socket is server_socket:
+                                log(f"Accept error: {e}\n{traceback.format_exc()}")
+                            continue
+                        client_socket.setblocking(True)
+                        uid = cls._peer_uid(client_socket)
+                        if not cls._is_trusted_peer(uid):
+                            log(f"Rejected connection from uid {uid}")
+                            client_socket.close()
+                            continue
+                        log(f"Accepted connection from uid {uid}")
+                        threading.Thread(target=cls._handle_client, args=(client_socket,), daemon=True).start()
 
         except Exception as e:
             log(f"Server error: {e}\n{traceback.format_exc()}")
         finally:
-            server_socket.close()
+            for sock in (server_socket, wake_read, wake_write):
+                try:
+                    sock.close()
+                except OSError:
+                    pass
             if cls._server_socket is server_socket:
                 cls._server_socket = None
                 cls._is_running = False
+            if cls._wake_read is wake_read:
+                cls._wake_read = None
+            if cls._wake_write is wake_write:
+                cls._wake_write = None
             log("Server thread terminated")
 
     @classmethod

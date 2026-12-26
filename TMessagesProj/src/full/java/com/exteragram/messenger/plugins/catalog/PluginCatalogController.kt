@@ -41,6 +41,7 @@ import org.telegram.tgnet.TLObject
 import org.telegram.tgnet.TLRPC
 import org.telegram.tgnet.tl.TL_chatlists
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.Executors
 import androidx.core.content.edit
 
@@ -658,6 +659,14 @@ class PluginCatalogController private constructor(private val account: Int) :
         if (!pluginsEngine) {
             return
         }
+        if (!PluginsController.getInstance().isRuntimeReady()) {
+            PluginsController.getInstance().ensureRuntimeStarted {
+                if (pluginsEngine && PluginsController.getInstance().isRuntimeReady()) {
+                    loadMissingMetadata(repositoryId)
+                }
+            }
+            return
+        }
         metadataUnavailable = false
         catalogQueue.postRunnable {
             if (dao.getRepository(repositoryId)?.isGit != false) {
@@ -831,18 +840,32 @@ class PluginCatalogController private constructor(private val account: Int) :
                 AndroidUtilities.runOnUIThread { callback(null) }
                 return@execute
             }
-            PluginsController.runOnPluginsQueue {
-                val parsed = try {
-                    PluginsController.getPluginEngine(file)?.parsePluginMetadata(file.absolutePath)
-                } catch (e: Throwable) {
-                    FileLog.e("PluginCatalog: failed to parse ${entry.fileName}", e)
-                    null
+            if (!pluginsEngine) {
+                AndroidUtilities.runOnUIThread { callback(file) }
+                return@execute
+            }
+            PluginsController.getInstance().ensureRuntimeStarted {
+                if (!pluginsEngine) {
+                    callback(file)
+                    return@ensureRuntimeStarted
                 }
-                val matches = parsed?.get("id") == metadata.pluginId && parsed?.get("version")?.trim() == metadata.version
-                if (!matches) {
-                    FileLog.e("PluginCatalog: ${entry.fileName} does not match its index entry")
+                if (!PluginsController.getInstance().isRuntimeReady()) {
+                    callback(null)
+                    return@ensureRuntimeStarted
                 }
-                AndroidUtilities.runOnUIThread { callback(file.takeIf { matches }) }
+                PluginsController.runOnPluginsQueue {
+                    val parsed = try {
+                        PluginsController.getPluginEngine(file)?.parsePluginMetadata(file.absolutePath)
+                    } catch (e: Throwable) {
+                        FileLog.e("PluginCatalog: failed to parse ${entry.fileName}", e)
+                        null
+                    }
+                    val matches = parsed?.get("id") == metadata.pluginId && parsed?.get("version")?.trim() == metadata.version
+                    if (!matches) {
+                        FileLog.e("PluginCatalog: ${entry.fileName} does not match its index entry")
+                    }
+                    AndroidUtilities.runOnUIThread { callback(file.takeIf { matches }) }
+                }
             }
         }
     }
@@ -1012,31 +1035,44 @@ class PluginCatalogController private constructor(private val account: Int) :
         private val extensionEngines = HashMap<String, PluginsController.PluginsEngine?>()
         private var extensionEnginesKey = 0
 
+        private fun extensionKey(fileName: String): String {
+            val baseName = fileName.substringAfterLast('/').substringAfterLast('\\').lowercase(Locale.ROOT)
+            if (baseName.endsWith(".elyx.zip")) return "elyx.zip"
+            if (baseName.endsWith(".eaf.zip")) return "eaf.zip"
+            return baseName.substringAfterLast('.', "")
+        }
+
         private fun getEngine(fileName: String): PluginsController.PluginsEngine? {
-            val extension = fileName.substringAfterLast('.', "").lowercase()
+            val extension = extensionKey(fileName)
             if (extension.isEmpty()) {
                 return null
             }
-            val enginesKey = PluginsController.getEngines().keys.hashCode()
-            if (enginesKey != extensionEnginesKey) {
-                extensionEngines.clear()
-                extensionEnginesKey = enginesKey
+            synchronized(extensionEngines) {
+                val enginesKey = PluginsController.getEngines().keys.hashCode()
+                if (enginesKey != extensionEnginesKey) {
+                    extensionEngines.clear()
+                    extensionEnginesKey = enginesKey
+                }
+                if (!extensionEngines.containsKey(extension)) {
+                    extensionEngines[extension] = PluginsController.getPluginEngine(probeFile(fileName))
+                }
+                return extensionEngines[extension]
             }
-            if (!extensionEngines.containsKey(extension)) {
-                extensionEngines[extension] = PluginsController.getPluginEngine(probeFile(fileName))
-            }
-            return extensionEngines[extension]
         }
 
-        private fun isSupported(fileName: String): Boolean = getEngine(fileName) != null
+        private fun isSupported(fileName: String): Boolean =
+            getEngine(fileName) != null || PluginsController.mayBePluginFileName(fileName)
 
         private fun getMetadataSizeLimit(fileName: String): Long? = when (getEngine(fileName)) {
-            null -> null
+            null -> if (PluginsController.mayBePluginFileName(fileName)) MAX_ARCHIVE_METADATA_FILE_SIZE else null
             is PythonPluginsEngine -> MAX_METADATA_FILE_SIZE
             else -> MAX_ARCHIVE_METADATA_FILE_SIZE
         }
 
-        private fun probeFile(fileName: String) = File("plugin." + fileName.substringAfterLast('.', "").lowercase())
+        private fun probeFile(fileName: String): File {
+            val extension = extensionKey(fileName)
+            return File(if (extension.isEmpty()) "plugin" else "plugin.$extension")
+        }
 
         private val preferences: SharedPreferences by lazy {
             ApplicationLoader.applicationContext.getSharedPreferences("plugin_catalog", Context.MODE_PRIVATE)

@@ -38,6 +38,7 @@ import org.telegram.messenger.FileLoader
 import org.telegram.messenger.FileLog
 import org.telegram.messenger.LocaleController
 import org.telegram.messenger.UserConfig
+import org.telegram.messenger.Utilities
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.ChatActivity
 import org.telegram.ui.Components.CubicBezierInterpolator
@@ -50,6 +51,7 @@ import java.io.FileOutputStream
 import java.io.InputStream
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -128,6 +130,7 @@ object CustomFonts {
     private var cached: List<CustomFont>? = null
     private val previews = HashMap<String, Typeface?>()
     private val axesCache = HashMap<String, List<FontFile.Axis>>()
+    private val cacheGeneration = AtomicInteger()
 
     private val root: File
         get() = File(ApplicationLoader.applicationContext.filesDir, "fonts")
@@ -139,6 +142,64 @@ object CustomFonts {
     @JvmStatic
     val supportsVariations: Boolean
         get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+
+    @JvmStatic
+    fun cachedList(): List<CustomFont>? = cached
+
+    @JvmStatic
+    fun cachedFind(id: String?): CustomFont? = if (id == null) null else cached?.firstOrNull { it.id == id }
+
+    fun preloadListAsync(onLoaded: () -> Unit) {
+        Utilities.globalQueue.postRunnable {
+            list()
+            AndroidUtilities.runOnUIThread(onLoaded)
+        }
+    }
+
+    fun preloadPreviewsAsync(fonts: List<CustomFont>, onLoaded: () -> Unit) {
+        val missingIds = fonts.filter { !hasCachedPreview(it) }.map { it.id }
+        if (missingIds.isEmpty()) {
+            AndroidUtilities.runOnUIThread(onLoaded)
+            return
+        }
+        Utilities.globalQueue.postRunnable {
+            for (id in missingIds) {
+                val gen = cacheGeneration.get()
+                val font = find(id) ?: continue
+                previewTypeface(font, gen)
+            }
+            AndroidUtilities.runOnUIThread(onLoaded)
+        }
+    }
+
+    fun preloadStylesAsync(fontId: String, onLoaded: () -> Unit) {
+        Utilities.globalQueue.postRunnable {
+            val gen = cacheGeneration.get()
+            val font = find(fontId)
+            if (font != null) {
+                for (face in font.faces) {
+                    if (cacheGeneration.get() != gen) break
+                    axes(font, face, gen)
+                    val roles = roles(font, face)
+                    if (canEditVariations(font, face) && roles.any { editableAxes(font, face, it).isNotEmpty() }) {
+                        for (role in roles) {
+                            if (cacheGeneration.get() != gen) break
+                            roleTypeface(font, role, gen)
+                        }
+                    } else {
+                        faceTypeface(font, face, gen)
+                    }
+                }
+                if (supportsFallbacks && cacheGeneration.get() == gen) {
+                    for (fallback in fallbacks(font)) {
+                        if (cacheGeneration.get() != gen) break
+                        previewTypeface(fallback, gen)
+                    }
+                }
+            }
+            AndroidUtilities.runOnUIThread(onLoaded)
+        }
+    }
 
     @JvmStatic
     fun list(): List<CustomFont> {
@@ -180,12 +241,45 @@ object CustomFonts {
         list().filter { it.id != font.id && it.id !in font.fallbacks }
 
     fun setFallbacks(font: CustomFont, ids: List<String>): CustomFont {
-        val updated = CustomFont(font.id, font.name, font.faces, ids.distinct().filter { it != font.id }, font.variations)
         synchronized(this) {
-            write(File(root, font.id), updated)
-            invalidate(clearAxes = false)
+            val current = find(font.id) ?: return font
+            val dir = File(root, current.id)
+            if (!dir.isDirectory) return current
+            val updated = CustomFont(current.id, current.name, current.faces, ids.distinct().filter { it != current.id }, current.variations)
+            try {
+                write(dir, updated)
+            } catch (e: Exception) {
+                FileLog.e(e)
+                return current
+            }
+            updateCachedFont(updated, clearAxes = false)
+            return updated
         }
-        return updated
+    }
+
+    fun setFallbacksAsync(font: CustomFont, ids: List<String>, onDone: (Boolean) -> Unit) {
+        val active = isActive(font)
+        Utilities.globalQueue.postRunnable {
+            val wrote = synchronized(this) {
+                val current = find(font.id) ?: return@synchronized false
+                val dir = File(root, current.id)
+                if (!dir.isDirectory) return@synchronized false
+                val updated = CustomFont(current.id, current.name, current.faces, ids.distinct().filter { it != current.id }, current.variations)
+                try {
+                    write(dir, updated)
+                } catch (e: Exception) {
+                    FileLog.e(e)
+                    return@synchronized false
+                }
+                updateCachedFont(updated, clearAxes = false)
+                true
+            }
+            AndroidUtilities.runOnUIThread {
+                val applied = wrote && (active || isActive(font))
+                if (applied) apply()
+                onDone(applied)
+            }
+        }
     }
 
     fun setVariations(font: CustomFont, variations: Map<FontRole, Map<String, Float>>): CustomFont {
@@ -215,19 +309,28 @@ object CustomFonts {
                 FileLog.e(e)
                 return font
             }
-            invalidate(clearAxes = false)
+            updateCachedFont(updated, clearAxes = false)
         }
         return updated
     }
 
-    fun axes(font: CustomFont, face: FontFace): List<FontFile.Axis> {
+    fun cachedAxes(font: CustomFont, face: FontFace): List<FontFile.Axis>? =
+        synchronized(axesCache) { axesCache["${font.id}/${face.file}"] }
+
+    fun axes(font: CustomFont, face: FontFace): List<FontFile.Axis> = axes(font, face, null)
+
+    private fun axes(font: CustomFont, face: FontFace, expectedGen: Int?): List<FontFile.Axis> {
         val key = "${font.id}/${face.file}"
+        val checkGen: Int
         synchronized(axesCache) {
             axesCache[key]?.let { return it }
+            checkGen = expectedGen ?: cacheGeneration.get()
         }
         val loaded = FontFile.readAxes(File(File(root, font.id), face.file))
         synchronized(axesCache) {
-            axesCache[key] = loaded
+            if (cacheGeneration.get() == checkGen) {
+                axesCache[key] = loaded
+            }
         }
         return loaded
     }
@@ -337,15 +440,33 @@ object CustomFonts {
     @JvmStatic
     fun familyName(file: FontFile): String = file.family?.takeIf(String::isNotBlank) ?: "Font"
 
-    fun previewTypeface(font: CustomFont): Typeface? = cachedTypeface("${font.id}/preview") {
+    fun hasCachedPreview(font: CustomFont): Boolean = synchronized(previews) { previews.containsKey("${font.id}/preview") }
+
+    fun cachedPreviewTypeface(font: CustomFont): Typeface? = synchronized(previews) { previews["${font.id}/preview"] }
+
+    fun hasCachedFaceTypeface(font: CustomFont, face: FontFace): Boolean = synchronized(previews) { previews.containsKey("${font.id}/${face.file}") }
+
+    fun cachedFaceTypeface(font: CustomFont, face: FontFace): Typeface? = synchronized(previews) { previews["${font.id}/${face.file}"] }
+
+    fun hasCachedRoleTypeface(font: CustomFont, role: FontRole): Boolean = synchronized(previews) { previews.containsKey("${font.id}/role/${role.key}") }
+
+    fun cachedRoleTypeface(font: CustomFont, role: FontRole): Typeface? = synchronized(previews) { previews["${font.id}/role/${role.key}"] }
+
+    fun previewTypeface(font: CustomFont): Typeface? = previewTypeface(font, null)
+
+    private fun previewTypeface(font: CustomFont, expectedGen: Int?): Typeface? = cachedTypeface("${font.id}/preview", expectedGen) {
         build(font, 400, false)
     }
 
-    fun faceTypeface(font: CustomFont, face: FontFace): Typeface? = cachedTypeface("${font.id}/${face.file}") {
+    fun faceTypeface(font: CustomFont, face: FontFace): Typeface? = faceTypeface(font, face, null)
+
+    private fun faceTypeface(font: CustomFont, face: FontFace, expectedGen: Int?): Typeface? = cachedTypeface("${font.id}/${face.file}", expectedGen) {
         loadFile(File(File(root, font.id), face.file))
     }
 
-    fun roleTypeface(font: CustomFont, role: FontRole): Typeface? = cachedTypeface("${font.id}/role/${role.key}") {
+    fun roleTypeface(font: CustomFont, role: FontRole): Typeface? = roleTypeface(font, role, null)
+
+    private fun roleTypeface(font: CustomFont, role: FontRole, expectedGen: Int?): Typeface? = cachedTypeface("${font.id}/role/${role.key}", expectedGen) {
         val (weight, italic) = roleParams(role)
         build(font, weight, italic)
     }
@@ -372,16 +493,25 @@ object CustomFonts {
         return roles
     }
 
-    private fun cachedTypeface(key: String, create: () -> Typeface?): Typeface? = synchronized(previews) {
-        if (previews.containsKey(key)) return previews[key]
+    private fun cachedTypeface(key: String, expectedGen: Int?, create: () -> Typeface?): Typeface? {
+        val checkGen: Int
+        synchronized(previews) {
+            if (previews.containsKey(key)) return previews[key]
+            checkGen = expectedGen ?: cacheGeneration.get()
+            if (expectedGen != null && cacheGeneration.get() != expectedGen) return null
+        }
         val typeface = try {
             create()
         } catch (e: Exception) {
             FileLog.e(e)
             null
         }
-        previews[key] = typeface
-        typeface
+        synchronized(previews) {
+            if (cacheGeneration.get() == checkGen) {
+                previews[key] = typeface
+            }
+        }
+        return typeface
     }
 
     internal fun loadFile(file: File): Typeface? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -392,8 +522,18 @@ object CustomFonts {
         Typeface.createFromFile(file)
     }
 
+    private fun updateCachedFont(updated: CustomFont, clearAxes: Boolean) {
+        cached = cached?.map { if (it.id == updated.id) updated else it }
+        cacheGeneration.incrementAndGet()
+        synchronized(previews) { previews.clear() }
+        if (clearAxes) {
+            synchronized(axesCache) { axesCache.keys.removeAll { it.startsWith("${updated.id}/") } }
+        }
+    }
+
     private fun invalidate(clearAxes: Boolean = true) {
         cached = null
+        cacheGeneration.incrementAndGet()
         synchronized(previews) { previews.clear() }
         if (clearAxes) {
             synchronized(axesCache) { axesCache.clear() }
@@ -675,6 +815,7 @@ object CustomFonts {
                 imported.add(font)
             }
             invalidate()
+            list()
         }
         return ImportResult(imported, failures)
     }
@@ -710,42 +851,117 @@ object CustomFonts {
     }
 
     fun removeFace(font: CustomFont, face: FontFace): CustomFont? {
-        val faces = font.faces.filter { it !== face }
-        if (faces.isEmpty()) {
-            delete(font)
-            return null
-        }
-        val updated = CustomFont(font.id, font.name, faces, font.fallbacks, if (faces.any { it.isVariable }) font.variations else emptyMap())
-        synchronized(this) {
-            val dir = File(root, font.id)
+        val updated = synchronized(this) {
+            val current = find(font.id) ?: return null
+            val faces = current.faces.filter { it.file != face.file }
+            if (faces.isEmpty()) {
+                return@synchronized null
+            }
+            val dir = File(root, current.id)
+            if (!dir.isDirectory) return current
+            val next = CustomFont(current.id, current.name, faces, current.fallbacks, if (faces.any { it.isVariable }) current.variations else emptyMap())
             try {
-                write(dir, updated)
+                write(dir, next)
             } catch (e: Exception) {
                 FileLog.e(e)
-                return font
+                return current
             }
             File(dir, face.file).delete()
-            invalidate()
+            updateCachedFont(next, clearAxes = false)
+            synchronized(axesCache) { axesCache.remove("${current.id}/${face.file}") }
+            next
+        }
+        if (updated == null) {
+            delete(font)
+            return null
         }
         if (isInUse(updated)) apply()
         return updated
     }
 
+    fun removeFaceAsync(font: CustomFont, face: FontFace, onDone: (Boolean) -> Unit) {
+        val active = isInUse(font)
+        val fallback = !isActive(font) && active
+        Utilities.globalQueue.postRunnable {
+            var deleted = false
+            val updated = synchronized(this) {
+                val current = find(font.id) ?: return@synchronized null
+                val faces = current.faces.filter { it.file != face.file }
+                if (faces.isEmpty()) {
+                    deleteFontFilesLocked(current.id)
+                    deleted = true
+                    return@synchronized null
+                }
+                val dir = File(root, current.id)
+                if (!dir.isDirectory) return@synchronized null
+                val next = CustomFont(current.id, current.name, faces, current.fallbacks, if (faces.any { it.isVariable }) current.variations else emptyMap())
+                try {
+                    write(dir, next)
+                } catch (e: Exception) {
+                    FileLog.e(e)
+                    return@synchronized null
+                }
+                File(dir, face.file).delete()
+                updateCachedFont(next, clearAxes = false)
+                synchronized(axesCache) { axesCache.remove("${current.id}/${face.file}") }
+                next
+            }
+            AndroidUtilities.runOnUIThread {
+                val applied = if (deleted) {
+                    applyAfterDelete(font.id, fallback)
+                } else if (updated != null && (active || isInUse(updated))) {
+                    apply()
+                    true
+                } else {
+                    false
+                }
+                onDone(applied)
+            }
+        }
+    }
+
     fun delete(font: CustomFont) {
         val fallback = !isActive(font) && isInUse(font)
         synchronized(this) {
-            File(root, font.id).deleteRecursively()
-            invalidate()
+            deleteFontFilesLocked(font.id)
         }
-        if (customFontId == font.id) {
+        applyAfterDelete(font.id, fallback)
+    }
+
+    fun deleteAsync(font: CustomFont, onDone: () -> Unit) {
+        val fallback = !isActive(font) && isInUse(font)
+        Utilities.globalQueue.postRunnable {
+            synchronized(this) {
+                deleteFontFilesLocked(font.id)
+            }
+            AndroidUtilities.runOnUIThread {
+                applyAfterDelete(font.id, fallback)
+                onDone()
+            }
+        }
+    }
+
+    private fun deleteFontFilesLocked(fontId: String) {
+        File(root, fontId).deleteRecursively()
+        cached = cached?.filter { it.id != fontId }
+        cacheGeneration.incrementAndGet()
+        synchronized(previews) { previews.clear() }
+        synchronized(axesCache) { axesCache.keys.removeAll { it.startsWith("$fontId/") } }
+    }
+
+    private fun applyAfterDelete(fontId: String, fallback: Boolean): Boolean {
+        if (customFontId == fontId) {
             customFontId = null
             if (fontMode == FontMode.CUSTOM) {
                 fontMode = FontMode.SYSTEM
                 apply()
+                return true
             }
         } else if (fallback) {
             apply()
+            return true
         }
+        return false
     }
 
     fun select(mode: FontMode, font: CustomFont? = null) {

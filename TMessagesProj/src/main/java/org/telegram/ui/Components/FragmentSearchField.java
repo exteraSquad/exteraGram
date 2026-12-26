@@ -462,13 +462,7 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
                 }
             }
             if (rebuild || !view.isBuiltFrom(sources)) {
-                view.clearPills();
-                for (PillRegistry.PillInfo info : sources) {
-                    BasePill pill = info.creator().create(getContext(), resourcesProvider);
-                    if (pill != null) {
-                        view.addPill(info, pill);
-                    }
-                }
+                view.setPills(sources, getContext(), resourcesProvider, PillStackConfig.getLastActivePillId());
             }
 
             if (view.getPillsCount() == 0) {

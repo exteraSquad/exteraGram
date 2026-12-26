@@ -618,7 +618,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             tabs[INDEX_CHATS].setCounter(null, false, animated);
         }
         if (tabs[INDEX_NEWS] != null && isFeedTabEnabled()) {
-            final int feedUnreadCount = newsShown ? 0 : FeedController.getInstance(currentAccount).getUnreadCount();
+            final int feedUnreadCount = newsShown ? 0 : FeedController.getUnreadCount(currentAccount);
             tabs[INDEX_NEWS].setCounter(feedUnreadCount > 0 ? LocaleController.formatNumber(feedUnreadCount, ',') : null, false, animated);
         }
     }
@@ -1235,8 +1235,16 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == NotificationCenter.notificationsCountUpdated || id == NotificationCenter.updateInterfaces || id == NotificationCenter.dialogsNeedReload) {
+        if (id == NotificationCenter.notificationsCountUpdated || id == NotificationCenter.dialogsNeedReload) {
             checkUnreadCount(fragmentView != null && fragmentView.isAttachedToWindow());
+        } else if (id == NotificationCenter.updateInterfaces) {
+            int mask = args.length > 0 && args[0] instanceof Integer ? (Integer) args[0] : 0;
+            if ((mask & (MessagesController.UPDATE_MASK_READ_DIALOG_MESSAGE
+                    | MessagesController.UPDATE_MASK_NEW_MESSAGE
+                    | MessagesController.UPDATE_MASK_MESSAGE_TEXT
+                    | MessagesController.UPDATE_MASK_SELECT_DIALOG)) != 0) {
+                checkUnreadCount(fragmentView != null && fragmentView.isAttachedToWindow());
+            }
         } else if (id == NotificationCenter.appUpdateLoading) {
             if (updateLayout != null) {
                 updateLayout.updateFileProgress(null);

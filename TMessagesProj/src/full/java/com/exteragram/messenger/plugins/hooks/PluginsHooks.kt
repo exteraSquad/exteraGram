@@ -19,6 +19,8 @@ import org.telegram.tgnet.TLObject
 import org.telegram.tgnet.TLRPC
 
 interface PluginsHooks {
+    fun hasEventHooks(): Boolean
+
     fun executePreRequestHook(requestName: String, account: Int, request: TLObject): TLObject?
 
     fun executePostRequestHook(

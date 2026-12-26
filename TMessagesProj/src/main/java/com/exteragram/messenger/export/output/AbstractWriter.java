@@ -71,5 +71,8 @@ public abstract class AbstractWriter {
 
     public abstract Result finish();
 
+    public void close() {
+    }
+
     public abstract String mainFilePath();
 }

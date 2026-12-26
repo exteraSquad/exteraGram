@@ -22,10 +22,12 @@ import android.webkit.WebView;
 
 import androidx.annotation.Keep;
 
+import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.adblock.backend.AdBlockManager;
 import com.exteragram.messenger.adblock.interop.AdBlock;
 
 import org.json.JSONObject;
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.Utilities;
 
 import java.util.concurrent.atomic.AtomicInteger;
@@ -108,6 +110,7 @@ public class WebAdBlocker {
     private volatile boolean allowBlockedPage;
     private volatile boolean pageBlocked;
     private volatile AdBlockClient.CosmeticHide cosmeticHide;
+    private volatile String pendingCosmeticUrl;
 
     public WebAdBlocker(WebView webView) {
         this.webView = webView;
@@ -134,7 +137,12 @@ public class WebAdBlocker {
         webView.reload();
     }
 
+    private static final long READY_WAIT_TIMEOUT_MS = 2000L;
+
     public WebResourceResponse interceptRequest(WebResourceRequest request) {
+        if (ExteraConfig.getEnableAdBlock() && !AdBlock.isReady()) {
+            AdBlockManager.awaitReady(READY_WAIT_TIMEOUT_MS);
+        }
         var url = request.getUrl().toString();
         if (request.isForMainFrame()) {
             if (!navigationPending) {
@@ -173,6 +181,7 @@ public class WebAdBlocker {
         previousPageUrl = null;
         pageUrl = url;
         cosmeticHide = null;
+        pendingCosmeticUrl = null;
     }
 
     public void onDownloadStart() {
@@ -185,30 +194,51 @@ public class WebAdBlocker {
     }
 
     public void injectCosmetics(String url) {
-        if (url == null || !(url.startsWith("http://") || url.startsWith("https://")) || !AdBlockManager.isActive()) {
+        if (url == null || !(url.startsWith("http://") || url.startsWith("https://")) || !ExteraConfig.getEnableAdBlock()
+                || (!AdBlockManager.isActive() && !AdBlockManager.isBuilding())) {
             return;
         }
         var currentHide = cosmeticHide;
         if (currentHide != null && TextUtils.equals(currentHide.getUrl(), url)) {
             return;
         }
-        var hide = AdBlockClient.getCosmeticHide(url);
-        if (hide == null) {
+        if (TextUtils.equals(pendingCosmeticUrl, url)) {
             return;
         }
-        cosmeticHide = hide;
-        var css = hide.getHideCss();
-        if (css != null || !hide.isGenericHide()) {
-            webView.evaluateJavascript(COSMETIC_SCRIPT
-                    .replace("$BRIDGE", bridgeName)
-                    .replace("$OBSERVE", String.valueOf(!hide.isGenericHide()))
-                    .replace("$CSS", css != null ? JSONObject.quote(css) : "null"), null);
-        }
-        var injectedScript = hide.getInjectedScript();
-        if (!TextUtils.isEmpty(injectedScript)) {
-            var flag = "'" + bridgeName + "_s'";
-            webView.evaluateJavascript("if (!window[" + flag + "]) {\nObject.defineProperty(window, " + flag + ", {value: true});\n" + injectedScript + "\n}", null);
-        }
+        pendingCosmeticUrl = url;
+        AdBlockManager.post(() -> {
+            if (!TextUtils.equals(pageUrl, url) || !AdBlockManager.isActive()) {
+                if (TextUtils.equals(pendingCosmeticUrl, url)) {
+                    pendingCosmeticUrl = null;
+                }
+                return;
+            }
+            var hide = AdBlockClient.getCosmeticHide(url);
+            if (hide == null) {
+                if (TextUtils.equals(pendingCosmeticUrl, url)) {
+                    pendingCosmeticUrl = null;
+                }
+                return;
+            }
+            AndroidUtilities.runOnUIThread(() -> {
+                if (!TextUtils.equals(pageUrl, url) || !AdBlockManager.isActive()) {
+                    return;
+                }
+                cosmeticHide = hide;
+                var css = hide.getHideCss();
+                if (css != null || !hide.isGenericHide()) {
+                    webView.evaluateJavascript(COSMETIC_SCRIPT
+                            .replace("$BRIDGE", bridgeName)
+                            .replace("$OBSERVE", String.valueOf(!hide.isGenericHide()))
+                            .replace("$CSS", css != null ? JSONObject.quote(css) : "null"), null);
+                }
+                var injectedScript = hide.getInjectedScript();
+                if (!TextUtils.isEmpty(injectedScript)) {
+                    var flag = "'" + bridgeName + "_s'";
+                    webView.evaluateJavascript("if (!window[" + flag + "]) {\nObject.defineProperty(window, " + flag + ", {value: true});\n" + injectedScript + "\n}", null);
+                }
+            });
+        });
     }
 
     @Keep

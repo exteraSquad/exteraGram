@@ -41,6 +41,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewConfiguration;
 import android.view.ViewParent;
+import android.view.ViewTreeObserver;
 import android.view.animation.AnimationUtils;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -78,6 +79,7 @@ import org.telegram.ui.Components.DialogsActivityTopPanelLayout;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.PlayPauseDrawable;
 import org.telegram.ui.Components.RLottieImageView;
+import org.telegram.ui.PhotoViewer;
 
 import java.util.function.Predicate;
 
@@ -198,6 +200,7 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
     private int ringTrackColor;
     private boolean darkSurface;
     private NotificationCenter.ObserversGroup colorObservers;
+    private final ViewTreeObserver.OnWindowFocusChangeListener windowFocusListener;
 
     public static boolean isActive(MiniPlayerUiHelper helper) {
         return helper != null && helper.active;
@@ -206,6 +209,12 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
     public MiniPlayerUiHelper(FrameLayout host, Theme.ResourcesProvider resourcesProvider) {
         this.host = host;
         this.resourcesProvider = resourcesProvider;
+        this.windowFocusListener = hasFocus -> {
+            if (hasFocus && active && host.isShown()) {
+                lastWaveFrame = 0;
+                host.invalidate();
+            }
+        };
         final Context context = host.getContext();
         resolveColors();
 
@@ -305,6 +314,7 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
             public void onViewAttachedToWindow(@NonNull View v) {
                 coverView.setCoverRadius(dp(resolveCoverRadiusDp()));
                 observeColors(true);
+                v.getViewTreeObserver().addOnWindowFocusChangeListener(windowFocusListener);
                 if (active) {
                     updateColors();
                     requestCoverColors();
@@ -314,13 +324,27 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
             @Override
             public void onViewDetachedFromWindow(@NonNull View v) {
                 observeColors(false);
+                if (v.getViewTreeObserver().isAlive()) {
+                    v.getViewTreeObserver().removeOnWindowFocusChangeListener(windowFocusListener);
+                }
                 closeSpring.cancel();
                 applyCloseProgress(closeMode ? 1f : 0f);
                 waveSpring.cancel();
                 waveFactor = playing ? 1f : 0f;
                 lastWaveFrame = 0;
+                swipeSpring.cancel();
+                collapseSpring.cancel();
+                resetSwipeTracking();
+                if (surfaceAnimator != null) {
+                    surfaceAnimator.cancel();
+                    surfaceAnimator = null;
+                }
+                accentWait.cancel();
             }
         });
+        if (host.isAttachedToWindow()) {
+            host.getViewTreeObserver().addOnWindowFocusChangeListener(windowFocusListener);
+        }
 
         observeColors(host.isAttachedToWindow());
         setOwnViewsVisible(false);
@@ -917,6 +941,12 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
         }
     }
 
+    public boolean canAnimateProgress() {
+        return host.isShown()
+                && host.hasWindowFocus()
+                && !(PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible());
+    }
+
     public void drawProgress(Canvas canvas, MessageObject playingMessageObject) {
         if (playingMessageObject != null) {
             lastProgress = playingMessageObject.audioProgress;
@@ -939,7 +969,8 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
             }
         }
         displayedProgress = Math.max(target, resetValue);
-        if (resetStart != 0 && host.isShown()) {
+        final boolean canAnimate = canAnimateProgress();
+        if (resetStart != 0 && canAnimate) {
             host.postInvalidateOnAnimation();
         }
         if (playButton.getVisibility() != View.VISIBLE || playButton.getWidth() == 0) {
@@ -995,8 +1026,10 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
             }
             canvas.drawPath(wavePath, ringPaint);
         }
-        if (moving && host.isShown()) {
+        if (moving && canAnimate) {
             host.postInvalidateDelayed(Math.max(0, now + WAVE_MIN_FRAME_GAP_MS - SystemClock.uptimeMillis()));
+        } else if (!canAnimate) {
+            lastWaveFrame = 0;
         }
     }
 

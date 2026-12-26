@@ -165,18 +165,6 @@ public class DrawerAccountPickerView extends FrameLayout {
                 bgRect.set(0, 0, getWidth(), getHeight());
                 canvas.drawRoundRect(bgRect, cornerRadius, cornerRadius, bgPaint);
 
-                int saveCount = canvas.saveLayer(0, 0, getWidth(), getHeight(), null);
-                super.dispatchDraw(canvas);
-
-                if (topGradient == null || getHeight() != lastHeight) {
-                    lastHeight = getHeight();
-                    topGradient = new LinearGradient(0, 0, 0, dp(FADING_EDGE_LENGTH_DP), new int[]{0xFF000000, 0x00000000}, null, Shader.TileMode.CLAMP);
-                    topGradientPaint.setShader(topGradient);
-
-                    bottomGradient = new LinearGradient(0, getHeight(), 0, getHeight() - dp(FADING_EDGE_LENGTH_DP), new int[]{0xFF000000, 0x00000000}, null, Shader.TileMode.CLAMP);
-                    bottomGradientPaint.setShader(bottomGradient);
-                }
-
                 int fadeLength = dp(FADING_EDGE_LENGTH_DP);
                 int offset = recyclerView.computeVerticalScrollOffset();
                 int remaining = Math.max(0, recyclerView.computeVerticalScrollRange() - recyclerView.computeVerticalScrollExtent() - offset);
@@ -184,13 +172,30 @@ public class DrawerAccountPickerView extends FrameLayout {
                 float topStrength = Math.min(1f, Math.max(0f, offset / (float) fadeLength));
                 float bottomStrength = Math.min(1f, remaining / (float) fadeLength);
 
+                if (topStrength <= 0f && bottomStrength <= 0f) {
+                    super.dispatchDraw(canvas);
+                    return;
+                }
+
+                int saveCount = canvas.saveLayer(0, 0, getWidth(), getHeight(), null);
+                super.dispatchDraw(canvas);
+
+                if (topGradient == null || getHeight() != lastHeight) {
+                    lastHeight = getHeight();
+                    topGradient = new LinearGradient(0, 0, 0, fadeLength, new int[]{0xFF000000, 0x00000000}, null, Shader.TileMode.CLAMP);
+                    topGradientPaint.setShader(topGradient);
+
+                    bottomGradient = new LinearGradient(0, getHeight(), 0, getHeight() - fadeLength, new int[]{0xFF000000, 0x00000000}, null, Shader.TileMode.CLAMP);
+                    bottomGradientPaint.setShader(bottomGradient);
+                }
+
                 if (topStrength > 0f) {
                     topGradientPaint.setAlpha((int) (255 * topStrength));
-                    canvas.drawRect(0, 0, getWidth(), dp(FADING_EDGE_LENGTH_DP), topGradientPaint);
+                    canvas.drawRect(0, 0, getWidth(), fadeLength, topGradientPaint);
                 }
                 if (bottomStrength > 0f) {
                     bottomGradientPaint.setAlpha((int) (255 * bottomStrength));
-                    canvas.drawRect(0, getHeight() - dp(FADING_EDGE_LENGTH_DP), getWidth(), getHeight(), bottomGradientPaint);
+                    canvas.drawRect(0, getHeight() - fadeLength, getWidth(), getHeight(), bottomGradientPaint);
                 }
 
                 canvas.drawRoundRect(bgRect, cornerRadius, cornerRadius, clipMaskPaint);

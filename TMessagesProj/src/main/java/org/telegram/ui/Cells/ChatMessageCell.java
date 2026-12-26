@@ -14151,7 +14151,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
             if (!(enterTransitionInProgress && !currentMessageObject.isVoice())) {
                 drawLinkPreview(canvas, 1f);
-                getIconForCurrentState(); // sets colors
+                getIconForCurrentState(true); // sets colors
             }
 
             drawTime = true;
@@ -15699,11 +15699,14 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         if (currentMessageObject == null || currentMessageObject.getDocument() == null) {
             return MediaActionDrawable.ICON_FILE;
         }
-        final String path = ChatUtils.getInstance().getPathToMessage(currentMessageObject);
-        return ExteraFileHandler.getFileIcon(TextUtils.isEmpty(path) ? null : new File(path), currentMessageObject.getDocumentName(), currentMessageObject);
+        return ExteraFileHandler.getFileIcon(currentMessageObject);
     }
 
     int getIconForCurrentState() {
+        return getIconForCurrentState(false);
+    }
+
+    int getIconForCurrentState(boolean colorsOnly) {
         if (currentMessageObject == null || currentMessageObject.hasExtendedMedia()) {
             return MediaActionDrawable.ICON_NONE;
         }
@@ -15738,7 +15741,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     radialProgress.setColorKeys(Theme.key_chat_inLoader, Theme.key_chat_inLoaderSelected, Theme.key_chat_inMediaIcon, Theme.key_chat_inMediaIconSelected);
                 }
                 if (buttonState == -1) {
-                    return getFileIcon();
+                    return colorsOnly ? MediaActionDrawable.ICON_NONE : getFileIcon();
                 } else if (buttonState == 0) {
                     return MediaActionDrawable.ICON_DOWNLOAD;
                 } else if (buttonState == 1) {
@@ -15759,7 +15762,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     }
                 } else if (buttonState == -1) {
                     if (documentAttachType == DOCUMENT_ATTACH_TYPE_DOCUMENT) {
-                        return (drawPhotoImage && (currentPhotoObject != null || currentPhotoObjectThumb != null || SvgDocumentPreview.THUMB_FILTER.equals(photoImage.getImageFilter())) && (photoImage.hasBitmapImage() || currentMessageObject.mediaExists() || currentMessageObject.attachPathExists)) ? MediaActionDrawable.ICON_NONE : getFileIcon();
+                        return colorsOnly || (drawPhotoImage && (currentPhotoObject != null || currentPhotoObjectThumb != null || SvgDocumentPreview.THUMB_FILTER.equals(photoImage.getImageFilter())) && (photoImage.hasBitmapImage() || currentMessageObject.mediaExists() || currentMessageObject.attachPathExists)) ? MediaActionDrawable.ICON_NONE : getFileIcon();
                     } else if (currentMessageObject.needDrawBluredPreview()) {
                         return MediaActionDrawable.ICON_FIRE;
                     } else if (hasEmbed) {

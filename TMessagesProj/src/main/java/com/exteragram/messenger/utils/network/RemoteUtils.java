@@ -32,6 +32,7 @@ import org.telegram.tgnet.TLRPC;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -125,7 +126,8 @@ public class RemoteUtils {
                 return;
             }
 
-            Set<String> receivedKeys = new HashSet<>();
+            Map<String, ?> allEntries = sharedPreferences.getAll();
+            Map<String, Object> parsedConfig = new HashMap<>();
             boolean sawConfigMessage = false;
 
             for (int i = messages.messages.size() - 1; i >= 0; i--) {
@@ -141,8 +143,7 @@ public class RemoteUtils {
                                     String key = keyValue[0].trim();
                                     String newValue = keyValue[1].trim();
                                     if (!newValue.equals("null")) {
-                                        updateValue(key, newValue);
-                                        receivedKeys.add(key);
+                                        parsedConfig.put(key, parseConfigValue(newValue));
                                     }
                                 }
                             }
@@ -151,34 +152,27 @@ public class RemoteUtils {
                 }
             }
 
-            if (!sawConfigMessage || receivedKeys.isEmpty()) {
+            if (!sawConfigMessage || parsedConfig.isEmpty()) {
                 lastFailedFetchTime = System.currentTimeMillis();
                 return;
             }
 
-            lastFailedFetchTime = 0L;
-            sharedPreferences.edit().putLong(LAST_FETCH_ATTEMPT_KEY, System.currentTimeMillis()).apply();
-            removeOldPreferences(receivedKeys);
-        });
-    }
-
-    private static void removeOldPreferences(Set<String> receivedKeys) {
-        SharedPreferences.Editor editor = sharedPreferences.edit();
-        Map<String, ?> allEntries = sharedPreferences.getAll();
-        for (String key : allEntries.keySet()) {
-            if (!receivedKeys.contains(key) && !LAST_FETCH_ATTEMPT_KEY.equals(key)) {
-                editor.remove(key);
+            SharedPreferences.Editor editor = sharedPreferences.edit();
+            for (Map.Entry<String, Object> entry : parsedConfig.entrySet()) {
+                if (!areValuesEqual(allEntries.get(entry.getKey()), entry.getValue())) {
+                    saveConfigValueToPreferences(editor, entry.getKey(), entry.getValue());
+                }
             }
-        }
-        editor.apply();
-    }
 
-    private static void updateValue(String key, String newValue) {
-        Object currentValue = sharedPreferences.getAll().get(key);
-        Object parsedValue = parseConfigValue(newValue);
-        if (!areValuesEqual(currentValue, parsedValue)) {
-            saveToPreferences(key, newValue);
-        }
+            lastFailedFetchTime = 0L;
+            editor.putLong(LAST_FETCH_ATTEMPT_KEY, System.currentTimeMillis());
+            for (String key : allEntries.keySet()) {
+                if (!parsedConfig.containsKey(key) && !LAST_FETCH_ATTEMPT_KEY.equals(key)) {
+                    editor.remove(key);
+                }
+            }
+            editor.apply();
+        });
     }
 
     private static boolean areValuesEqual(Object currentValue, Object newValue) {
@@ -186,13 +180,6 @@ public class RemoteUtils {
             return currentValue == newValue;
         }
         return currentValue.equals(newValue);
-    }
-
-    private static void saveToPreferences(String key, String value) {
-        SharedPreferences.Editor editor = sharedPreferences.edit();
-        Object parsedValue = parseConfigValue(value);
-        saveConfigValueToPreferences(editor, key, parsedValue);
-        editor.apply();
     }
 
     private static Object parseConfigValue(String value) {
@@ -398,16 +385,18 @@ public class RemoteUtils {
     public static Integer getIntConfigValue(String key, int defaultValue) {
         try {
             SharedPreferences prefs = getPrefs();
-            if (prefs == null) {
+            if (prefs == null || !prefs.contains(key)) {
                 return defaultValue;
             }
-            Object value = prefs.getAll().get(key);
-            if (value instanceof String) {
-                return Integer.parseInt((String) value);
-            } else if (value instanceof Long) {
-                return ((Long) value).intValue();
-            } else if (value instanceof Integer) {
-                return (Integer) value;
+            try {
+                return (int) prefs.getLong(key, defaultValue);
+            } catch (ClassCastException e) {
+                Object value = prefs.getAll().get(key);
+                if (value instanceof String) {
+                    return Integer.parseInt((String) value);
+                } else if (value instanceof Integer) {
+                    return (Integer) value;
+                }
             }
         } catch (Exception e) {
             AppUtils.log("Error getting int config value for key: " + key, e);
@@ -418,14 +407,18 @@ public class RemoteUtils {
     public static Long getLongConfigValue(String key, long defaultValue) {
         try {
             SharedPreferences prefs = getPrefs();
-            if (prefs == null) {
+            if (prefs == null || !prefs.contains(key)) {
                 return defaultValue;
             }
-            Object value = prefs.getAll().get(key);
-            if (value instanceof String) {
-                return Long.parseLong((String) value);
-            } else if (value instanceof Long) {
-                return (Long) value;
+            try {
+                return prefs.getLong(key, defaultValue);
+            } catch (ClassCastException e) {
+                Object value = prefs.getAll().get(key);
+                if (value instanceof String) {
+                    return Long.parseLong((String) value);
+                } else if (value instanceof Integer) {
+                    return ((Integer) value).longValue();
+                }
             }
         } catch (Exception e) {
             AppUtils.log("Error getting value for key: " + key, e);
@@ -436,18 +429,20 @@ public class RemoteUtils {
     public static Float getFloatConfigValue(String key, float defaultValue) {
         try {
             SharedPreferences prefs = getPrefs();
-            if (prefs == null) {
+            if (prefs == null || !prefs.contains(key)) {
                 return defaultValue;
             }
-            Object value = prefs.getAll().get(key);
-            if (value instanceof String) {
-                return Float.parseFloat((String) value);
-            } else if (value instanceof Float) {
-                return (Float) value;
-            } else if (value instanceof Long) {
-                return ((Long) value).floatValue();
-            } else if (value instanceof Integer) {
-                return ((Integer) value).floatValue();
+            try {
+                return prefs.getFloat(key, defaultValue);
+            } catch (ClassCastException e) {
+                Object value = prefs.getAll().get(key);
+                if (value instanceof String) {
+                    return Float.parseFloat((String) value);
+                } else if (value instanceof Long) {
+                    return ((Long) value).floatValue();
+                } else if (value instanceof Integer) {
+                    return ((Integer) value).floatValue();
+                }
             }
         } catch (Exception e) {
             AppUtils.log("Error getting value for key: " + key, e);
@@ -476,16 +471,18 @@ public class RemoteUtils {
     public static Set<String> getStringSetConfigValue(String key, Set<String> defaultValue) {
         try {
             SharedPreferences prefs = getPrefs();
-            if (prefs == null) {
+            if (prefs == null || !prefs.contains(key)) {
                 return defaultValue;
             }
-            Object value = prefs.getAll().get(key);
-            if (value instanceof Set) {
-                //noinspection unchecked
-                return (Set<String>) value;
-            } else if (value instanceof String) {
-                String[] items = ((String) value).split(",\\s*");
-                return new HashSet<>(Arrays.asList(items));
+            try {
+                Set<String> value = prefs.getStringSet(key, defaultValue);
+                return value != null ? value : defaultValue;
+            } catch (ClassCastException e) {
+                Object value = prefs.getAll().get(key);
+                if (value instanceof String) {
+                    String[] items = ((String) value).split(",\\s*");
+                    return new HashSet<>(Arrays.asList(items));
+                }
             }
         } catch (Exception e) {
             AppUtils.log("Error getting value for key: " + key, e);
@@ -496,12 +493,17 @@ public class RemoteUtils {
     public static String getStringConfigValue(String key, String defaultValue) {
         try {
             SharedPreferences prefs = getPrefs();
-            if (prefs == null) {
+            if (prefs == null || !prefs.contains(key)) {
                 return defaultValue;
             }
-            Object value = prefs.getAll().get(key);
-            if (value != null) {
-                return String.valueOf(value);
+            try {
+                String value = prefs.getString(key, defaultValue);
+                return value != null ? value : defaultValue;
+            } catch (ClassCastException e) {
+                Object value = prefs.getAll().get(key);
+                if (value != null) {
+                    return String.valueOf(value);
+                }
             }
         } catch (Exception e) {
             AppUtils.log("Error getting value for key: " + key, e);

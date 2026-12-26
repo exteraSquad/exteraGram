@@ -87,7 +87,7 @@ public class FloatingToolbarLayout extends ViewGroup implements Theme.Colorable 
     private static final int LIST_PADDING_DP = SHADOW_INSET_DP + CONTENT_PADDING_DP;
 
     private final Theme.ResourcesProvider resourcesProvider;
-    private final FrameLayout toolbarView;
+    private final ToolbarView toolbarView;
     private final FrameLayout fabView;
     private final ImageView fabButton;
     private final SpringAnimation fabSpring;
@@ -184,6 +184,13 @@ public class FloatingToolbarLayout extends ViewGroup implements Theme.Colorable 
                 outRect.left = parent.getChildAdapterPosition(view) > 0 ? dp(ITEM_SPACE_DP) : 0;
             }
         });
+        listView.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override
+            public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
+                toolbarView.updateFadeState();
+            }
+        });
+        listView.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> toolbarView.updateFadeState());
         toolbarView.addView(listView, LayoutHelper.createFrameMatchParent());
     }
 
@@ -241,6 +248,10 @@ public class FloatingToolbarLayout extends ViewGroup implements Theme.Colorable 
     @Override
     protected void onDetachedFromWindow() {
         getViewTreeObserver().removeOnPreDrawListener(preDrawListener);
+        if (fabSpring.isRunning()) {
+            fabSpring.cancel();
+            setFabProgress(fabVisible ? 1f : 0f);
+        }
         super.onDetachedFromWindow();
     }
 
@@ -269,6 +280,7 @@ public class FloatingToolbarLayout extends ViewGroup implements Theme.Colorable 
             invalidate();
         }
         keepRevealingItemInPlace();
+        toolbarView.updateFadeState();
     }
 
     private void layoutLocally() {
@@ -284,6 +296,7 @@ public class FloatingToolbarLayout extends ViewGroup implements Theme.Colorable 
             layoutChildren();
         }
         keepRevealingItemInPlace();
+        toolbarView.updateFadeState();
     }
 
     private float getFabSpace() {
@@ -398,6 +411,8 @@ public class FloatingToolbarLayout extends ViewGroup implements Theme.Colorable 
     private final class ToolbarView extends FrameLayout {
 
         private final Paint fadePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private boolean lastFadeLeft;
+        private boolean lastFadeRight;
 
         ToolbarView(Context context) {
             super(context);
@@ -409,25 +424,76 @@ public class FloatingToolbarLayout extends ViewGroup implements Theme.Colorable 
                     Shader.TileMode.CLAMP));
         }
 
+        private boolean needsFadeLeft() {
+            if (listView == null) {
+                return false;
+            }
+            if (listView.canScrollHorizontally(-1)) {
+                return true;
+            }
+            final int paddingLeft = listView.getPaddingLeft();
+            for (int a = 0, N = listView.getChildCount(); a < N; a++) {
+                final View child = listView.getChildAt(a);
+                if (child.getLeft() + child.getTranslationX() < paddingLeft) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private boolean needsFadeRight() {
+            if (listView == null) {
+                return false;
+            }
+            if (listView.canScrollHorizontally(1)) {
+                return true;
+            }
+            final int limit = listView.getWidth() - listView.getPaddingRight();
+            for (int a = 0, N = listView.getChildCount(); a < N; a++) {
+                final View child = listView.getChildAt(a);
+                if (child.getRight() + child.getTranslationX() > limit) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        void updateFadeState() {
+            if (needsFadeLeft() != lastFadeLeft || needsFadeRight() != lastFadeRight) {
+                invalidate();
+            }
+        }
+
         @Override
         protected boolean drawChild(@NonNull Canvas canvas, View child, long drawingTime) {
             if (child != listView) {
+                return super.drawChild(canvas, child, drawingTime);
+            }
+            final boolean fadeLeft = needsFadeLeft();
+            final boolean fadeRight = needsFadeRight();
+            lastFadeLeft = fadeLeft;
+            lastFadeRight = fadeRight;
+            if (!fadeLeft && !fadeRight) {
                 return super.drawChild(canvas, child, drawingTime);
             }
             final float inset = dp(SHADOW_INSET_DP);
             final float radius = dpf2(CONTAINER_HEIGHT_DP / 2f);
             final float capStart = inset + radius;
             final float capEnd = Math.max(capStart, getWidth() - inset - radius);
-            final float clipStart = Math.round(capStart);
-            final float clipEnd = Math.max(clipStart, Math.round(capEnd));
+            final float clipStart = fadeLeft ? Math.round(capStart) : 0;
+            final float clipEnd = fadeRight ? Math.max(clipStart, Math.round(capEnd)) : getWidth();
 
             canvas.save();
             canvas.clipRect(clipStart, 0, clipEnd, getHeight());
             final boolean result = super.drawChild(canvas, child, drawingTime);
             canvas.restore();
 
-            drawFadedCap(canvas, child, drawingTime, 0, clipStart, capStart);
-            drawFadedCap(canvas, child, drawingTime, clipEnd, getWidth(), capEnd);
+            if (fadeLeft) {
+                drawFadedCap(canvas, child, drawingTime, 0, clipStart, capStart);
+            }
+            if (fadeRight) {
+                drawFadedCap(canvas, child, drawingTime, clipEnd, getWidth(), capEnd);
+            }
             return result;
         }
 

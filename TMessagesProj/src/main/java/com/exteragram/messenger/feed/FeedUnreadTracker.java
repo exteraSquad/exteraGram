@@ -236,8 +236,30 @@ final class FeedUnreadTracker {
     }
 
     int getUnreadCount() {
+        return computeUnreadCount(currentAccount);
+    }
+
+    static int computeUnreadCount(int currentAccount) {
+        MessagesController messagesController = MessagesController.getInstance(currentAccount);
+        FeedConfig config = FeedConfig.getInstance(currentAccount);
+        boolean includeArchived = config.isIncludeArchived();
+        LongSparseArray<TLRPC.Dialog> dialogs = messagesController.dialogs_dict;
         int total = 0;
-        for (TLRPC.Dialog dialog : collectUnreadFeedDialogs()) {
+        for (int i = 0; i < dialogs.size(); i++) {
+            TLRPC.Dialog dialog = dialogs.valueAt(i);
+            if (dialog == null || dialog.unread_count <= 0) {
+                continue;
+            }
+            long dialogId = dialog.id;
+            if (!DialogObject.isChatDialog(dialogId) || !config.isShownInFeed(dialogId)) {
+                continue;
+            }
+            if (!includeArchived && dialog.folder_id == 1) {
+                continue;
+            }
+            if (!FeedController.isEligibleChannel(messagesController.getChat(-dialogId))) {
+                continue;
+            }
             total += dialog.unread_count;
         }
         return total;

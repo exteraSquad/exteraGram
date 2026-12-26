@@ -7366,12 +7366,20 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
      */
     private void listViewTick() {
         if (initialDialogsType != DIALOGS_TYPE_DEFAULT) return; // a picker is not the chat list
+        if (!FeedReports.statsEnabled(currentAccount)) {
+            endListViews();
+            return;
+        }
         AndroidUtilities.cancelRunOnUIThread(listViewTick);
-        AndroidUtilities.runOnUIThread(listViewTick, 500);
         RecyclerListView list = viewPages != null && viewPages[0] != null ? viewPages[0].listView : null;
+        if (list != null && list.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) {
+            listViews.moved();
+            return;
+        }
+        AndroidUtilities.runOnUIThread(listViewTick, 500);
         // On a tablet a chat opened beside the list ends the standstill (reads.md §9).
         INavigationLayout right = AndroidUtilities.isTablet() && getParentActivity() instanceof LaunchActivity ? ((LaunchActivity) getParentActivity()).getRightActionBarLayout() : null;
-        if (list == null || searchIsShowed || list.getScrollState() != RecyclerView.SCROLL_STATE_IDLE || !FeedReports.isOnView(this) || right != null && right.getLastFragment() != null) {
+        if (list == null || searchIsShowed || !FeedReports.isOnView(this) || right != null && right.getLastFragment() != null) {
             listViews.moved();
             return;
         }

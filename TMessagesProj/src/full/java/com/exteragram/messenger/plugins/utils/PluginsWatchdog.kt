@@ -51,24 +51,18 @@ class PluginsWatchdog(private val controller: PluginsController) {
     private var checkerFuture: ScheduledFuture<*>? = null
     @Volatile
     private var scheduler: ScheduledExecutorService? = null
+    @Volatile
+    private var active = false
 
     fun start() {
-        synchronized(schedulerLock) {
-            val currentScheduler = scheduler
-            if (currentScheduler != null && !currentScheduler.isShutdown) {
-                return
-            }
-
-            scheduler = ScheduledThreadPoolExecutor(1).apply {
-                removeOnCancelPolicy = true
-            }
-        }
+        active = true
         if (executingPlugins.isNotEmpty()) {
             ensureCheckerRunning()
         }
     }
 
     fun stop() {
+        active = false
         synchronized(schedulerLock) {
             checkerFuture?.cancel(false)
             checkerFuture = null
@@ -84,7 +78,7 @@ class PluginsWatchdog(private val controller: PluginsController) {
     }
 
     private fun ensureCheckerRunning() {
-        if (checkerScheduled.get() || scheduler == null) {
+        if (!active || checkerScheduled.get()) {
             return
         }
         if (!checkerScheduled.compareAndSet(false, true)) {
@@ -95,11 +89,16 @@ class PluginsWatchdog(private val controller: PluginsController) {
             if (existing != null && !existing.isCancelled && !existing.isDone) {
                 return
             }
-            val currentScheduler = scheduler
-            if (currentScheduler == null || currentScheduler.isShutdown) {
+            if (!active) {
                 checkerScheduled.set(false)
                 return
             }
+            val currentScheduler = scheduler?.takeUnless { it.isShutdown }
+                ?: ScheduledThreadPoolExecutor(1).apply {
+                    removeOnCancelPolicy = true
+                    setKeepAliveTime(IDLE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                    allowCoreThreadTimeOut(true)
+                }.also { scheduler = it }
             try {
                 checkerFuture = currentScheduler.scheduleWithFixedDelay(
                     { checkFrozenExecutions() },
@@ -254,6 +253,7 @@ class PluginsWatchdog(private val controller: PluginsController) {
 
     companion object {
         private const val CHECK_INTERVAL_SECONDS = 1L
+        private const val IDLE_TIMEOUT_SECONDS = 30L
         private val FROZEN_TIMEOUT_NS = TimeUnit.SECONDS.toNanos(5)
         private const val PYTHON_FRAME_PREFIX = "<python>."
         private const val ELYX_PLUGINS_PREFIX = "ElyxPlugins."

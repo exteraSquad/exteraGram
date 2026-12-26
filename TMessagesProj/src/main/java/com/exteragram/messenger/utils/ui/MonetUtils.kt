@@ -34,6 +34,7 @@ import org.telegram.messenger.R
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.ActionBar.ThemeColors
 import org.telegram.ui.Components.IconBackgroundColors
+import java.util.concurrent.ConcurrentHashMap
 import java.util.regex.Pattern
 
 object MonetUtils {
@@ -61,6 +62,11 @@ object MonetUtils {
 
     @Volatile
     private var harmonizeContextColor = 0
+    @Volatile
+    private var cachedDarkBrightness = -1
+    private val cacheLock = Any()
+    private val lightColorCache = ConcurrentHashMap<String, Int>()
+    private val darkColorCache = ConcurrentHashMap<String, Int>()
 
     init {
         COLOR_MAP["mBlack"] = R.color.black
@@ -138,10 +144,31 @@ object MonetUtils {
     }
 
     @JvmStatic
+    fun clearColorCache() {
+        synchronized(cacheLock) {
+            lightColorCache.clear()
+            darkColorCache.clear()
+        }
+    }
+
+    @JvmStatic
     @JvmOverloads
     @ColorInt
     fun getColor(colorString: String, dark: Boolean = false): Int {
         if (colorString.isEmpty()) return 0
+
+        val brightness = monetDarkBrightness
+        if (cachedDarkBrightness != brightness) {
+            synchronized(cacheLock) {
+                if (cachedDarkBrightness != brightness) {
+                    lightColorCache.clear()
+                    darkColorCache.clear()
+                    cachedDarkBrightness = brightness
+                }
+            }
+        }
+        val cache = if (dark) darkColorCache else lightColorCache
+        cache[colorString]?.let { return it }
 
         try {
             val value = parseColorValue(colorString)
@@ -165,6 +192,9 @@ object MonetUtils {
                 colorValue = harmonize(colorValue)
             }
 
+            if (colorValue != 0) {
+                cache[colorString] = colorValue
+            }
             return colorValue
 
         } catch (e: Exception) {
@@ -403,6 +433,7 @@ object MonetUtils {
     fun registerReceiver(context: Context) {
         try {
             harmonizeContextColor = 0
+            clearColorCache()
             overlayChangeReceiver.register(context)
         } catch (e: Exception) {
             FileLog.e(e)
@@ -438,6 +469,7 @@ object MonetUtils {
         override fun onReceive(context: Context, intent: Intent) {
             if (ACTION_OVERLAY_CHANGED == intent.action) {
                 harmonizeContextColor = 0
+                clearColorCache()
                 Theme.refreshMonetColors()
                 if (Theme.isCurrentThemeMonet() || Theme.isCurrentAccentMonet()) {
                     Theme.applyTheme(Theme.getActiveTheme(), Theme.isCurrentThemeNight())

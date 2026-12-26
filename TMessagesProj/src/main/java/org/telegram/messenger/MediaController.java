@@ -2449,10 +2449,12 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         if (chatActivity == null || accelerometerSensor == null && (gravitySensor == null || linearAcceleration == null) || proximitySensor == null) {
             return;
         }
-        if (!SharedConfig.enabledRaiseTo(false) && (playingMessageObject == null || !playingMessageObject.isVoice() && !playingMessageObject.isRoundVideo())) {
+        raiseChat = chatActivity;
+        boolean needSensors = SharedConfig.enabledRaiseTo(true)
+                || (SharedConfig.enabledRaiseTo(false) && playingMessageObject != null && (playingMessageObject.isVoice() || playingMessageObject.isRoundVideo()));
+        if (!needSensors) {
             return;
         }
-        raiseChat = chatActivity;
         if (!sensorsStarted) {
             gravity[0] = gravity[1] = gravity[2] = 0;
             linearAcceleration[0] = linearAcceleration[1] = linearAcceleration[2] = 0;
@@ -2497,7 +2499,13 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                 stopRecording(fromChat ? 2 : 0, false, 0, false, 0);
             }
         }
-        if (!sensorsStarted || ignoreOnPause || accelerometerSensor == null && (gravitySensor == null || linearAcceleration == null) || proximitySensor == null || raiseChat != chatActivity) {
+        if (!sensorsStarted) {
+            if (raiseChat == chatActivity) {
+                raiseChat = null;
+            }
+            return;
+        }
+        if (ignoreOnPause || accelerometerSensor == null && (gravitySensor == null || linearAcceleration == null) || proximitySensor == null || raiseChat != chatActivity) {
             return;
         }
         raiseChat = null;
@@ -2666,7 +2674,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                 }
             }
         }
-        if (!playingNext && byVoiceEnd && !SharedConfig.enabledRaiseTo(true)) {
+        if (!playingNext && playingMessageObject == null && !SharedConfig.enabledRaiseTo(true)) {
             ChatActivity chat = raiseChat;
             stopRaiseToEarSensors(raiseChat, false, false);
             raiseChat = chat;

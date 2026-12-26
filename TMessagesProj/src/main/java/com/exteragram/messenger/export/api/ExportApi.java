@@ -1764,6 +1764,11 @@ public class ExportApi {
             FileProcess process = prepareFileProcess(file, origin);
             Result result = process.file.writeBlock(file.content);
             if (result.isSuccess()) {
+                result = process.file.finish();
+            } else {
+                process.file.close();
+            }
+            if (result.isSuccess()) {
                 file.relativePath = process.relativePath;
                 if (key != null) {
                     fileCache.put(key, file.relativePath);
@@ -1793,6 +1798,7 @@ public class ExportApi {
         fileProcess.progress = progress;
         fileProcess.done = done;
         if (progress != null && !progress.run(new FileProgress(fileProcess.file.size(), fileProcess.size))) {
+            closeFileProcess();
             return;
         }
         loadFilePart();
@@ -1846,6 +1852,11 @@ public class ExportApi {
         }
         FileProcess process = fileProcess;
         fileProcess = null;
+        Result finishResult = process.file.finish();
+        if (!finishResult.isSuccess()) {
+            ioError(finishResult);
+            return;
+        }
         String key = process.location != null ? ExportParser.computeLocationKey(process.location) : null;
         if (key != null) {
             fileCache.put(key, process.relativePath);
@@ -1857,7 +1868,15 @@ public class ExportApi {
         FileLog.e("export: file unavailable");
         FileProcess process = fileProcess;
         fileProcess = null;
+        process.file.close();
         process.done.run("");
+    }
+
+    private void closeFileProcess() {
+        if (fileProcess != null) {
+            fileProcess.file.close();
+            fileProcess = null;
+        }
     }
 
     private void filePartRetryReference(long offset) {
@@ -1974,6 +1993,7 @@ public class ExportApi {
             return;
         }
         cancelled = true;
+        closeFileProcess();
         ConnectionsManager connectionsManager = ConnectionsManager.getInstance(account);
         for (int requestId : requests) {
             connectionsManager.cancelRequest(requestId, true);

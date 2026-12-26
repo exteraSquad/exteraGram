@@ -97,9 +97,17 @@ object BadgesController {
     @JvmOverloads
     fun getBadge(obj: TLObject? = UserConfig.getInstance(UserConfig.selectedAccount).currentUser): BadgeDTO? {
         try {
-            val (id, isUser) = when (obj) {
-                is TLRPC.User -> obj.id to true
-                is TLRPC.Chat -> obj.id to false
+            val id: Long
+            val isUser: Boolean
+            when (obj) {
+                is TLRPC.User -> {
+                    id = obj.id
+                    isUser = true
+                }
+                is TLRPC.Chat -> {
+                    id = obj.id
+                    isUser = false
+                }
                 else -> return null
             }
             if (!isUser && isTrusted(id)) {
@@ -166,7 +174,8 @@ object BadgesController {
     fun shouldUseSecondaryBadgeSlot(user: TLRPC.User?, badge: BadgeDTO? = getBadge(user)): Boolean {
         user ?: return false
         badge ?: return false
-        return canChangeBadge(user) && (badge != getDefaultBadge(user) || isDeveloper(user))
+        if (!apiBadgeSource.canChangeBadge(user.id)) return false
+        return apiBadgeSource.isDeveloper(user.id) || badge != SUPPORTER_BADGE
     }
 
     fun getSecondaryBadge(user: TLRPC.User?): BadgeDTO? {

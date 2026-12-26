@@ -106,6 +106,8 @@ class PluginsController private constructor() : PluginsHooks {
 
     fun getMenuItemsForLocation(menuType: String?, contextData: Map<String, Any>?): List<MenuItemRecord> = Collections.emptyList()
 
+    override fun hasEventHooks(): Boolean = false
+
     override fun executePreRequestHook(requestName: String, account: Int, request: TLObject?): TLObject? = request
 
     override fun executePostRequestHook(
@@ -197,6 +199,11 @@ class PluginsController private constructor() : PluginsHooks {
 
         @JvmStatic
         fun applyArtOpts() {
+        }
+
+        @JvmStatic
+        fun mayBePluginFileName(fileName: String?): Boolean {
+            return fileName?.lowercase(java.util.Locale.ROOT)?.endsWith(PluginsConstants.PLUGINS_EXT) == true
         }
 
         @JvmStatic

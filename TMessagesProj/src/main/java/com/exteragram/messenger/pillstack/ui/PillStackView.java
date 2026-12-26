@@ -30,6 +30,7 @@ import com.exteragram.messenger.pillstack.core.PillRegistry;
 import com.exteragram.messenger.pillstack.core.PillStackConfig;
 import com.exteragram.messenger.pillstack.ui.pills.BasePill;
 
+import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 
 import java.util.ArrayList;
@@ -78,6 +79,27 @@ public class PillStackView extends FrameLayout {
         setClipChildren(false);
     }
 
+    public void setPills(List<PillRegistry.PillInfo> sources, Context context, Theme.ResourcesProvider resourcesProvider, int initialPillId) {
+        clearPills();
+        ArrayList<PillRegistry.PillInfo> createdSources = new ArrayList<>(sources.size());
+        ArrayList<BasePill> createdPills = new ArrayList<>(sources.size());
+        int targetIndex = 0;
+        for (PillRegistry.PillInfo info : sources) {
+            BasePill pill = info.creator().create(context, resourcesProvider);
+            if (pill != null) {
+                if (info.id() == initialPillId) {
+                    targetIndex = createdPills.size();
+                }
+                createdSources.add(info);
+                createdPills.add(pill);
+            }
+        }
+        currentIndex = targetIndex;
+        for (int i = 0; i < createdPills.size(); i++) {
+            addPill(createdSources.get(i), createdPills.get(i));
+        }
+    }
+
     public void addPill(PillRegistry.PillInfo source, BasePill pill) {
         pillSources.add(source);
         addPill(pill);
@@ -106,19 +128,23 @@ public class PillStackView extends FrameLayout {
 
     public void addPill(BasePill pill) {
         pills.add(pill);
-        addView(pill);
+        boolean selected = pills.size() - 1 == currentIndex;
 
-        if (pills.size() - 1 != currentIndex) {
+        if (!selected) {
             pill.setAlpha(0f);
             pill.setScaleX(0.8f);
             pill.setScaleY(0.8f);
             pill.setVisibility(View.GONE);
+            pill.onPillUnselected();
         } else {
             pill.setVisibility(View.VISIBLE);
-            pill.onPillSelected();
         }
 
         pill.onStackVisibilityChanged(stackOnScreen);
+        addView(pill);
+        if (selected) {
+            pill.onPillSelected();
+        }
     }
 
     @Override
@@ -353,6 +379,7 @@ public class PillStackView extends FrameLayout {
 
         if (nextPill.getVisibility() != View.VISIBLE) {
             nextPill.setVisibility(View.VISIBLE);
+            nextPill.onPillWillShow();
         }
 
         float currentTranslationY = swipingUp ? -(getHeight() * clampedProgress) : (getHeight() * clampedProgress);

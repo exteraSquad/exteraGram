@@ -1488,6 +1488,11 @@ public class AnimatedEmojiDrawable extends Drawable {
                 return;
             }
             attached = false;
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                Choreographer60FpsContent.getInstance().removeFrameCallback(invalidateRunnable);
+            } else {
+                AndroidUtilities.runOnUIThread(() -> Choreographer60FpsContent.getInstance().removeFrameCallback(invalidateRunnable));
+            }
             if (drawables[0] instanceof AnimatedEmojiDrawable) {
                 ((AnimatedEmojiDrawable) drawables[0]).removeView(this);
             }

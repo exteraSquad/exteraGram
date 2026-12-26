@@ -128,9 +128,11 @@ class BlendedReplyFileText {
             fun isPhoto() = reply.type == MessageObject.TYPE_PHOTO || (isFile() && MimeTypes.isImage(mime))
             fun isVideo() = reply.type == MessageObject.TYPE_VIDEO || (isFile() && MimeTypes.isVideo(mime))
             fun isGif() = reply.document?.mime_type == "image/gif" || MimeTypes.isVideo(mime)
-            fun isPlugin() = file?.let { PluginsController.isPlugin(it, reply) } == true
-            fun isBackup() = PreferencesUtils.isBackupFile(file?.name)
-            fun isIconPack() = file?.let { IconManager.isIconPack(it.path, reply) } == true
+            val docName = reply.documentName
+            fun isPlugin() = PluginsController.mayBePluginFileName(docName) && file?.let { PluginsController.isPlugin(it, reply) } == true
+            fun isBackup() = (docName != null && PreferencesUtils.isBackupFile(docName) && file != null)
+                || (docName == null && PreferencesUtils.isBackupFile(file?.name))
+            fun isIconPack() = docName?.endsWith(".icons", ignoreCase = true) == true && file?.let { IconManager.isIconPack(it.path, reply) } == true
 
             return when {
                 isMusic() -> AttachType.MUSIC

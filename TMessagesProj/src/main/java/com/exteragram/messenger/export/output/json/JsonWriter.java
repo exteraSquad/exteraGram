@@ -450,9 +450,21 @@ public class JsonWriter extends AbstractWriter {
 
     @Override
     public Result finish() {
-        if (settings.onlySinglePeer()) {
+        OutputFile file = output;
+        output = null;
+        if (file == null) {
             return Result.SUCCESS;
         }
-        return output.writeBlock(popNesting());
+        Result result = settings.onlySinglePeer() ? Result.SUCCESS : file.writeBlock(popNesting());
+        Result finishResult = file.finish();
+        return result.isSuccess() ? finishResult : result;
+    }
+
+    @Override
+    public void close() {
+        if (output != null) {
+            output.close();
+            output = null;
+        }
     }
 }

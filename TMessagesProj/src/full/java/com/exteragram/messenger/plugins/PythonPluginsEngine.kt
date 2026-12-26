@@ -61,6 +61,7 @@ import org.simplifiles.archive.security.SecurityPolicy
 import org.simplifiles.files.OverwritePolicy
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.ApplicationLoader
+import org.telegram.messenger.BuildConfig
 import org.telegram.messenger.BuildVars
 import org.telegram.messenger.FileLog
 import org.telegram.messenger.LocaleController
@@ -118,7 +119,8 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
         private var SDK_DIR: File? = null
 
         @Volatile
-        private var sdkInitialized = false
+        internal var sdkInitialized = false
+            private set
 
         @Volatile
         private var sdkState = SdkState.READY
@@ -541,7 +543,7 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
 
         val currentPython = getPython() ?: return
         if (devServerClass != null) {
-            stopDevServer()
+            return
         }
 
         try {
@@ -1733,7 +1735,7 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
     }
 
     override fun executeOnAppEvent(eventType: String) {
-        if (!sdkInitialized || pluginsSafeMode) {
+        if (!sdkInitialized || pluginsSafeMode || (pluginInstances.isEmpty() && debuggerListener == null)) {
             return
         }
         val appEventClass = getPython()?.getModule("base_plugin")?.get("AppEvent") ?: return
@@ -2279,16 +2281,50 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
             internal val pendingUpdateLock = Any()
             private val download = TelegramUpdateSource.Download()
 
+            internal fun hasPendingSdkWork(): Boolean =
+                requestSdkFromApkFile().exists() || getPythonSdkUpdateFile().exists()
+
+            private fun readApkVersion(): Pair<String, Boolean>? {
+                return runCatching {
+                    ApplicationLoader.applicationContext.assets.open("plugins_pysdk/v.txt").use { stream ->
+                        val version = stream.bufferedReader(StandardCharsets.UTF_8).readText().trim()
+                        if (version.isNotEmpty()) version to (BuildConfig.FLAVOR_minApi == "beta") else null
+                    }
+                }.getOrNull()
+            }
+
+            private fun readInstalledVersion(): Pair<String, Boolean>? {
+                val apkVersion = readApkVersion()
+                val versionFile = File(SDK_DIR ?: sdkDirFile(), "v.txt")
+                if (versionFile.exists()) {
+                    val disk = runCatching {
+                        val versionText = SimpliFiles.file(versionFile).readText(MAX_SDK_VERSION_BYTES).trim()
+                        val isBeta = versionText.endsWith("|1")
+                        val version = versionText.substringBefore('|')
+                        if (version.isNotEmpty()) version to isBeta else null
+                    }.getOrNull()
+                    if (disk != null) {
+                        if (apkVersion != null) {
+                            val op = if (!isSdkFromCurrentApk() && (disk.second || isSdkFromApk())) ">=" else ">"
+                            val apkNewer = runCatching { AppUtils.compareVersions(op, apkVersion.first, disk.first) }.getOrDefault(false)
+                            if (apkNewer) {
+                                return apkVersion
+                            }
+                        }
+                        return disk
+                    }
+                }
+                return apkVersion
+            }
+
             @JvmStatic
             fun getVersionLabel(): String? {
                 var version = if (pluginsEngine && sdkInitialized) SDK_VERSION else null
                 var isBeta = SDK_BETA
                 if (version == null) {
-                    val versionFile = File(SDK_DIR ?: sdkDirFile(), "v.txt")
-                    if (versionFile.exists()) {
-                        val versionText = SimpliFiles.file(versionFile).readText(MAX_SDK_VERSION_BYTES).trim()
-                        isBeta = versionText.endsWith("|1")
-                        version = versionText.substringBefore('|')
+                    readInstalledVersion()?.let { (v, beta) ->
+                        version = v
+                        isBeta = beta
                     }
                 }
                 return version?.let { "v" + it + if (isBeta) "-beta" else "" }
@@ -2708,10 +2744,13 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
 
             @JvmStatic
             fun isSdkVersionNewer(remoteVersion: String, isBeta: Boolean): Boolean {
-                if (!pluginsPySdkBetaVersions && SDK_BETA && !isSdkFromCurrentApk()) {
+                val installed = if (SDK_VERSION != null) null else readInstalledVersion()
+                val currentVersion = SDK_VERSION ?: installed?.first ?: return false
+                val currentBeta = if (SDK_VERSION != null) SDK_BETA else installed?.second ?: false
+                if (!pluginsPySdkBetaVersions && currentBeta && !isSdkFromCurrentApk()) {
                     return !isBeta
                 }
-                return if (SDK_VERSION != null) AppUtils.compareVersions(">", remoteVersion, SDK_VERSION) else false
+                return AppUtils.compareVersions(">", remoteVersion, currentVersion)
             }
 
             @JvmStatic

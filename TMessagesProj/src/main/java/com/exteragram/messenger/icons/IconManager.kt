@@ -261,6 +261,7 @@ object IconManager {
     }
 
     private val resolvedCache = ResolvedIndex(RESOLVED_INDEX_ENTRIES)
+    private val resolvedMiss = SourceCacheKey(-1L, "", null, "", 0, 0)
 
     private val sourceCache = object : LruCache<SourceCacheKey, Bitmap>(cacheSize) {
         override fun sizeOf(key: SourceCacheKey, value: Bitmap): Int {
@@ -312,6 +313,12 @@ object IconManager {
         sourceCache.put(sourceKey, bitmap)
         resolvedCache.put(resolvedCacheKey(resId, density), sourceKey)
         return true
+    }
+
+    @Synchronized
+    private fun publishMiss(generation: Long, resourceName: String, key: Long) {
+        if (generation != initializationGeneration || iconOwnerMap.containsKey(resourceName)) return
+        resolvedCache.put(key, resolvedMiss)
     }
 
     private enum class ActivePacksUpdate {
@@ -475,7 +482,11 @@ object IconManager {
             else -> currentDisplayDensity()
         }
         val key = resolvedCacheKey(resId, targetDensity)
-        val cachedBitmap = resolvedCache.get(key)?.let { sourceCache[it] }
+        val cachedKey = resolvedCache.get(key)
+        if (cachedKey === resolvedMiss) {
+            return null
+        }
+        val cachedBitmap = cachedKey?.let { sourceCache[it] }
         if (cachedBitmap != null) {
             return cachedBitmap.toIconDrawable(baseResources, targetDensity)
         }
@@ -486,14 +497,16 @@ object IconManager {
             return null
         }
 
+        val generation = initializationGeneration
         val pack = iconOwnerMap[resourceName]
         if (pack != null) {
-            val generation = initializationGeneration
             val bitmap = getPackIconBitmap(pack, resId, targetDensity, theme, resourceName, false, baseResources)
             if (bitmap != null) {
                 publishBitmap(generation, resourceName, pack, resId, targetDensity, bitmap)
                 return bitmap.toIconDrawable(baseResources, targetDensity)
             }
+        } else {
+            publishMiss(generation, resourceName, key)
         }
 
         return null
@@ -511,9 +524,9 @@ object IconManager {
         if (iconOwnerMap.isEmpty()) return null
         val resources = currentDisplayResources()
         val density = currentDisplayDensity()
-        return resolvedCache.get(resolvedCacheKey(resId, density))
-            ?.let { sourceCache[it] }
-            ?.toIconDrawable(resources, density)
+        val cachedKey = resolvedCache.get(resolvedCacheKey(resId, density)) ?: return null
+        if (cachedKey === resolvedMiss) return null
+        return sourceCache[cachedKey]?.toIconDrawable(resources, density)
     }
 
     fun getPackIconDrawable(pack: IconPack, resId: Int): Drawable? {
@@ -567,7 +580,11 @@ object IconManager {
 
     fun requestDrawableForSize(resId: Int, sizePx: Int, callback: Utilities.Callback<Drawable>) {
         if (iconOwnerMap.isEmpty() || sizePx <= 0) return
-        val resourceName = systemNames?.get(resId) ?: return
+        val resourceName = systemNames?.get(resId) ?: try {
+            ApplicationLoader.applicationContext.resources.getResourceEntryName(resId)
+        } catch (_: Exception) {
+            return
+        }
         val pack = iconOwnerMap[resourceName] ?: return
         val iconFileName = pack.icons[resourceName] ?: return
         scope.launch(decodeDispatcher) {
@@ -751,6 +768,9 @@ object IconManager {
                     }
                 }
 
+                if (systemIcons.isEmpty()) {
+                    ensureSystemIconsLoaded()
+                }
                 val density = currentDisplayDensity()
                 val preDecoded = createBitmapFromFile(destination.absolutePath, resId, density, null, currentDisplayResources())
                 withContext(Dispatchers.Main) {
@@ -870,8 +890,28 @@ object IconManager {
         getNotificationIcon().toIcon(ApplicationLoader.applicationContext)
 
     @Synchronized
+    fun ensureSystemIconsLoaded() {
+        if (systemIcons.isNotEmpty()) return
+        try {
+            val fields = R.drawable::class.java.fields
+            val names = IntStringMap(SYSTEM_NAMES_EXPECTED)
+            for (field in fields) {
+                val name = field.name
+                if (!isBlacklisted(name)) {
+                    val id = field.getInt(null)
+                    systemIcons[name] = id
+                    names.put(id, name)
+                }
+            }
+            systemNames = names
+        } catch (e: Exception) {
+            FileLog.e(e)
+        }
+    }
+
+    @Synchronized
     fun initialize(update: Boolean = false) {
-        if (initializationJob?.isActive == true && !update) return
+        if (!update && (activePacksPublished || initializationJob?.isActive == true)) return
         if (update) {
             initializationJob?.cancel()
         }
@@ -903,22 +943,8 @@ object IconManager {
                 initialPacksLoaded.countDown()
             }
 
-            if (systemIcons.isEmpty()) {
-                try {
-                    val fields = R.drawable::class.java.fields
-                    val names = IntStringMap(SYSTEM_NAMES_EXPECTED)
-                    for (field in fields) {
-                        val name = field.name
-                        if (!isBlacklisted(name)) {
-                            val id = field.getInt(null)
-                            systemIcons[name] = id
-                            names.put(id, name)
-                        }
-                    }
-                    systemNames = names
-                } catch (e: Exception) {
-                    FileLog.e(e)
-                }
+            if (iconOwnerMap.isNotEmpty() && systemIcons.isEmpty()) {
+                ensureSystemIconsLoaded()
             }
 
             when (result) {

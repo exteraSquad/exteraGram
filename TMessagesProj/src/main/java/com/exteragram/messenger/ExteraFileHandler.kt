@@ -31,6 +31,28 @@ import java.util.Locale
 object ExteraFileHandler {
 
     @JvmStatic
+    fun getFileIcon(messageObject: MessageObject?): Int {
+        val fileName = messageObject?.documentName
+        val name = fileName?.takeIf { it.isNotEmpty() }?.lowercase(Locale.ROOT) ?: return MediaActionDrawable.ICON_FILE
+        return when {
+            PreferencesUtils.isBackupFile(name) -> MediaActionDrawable.ICON_SETTINGS
+            name.endsWith(".icons") -> MediaActionDrawable.ICON_STICKERS
+            CustomPillIO.isPillFile(name) -> MediaActionDrawable.ICON_PILL
+            PluginsController.mayBePluginFileName(name) -> {
+                val path = ChatUtils.getInstance().getPathToMessage(messageObject)
+                if (!path.isNullOrEmpty() && PluginsController.isPlugin(File(path), messageObject)) {
+                    MediaActionDrawable.ICON_PLUGIN
+                } else {
+                    PluginsController.getFileIconId(fileName)
+                        .takeIf { it != PluginsController.PLUGIN_FILE_ICON_NONE } ?: MediaActionDrawable.ICON_FILE
+                }
+            }
+            else -> PluginsController.getFileIconId(fileName)
+                .takeIf { it != PluginsController.PLUGIN_FILE_ICON_NONE } ?: MediaActionDrawable.ICON_FILE
+        }
+    }
+
+    @JvmStatic
     fun getFileIcon(file: File?, fileName: String?, fileMessage: MessageObject?): Int {
         val name = fileName?.takeIf { it.isNotEmpty() }?.lowercase(Locale.ROOT) ?: return MediaActionDrawable.ICON_FILE
         return when {

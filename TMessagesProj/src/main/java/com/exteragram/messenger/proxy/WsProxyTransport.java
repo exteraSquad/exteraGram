@@ -1163,9 +1163,9 @@ public final class WsProxyTransport {
                     } else if (opcode == 0x0A) {
                         active.awaitingPong = false;
                         active.lastActivityAtMs = SystemClock.elapsedRealtime();
-                        int readTimeoutMs = active.receivedFirstData
-                                ? KEEPALIVE_READ_TIMEOUT_MS
-                                : (active.endpoint.custom ? CUSTOM_FIRST_RESPONSE_TIMEOUT_MS : FIRST_RESPONSE_TIMEOUT_MS);
+                        int readTimeoutMs = (!active.receivedFirstData && active.sentAppData)
+                                ? (active.endpoint.custom ? CUSTOM_FIRST_RESPONSE_TIMEOUT_MS : FIRST_RESPONSE_TIMEOUT_MS)
+                                : KEEPALIVE_READ_TIMEOUT_MS;
                         active.tlsConn.setSoTimeout(readTimeoutMs);
                     }
                 } else if (opcode == 0x02 || opcode == 0x00) {
@@ -1238,7 +1238,9 @@ public final class WsProxyTransport {
                 active.tlsConn.setSoTimeout((int) Math.max(1_000L, firstResponseTimeoutMs - elapsed));
                 return true;
             }
-            if (now - active.lastActivityAtMs < KEEPALIVE_READ_TIMEOUT_MS) {
+            long remaining = KEEPALIVE_READ_TIMEOUT_MS - (now - active.lastActivityAtMs);
+            if (remaining > 0) {
+                active.tlsConn.setSoTimeout((int) Math.max(1_000L, remaining));
                 return true;
             }
         }

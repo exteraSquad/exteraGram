@@ -527,21 +527,32 @@ final class HtmlContext {
         Result result = file.writeBlock((file.empty() ? composedStart : "") + block);
         if (!result.isSuccess()) {
             closed = true;
+            file.close();
         }
         return result;
     }
 
     Result close() {
-        if (closed || file.empty()) {
-            closed = true;
+        if (closed) {
             return Result.SUCCESS;
         }
         closed = true;
+        if (file.empty()) {
+            file.close();
+            return Result.SUCCESS;
+        }
         StringBuilder block = new StringBuilder();
         while (!tags.isEmpty()) {
             block.append(popTag());
         }
-        return file.writeBlock(block.toString().getBytes(StandardCharsets.UTF_8));
+        Result result = file.writeBlock(block.toString().getBytes(StandardCharsets.UTF_8));
+        Result finishResult = file.finish();
+        return result.isSuccess() ? finishResult : result;
+    }
+
+    void closeQuietly() {
+        closed = true;
+        file.close();
     }
 
     String pushUserpic(UserpicData userpic) {

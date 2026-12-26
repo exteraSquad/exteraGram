@@ -499,8 +499,12 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
         return pending;
     }
 
+    public static int getUnreadCount(int account) {
+        return ExteraConfig.getShowFeedUnreadCounter() ? FeedUnreadTracker.computeUnreadCount(account) : 0;
+    }
+
     public int getUnreadCount() {
-        return ExteraConfig.getShowFeedUnreadCounter() ? unreadTracker.getUnreadCount() : 0;
+        return getUnreadCount(currentAccount);
     }
 
     public void onPostSeen(MessageObject messageObject) {

@@ -1590,6 +1590,14 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
     }
 
     @Override
+    public void onWindowFocusChanged(boolean hasWindowFocus) {
+        super.onWindowFocusChanged(hasWindowFocus);
+        if (hasWindowFocus && miniPlayer == null && currentStyle == STYLE_AUDIO_PLAYER && isShown()) {
+            invalidate();
+        }
+    }
+
+    @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         super.onMeasure(widthMeasureSpec, AndroidUtilities.dp2(getStyleHeight()));
         if (currentStyle == STYLE_AUDIO_PLAYER && miniPlayer != null && miniPlayer.getSwipeShrink() > 0) {
@@ -1681,8 +1689,12 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                 capsuleBlobDrawable.setAmplitude(Math.max(speakerAmplitude, micAmplitude));
             }
             avatars.invalidate();
-        } else if (id == NotificationCenter.messagePlayingProgressDidChanged || id == NotificationCenter.messagePlayingDidSeek) {
-            if (currentStyle == STYLE_AUDIO_PLAYER) {
+        } else if (id == NotificationCenter.messagePlayingProgressDidChanged) {
+            if (currentStyle == STYLE_AUDIO_PLAYER && (miniPlayer == null ? isShown() && hasWindowFocus() : miniPlayer.canAnimateProgress())) {
+                invalidate();
+            }
+        } else if (id == NotificationCenter.messagePlayingDidSeek) {
+            if (currentStyle == STYLE_AUDIO_PLAYER && isShown()) {
                 invalidate();
             }
         }

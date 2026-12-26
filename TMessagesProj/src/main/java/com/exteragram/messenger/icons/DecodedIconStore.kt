@@ -109,33 +109,40 @@ internal object DecodedIconStore {
     fun put(source: File, width: Int, height: Int, density: Int, bitmap: Bitmap) {
         if (bitmap.width != width || bitmap.height != height) return
         if (bitmap.config != Bitmap.Config.ARGB_8888) return
-        val dir = directory() ?: return
-        val file = File(dir, entryName(source, width, height, density))
-        if (file.isFile) return
-        val temporary = File(dir, file.name + ".tmp")
         val total = HEADER_BYTES + width * height * 4
-        try {
-            val buffer = ByteBuffer.allocateDirect(total).order(ByteOrder.nativeOrder())
-            buffer.putInt(MAGIC)
-            buffer.putInt(width)
-            buffer.putInt(height)
-            buffer.putInt(density)
-            bitmap.copyPixelsToBuffer(buffer)
-            buffer.flip()
-            RandomAccessFile(temporary, "rw").use { raf ->
-                val channel = raf.channel
-                while (buffer.hasRemaining()) channel.write(buffer)
+        val buffer = try {
+            ByteBuffer.allocateDirect(total).order(ByteOrder.nativeOrder()).apply {
+                putInt(MAGIC)
+                putInt(width)
+                putInt(height)
+                putInt(density)
+                bitmap.copyPixelsToBuffer(this)
+                flip()
             }
-            if (!temporary.renameTo(file)) {
-                temporary.delete()
-                return
+        } catch (_: Throwable) {
+            return
+        }
+        Utilities.globalQueue.postRunnable {
+            val dir = directory() ?: return@postRunnable
+            val file = File(dir, entryName(source, width, height, density))
+            if (file.isFile) return@postRunnable
+            val temporary = File(dir, file.name + ".tmp")
+            try {
+                RandomAccessFile(temporary, "rw").use { raf ->
+                    val channel = raf.channel
+                    while (buffer.hasRemaining()) channel.write(buffer)
+                }
+                if (!temporary.renameTo(file)) {
+                    temporary.delete()
+                    return@postRunnable
+                }
+                if (writtenSincePrune.addAndGet(total.toLong()) >= PRUNE_TRIGGER_BYTES) {
+                    writtenSincePrune.set(0)
+                    prune(dir)
+                }
+            } catch (_: Throwable) {
+                runCatching { if (temporary.exists()) temporary.delete() }
             }
-            if (writtenSincePrune.addAndGet(total.toLong()) >= PRUNE_TRIGGER_BYTES) {
-                writtenSincePrune.set(0)
-                Utilities.globalQueue.postRunnable { prune(dir) }
-            }
-        } catch (e: Throwable) {
-            runCatching { if (temporary.exists()) temporary.delete() }
         }
     }
 

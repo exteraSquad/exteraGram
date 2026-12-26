@@ -105,15 +105,50 @@ public abstract class RatePill extends BasePill {
         String price = cache.cachedPrice.get();
         if (price != null) {
             setData(price, false);
+        } else {
+            applyCachedRates(ExchangeRates.getCached());
         }
 
         NotificationCenter.getGlobalInstance().listen(this, NotificationCenter.pillStackSettingsChanged, args -> {
-            if (!PillStackConfig.shouldUpdatePill(args, getPillId()) || !getTargetSelection().equals(PillStackCurrencies.TARGET_AUTO)) {
+            if (!PillStackConfig.shouldUpdatePill(args, getPillId()) || !getTargetSelection().equals(PillStackCurrencies.TARGET_AUTO) || !isActive() || !isAttachedToWindow()) {
                 return;
             }
             PillStackConfig.checkAndClearPendingUpdate(getPillId());
             onUpdateData(true);
         });
+    }
+
+    private boolean applyCachedRates(ExchangeRates.State state) {
+        if (state == null) {
+            return false;
+        }
+        String targetCurrency = PillStackCurrencies.resolveTargetCurrency(UserConfig.selectedAccount, getTargetSelection());
+        BigDecimal rate = state.getRate(baseCurrency, targetCurrency);
+        if (rate == null) {
+            return false;
+        }
+        String formattedPrice = formatPrice(rate, targetCurrency);
+        if (TextUtils.equals(formattedPrice, cache.cachedPrice.get())
+                && TextUtils.equals(targetCurrency, cache.cachedCurrency.get())
+                && textView.getVisibility() == VISIBLE) {
+            return true;
+        }
+        cache.cachedPrice.set(formattedPrice);
+        cache.cachedCurrency.set(targetCurrency);
+        if (!requestInFlight) {
+            stopLoading();
+        }
+        iconView.setImageResource(iconResId);
+        iconView.setVisibility(View.VISIBLE);
+        textView.setText(formattedPrice, false);
+        textView.setVisibility(View.VISIBLE);
+        return true;
+    }
+
+    @Override
+    public void onPillWillShow() {
+        super.onPillWillShow();
+        applyCachedRates(ExchangeRates.peekCached());
     }
 
     @Override

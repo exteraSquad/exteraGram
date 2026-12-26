@@ -98,7 +98,7 @@ public class CachePill extends BasePill {
         updateColors();
         ScaleStateListAnimator.apply(layout);
 
-        if (lastKnownCacheSize.get() != -1 && !isRefreshDue()) {
+        if (lastKnownCacheSize.get() != -1) {
             setData(lastKnownCacheSize.get(), lastKnownProgress, false);
         } else {
             iconView.setVisibility(GONE);
@@ -106,7 +106,7 @@ public class CachePill extends BasePill {
         }
 
         NotificationCenter.getGlobalInstance().listen(this, NotificationCenter.pillStackSettingsChanged, args -> {
-            if (!PillStackConfig.shouldUpdatePill(args, getPillId())) {
+            if (!PillStackConfig.shouldUpdatePill(args, getPillId()) || !isActive() || !isAttachedToWindow()) {
                 return;
             }
             PillStackConfig.checkAndClearPendingUpdate(getPillId());
@@ -117,6 +117,19 @@ public class CachePill extends BasePill {
     @Override
     public long getRefreshInterval() {
         return 3 * 60 * 1000L; // 3 minutes
+    }
+
+    @Override
+    protected long getHiddenRefreshInterval() {
+        return 30 * 60 * 1000L;
+    }
+
+    @Override
+    public void onPillWillShow() {
+        super.onPillWillShow();
+        if (lastKnownCacheSize.get() == -1 && !calculating.get()) {
+            onUpdateData(false);
+        }
     }
 
     @Override
@@ -131,9 +144,7 @@ public class CachePill extends BasePill {
             if (!calculating.compareAndSet(false, true)) {
                 return;
             }
-            if (force || firstRun) {
-                CacheControlActivity.resetCalculatedTotalSIze();
-            }
+            CacheControlActivity.resetCalculatedTotalSIze();
             startLoading();
 
             ImageLoader.getInstance().checkMediaPaths(() -> {
@@ -149,6 +160,7 @@ public class CachePill extends BasePill {
 
                         final float finalProgress = progress;
                         calculating.set(false);
+                        markDataUpdated();
                         setData(cacheSize, finalProgress, true);
                     });
                 });
@@ -167,7 +179,6 @@ public class CachePill extends BasePill {
 
         iconView.setVisibility(VISIBLE);
         textView.setVisibility(VISIBLE);
-        markDataUpdated();
     }
 
     @Override

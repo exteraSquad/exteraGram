@@ -102,7 +102,7 @@ public class DrawerMenuItemView extends FrameLayout {
             if (MessagesController.getInstance(currentAccount).newsFeedAllowed()) {
                 return 0;
             }
-            return FeedController.getInstance(currentAccount).getUnreadCount();
+            return FeedController.getUnreadCount(currentAccount);
         }
         return 0;
     }

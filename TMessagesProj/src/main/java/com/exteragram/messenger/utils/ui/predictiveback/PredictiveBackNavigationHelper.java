@@ -32,6 +32,7 @@ import org.telegram.ui.LaunchActivity;
 import org.telegram.ui.MainTabsActivity;
 import org.telegram.ui.ViewPagerActivity;
 
+import java.lang.ref.WeakReference;
 import java.util.function.BooleanSupplier;
 
 @RequiresApi(33)
@@ -42,6 +43,8 @@ public final class PredictiveBackNavigationHelper implements ViewTreeObserver.On
             LaunchActivity.class, ActionBarLayout.class, BaseFragment.class,
             ViewPagerActivity.class, MainTabsActivity.class, DialogsActivity.class
     };
+
+    private static WeakReference<PredictiveBackNavigationHelper> activeInstance;
 
     private final LaunchActivity activity;
     private final View decorView;
@@ -56,6 +59,7 @@ public final class PredictiveBackNavigationHelper implements ViewTreeObserver.On
         this.decorView = activity.getWindow().getDecorView();
         this.callback = callback;
         this.canUseSystemBack = () -> !isSwitchingAccount.getAsBoolean() && canUseSystemBack(activity);
+        activeInstance = new WeakReference<>(this);
         decorView.getViewTreeObserver().addOnPreDrawListener(this);
         decorView.getViewTreeObserver().addOnWindowFocusChangeListener(this);
         update();
@@ -81,15 +85,18 @@ public final class PredictiveBackNavigationHelper implements ViewTreeObserver.On
     }
 
     public static void invalidate() {
-        LaunchActivity activity = LaunchActivity.instance;
-        if (activity != null) {
-            activity.getWindow().getDecorView().invalidate();
+        WeakReference<PredictiveBackNavigationHelper> ref = activeInstance;
+        PredictiveBackNavigationHelper helper = ref != null ? ref.get() : null;
+        if (helper != null) {
+            helper.update();
         }
     }
 
     public void setGestureInProgress(boolean inProgress) {
         gestureInProgress = inProgress;
-        if (!inProgress) decorView.invalidate();
+        if (!inProgress) {
+            decorView.post(this::update);
+        }
     }
 
     private void update() {
@@ -122,6 +129,9 @@ public final class PredictiveBackNavigationHelper implements ViewTreeObserver.On
 
     public void detach() {
         detached = true;
+        if (activeInstance != null && activeInstance.get() == this) {
+            activeInstance = null;
+        }
         ViewTreeObserver observer = decorView.getViewTreeObserver();
         if (observer.isAlive()) {
             observer.removeOnPreDrawListener(this);

@@ -43,6 +43,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.ActionBar.INavigationLayout;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.DialogCell;
 import org.telegram.ui.Cells.ProfileChannelCell;
@@ -78,12 +79,34 @@ public class AvatarCornersPreviewCell extends FrameLayout implements CustomPrefe
     private LoadingDrawable loadingDrawable;
     private Paint mockPaint;
     private Paint brightMockPaint;
+    private final Path onlinePath = new Path();
+    private final BaseFragment parentFragment;
+    private final INavigationLayout parentLayout;
+    private boolean pendingRebuild;
+    private final Runnable rebuildRunnable = () -> flushRebuild(false);
+
+    private void flushRebuild(boolean detaching) {
+        if (!pendingRebuild) {
+            return;
+        }
+        pendingRebuild = false;
+        AndroidUtilities.cancelRunOnUIThread(rebuildRunnable);
+        INavigationLayout layout = parentFragment != null && parentFragment.getParentLayout() != null
+                ? parentFragment.getParentLayout() : parentLayout;
+        if (layout != null) {
+            int flags = detaching && (parentFragment == null || parentFragment.getParentLayout() == null)
+                    ? INavigationLayout.REBUILD_FLAG_REBUILD_LAST : 0;
+            layout.rebuildFragments(flags);
+        }
+    }
 
     private static final long EXTERAGRAM_ID = 1571726392;
     private static final String EXTERAGRAM_USERNAME = "exteraGram";
 
     public AvatarCornersPreviewCell(Context context, BaseFragment fragment, Theme.ResourcesProvider resourcesProvider, int mode) {
         super(context);
+        this.parentFragment = fragment;
+        this.parentLayout = fragment != null ? fragment.getParentLayout() : null;
         this.currentMode = Mode.values()[mode];
         setWillNotDraw(false);
         setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
@@ -117,7 +140,9 @@ public class AvatarCornersPreviewCell extends FrameLayout implements CustomPrefe
             if (dialogCell != null) {
                 dialogCell.update(0);
             }
-            fragment.getParentLayout().rebuildFragments(0);
+            pendingRebuild = true;
+            AndroidUtilities.cancelRunOnUIThread(rebuildRunnable);
+            AndroidUtilities.runOnUIThread(rebuildRunnable, 250);
         }, startCornersSize, endCornersSize, LocaleController.getString(R.string.AvatarCorners), LocaleController.getString(R.string.CropSquare), LocaleController.getString(R.string.PaintCircle));
         seekBar.setProgress(ExteraConfig.getAvatarCorners());
         addView(seekBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
@@ -169,7 +194,11 @@ public class AvatarCornersPreviewCell extends FrameLayout implements CustomPrefe
             loadingMessages = true;
             messagesController.getUserNameResolver().resolve(EXTERAGRAM_USERNAME, id -> {
                 loadingChannel = false;
-                if (id != null) setDialogId(-id);
+                if (id != null) {
+                    setDialogId(-id);
+                } else {
+                    loadingMessages = false;
+                }
                 invalidate();
             });
         }
@@ -213,10 +242,9 @@ public class AvatarCornersPreviewCell extends FrameLayout implements CustomPrefe
 
         canvas.save();
 
-        @SuppressLint("DrawAllocation")
-        Path online = new Path();
-        online.addCircle(dotX, dotY, outerR, Path.Direction.CCW);
-        canvas.clipPath(online, Region.Op.DIFFERENCE);
+        onlinePath.rewind();
+        onlinePath.addCircle(dotX, dotY, outerR, Path.Direction.CCW);
+        canvas.clipPath(onlinePath, Region.Op.DIFFERENCE);
 
         canvas.drawRoundRect(rect, ExteraConfig.getAvatarCorners(56), ExteraConfig.getAvatarCorners(56), brightMockPaint);
 
@@ -355,7 +383,7 @@ public class AvatarCornersPreviewCell extends FrameLayout implements CustomPrefe
                     if (!firstSet) {
                         dialogCell.setDialog(-dialogId, null, 0, false, true);
                     }
-                    loadingMessages = true;
+                    loadingMessages = fetcher.loading && !fetcher.loaded && !fetcher.error;
                 } else {
                     final MessageObject lastMessage = fetcher.messageObjects.get(fetcher.messageObjects.size() - 1);
                     dialogCell.setDialog(-dialogId, lastMessage, fetcher.messageObjects, lastMessage.messageOwner.date, false, !firstSet);
@@ -371,6 +399,12 @@ public class AvatarCornersPreviewCell extends FrameLayout implements CustomPrefe
 
             set = true;
         });
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        flushRebuild(true);
     }
 
     @Override

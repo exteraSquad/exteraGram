@@ -6384,6 +6384,7 @@ public class Theme {
     }
 
     public static void refreshMonetColors(boolean notify) {
+        MonetUtils.clearColorCache();
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || themes == null) {
             return;
         }

@@ -27,6 +27,7 @@ import com.exteragram.messenger.profile.ProfileExtrasController
 import com.exteragram.messenger.utils.chats.ChatUtils
 import com.exteragram.messenger.utils.network.ExteraHttpClient
 import com.exteragram.messenger.utils.network.RemoteUtils
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -284,13 +285,16 @@ object NowPlayingController {
         val request = Request.Builder().url(httpUrl).build()
 
         return try {
-            val response = httpClient.newCall(request).await()
-            if (!response.isSuccessful) return null
+            httpClient.newCall(request).await().use { response ->
+                if (!response.isSuccessful) return null
 
-            val tracks =
-                jsonParser.decodeFromString<ItunesSearchResponse>(response.body.string()).results
-            tracks.let { itunesCache.put(cacheKey, it) }
-            tracks
+                val tracks =
+                    jsonParser.decodeFromString<ItunesSearchResponse>(response.body.string()).results
+                tracks.let { itunesCache.put(cacheKey, it) }
+                tracks
+            }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             FileLog.e(e)
             null
@@ -305,7 +309,11 @@ object NowPlayingController {
 
             enqueue(object : Callback {
                 override fun onResponse(call: Call, response: Response) {
-                    continuation.resume(response)
+                    if (!continuation.isActive) {
+                        response.close()
+                        return
+                    }
+                    continuation.resume(response) { _, value, _ -> value.close() }
                 }
 
                 override fun onFailure(call: Call, e: IOException) {

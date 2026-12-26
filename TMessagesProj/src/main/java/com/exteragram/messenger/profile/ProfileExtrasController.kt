@@ -221,18 +221,22 @@ object ProfileExtrasController {
     ): Job {
         return scope.launch {
             val startTime = System.currentTimeMillis()
-
-            val savedTrackDeferred = async(Dispatchers.IO) {
-                NowPlayingController.processSavedMusic(savedMusic)
+            val cachedExtras = if (checkApi && !bypassCache) getCached(userId) else null
+            val savedTrackDeferred = if (savedMusic != null && cachedExtras?.nowPlaying?.isPlaying != true) {
+                async(Dispatchers.IO) {
+                    NowPlayingController.processSavedMusic(savedMusic)
+                }
+            } else {
+                null
             }
 
-            val extras = if (checkApi) loadExtras(userId, bypassCache) else null
+            val extras = cachedExtras ?: if (checkApi) loadExtras(userId, bypassCache) else null
             val liveTrack = extras?.nowPlaying
             val finalTrack = if (liveTrack != null && liveTrack.isPlaying) {
-                savedTrackDeferred.cancel()
+                savedTrackDeferred?.cancel()
                 liveTrack
             } else {
-                savedTrackDeferred.await()
+                savedTrackDeferred?.await()
             }
 
             withContext(Dispatchers.Main) {

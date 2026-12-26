@@ -16,6 +16,7 @@ package com.exteragram.messenger.export.output;
 
 import org.telegram.messenger.FileLog;
 
+import java.io.Closeable;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -25,10 +26,15 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
-public class OutputFile {
+public class OutputFile implements Closeable {
+
+    private static final int BUFFER_SIZE = 32 * 1024;
 
     private final File file;
     private final Stats stats;
+    private FileOutputStream stream;
+    private FileChannel channel;
+    private ByteBuffer buffer;
     private boolean opened;
     private long offset;
 
@@ -58,22 +64,21 @@ public class OutputFile {
     }
 
     public Result writeBlock(ByteBuffer block) {
-        if (!opened) {
-            File parent = file.getParentFile();
-            if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
-                return Result.error(file.getAbsolutePath());
-            }
-        }
-        try (FileOutputStream stream = new FileOutputStream(file, opened)) {
-            FileChannel channel = stream.getChannel();
+        try {
+            ensureOpen();
             int size = block.remaining();
-            while (block.hasRemaining()) {
-                channel.write(block);
-            }
-            if (!opened) {
-                opened = true;
-                if (stats != null) {
-                    stats.incrementFiles();
+            if (size > 0) {
+                if (size >= BUFFER_SIZE) {
+                    flushBuffer();
+                    writeFully(block);
+                } else {
+                    if (buffer == null) {
+                        buffer = ByteBuffer.allocate(BUFFER_SIZE);
+                    }
+                    if (buffer.remaining() < size) {
+                        flushBuffer();
+                    }
+                    buffer.put(block);
                 }
             }
             offset += size;
@@ -82,8 +87,91 @@ public class OutputFile {
             }
             return Result.SUCCESS;
         } catch (IOException e) {
+            closeStream();
             FileLog.e(e);
             return Result.error(file.getAbsolutePath());
+        }
+    }
+
+    public Result finish() {
+        IOException error = null;
+        try {
+            flushBuffer();
+        } catch (IOException e) {
+            error = e;
+        } finally {
+            if (stream != null) {
+                try {
+                    stream.close();
+                } catch (IOException e) {
+                    if (error == null) {
+                        error = e;
+                    }
+                }
+            }
+            stream = null;
+            channel = null;
+            buffer = null;
+        }
+        if (error != null) {
+            FileLog.e(error);
+            return Result.error(file.getAbsolutePath());
+        }
+        return Result.SUCCESS;
+    }
+
+    @Override
+    public void close() {
+        finish();
+    }
+
+    private void closeStream() {
+        if (stream != null) {
+            try {
+                stream.close();
+            } catch (IOException ignored) {
+            }
+        }
+        stream = null;
+        channel = null;
+        buffer = null;
+    }
+
+    private void ensureOpen() throws IOException {
+        if (channel != null) {
+            return;
+        }
+        if (!opened) {
+            File parent = file.getParentFile();
+            if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+                throw new IOException("Cannot create parent directory: " + parent.getAbsolutePath());
+            }
+        }
+        stream = new FileOutputStream(file, opened);
+        channel = stream.getChannel();
+        if (!opened) {
+            opened = true;
+            if (stats != null) {
+                stats.incrementFiles();
+            }
+        }
+    }
+
+    private void flushBuffer() throws IOException {
+        if (buffer == null || buffer.position() == 0 || channel == null) {
+            return;
+        }
+        buffer.flip();
+        try {
+            writeFully(buffer);
+        } finally {
+            buffer.clear();
+        }
+    }
+
+    private void writeFully(ByteBuffer data) throws IOException {
+        while (data.hasRemaining()) {
+            channel.write(data);
         }
     }
 

@@ -90,6 +90,13 @@ class PluginsInfoActivity : BasePreferencesActivity(),
             addObserver(this@PluginsInfoActivity, NotificationCenter.pluginAnalyzerUpdateChanged)
         }
         PythonPluginsEngine.Updater.notifyWhenChangeStatus = true
+        if (pluginsEngine && !PluginsController.getInstance().isRuntimeReady()) {
+            PluginsController.getInstance().ensureRuntimeStarted {
+                if (fragmentView != null && !finishing) {
+                    listView.adapter.update(true)
+                }
+            }
+        }
         return true
     }
 

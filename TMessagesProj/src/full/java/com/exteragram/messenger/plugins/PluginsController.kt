@@ -43,6 +43,7 @@ import com.exteragram.messenger.plugins.ui.components.SafeModeBottomSheet
 import com.exteragram.messenger.plugins.utils.MenuContextBuilder
 import com.exteragram.messenger.plugins.utils.NativeCrashHandler
 import com.exteragram.messenger.plugins.utils.PluginsWatchdog
+import com.exteragram.messenger.pluginsDevMode
 import com.exteragram.messenger.pluginsDisableArtOpts
 import com.exteragram.messenger.pluginsEngine
 import com.exteragram.messenger.pluginsSafeMode
@@ -107,6 +108,12 @@ class PluginsController private constructor() : PluginsHooks {
     @Volatile
     private var hookedMembersCache: Map<String, List<Member>> = emptyMap()
 
+    @Volatile
+    private var hasEventHooksCache = false
+
+    @Volatile
+    private var hasXposedHooksCache = false
+
     private val hooksCacheLock = Any()
 
     @Volatile
@@ -118,12 +125,26 @@ class PluginsController private constructor() : PluginsHooks {
     @Volatile
     private var stopping = false
 
+    @Volatile
+    private var runtimeDeferred = false
+
+    @Volatile
+    private var runtimeStarting = false
+
+    @Volatile
+    private var awaitingElyxRegistration = false
+
+    @Volatile
+    private var lastSavedSnapshotJson: String? = null
+
     private class PendingInitialization(var safeMode: Boolean) {
         val callbacks = ArrayList<Runnable>()
     }
 
     private var pendingInitialization: PendingInitialization? = null
+    private var elyxFallbackRunnable: Runnable? = null
     private val shutdownCallbacks = ArrayList<Runnable>()
+    private val runtimeReadyCallbacks = ArrayList<Runnable>()
     private val lifecycleGeneration = AtomicInteger()
 
     var pluginsDir: File = File(ApplicationLoader.getFilesDirFixed(), PluginsConstants.PLUGINS)
@@ -173,13 +194,221 @@ class PluginsController private constructor() : PluginsHooks {
         init(startWithSafeMode, null)
     }
 
+    fun isRuntimeDeferred(): Boolean {
+        return runtimeDeferred
+    }
+
+    fun isRuntimeReady(): Boolean {
+        return initialized && !runtimeDeferred && !runtimeStarting && !stopping && !awaitingElyxRegistration
+    }
+
+    fun ensureRuntimeStarted(onReady: Runnable?) {
+        if (!isPluginEngineSupported() || !pluginsEngine) {
+            if (onReady != null) {
+                AndroidUtilities.runOnUIThread(onReady)
+            }
+            return
+        }
+        val generation: Int
+        synchronized(this) {
+            if (isRuntimeReady()) {
+                if (onReady != null) {
+                    AndroidUtilities.runOnUIThread(onReady)
+                }
+                return
+            }
+            if (onReady != null) {
+                runtimeReadyCallbacks.add(onReady)
+            }
+            if (!runtimeDeferred || runtimeStarting || stopping) {
+                return
+            }
+            runtimeStarting = true
+            generation = lifecycleGeneration.get()
+        }
+        runOnPluginsQueue {
+            val engines = getEngines().values.toList()
+            startEngines(engines, generation, null, null)
+        }
+    }
+
+    private fun dispatchRuntimeReadyCallbacks(callbacks: List<Runnable>) {
+        if (callbacks.isEmpty()) {
+            return
+        }
+        AndroidUtilities.runOnUIThread {
+            for (cb in callbacks) {
+                runCatching { cb.run() }.onFailure { FileLog.e(it) }
+            }
+        }
+    }
+
+    private fun onElyxEngineRegistered() {
+        onElyxRegistrationSettled(null)
+    }
+
+    private fun onElyxRegistrationSettled(expectedGeneration: Int?) {
+        val fallbackToCancel: Runnable?
+        val readyCallbacks: List<Runnable>
+        synchronized(this) {
+            if (!awaitingElyxRegistration) {
+                return
+            }
+            if (expectedGeneration != null && lifecycleGeneration.get() != expectedGeneration) {
+                return
+            }
+            awaitingElyxRegistration = false
+            fallbackToCancel = elyxFallbackRunnable
+            elyxFallbackRunnable = null
+            readyCallbacks = if (runtimeReadyCallbacks.isEmpty()) {
+                emptyList()
+            } else {
+                ArrayList(runtimeReadyCallbacks).also { runtimeReadyCallbacks.clear() }
+            }
+        }
+        if (fallbackToCancel != null) {
+            AndroidUtilities.cancelRunOnUIThread(fallbackToCancel)
+        }
+        dispatchRuntimeReadyCallbacks(readyCallbacks)
+    }
+
+    private fun hasInstalledPluginsOnDisk(): Boolean {
+        val pyFiles = pluginsDir.listFiles { _, name ->
+            name.lowercase(Locale.ROOT).endsWith(".py")
+        }
+        if (!pyFiles.isNullOrEmpty()) {
+            return true
+        }
+        val elyxDir = File(pluginsDir, "ElyxPlugins")
+        val elyxChildren = elyxDir.listFiles()
+        if (elyxChildren != null) {
+            for (child in elyxChildren) {
+                if (child.isDirectory && child.name != "archives") {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    private fun shouldDeferEngineInit(engines: List<PluginsEngine>): Boolean {
+        if (pluginsDevMode || engines.size != 1 || engines[0] !is PythonPluginsEngine) {
+            return false
+        }
+        if (PythonPluginsEngine.Updater.hasPendingSdkWork()) {
+            return false
+        }
+        if (pluginsSafeMode && snapshotFile.isFile) {
+            return false
+        }
+        return !hasInstalledPluginsOnDisk()
+    }
+
+    private fun startEngines(
+        engines: List<PluginsEngine>,
+        generation: Int,
+        pluginDisabledAfterCrash: String?,
+        onDone: Runnable?,
+    ) {
+        val loadedEngines = AtomicInteger(0)
+        val callback = Runnable {
+            if (loadedEngines.incrementAndGet() == engines.size) {
+                val active: Boolean
+                val readyCallbacks: List<Runnable>
+                val fallbackToCancel: Runnable?
+                var fallbackToSchedule: Runnable? = null
+                synchronized(this) {
+                    active = lifecycleGeneration.get() == generation && !stopping
+                    if (!active) {
+                        readyCallbacks = emptyList()
+                        fallbackToCancel = null
+                    } else {
+                        runtimeDeferred = false
+                        runtimeStarting = false
+                        initialized = true
+                        fallbackToCancel = elyxFallbackRunnable
+                        elyxFallbackRunnable = null
+                        val waitForElyx = !pluginsSafeMode && PythonPluginsEngine.sdkInitialized && !enginesMap.containsKey(ELYX_ENGINE_ID)
+                        if (waitForElyx) {
+                            awaitingElyxRegistration = true
+                            readyCallbacks = emptyList()
+                            fallbackToSchedule = Runnable { onElyxRegistrationSettled(generation) }
+                            elyxFallbackRunnable = fallbackToSchedule
+                        } else {
+                            awaitingElyxRegistration = false
+                            readyCallbacks = if (runtimeReadyCallbacks.isEmpty()) {
+                                emptyList()
+                            } else {
+                                ArrayList(runtimeReadyCallbacks).also { runtimeReadyCallbacks.clear() }
+                            }
+                        }
+                    }
+                }
+                if (fallbackToCancel != null) {
+                    AndroidUtilities.cancelRunOnUIThread(fallbackToCancel)
+                }
+                if (fallbackToSchedule != null) {
+                    AndroidUtilities.runOnUIThread(fallbackToSchedule, 500)
+                }
+                if (active) {
+                    if (pluginsSafeMode) {
+                        runOnPluginsQueue { loadSnapshot() }
+                    } else {
+                        notifyPluginsChanged()
+                    }
+                    pluginDisabledAfterCrash?.let { showPluginDisabledAfterCrash(it) }
+                }
+                onDone?.run()
+                dispatchRuntimeReadyCallbacks(readyCallbacks)
+            }
+        }
+
+        for (engine in engines) {
+            val completed = AtomicBoolean(false)
+            val engineCallback = Runnable {
+                if (completed.compareAndSet(false, true)) {
+                    callback.run()
+                }
+            }
+            if (lifecycleGeneration.get() != generation || stopping) {
+                engineCallback.run()
+                continue
+            }
+            try {
+                engine.init(engineCallback)
+            } catch (t: Throwable) {
+                FileLog.e("Failed to initialize plugin engine", t)
+                engineCallback.run()
+            }
+        }
+    }
+
     fun init(startWithSafeMode: Boolean, onDone: Runnable?) {
         if (!isPluginEngineSupported() || !pluginsEngine) {
-            initialized = false
+            val fallbackToCancel: Runnable?
+            val readyCallbacks: List<Runnable>
+            synchronized(this) {
+                initialized = false
+                runtimeDeferred = false
+                runtimeStarting = false
+                awaitingElyxRegistration = false
+                fallbackToCancel = elyxFallbackRunnable
+                elyxFallbackRunnable = null
+                readyCallbacks = if (runtimeReadyCallbacks.isEmpty()) {
+                    emptyList()
+                } else {
+                    ArrayList(runtimeReadyCallbacks).also { runtimeReadyCallbacks.clear() }
+                }
+            }
+            if (fallbackToCancel != null) {
+                AndroidUtilities.cancelRunOnUIThread(fallbackToCancel)
+            }
             onDone?.run()
+            dispatchRuntimeReadyCallbacks(readyCallbacks)
             return
         }
 
+        val fallbackToCancel: Runnable?
         val generation = synchronized(this) {
             if (stopping) {
                 val pending = pendingInitialization ?: PendingInitialization(startWithSafeMode).also {
@@ -191,89 +420,95 @@ class PluginsController private constructor() : PluginsHooks {
                 }
                 return
             }
+            runtimeDeferred = false
+            runtimeStarting = false
+            awaitingElyxRegistration = false
+            fallbackToCancel = elyxFallbackRunnable
+            elyxFallbackRunnable = null
             lifecycleGeneration.incrementAndGet()
         }
-        NativeCrashHandler.checkAndHandleNativeCrash()
-        watchdog.start()
-        ensurePreferences()
-
-        var pluginDisabledAfterCrash: String? = null
-        try {
-            val hadCrash = preferences.getBoolean("had_crash", false)
-            val crashedPluginId = preferences.getString("crashed_plugin_id", null)
-            val manualCrash =
-                crashedPluginId != null && crashedPluginId == "manual!" || startWithSafeMode
-
-            preferences.edit().remove("had_crash").remove("crashed_plugin_id").apply()
-
-            if (hadCrash) {
-                if (crashedPluginId != null && !manualCrash) {
-                    preferences.edit {
-                        putBoolean(PREF_PLUGIN_ENABLED_KEY_PREFIX + crashedPluginId, false)
-                    }
-                    pluginDisabledAfterCrash = crashedPluginId
-                } else {
-                    editor.putBoolean(
-                        "pluginsSafeMode",
-                        true.also { pluginsSafeMode = true }).apply()
-                    if (!manualCrash) {
-                        AndroidUtilities.runOnUIThread({
-                            val fragment = LaunchActivity.getLastFragment()
-                            if (fragment != null) {
-                                SafeModeBottomSheet(fragment).show()
-                            }
-                        }, 800)
-                    }
-                }
-            } else {
-                editor.putBoolean(
-                    "pluginsSafeMode",
-                    startWithSafeMode.also { pluginsSafeMode = it }).apply()
-            }
-        } catch (_: Exception) {
-        }
-
-        pluginsDir = File(ApplicationLoader.getFilesDirFixed(), PluginsConstants.PLUGINS)
-        if (!pluginsDir.exists()) {
-            SimpliFiles.directory(pluginsDir).create()
-        }
-
-        val engines = getEngines().values.toList()
-        val loadedEngines = AtomicInteger(0)
-        val callback = Runnable {
-            if (loadedEngines.incrementAndGet() == engines.size) {
-                if (lifecycleGeneration.get() == generation && !stopping) {
-                    initialized = true
-                    if (pluginsSafeMode) {
-                        runOnPluginsQueue { loadSnapshot() }
-                    } else {
-                        notifyPluginsChanged()
-                    }
-                    pluginDisabledAfterCrash?.let { showPluginDisabledAfterCrash(it) }
-                }
-                onDone?.run()
-            }
+        if (fallbackToCancel != null) {
+            AndroidUtilities.cancelRunOnUIThread(fallbackToCancel)
         }
 
         runOnPluginsQueue {
-            for (engine in engines) {
-                val completed = AtomicBoolean(false)
-                val engineCallback = Runnable {
-                    if (completed.compareAndSet(false, true)) {
-                        callback.run()
+            if (lifecycleGeneration.get() != generation || stopping) {
+                onDone?.run()
+                return@runOnPluginsQueue
+            }
+            NativeCrashHandler.checkAndHandleNativeCrash()
+            watchdog.start()
+            ensurePreferences()
+
+            var pluginDisabledAfterCrash: String? = null
+            try {
+                val hadCrash = preferences.getBoolean("had_crash", false)
+                val crashedPluginId = preferences.getString("crashed_plugin_id", null)
+                val manualCrash =
+                    crashedPluginId != null && crashedPluginId == "manual!" || startWithSafeMode
+
+                if (hadCrash || crashedPluginId != null) {
+                    preferences.edit().remove("had_crash").remove("crashed_plugin_id").apply()
+                }
+
+                if (hadCrash) {
+                    if (crashedPluginId != null && !manualCrash) {
+                        preferences.edit {
+                            putBoolean(PREF_PLUGIN_ENABLED_KEY_PREFIX + crashedPluginId, false)
+                        }
+                        pluginDisabledAfterCrash = crashedPluginId
+                    } else {
+                        if (!pluginsSafeMode) {
+                            editor.putBoolean(
+                                "pluginsSafeMode",
+                                true.also { pluginsSafeMode = true }).apply()
+                        }
+                        if (!manualCrash) {
+                            AndroidUtilities.runOnUIThread({
+                                val fragment = LaunchActivity.getLastFragment()
+                                if (fragment != null) {
+                                    SafeModeBottomSheet(fragment).show()
+                                }
+                            }, 800)
+                        }
+                    }
+                } else if (pluginsSafeMode != startWithSafeMode) {
+                    editor.putBoolean(
+                        "pluginsSafeMode",
+                        startWithSafeMode.also { pluginsSafeMode = it }).apply()
+                }
+            } catch (_: Exception) {
+            }
+
+            pluginsDir = File(ApplicationLoader.getFilesDirFixed(), PluginsConstants.PLUGINS)
+            if (!pluginsDir.exists()) {
+                SimpliFiles.directory(pluginsDir).create()
+            }
+
+            val engines = getEngines().values.toList()
+            val canDefer = shouldDeferEngineInit(engines)
+            if (canDefer) {
+                val deferred = synchronized(this) {
+                    if (lifecycleGeneration.get() == generation && !stopping && runtimeReadyCallbacks.isEmpty()) {
+                        runtimeDeferred = true
+                        initialized = true
+                        true
+                    } else {
+                        false
                     }
                 }
-                if (lifecycleGeneration.get() != generation || stopping) {
-                    engineCallback.run()
-                    continue
-                }
-                try {
-                    engine.init(engineCallback)
-                } catch (t: Throwable) {
-                    FileLog.e("Failed to initialize plugin engine", t)
-                    engineCallback.run()
+                if (deferred) {
+                    FileLog.d("Plugin runtime deferred (no installed plugins).")
+                    onDone?.run()
+                    AndroidUtilities.runOnUIThread {
+                        NotificationCenter.getGlobalInstance()
+                            .postNotificationName(NotificationCenter.pluginsUpdated)
+                    }
+                    return@runOnPluginsQueue
                 }
             }
+
+            startEngines(engines, generation, pluginDisabledAfterCrash, onDone)
         }
     }
 
@@ -293,13 +528,33 @@ class PluginsController private constructor() : PluginsHooks {
     }
 
     fun checkDevServers() {
+        if (!isPluginEngineSupported() || !pluginsEngine) {
+            return
+        }
+        if (pluginsDevMode && !pluginsSafeMode && !isRuntimeReady()) {
+            ensureRuntimeStarted {
+                if (!pluginsEngine || !isRuntimeReady()) {
+                    return@ensureRuntimeStarted
+                }
+                runOnPluginsQueue {
+                    for (engine in getEngines().values) {
+                        engine.checkDevServer()
+                    }
+                }
+            }
+            return
+        }
+        if (!isRuntimeReady()) {
+            return
+        }
         for (engine in getEngines().values) {
             engine.checkDevServer()
         }
     }
 
     fun shutdown(onDone: Runnable?) {
-        synchronized(this) {
+        val fallbackToCancel: Runnable?
+        val shutdownGen = synchronized(this) {
             if (onDone != null) {
                 shutdownCallbacks.add(onDone)
             }
@@ -307,7 +562,13 @@ class PluginsController private constructor() : PluginsHooks {
                 return
             }
             stopping = true
+            awaitingElyxRegistration = false
+            fallbackToCancel = elyxFallbackRunnable
+            elyxFallbackRunnable = null
             lifecycleGeneration.incrementAndGet()
+        }
+        if (fallbackToCancel != null) {
+            AndroidUtilities.cancelRunOnUIThread(fallbackToCancel)
         }
         runOnPluginsQueue {
             val engines = getEngines().values.toList().sortedBy { it is PythonPluginsEngine }
@@ -329,6 +590,9 @@ class PluginsController private constructor() : PluginsHooks {
                     initialized = false
                     val (callbacks, pending) = synchronized(this) {
                         stopping = false
+                        runtimeDeferred = false
+                        runtimeStarting = false
+                        awaitingElyxRegistration = false
                         val callbacks = ArrayList(shutdownCallbacks)
                         shutdownCallbacks.clear()
                         val pending = pendingInitialization
@@ -346,6 +610,14 @@ class PluginsController private constructor() : PluginsHooks {
                             }
                         }
                     }
+                    val orphanedReadyCallbacks = synchronized(this) {
+                        if (lifecycleGeneration.get() == shutdownGen && !stopping && !initialized && runtimeReadyCallbacks.isNotEmpty()) {
+                            ArrayList(runtimeReadyCallbacks).also { runtimeReadyCallbacks.clear() }
+                        } else {
+                            emptyList()
+                        }
+                    }
+                    dispatchRuntimeReadyCallbacks(orphanedReadyCallbacks)
                     return
                 }
                 val completed = AtomicBoolean()
@@ -398,11 +670,38 @@ class PluginsController private constructor() : PluginsHooks {
                     .putOpt("icon", plugin.getIcon())
             )
         }
+        if (array.length() == 0) {
+            if (lastSavedSnapshotJson == "" || (lastSavedSnapshotJson == null && !snapshotFile.exists())) {
+                lastSavedSnapshotJson = ""
+                return
+            }
+            lastSavedSnapshotJson = ""
+            Utilities.globalQueue.postRunnable {
+                try {
+                    if (snapshotFile.exists() && !snapshotFile.delete()) {
+                        lastSavedSnapshotJson = null
+                    }
+                } catch (e: Exception) {
+                    lastSavedSnapshotJson = null
+                    FileLog.e("Failed to delete empty plugins snapshot", e)
+                }
+            }
+            return
+        }
         val json = array.toString()
+        if (json == lastSavedSnapshotJson) {
+            return
+        }
+        val previous = lastSavedSnapshotJson
+        lastSavedSnapshotJson = json
         Utilities.globalQueue.postRunnable {
             try {
+                if (previous == null && snapshotFile.isFile && snapshotFile.readText() == json) {
+                    return@postRunnable
+                }
                 SimpliFiles.file(snapshotFile).writeTextAtomic(json)
             } catch (e: Exception) {
+                lastSavedSnapshotJson = null
                 FileLog.e("Failed to save plugins snapshot", e)
             }
         }
@@ -605,7 +904,7 @@ class PluginsController private constructor() : PluginsHooks {
                 .show()
             return
         }
-        showInstallDialog(fragment, params)
+        showInstallDialog(fragment, params, messageObject)
     }
 
     fun openRepositoryLink(fragment: BaseFragment, username: String) {
@@ -621,12 +920,13 @@ class PluginsController private constructor() : PluginsHooks {
         if (filePath.isNullOrEmpty()) {
             return
         }
-        showInstallDialog(fragment, InstallPluginBottomSheet.PluginInstallParams.untrusted(filePath))
+        showInstallDialog(fragment, InstallPluginBottomSheet.PluginInstallParams.untrusted(filePath), null)
     }
 
     private fun showInstallDialog(
         fragment: BaseFragment?,
-        params: InstallPluginBottomSheet.PluginInstallParams?
+        params: InstallPluginBottomSheet.PluginInstallParams?,
+        messageObject: MessageObject? = null,
     ) {
         if (fragment == null || !AndroidUtilities.isActivityRunning(fragment.parentActivity) || params?.filePath.isNullOrEmpty()) {
             return
@@ -645,7 +945,21 @@ class PluginsController private constructor() : PluginsHooks {
             return
         }
 
-        val engine = getPluginEngine(file) ?: return
+        if (!isRuntimeReady()) {
+            val activity = fragment.parentActivity
+            ensureRuntimeStarted {
+                if (fragment.isFinished || fragment.isPaused || fragment.parentActivity !== activity ||
+                    !AndroidUtilities.isActivityRunning(activity) || !pluginsEngine || !isRuntimeReady()
+                ) {
+                    return@ensureRuntimeStarted
+                }
+                val engine = getPluginEngine(file, messageObject) ?: return@ensureRuntimeStarted
+                engine.showInstallDialog(fragment, params)
+            }
+            return
+        }
+
+        val engine = getPluginEngine(file, messageObject) ?: return
         engine.showInstallDialog(fragment, params)
     }
 
@@ -903,7 +1217,13 @@ class PluginsController private constructor() : PluginsHooks {
     }
 
     fun hasXposedHook(methodName: String, vararg declaringClasses: Class<*>): Boolean {
+        if (hooks.isEmpty()) {
+            return false
+        }
         rebuildHooksCacheIfNeeded()
+        if (!hasXposedHooksCache) {
+            return false
+        }
         val members = hookedMembersCache[methodName] ?: return false
         return members.any { member -> declaringClasses.any { it == member.declaringClass } }
     }
@@ -1082,7 +1402,10 @@ class PluginsController private constructor() : PluginsHooks {
         }
 
         FileLog.d("Execute scripts on app event $eventType")
-        for (engine in getEngines().values) {
+        for ((engineId, engine) in getEngines()) {
+            if (engineId != PluginsConstants.PYTHON && plugins.values.none { it.getEngine() == engineId && it.isEnabled() }) {
+                continue
+            }
             engine.executeOnAppEvent(eventType)
         }
     }
@@ -1179,8 +1502,18 @@ class PluginsController private constructor() : PluginsHooks {
             exactMatchEventHooksCache = exactMatchCache
             substringMatchEventHooksCache = substringMatchCache
             hookedMembersCache = hookedMembers
+            hasEventHooksCache = exactMatchCache.isNotEmpty() || substringMatchCache.isNotEmpty()
+            hasXposedHooksCache = hookedMembers.isNotEmpty()
             hooksCacheDirty = false
         }
+    }
+
+    override fun hasEventHooks(): Boolean {
+        if (!isPluginEngineAvailable() || hooks.isEmpty()) {
+            return false
+        }
+        rebuildHooksCacheIfNeeded()
+        return hasEventHooksCache
     }
 
     private fun ensurePreferences() {
@@ -1412,11 +1745,19 @@ class PluginsController private constructor() : PluginsHooks {
         const val PLUGIN_FILE_ICON_NONE = -1
         const val PLUGIN_FILE_ICON_ID_START = 101
 
-        private val enginesMap = ConcurrentHashMap<String, PluginsEngine>(
+        private val enginesMap = object : ConcurrentHashMap<String, PluginsEngine>(
             mapOf(
                 PluginsConstants.PYTHON to PythonPluginsEngine(),
             ),
-        )
+        ) {
+            override fun put(key: String, value: PluginsEngine): PluginsEngine? {
+                val prev = super.put(key, value)
+                if (key == ELYX_ENGINE_ID) {
+                    SingletonHolder.INSTANCE.onElyxEngineRegistered()
+                }
+                return prev
+            }
+        }
 
         @JvmStatic
         fun getEngines(): ConcurrentHashMap<String, PluginsEngine> {
@@ -1501,14 +1842,42 @@ class PluginsController private constructor() : PluginsHooks {
             }
         }
 
+        private const val ELYX_ENGINE_ID = "elyx-py"
+
+        private fun isElyxFileName(fileName: String?): Boolean {
+            if (fileName.isNullOrEmpty()) return false
+            val lower = fileName.lowercase(Locale.ROOT)
+            return lower.endsWith(".elyx") || lower.endsWith(".eaf") || lower.endsWith(".elyx.zip") || lower.endsWith(".eaf.zip")
+        }
+
+        @JvmStatic
+        fun mayBePluginFileName(fileName: String?): Boolean {
+            if (fileName.isNullOrEmpty() || !isPluginEngineSupported()) {
+                return false
+            }
+            for (id in enginesMap.keys) {
+                if (id != PluginsConstants.PYTHON && id != ELYX_ENGINE_ID) {
+                    return true
+                }
+            }
+            val lower = fileName.lowercase(Locale.ROOT)
+            if (lower.endsWith(PluginsConstants.PLUGINS_EXT)) {
+                return true
+            }
+            return (enginesMap.containsKey(ELYX_ENGINE_ID) || (pluginsEngine && !pluginsSafeMode)) && isElyxFileName(lower)
+        }
+
         @JvmStatic
         fun isPlugin(messageObject: MessageObject?): Boolean {
+            if (messageObject == null || !isPluginEngineSupported()) {
+                return false
+            }
+            val documentName = messageObject.documentName
+            if (documentName.isNullOrEmpty() || !mayBePluginFileName(documentName)) {
+                return false
+            }
             val path = ChatUtils.getInstance().getPathToMessage(messageObject)
-            return messageObject != null &&
-                    messageObject.documentName != null &&
-                    !TextUtils.isEmpty(path) &&
-                    isPlugin(File(path), messageObject) &&
-                    isPluginEngineSupported()
+            return !TextUtils.isEmpty(path) && isPlugin(File(path), messageObject)
         }
 
         @JvmStatic
@@ -1516,7 +1885,15 @@ class PluginsController private constructor() : PluginsHooks {
             if (file == null) {
                 return false
             }
-            for (engine in getEngines().values) {
+            val candidateName = messageObject?.documentName?.takeIf { it.isNotEmpty() } ?: file.name
+            val elyxCandidate = isElyxFileName(candidateName)
+            if (elyxCandidate && !enginesMap.containsKey(ELYX_ENGINE_ID) && pluginsEngine && !pluginsSafeMode) {
+                return true
+            }
+            for ((id, engine) in getEngines()) {
+                if (id == ELYX_ENGINE_ID && messageObject != null && !elyxCandidate) {
+                    continue
+                }
                 if (engine.isPlugin(file, messageObject)) {
                     return true
                 }
@@ -1525,13 +1902,27 @@ class PluginsController private constructor() : PluginsHooks {
         }
 
         @JvmStatic
-        fun getPluginEngine(file: File?): PluginsEngine? {
+        @JvmOverloads
+        fun getPluginEngine(file: File?, messageObject: MessageObject? = null): PluginsEngine? {
             if (file == null) {
                 return null
             }
-            for (engine in getEngines().values) {
+            val engines = getEngines()
+            for (engine in engines.values) {
                 if (engine.isPlugin(file, null)) {
                     return engine
+                }
+            }
+            if (messageObject != null) {
+                val candidateName = messageObject.documentName?.takeIf { it.isNotEmpty() } ?: file.name
+                val elyxCandidate = isElyxFileName(candidateName)
+                for ((id, engine) in engines) {
+                    if (id == ELYX_ENGINE_ID && !elyxCandidate) {
+                        continue
+                    }
+                    if (engine.isPlugin(file, messageObject)) {
+                        return engine
+                    }
                 }
             }
             return null

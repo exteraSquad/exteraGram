@@ -50,14 +50,22 @@ public abstract class BasePill extends FrameLayout {
     protected View loadingTargetView;
     protected boolean loading;
 
+    private static final long MIN_HIDDEN_REFRESH_INTERVAL_MS = 15 * 60 * 1000L;
+    private static final long HIDDEN_WARMUP_DELAY_MS = 1500L;
+
     private static final SparseArray<Long> globalLastUpdateTimes = new SparseArray<>();
     private static final SparseArray<Long> globalUpdatedAt = new SparseArray<>();
 
     private boolean stackVisible = true;
+    private boolean pillSelected = true;
+    private boolean customSchedulePending;
 
     private final Runnable autoRefreshRunnable = () -> {
+        customSchedulePending = false;
         onUpdateData(false);
-        scheduleNextUpdate();
+        if (!customSchedulePending) {
+            scheduleNextUpdate();
+        }
     };
 
     public BasePill(Context context, Theme.ResourcesProvider resourcesProvider) {
@@ -76,10 +84,41 @@ public abstract class BasePill extends FrameLayout {
         return loading;
     }
 
+    public boolean isPillSelected() {
+        return pillSelected;
+    }
+
+    protected boolean isActive() {
+        return stackVisible && pillSelected;
+    }
+
+    protected boolean isStackVisible() {
+        return stackVisible;
+    }
+
+    public void onPillWillShow() {
+        if (loading && (loadingDrawable == null || loadingDrawable.isDisappeared() || loadingDrawable.isDisappearing())) {
+            startLoadingDrawable();
+        }
+    }
+
     public void onPillSelected() {
+        if (pillSelected) {
+            return;
+        }
+        pillSelected = true;
+        if (loading && (loadingDrawable == null || loadingDrawable.isDisappeared() || loadingDrawable.isDisappearing())) {
+            startLoadingDrawable();
+        }
+        onStackStateChanged();
     }
 
     public void onPillUnselected() {
+        if (!pillSelected) {
+            return;
+        }
+        pillSelected = false;
+        onStackStateChanged();
     }
 
     public void onUpdateData(boolean force) {
@@ -97,21 +136,72 @@ public abstract class BasePill extends FrameLayout {
 
     public abstract long getRefreshInterval();
 
+    protected long getHiddenRefreshInterval() {
+        long interval = getRefreshInterval();
+        return interval > 0 ? Math.max(interval, MIN_HIDDEN_REFRESH_INTERVAL_MS) : 0;
+    }
+
+    private long getEffectiveRefreshInterval() {
+        return pillSelected ? getRefreshInterval() : getHiddenRefreshInterval();
+    }
+
     public abstract int getPillId();
 
     private void scheduleNextUpdate() {
+        customSchedulePending = false;
         removeCallbacks(autoRefreshRunnable);
-        if (!stackVisible) {
+        if (!stackVisible || !isAttachedToWindow()) {
             return;
         }
-        long interval = getRefreshInterval();
+        long interval = getEffectiveRefreshInterval();
         if (interval > 0) {
             postDelayed(autoRefreshRunnable, interval);
         }
     }
 
+    protected void scheduleRefreshIn(long delayMs) {
+        removeCallbacks(autoRefreshRunnable);
+        if (!stackVisible || !isAttachedToWindow() || getEffectiveRefreshInterval() <= 0) {
+            return;
+        }
+        if (delayMs > 0) {
+            customSchedulePending = true;
+            postDelayed(autoRefreshRunnable, delayMs);
+        }
+    }
+
+    private void onStackStateChanged() {
+        if (!stackVisible || !isAttachedToWindow()) {
+            removeCallbacks(autoRefreshRunnable);
+            return;
+        }
+        long interval = getEffectiveRefreshInterval();
+        if (interval <= 0) {
+            removeCallbacks(autoRefreshRunnable);
+            return;
+        }
+        if (pillSelected && PillStackConfig.checkAndClearPendingUpdate(getPillId())) {
+            onUpdateData(true);
+            scheduleNextUpdate();
+            return;
+        }
+        long now = SystemClock.elapsedRealtime();
+        long lastUpdateTime = globalLastUpdateTimes.get(getPillId(), 0L);
+        if (lastUpdateTime == 0 || now - lastUpdateTime >= interval) {
+            removeCallbacks(autoRefreshRunnable);
+            if (pillSelected) {
+                autoRefreshRunnable.run();
+            } else {
+                postDelayed(autoRefreshRunnable, HIDDEN_WARMUP_DELAY_MS);
+            }
+        } else {
+            removeCallbacks(autoRefreshRunnable);
+            postDelayed(autoRefreshRunnable, interval - (now - lastUpdateTime));
+        }
+    }
+
     protected boolean isRefreshDue() {
-        long interval = getRefreshInterval();
+        long interval = getEffectiveRefreshInterval();
         if (interval <= 0) {
             return true;
         }
@@ -122,25 +212,7 @@ public abstract class BasePill extends FrameLayout {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        long interval = getRefreshInterval();
-        if (interval <= 0) {
-            return;
-        }
-        if (PillStackConfig.checkAndClearPendingUpdate(getPillId())) {
-            onUpdateData(true);
-            scheduleNextUpdate();
-            return;
-        }
-        if (!stackVisible) {
-            return;
-        }
-        long now = SystemClock.elapsedRealtime();
-        long lastUpdateTime = globalLastUpdateTimes.get(getPillId(), 0L);
-        if (lastUpdateTime == 0 || now - lastUpdateTime >= interval) {
-            autoRefreshRunnable.run();
-        } else {
-            postDelayed(autoRefreshRunnable, interval - (now - lastUpdateTime));
-        }
+        onStackStateChanged();
     }
 
     @Override
@@ -154,17 +226,7 @@ public abstract class BasePill extends FrameLayout {
             return;
         }
         stackVisible = visible;
-        if (visible) {
-            long interval = getRefreshInterval();
-            if (interval > 0 && isAttachedToWindow()) {
-                if (isRefreshDue()) {
-                    onUpdateData(false);
-                }
-                scheduleNextUpdate();
-            }
-        } else {
-            removeCallbacks(autoRefreshRunnable);
-        }
+        onStackStateChanged();
     }
 
     protected void markDataUpdated() {
@@ -200,6 +262,13 @@ public abstract class BasePill extends FrameLayout {
 
     public void startLoading() {
         loading = true;
+        if (getVisibility() != View.VISIBLE && !pillSelected) {
+            return;
+        }
+        startLoadingDrawable();
+    }
+
+    private void startLoadingDrawable() {
         if (loadingDrawable == null) {
             loadingDrawable = new LoadingDrawable(resourcesProvider);
             loadingDrawable.setCallback(this);
@@ -252,7 +321,7 @@ public abstract class BasePill extends FrameLayout {
     @Override
     protected void dispatchDraw(@NonNull Canvas canvas) {
         super.dispatchDraw(canvas);
-        if (loadingDrawable != null && (loadingDrawable.getAlpha() > 0 || !loadingDrawable.isDisappearing())) {
+        if (loadingDrawable != null && (loading || !loadingDrawable.isDisappeared())) {
             View target = loadingTargetView != null ? loadingTargetView : this;
             rectF.set(target.getLeft(), target.getTop(), target.getRight(), target.getBottom());
             if (loadingDrawable.stroke) {
@@ -261,7 +330,9 @@ public abstract class BasePill extends FrameLayout {
             }
             loadingDrawable.setBounds(rectF);
             loadingDrawable.draw(canvas);
-            invalidate();
+            if (!loadingDrawable.isDisappeared()) {
+                invalidate();
+            }
         }
     }
 

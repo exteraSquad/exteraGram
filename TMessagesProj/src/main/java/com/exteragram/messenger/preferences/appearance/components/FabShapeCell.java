@@ -106,17 +106,20 @@ public class FabShapeCell extends LinearLayout implements CustomPreferenceCell {
         private final AnimatedFloat selectionProgress = new AnimatedFloat(this, 0, 250, Easings.easeInOutQuad);
         private final boolean squareFab;
         private boolean selected;
+        private final Drawable editDrawable;
+        private int lastIconColor;
 
         public FabShape(Context context, boolean square) {
             super(context);
             setWillNotDraw(false);
 
             squareFab = square;
+            Drawable d = ContextCompat.getDrawable(context, R.drawable.filled_fab_compose_32);
+            editDrawable = d != null ? d.mutate() : null;
 
             setSelected(square && ExteraConfig.getSquareFab() || !square && !ExteraConfig.getSquareFab(), false);
         }
 
-        @SuppressLint("DrawAllocation")
         @Override
         protected void onDraw(@NonNull Canvas canvas) {
             float progress = selectionProgress.set(selected ? 1f : 0f);
@@ -141,16 +144,19 @@ public class FabShapeCell extends LinearLayout implements CustomPreferenceCell {
             rect.set(getMeasuredWidth() - AndroidUtilities.dp(42), getMeasuredHeight() - AndroidUtilities.dp(12), getMeasuredWidth() - AndroidUtilities.dp(12), getMeasuredHeight() - AndroidUtilities.dp(42));
             canvas.drawRoundRect(rect, AndroidUtilities.dp(squareFab ? 9 : 100), AndroidUtilities.dp(squareFab ? 9 : 100), Theme.dialogs_onlineCirclePaint);
 
-            Drawable edit = ContextCompat.getDrawable(getContext(), R.drawable.filled_fab_compose_32);
-            if (edit != null) {
-                edit.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_chats_actionIcon), PorterDuff.Mode.SRC_IN));
+            if (editDrawable != null) {
+                int iconColor = Theme.getColor(Theme.key_chats_actionIcon);
+                if (lastIconColor != iconColor) {
+                    lastIconColor = iconColor;
+                    editDrawable.setColorFilter(new PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN));
+                }
                 float scale = rect.width() / AndroidUtilities.dp(FabUiHelper.getFabSizeDp());
-                int iconWidth = Math.round(edit.getIntrinsicWidth() * scale);
-                int iconHeight = Math.round(edit.getIntrinsicHeight() * scale);
+                int iconWidth = Math.round(editDrawable.getIntrinsicWidth() * scale);
+                int iconHeight = Math.round(editDrawable.getIntrinsicHeight() * scale);
                 int iconLeft = (int) (rect.centerX() - iconWidth / 2f);
                 int iconTop = (int) (rect.centerY() - iconHeight / 2f);
-                edit.setBounds(iconLeft, iconTop, iconLeft + iconWidth, iconTop + iconHeight);
-                edit.draw(canvas);
+                editDrawable.setBounds(iconLeft, iconTop, iconLeft + iconWidth, iconTop + iconHeight);
+                editDrawable.draw(canvas);
             }
         }
 

@@ -85,7 +85,7 @@ public class WeatherPill extends BasePill {
         }
 
         NotificationCenter.getGlobalInstance().listen(this, NotificationCenter.pillStackSettingsChanged, args -> {
-            if (!PillStackConfig.shouldUpdatePill(args, getPillId())) {
+            if (!PillStackConfig.shouldUpdatePill(args, getPillId()) || !isActive() || !isAttachedToWindow()) {
                 return;
             }
             PillStackConfig.checkAndClearPendingUpdate(getPillId());

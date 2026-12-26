@@ -1432,12 +1432,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             RoundVideoUiHelper.storeCameraThumb(capabilities.getActiveFacing(), bitmap);
         }
         if (persist) {
-            try (FileOutputStream stream = new FileOutputStream(
-                    new File(ApplicationLoader.getFilesDirFixed(), "icthumb.jpg")
-            )) {
-                bitmap.compress(Bitmap.CompressFormat.JPEG, 87, stream);
-            } catch (Throwable ignore) {
-            }
+            RoundVideoUiHelper.writeThumbAsync(new File(ApplicationLoader.getFilesDirFixed(), "icthumb.jpg"), bitmap);
         }
     }
 

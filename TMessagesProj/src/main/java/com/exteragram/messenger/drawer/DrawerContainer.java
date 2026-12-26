@@ -105,6 +105,7 @@ public class DrawerContainer extends FrameLayout implements NotificationCenter.N
     private float progress;
     private boolean isOpen;
     private boolean isAnimating;
+    private boolean colorsDirty;
     private int drawerWidth;
 
     private final Paint scrimPaint = new Paint();
@@ -528,7 +529,15 @@ public class DrawerContainer extends FrameLayout implements NotificationCenter.N
         }
     }
 
+    private boolean isDrawerVisible() {
+        return isOpen || progress > PROGRESS_EPSILON || tracking || startedEdgeSwipe || isAnimating || predictiveBackInProgress;
+    }
+
     private void refreshContents() {
+        if (colorsDirty) {
+            colorsDirty = false;
+            updateColors();
+        }
         headerView.updateUserInfo();
         accountPickerView.loadAccounts();
 
@@ -1286,11 +1295,45 @@ public class DrawerContainer extends FrameLayout implements NotificationCenter.N
     }
 
     public void onAccountChanged() {
-        refreshContents();
+        if (isDrawerVisible()) {
+            refreshContents();
+        }
     }
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
+        boolean visible = isDrawerVisible();
+        if (id == NotificationCenter.didSetNewTheme) {
+            if (visible) {
+                colorsDirty = false;
+                updateColors();
+            } else {
+                colorsDirty = true;
+            }
+            return;
+        } else if (id == NotificationCenter.themeAccentListUpdated) {
+            if (visible) {
+                colorsDirty = false;
+                AndroidUtilities.runOnUIThread(this::updateColors);
+            } else {
+                colorsDirty = true;
+            }
+            return;
+        } else if (id == NotificationCenter.reloadInterface) {
+            if (!visible) {
+                colorsDirty = true;
+                return;
+            }
+            colorsDirty = false;
+            headerView.updateUserInfo();
+            accountPickerView.updateUnreadCounters();
+            menuView.updateUnreadCounters(UserConfig.selectedAccount);
+            updateColors();
+            return;
+        }
+        if (!visible) {
+            return;
+        }
         if (id == NotificationCenter.mainUserInfoChanged
                 || id == NotificationCenter.userEmojiStatusUpdated
                 || id == NotificationCenter.currentUserPremiumStatusChanged) {
@@ -1300,26 +1343,15 @@ public class DrawerContainer extends FrameLayout implements NotificationCenter.N
                 refreshAccountViews(account, mask);
             }
             menuView.updateUnreadCounters(UserConfig.selectedAccount);
-        } else if (id == NotificationCenter.didSetNewTheme) {
-            updateColors();
-        } else if (id == NotificationCenter.themeAccentListUpdated) {
-            AndroidUtilities.runOnUIThread(this::updateColors);
         } else if (id == NotificationCenter.notificationsCountUpdated) {
             accountPickerView.updateUnreadCounters();
             menuView.updateUnreadCounters(UserConfig.selectedAccount);
-        } else if (id == NotificationCenter.reloadInterface) {
-            headerView.updateUserInfo();
-            accountPickerView.updateUnreadCounters();
-            menuView.updateUnreadCounters(UserConfig.selectedAccount);
-            updateColors();
         } else if (id == NotificationCenter.attachMenuBotsDidLoad) {
-            if (account == UserConfig.selectedAccount && isOpen) {
+            if (account == UserConfig.selectedAccount) {
                 refreshContents();
             }
         } else if (id == NotificationCenter.pluginMenuItemsUpdated) {
-            if (isOpen) {
-                refreshContents();
-            }
+            refreshContents();
         } else if (id == NotificationCenter.proxySettingsChanged || id == NotificationCenter.proxyPingUpdated || id == NotificationCenter.didUpdateConnectionState) {
             headerView.updateProxyStatus();
         } else if (id == NotificationCenter.appDidLogout) {

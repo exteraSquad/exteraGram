@@ -219,7 +219,7 @@ public final class FeedReports {
         enqueue(account, owner(account), event);
     }
 
-    private static boolean statsEnabled(int account) {
+    public static boolean statsEnabled(int account) {
         return ExteraConfig.getSendReadingStats() && MessagesController.getInstance(account).newsFeedAvailable();
     }
 
