@@ -16,6 +16,7 @@ package com.exteragram.messenger.plugins.debug
 
 import android.os.SystemClock
 import com.exteragram.hook.Chain
+import com.exteragram.hook.ExperimentalPartialHooks
 import com.exteragram.hook.HookTarget
 import com.exteragram.hook.Interceptor
 import org.json.JSONArray
@@ -23,6 +24,7 @@ import org.json.JSONObject
 import java.lang.reflect.Modifier
 import java.util.concurrent.atomic.AtomicInteger
 
+@OptIn(ExperimentalPartialHooks::class)
 class TraceSite(val id: String, spec: String) : Interceptor, AutoCloseable {
     private val config = JSONObject(spec)
     private val kind = config.optString("kind")
