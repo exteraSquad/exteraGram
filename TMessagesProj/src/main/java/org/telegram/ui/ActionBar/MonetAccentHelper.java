@@ -230,7 +230,7 @@ public final class MonetAccentHelper {
         boolean black = "Monet Black".equals(themeInfo.name);
         themeInfo.setPreviewBackgroundColor(MonetUtils.getColor(black ? "mBlack" : "surfaceContainer", dark));
         themeInfo.setPreviewInColor(MonetUtils.getColor(black ? "surfaceContainer" : dark ? "surfaceContainerHighest" : "surfaceBright", dark));
-        themeInfo.setPreviewOutColor(MonetUtils.getColor(dark ? "primaryContainer" : "a1_200(s=70)", dark));
+        themeInfo.setPreviewOutColor(MonetUtils.getColor(dark ? "primaryContainer" : "primaryContainer(t=88)", dark));
     }
 
     private static Bitmap getFallbackPatternBitmap() {

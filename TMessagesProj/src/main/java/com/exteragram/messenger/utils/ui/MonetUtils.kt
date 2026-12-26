@@ -59,6 +59,7 @@ object MonetUtils {
     private const val KEY_ALPHA = "a"
     private const val KEY_SATURATION = "s"
     private const val KEY_LIGHTNESS = "l"
+    private const val KEY_TONE = "t"
 
     @Volatile
     private var harmonizeContextColor = 0
@@ -92,13 +93,14 @@ object MonetUtils {
         }
     }
 
-    private class ColorValue(val key: String, val alpha: Int, val saturation: Int, val lightness: Int)
+    private class ColorValue(val key: String, val alpha: Int, val saturation: Int, val lightness: Int, val tone: Int)
 
     private fun parseColorValue(colorString: String): ColorValue {
         var colorKey = colorString.trim()
         var alpha = 100
         var saturation = 100
         var lightness = 100
+        var tone = -1
 
         val matcher = PARAM_PATTERN.matcher(colorString)
         if (matcher.find()) {
@@ -118,6 +120,7 @@ object MonetUtils {
                                 KEY_ALPHA -> alpha = value
                                 KEY_SATURATION -> saturation = value
                                 KEY_LIGHTNESS -> lightness = value
+                                KEY_TONE -> tone = value
                             }
                         } catch (_: NumberFormatException) {
                         }
@@ -125,12 +128,17 @@ object MonetUtils {
                 }
             }
         }
-        return ColorValue(colorKey, alpha, saturation, lightness)
+        return ColorValue(colorKey, alpha, saturation, lightness, tone)
     }
 
     @ColorInt
     private fun applyModifiers(@ColorInt color: Int, value: ColorValue): Int {
         var colorValue = color
+        if (value.tone in 0..100) {
+            val hct = FloatArray(3)
+            ColorUtils.colorToM3HCT(colorValue, hct)
+            colorValue = ColorUtils.setAlphaComponent(ColorUtils.M3HCTToColor(hct[0], hct[1], value.tone.toFloat()), Color.alpha(colorValue))
+        }
         if (value.saturation != 100) {
             colorValue = ColorUtils.blendARGB(Color.WHITE, colorValue, value.saturation / 100f)
         }

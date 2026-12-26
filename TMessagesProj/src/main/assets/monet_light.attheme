@@ -227,10 +227,10 @@ chat_outAudioSeekbarFill=onPrimaryFixedVariant
 chat_outAudioSeekbarSelected=@chat_outAudioSeekbar
 chat_outAudioSelectedProgress=@chat_outAudioProgress
 chat_outAudioTitleText=@chat_messageTextOut
-chat_outBubble=a1_200(s=70)
+chat_outBubble=primaryContainer(t=88)
 chat_outBubbleGradientAnimated=0
 chat_outBubbleGradientSelectedOverlay=@chat_outBubbleSelected
-chat_outBubbleSelected=@chat_outBubble(l=91)
+chat_outBubbleSelected=primaryContainer(t=82)
 chat_outBubbleSelectedOverlay=primary(a=10)
 chat_outBubbleShadow=0
 chat_outContactBackground=onPrimaryFixedVariant

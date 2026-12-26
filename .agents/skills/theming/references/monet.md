@@ -19,7 +19,7 @@ Built-in Monet themes are added only on Android S+:
 
 | Theme name | Asset | Scheme | Preview background | Preview incoming | Preview outgoing |
 |---|---|---|---|---|---|
-| `Monet Light` | `monet_light.attheme` | light | `surfaceContainer` | `surfaceBright` | `a1_200(s=70)` |
+| `Monet Light` | `monet_light.attheme` | light | `surfaceContainer` | `surfaceBright` | `primaryContainer(t=88)` |
 | `Monet Dark` | `monet_dark.attheme` | dark | `surfaceContainer` | `surfaceContainerHighest` | `primaryContainer` |
 | `Monet Black` | `monet_black.attheme` | dark | `mBlack` | `surfaceContainer` | `primaryContainer` |
 
@@ -41,6 +41,7 @@ Monet detection.
 | `token(a=60)` | Alpha percentage | `listSelectorSDK21=n2_200(a=60)` |
 | `token(s=70)` | Blend from white toward token by saturation percentage | `chat_inBubble=n1_800(s=70)` |
 | `token(l=70)` | Blend from black toward token by lightness percentage | `chat_inBubble=n1_800(l=70)` |
+| `token(t=88)` | Set M3 HCT tone (`0..100`) while keeping token hue and chroma | `chat_outBubble=primaryContainer(t=88)` |
 | `#hexh` or `tokenh` | Harmonize final color with system accent | `text_RedRegular=mRed500h` |
 | `@key`, `@key(a=12)` | The resolved color of another key in the same file, then the modifiers | `chat_outCodeBackground=@chat_outReplyLine(a=12)` |
 
@@ -99,7 +100,7 @@ How the themes use the roles:
 | Chat background | `surfaceContainer` | `surfaceContainer` | `mBlack` |
 | Incoming bubble | `surfaceBright` | `surfaceContainerHighest` | `surfaceContainer` |
 | Fields inset into a surface | `surfaceContainerHigh` | `surfaceContainer` | `surfaceContainer` |
-| Outgoing bubble | `a1_200(s=70)` with `onPrimaryFixed` text, `onPrimaryFixedVariant` accents and `a3_700` links | `primaryContainer` with `onPrimaryContainer` text, `primary` accents and `a3_200` links | same |
+| Outgoing bubble | `primaryContainer(t=88)` with `onPrimaryFixed` text, `onPrimaryFixedVariant` accents and `a3_700` links | `primaryContainer` with `onPrimaryContainer` text, `primary` accents and `a3_200` links | same |
 | Menus | `surfaceContainerLowest` | `surfaceBright` | `surfaceContainerHighest` |
 | Chat list | `surfaceContainer` | `surfaceContainer` | `mBlack` |
 
