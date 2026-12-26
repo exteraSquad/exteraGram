@@ -334,7 +334,7 @@ dependencies {
     implementation "androidx.camera:camera-lifecycle:${camerax_version}"
     implementation "androidx.mediarouter:mediarouter:1.9.0"
     implementation 'androidx.exifinterface:exifinterface:1.4.2'
-    implementation 'androidx.biometric:biometric:1.1.0'
+    implementation 'androidx.biometric:biometric:1.4.0-alpha05'
     implementation 'androidx.car.app:app:1.4.0'
     implementation 'androidx.car.app:app-projected:1.4.0'
     implementation 'com.google.android.gms:play-services-wearable:18.0.0'
