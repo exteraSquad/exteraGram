@@ -14,12 +14,20 @@
 
 package com.exteragram.messenger.fonts;
 
+import java.io.File;
+import java.io.IOException;
+import java.io.RandomAccessFile;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 public final class FontFile {
 
     public static final int MAX_SIZE = 48 * 1024 * 1024;
+    private static final int MAX_READ_TABLES = 256;
+    private static final int MAX_AXIS_TABLE_SIZE = 2 * 1024 * 1024;
 
     public static final int ERROR_INVALID = 0;
     public static final int ERROR_WEB_FONT = 1;
@@ -41,9 +49,6 @@ public final class FontFile {
     private static final int TAG_FVAR = 0x66766172;
     private static final int TAG_MVAR = 0x4D564152;
     private static final int TAG_CMAP = 0x636D6170;
-    private static final int TAG_WGHT = 0x77676874;
-    private static final int TAG_ITAL = 0x6974616C;
-    private static final int TAG_SLNT = 0x736C6E74;
 
     private static final int MVAR_HASC = 0x68617363;
     private static final int MVAR_HDSC = 0x68647363;
@@ -60,6 +65,28 @@ public final class FontFile {
     private static final int NAME_TYPOGRAPHIC_FAMILY = 16;
     private static final int NAME_TYPOGRAPHIC_SUBFAMILY = 17;
 
+    public static final String AXIS_WEIGHT = "wght";
+    public static final String AXIS_ITALIC = "ital";
+    public static final String AXIS_SLANT = "slnt";
+
+    public static final class Axis {
+        public final String tag;
+        public final String name;
+        public final float min;
+        public final float def;
+        public final float max;
+        public final boolean hidden;
+
+        public Axis(String tag, String name, float min, float def, float max, boolean hidden) {
+            this.tag = tag;
+            this.name = name;
+            this.min = min;
+            this.def = def;
+            this.max = max;
+            this.hidden = hidden;
+        }
+    }
+
     public final String family;
     public final String style;
     public final int weight;
@@ -71,6 +98,7 @@ public final class FontFile {
     public final boolean hasItalicAxis;
     public final boolean hasSlantAxis;
     public final float minSlant;
+    public final List<Axis> axes;
 
     private final byte[] data;
     private final int[] tableTags;
@@ -138,31 +166,23 @@ public final class FontFile {
         int weightFrom = fontWeight, weightTo = fontWeight;
         float slantFrom = 0;
         final int fvar = table(TAG_FVAR, 16);
-        if (fvar >= 0) {
-            final int axesOffset = fvar + uint16(fvar + 4);
-            final int axisCount = uint16(fvar + 8);
-            final int axisSize = uint16(fvar + 10);
-            final int fvarEnd = fvar + tableLength(TAG_FVAR);
-            for (int i = 0; i < axisCount && axisSize >= 20; i++) {
-                final int axis = axesOffset + i * axisSize;
-                if (axis + 20 > fvarEnd) {
-                    break;
-                }
-                final int tag = int32(axis);
-                final float min = int32(axis + 4) / 65536f;
-                final float def = int32(axis + 8) / 65536f;
-                final float max = int32(axis + 12) / 65536f;
-                if (tag == TAG_WGHT && max > min) {
-                    weightAxis = true;
-                    weightFrom = Math.round(min);
-                    weightTo = Math.round(max);
-                    fontWeight = Math.round(def);
-                } else if (tag == TAG_ITAL && max > min) {
-                    italicAxis = true;
-                } else if (tag == TAG_SLNT && min < 0) {
-                    slantAxis = true;
-                    slantFrom = min;
-                }
+        final int nameTable = table(TAG_NAME, 6);
+        final int nameLength = nameTable >= 0 ? tableLength(TAG_NAME) : 0;
+        final List<Axis> parsedAxes = fvar >= 0
+                ? parseAxes(data, fvar, tableLength(TAG_FVAR), data, nameTable, nameLength)
+                : Collections.emptyList();
+        for (int i = 0; i < parsedAxes.size(); i++) {
+            final Axis axis = parsedAxes.get(i);
+            if (AXIS_WEIGHT.equals(axis.tag)) {
+                weightAxis = true;
+                weightFrom = Math.round(axis.min);
+                weightTo = Math.round(axis.max);
+                fontWeight = Math.round(axis.def);
+            } else if (AXIS_ITALIC.equals(axis.tag)) {
+                italicAxis = true;
+            } else if (AXIS_SLANT.equals(axis.tag) && axis.min < 0) {
+                slantAxis = true;
+                slantFrom = axis.min;
             }
         }
         weight = Math.max(1, Math.min(1000, fontWeight));
@@ -173,6 +193,7 @@ public final class FontFile {
         hasItalicAxis = italicAxis;
         hasSlantAxis = slantAxis;
         minSlant = slantFrom;
+        axes = parsedAxes;
 
         String familyName = name(NAME_TYPOGRAPHIC_FAMILY);
         if (familyName == null) {
@@ -190,8 +211,74 @@ public final class FontFile {
         return new FontFile(data);
     }
 
+    public static List<Axis> readAxes(File file) {
+        if (file == null || !file.isFile()) {
+            return Collections.emptyList();
+        }
+        try (RandomAccessFile raf = new RandomAccessFile(file, "r")) {
+            final long fileLength = raf.length();
+            if (fileLength < 12) {
+                return Collections.emptyList();
+            }
+            final byte[] header = new byte[12];
+            raf.readFully(header);
+            final int version = int32(header, 0);
+            if (version != TAG_TRUETYPE && version != TAG_TRUE && version != TAG_OTTO) {
+                return Collections.emptyList();
+            }
+            final int count = uint16(header, 4);
+            if (count == 0 || count > MAX_READ_TABLES || 12L + count * 16L > fileLength) {
+                return Collections.emptyList();
+            }
+            final byte[] directory = new byte[count * 16];
+            raf.readFully(directory);
+            int fvarOff = -1, fvarLen = 0, nameOff = -1, nameLen = 0;
+            for (int i = 0; i < count; i++) {
+                final int record = i * 16;
+                final int tag = int32(directory, record);
+                final int off = int32(directory, record + 8);
+                final int len = int32(directory, record + 12);
+                if (off < 0 || len < 0 || (long) off + len > fileLength) {
+                    continue;
+                }
+                if (tag == TAG_FVAR) {
+                    fvarOff = off;
+                    fvarLen = len;
+                } else if (tag == TAG_NAME) {
+                    nameOff = off;
+                    nameLen = len;
+                }
+            }
+            if (fvarOff < 0 || fvarLen < 16 || fvarLen > MAX_AXIS_TABLE_SIZE) {
+                return Collections.emptyList();
+            }
+            final byte[] fvarBytes = new byte[fvarLen];
+            raf.seek(fvarOff);
+            raf.readFully(fvarBytes);
+            byte[] nameBytes = null;
+            if (nameOff >= 0 && nameLen >= 6 && nameLen <= MAX_AXIS_TABLE_SIZE) {
+                nameBytes = new byte[nameLen];
+                raf.seek(nameOff);
+                raf.readFully(nameBytes);
+            }
+            return parseAxes(fvarBytes, 0, fvarLen, nameBytes, 0, nameBytes != null ? nameLen : 0);
+        } catch (IOException e) {
+            return Collections.emptyList();
+        }
+    }
+
+    public boolean hasOtherAxes() {
+        for (int i = 0; i < axes.size(); i++) {
+            final Axis axis = axes.get(i);
+            if (!axis.hidden && !AXIS_WEIGHT.equals(axis.tag) && !AXIS_ITALIC.equals(axis.tag) && !AXIS_SLANT.equals(axis.tag)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public boolean isVariable() {
-        return hasWeightAxis || hasItalicAxis || hasSlantAxis;
+        return hasWeightAxis || hasItalicAxis || hasSlantAxis || hasOtherAxes();
     }
 
     public byte[] normalized() {
@@ -365,9 +452,87 @@ public final class FontFile {
         if (table < 0) {
             return null;
         }
-        final int end = table + tableLength(TAG_NAME);
-        final int count = uint16(table + 2);
-        final int strings = table + uint16(table + 4);
+        return readName(data, table, tableLength(TAG_NAME), nameId);
+    }
+
+    private static List<Axis> parseAxes(byte[] fvarData, int fvar, int fvarLen, byte[] nameData, int nameTable, int nameLen) {
+        if (fvarLen < 16) {
+            return Collections.emptyList();
+        }
+        final int axesOffset = fvar + uint16(fvarData, fvar + 4);
+        final int axisCount = uint16(fvarData, fvar + 8);
+        final int axisSize = uint16(fvarData, fvar + 10);
+        final int fvarEnd = fvar + fvarLen;
+        if (axisCount == 0 || axisSize < 20) {
+            return Collections.emptyList();
+        }
+        final ArrayList<Axis> result = new ArrayList<>(Math.min(axisCount, 16));
+        for (int i = 0; i < axisCount; i++) {
+            final long axisOffset = axesOffset + (long) i * axisSize;
+            if (axisOffset < fvar || axisOffset + 20 > fvarEnd) {
+                break;
+            }
+            final int axis = (int) axisOffset;
+            final int tag = int32(fvarData, axis);
+            if (!isValidAxisTag(tag)) {
+                continue;
+            }
+            final float min = int32(fvarData, axis + 4) / 65536f;
+            final float def = int32(fvarData, axis + 8) / 65536f;
+            final float max = int32(fvarData, axis + 12) / 65536f;
+            final int flags = uint16(fvarData, axis + 16);
+            final int nameId = uint16(fvarData, axis + 18);
+            if (max <= min) {
+                continue;
+            }
+            final String tagStr = tagString(tag);
+            boolean duplicate = false;
+            for (int j = 0; j < result.size(); j++) {
+                if (tagStr.equals(result.get(j).tag)) {
+                    duplicate = true;
+                    break;
+                }
+            }
+            if (duplicate) {
+                continue;
+            }
+            final String axisName = nameData != null && nameTable >= 0 && nameLen >= 6
+                    ? readName(nameData, nameTable, nameLen, nameId)
+                    : null;
+            result.add(new Axis(tagStr, axisName, min, def, max, (flags & 1) != 0));
+        }
+        return result.isEmpty() ? Collections.emptyList() : Collections.unmodifiableList(result);
+    }
+
+    private static boolean isValidAxisTag(int tag) {
+        for (int shift = 24; shift >= 0; shift -= 8) {
+            final int b = (tag >>> shift) & 0xFF;
+            if (b < 0x20 || b > 0x7E || b == '\'' || b == ',') {
+                return false;
+            }
+            if (shift == 24 && b == 0x20) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static String tagString(int tag) {
+        return new String(new char[]{
+                (char) (tag >>> 24 & 0xFF),
+                (char) (tag >>> 16 & 0xFF),
+                (char) (tag >>> 8 & 0xFF),
+                (char) (tag & 0xFF)
+        });
+    }
+
+    private static String readName(byte[] bytes, int table, int tableLen, int nameId) {
+        if (table < 0 || tableLen < 6) {
+            return null;
+        }
+        final int end = table + tableLen;
+        final int count = uint16(bytes, table + 2);
+        final int strings = table + uint16(bytes, table + 4);
         String best = null;
         int bestScore = 0;
         for (int i = 0; i < count; i++) {
@@ -375,15 +540,15 @@ public final class FontFile {
             if (record + 12 > end) {
                 break;
             }
-            if (uint16(record + 6) != nameId) {
+            if (uint16(bytes, record + 6) != nameId) {
                 continue;
             }
-            final int platform = uint16(record);
-            final int encoding = uint16(record + 2);
-            final int language = uint16(record + 4);
-            final int length = uint16(record + 8);
-            final int offset = strings + uint16(record + 10);
-            if (length == 0 || offset + length > end) {
+            final int platform = uint16(bytes, record);
+            final int encoding = uint16(bytes, record + 2);
+            final int language = uint16(bytes, record + 4);
+            final int length = uint16(bytes, record + 8);
+            final int offset = strings + uint16(bytes, record + 10);
+            if (length == 0 || offset < strings || offset + length > end) {
                 continue;
             }
             final Charset charset;
@@ -401,7 +566,7 @@ public final class FontFile {
                 continue;
             }
             if (score > bestScore) {
-                final String value = new String(data, offset, length, charset).trim();
+                final String value = new String(bytes, offset, length, charset).trim();
                 if (!value.isEmpty()) {
                     best = value;
                     bestScore = score;
@@ -412,11 +577,19 @@ public final class FontFile {
     }
 
     private int uint16(int offset) {
-        return (data[offset] & 0xFF) << 8 | (data[offset + 1] & 0xFF);
+        return uint16(data, offset);
     }
 
     private int int32(int offset) {
-        return (data[offset] & 0xFF) << 24 | (data[offset + 1] & 0xFF) << 16 | (data[offset + 2] & 0xFF) << 8 | (data[offset + 3] & 0xFF);
+        return int32(data, offset);
+    }
+
+    private static int uint16(byte[] bytes, int offset) {
+        return (bytes[offset] & 0xFF) << 8 | (bytes[offset + 1] & 0xFF);
+    }
+
+    private static int int32(byte[] bytes, int offset) {
+        return (bytes[offset] & 0xFF) << 24 | (bytes[offset + 1] & 0xFF) << 16 | (bytes[offset + 2] & 0xFF) << 8 | (bytes[offset + 3] & 0xFF);
     }
 
     private static void putInt16(byte[] out, int offset, int value) {

@@ -98,7 +98,7 @@ class FontInstallSheet(
         subtitleView.text = if (families.size > 1) {
             families.keys.joinToString(", ")
         } else {
-            FontUi.stylesLabel(faces.any { it.font.hasWeightAxis }, faces.size)
+            FontUi.stylesLabel(faces.any { it.font.isVariable() }, faces.size)
         }
         container.addView(subtitleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 24f, 4f, 24f, 0f))
 

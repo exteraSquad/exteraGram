@@ -57,6 +57,19 @@ internal object FontUi {
     fun stylesLabel(variable: Boolean, count: Int): String =
         if (variable) getString(R.string.FontVariable) else LocaleController.formatPluralString("FontStyles", count)
 
+    fun axisTitle(axis: FontFile.Axis): String = when (axis.tag) {
+        FontFile.AXIS_WEIGHT -> getString(R.string.FontAxisWeight)
+        FontFile.AXIS_SLANT -> getString(R.string.FontAxisSlant)
+        "wdth" -> getString(R.string.FontAxisWidth)
+        "opsz" -> getString(R.string.FontAxisOpticalSize)
+        "GRAD" -> getString(R.string.FontAxisGrade)
+        "ROND" -> getString(R.string.FontAxisRoundness)
+        "CASL" -> getString(R.string.FontAxisCasual)
+        "MONO" -> getString(R.string.FontAxisMonospace)
+        "CRSV" -> getString(R.string.FontAxisCursive)
+        else -> axis.name?.takeIf(String::isNotBlank) ?: axis.tag
+    }
+
     fun cell(id: Int, font: CustomFont, checked: Boolean, cyrillicMatters: Boolean): UItem {
         val warning = cyrillicMatters && !CustomFonts.coversCyrillic(font)
         return FontCell.Factory.of(

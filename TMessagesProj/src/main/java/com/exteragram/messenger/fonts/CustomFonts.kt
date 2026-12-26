@@ -51,6 +51,7 @@ import java.io.InputStream
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 class FontFace(
     val file: String,
@@ -62,9 +63,11 @@ class FontFace(
     val italicAxis: Boolean,
     val minSlant: Float,
     val cyrillic: Boolean,
+    val hasOtherAxes: Boolean = false,
 ) {
     val hasWeightAxis get() = maxWeight > minWeight
     val canSlant get() = italicAxis || minSlant < 0f
+    val isVariable get() = hasWeightAxis || canSlant || hasOtherAxes
 }
 
 class CustomFont(
@@ -72,12 +75,25 @@ class CustomFont(
     val name: String,
     val faces: List<FontFace>,
     val fallbacks: List<String> = emptyList(),
+    val variations: Map<FontRole, Map<String, Float>> = emptyMap(),
 ) {
-    val isVariable get() = faces.any { it.hasWeightAxis }
+    val isVariable get() = faces.any { it.isVariable }
     val cyrillic get() = faces.filter { !it.italic }.ifEmpty { faces }.all { it.cyrillic }
 }
 
-enum class FontRole { REGULAR, BOLD, ITALIC, BOLD_ITALIC }
+enum class FontRole(val key: String) {
+    REGULAR("regular"),
+    BOLD("bold"),
+    ITALIC("italic"),
+    BOLD_ITALIC("bold_italic");
+
+    val isBold get() = this == BOLD || this == BOLD_ITALIC
+    val isItalic get() = this == ITALIC || this == BOLD_ITALIC
+
+    companion object {
+        fun fromKey(key: String): FontRole? = entries.firstOrNull { it.key == key }
+    }
+}
 
 class FontMeta(val family: String, val weight: Int, val italic: Boolean)
 
@@ -91,6 +107,7 @@ object CustomFonts {
     private const val CYRILLIC_SAMPLE = "АБВЖЩЫЯабвжщыя"
     private const val BOLD_WEIGHT = 700
     private const val MEDIUM_WEIGHT = 500
+    internal const val AXIS_EPSILON = 0.005f
 
     private const val FADE_DURATION = 220L
 
@@ -110,6 +127,7 @@ object CustomFonts {
     @Volatile
     private var cached: List<CustomFont>? = null
     private val previews = HashMap<String, Typeface?>()
+    private val axesCache = HashMap<String, List<FontFile.Axis>>()
 
     private val root: File
         get() = File(ApplicationLoader.applicationContext.filesDir, "fonts")
@@ -117,6 +135,10 @@ object CustomFonts {
     @JvmStatic
     val supportsFallbacks: Boolean
         get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+
+    @JvmStatic
+    val supportsVariations: Boolean
+        get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
 
     @JvmStatic
     fun list(): List<CustomFont> {
@@ -158,12 +180,155 @@ object CustomFonts {
         list().filter { it.id != font.id && it.id !in font.fallbacks }
 
     fun setFallbacks(font: CustomFont, ids: List<String>): CustomFont {
-        val updated = CustomFont(font.id, font.name, font.faces, ids.distinct().filter { it != font.id })
+        val updated = CustomFont(font.id, font.name, font.faces, ids.distinct().filter { it != font.id }, font.variations)
         synchronized(this) {
             write(File(root, font.id), updated)
-            invalidate()
+            invalidate(clearAxes = false)
         }
         return updated
+    }
+
+    fun setVariations(font: CustomFont, variations: Map<FontRole, Map<String, Float>>): CustomFont {
+        val cleaned = LinkedHashMap<FontRole, Map<String, Float>>()
+        for (role in FontRole.entries) {
+            val raw = variations[role] ?: continue
+            val face = faceForRole(font, role) ?: continue
+            val fileAxes = axes(font, face).associateBy { it.tag }
+            val roleMap = LinkedHashMap<String, Float>()
+            for ((tag, value) in raw) {
+                val axis = fileAxes[tag] ?: continue
+                if (axis.hidden || tag == FontFile.AXIS_ITALIC) continue
+                if (tag == FontFile.AXIS_SLANT && !supportsSlantEdit(face, role)) continue
+                val clamped = value.coerceIn(axis.min, axis.max)
+                val defaultVal = defaultAxisValue(font, face, role, axis)
+                if (abs(clamped - defaultVal) >= AXIS_EPSILON) {
+                    roleMap[tag] = clamped
+                }
+            }
+            if (roleMap.isNotEmpty()) cleaned[role] = roleMap
+        }
+        val updated = CustomFont(font.id, font.name, font.faces, font.fallbacks, cleaned)
+        synchronized(this) {
+            try {
+                write(File(root, font.id), updated)
+            } catch (e: Exception) {
+                FileLog.e(e)
+                return font
+            }
+            invalidate(clearAxes = false)
+        }
+        return updated
+    }
+
+    fun axes(font: CustomFont, face: FontFace): List<FontFile.Axis> {
+        val key = "${font.id}/${face.file}"
+        synchronized(axesCache) {
+            axesCache[key]?.let { return it }
+        }
+        val loaded = FontFile.readAxes(File(File(root, font.id), face.file))
+        synchronized(axesCache) {
+            axesCache[key] = loaded
+        }
+        return loaded
+    }
+
+    fun visibleAxes(font: CustomFont, face: FontFace): List<FontFile.Axis> =
+        axes(font, face).filter { !it.hidden && it.tag != FontFile.AXIS_ITALIC }
+
+    fun supportsSlantEdit(face: FontFace, role: FontRole): Boolean =
+        role.isItalic && !face.italic && !face.italicAxis && face.minSlant < 0f
+
+    fun editableAxes(font: CustomFont, face: FontFace, role: FontRole): List<FontFile.Axis> {
+        if (!supportsVariations) return emptyList()
+        return visibleAxes(font, face).filter { axis ->
+            axis.tag != FontFile.AXIS_SLANT || supportsSlantEdit(face, role)
+        }
+    }
+
+    fun canEditVariations(font: CustomFont, face: FontFace): Boolean =
+        supportsVariations && visibleAxes(font, face).isNotEmpty()
+
+    fun resolvedWeight(font: CustomFont, role: FontRole): Int? {
+        val (weight, italic) = roleParams(role)
+        return resolve(font, weight, italic)?.weight
+    }
+
+    fun editableRoles(font: CustomFont): List<FontRole> {
+        if (!supportsVariations) return emptyList()
+        return FontRole.entries.filter { role ->
+            val face = faceForRole(font, role) ?: return@filter false
+            editableAxes(font, face, role).isNotEmpty()
+        }
+    }
+
+    fun faceForRole(font: CustomFont, role: FontRole): FontFace? {
+        val (weight, italic) = roleParams(role)
+        return resolve(font, weight, italic)?.face
+    }
+
+    fun defaultAxisValue(font: CustomFont, face: FontFace, role: FontRole, axis: FontFile.Axis): Float = when (axis.tag) {
+        FontFile.AXIS_WEIGHT -> defaultRoleWeight(face, role).toFloat().coerceIn(axis.min, axis.max)
+        FontFile.AXIS_SLANT -> if (supportsSlantEdit(face, role)) face.minSlant.coerceIn(axis.min, axis.max) else 0f.coerceIn(axis.min, axis.max)
+        else -> axis.def.coerceIn(axis.min, axis.max)
+    }
+
+    fun effectiveAxisValue(
+        font: CustomFont,
+        face: FontFace,
+        role: FontRole,
+        axis: FontFile.Axis,
+        overrides: Map<String, Float>? = font.variations[role],
+    ): Float = (overrides?.get(axis.tag) ?: defaultAxisValue(font, face, role, axis)).coerceIn(axis.min, axis.max)
+
+    fun previewVariationSettings(
+        font: CustomFont,
+        face: FontFace,
+        role: FontRole,
+        overrides: Map<String, Float>? = font.variations[role],
+    ): String? {
+        if (!supportsVariations) return null
+        val fileAxes = axes(font, face)
+        if (fileAxes.isEmpty()) return null
+        val settings = ArrayList<String>(fileAxes.size)
+        for (axis in fileAxes) {
+            if (axis.hidden) continue
+            val value = when (axis.tag) {
+                FontFile.AXIS_ITALIC -> if (role.isItalic && !face.italic) 1f else 0f
+                else -> effectiveAxisValue(font, face, role, axis, overrides)
+            }
+            settings.add("'${axis.tag}' ${formatAxisValue(value.coerceIn(axis.min, axis.max))}")
+        }
+        return settings.joinToString(", ").ifEmpty { null }
+    }
+
+    internal fun faceFile(font: CustomFont, face: FontFace): File = File(File(root, font.id), face.file)
+
+    internal fun formatAxisValue(value: Float): String {
+        val rounded = value.roundToInt()
+        if (abs(value - rounded) < AXIS_EPSILON) return (if (rounded == 0) 0 else rounded).toString()
+        val formatted = String.format(Locale.US, "%.2f", value).trimEnd('0').trimEnd('.')
+        return if (formatted == "-0") "0" else formatted
+    }
+
+    private fun defaultRoleWeight(face: FontFace, role: FontRole): Int {
+        val regular = 400.coerceIn(face.minWeight, face.maxWeight)
+        if (!role.isBold) return regular
+        val medium = MEDIUM_WEIGHT.coerceIn(face.minWeight, face.maxWeight)
+        return if (medium > regular) medium else (regular + MEDIUM_WEIGHT - 400).coerceIn(face.minWeight, face.maxWeight)
+    }
+
+    private fun roleParams(role: FontRole): Pair<Int, Boolean> = when (role) {
+        FontRole.REGULAR -> 400 to false
+        FontRole.BOLD -> MEDIUM_WEIGHT to false
+        FontRole.ITALIC -> 400 to true
+        FontRole.BOLD_ITALIC -> MEDIUM_WEIGHT to true
+    }
+
+    private fun roleFor(weight: Int, italic: Boolean): FontRole = when {
+        weight >= MEDIUM_WEIGHT && italic -> FontRole.BOLD_ITALIC
+        weight >= MEDIUM_WEIGHT -> FontRole.BOLD
+        italic -> FontRole.ITALIC
+        else -> FontRole.REGULAR
     }
 
     @JvmStatic
@@ -178,6 +343,11 @@ object CustomFonts {
 
     fun faceTypeface(font: CustomFont, face: FontFace): Typeface? = cachedTypeface("${font.id}/${face.file}") {
         loadFile(File(File(root, font.id), face.file))
+    }
+
+    fun roleTypeface(font: CustomFont, role: FontRole): Typeface? = cachedTypeface("${font.id}/role/${role.key}") {
+        val (weight, italic) = roleParams(role)
+        build(font, weight, italic)
     }
 
     fun sampleTypeface(font: FontFile): Typeface? {
@@ -222,9 +392,12 @@ object CustomFonts {
         Typeface.createFromFile(file)
     }
 
-    private fun invalidate() {
+    private fun invalidate(clearAxes: Boolean = true) {
         cached = null
         synchronized(previews) { previews.clear() }
+        if (clearAxes) {
+            synchronized(axesCache) { axesCache.clear() }
+        }
     }
 
     @JvmStatic
@@ -310,21 +483,38 @@ object CustomFonts {
     private fun spec(font: CustomFont, weight: Int, italic: Boolean): FaceSpec? {
         val resolved = resolve(font, weight, italic) ?: return null
         val face = resolved.face
-        val axes = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-        val settings = ArrayList<String>(2)
-        if (axes && face.hasWeightAxis) settings.add("'wght' ${resolved.weight}")
-        if (axes && italic && !face.italic) {
+        val role = roleFor(weight, italic)
+        val overrides = font.variations[role]
+        val axesSupported = supportsVariations
+        val settings = ArrayList<String>(4)
+        if (axesSupported && face.hasWeightAxis) settings.add("'wght' ${resolved.weight}")
+        var slanted = face.italic
+        if (axesSupported && italic && !face.italic) {
             if (face.italicAxis) {
                 settings.add("'ital' 1")
+                slanted = true
             } else if (face.minSlant < 0f) {
-                settings.add("'slnt' ${face.minSlant}")
+                val slantAxis = axes(font, face).firstOrNull { it.tag == FontFile.AXIS_SLANT }
+                val rawSlant = overrides?.get(FontFile.AXIS_SLANT) ?: face.minSlant
+                val slantVal = if (slantAxis != null) rawSlant.coerceIn(slantAxis.min, slantAxis.max) else rawSlant
+                settings.add("'slnt' ${formatAxisValue(slantVal)}")
+                slanted = true
+            }
+        }
+        if (axesSupported && !overrides.isNullOrEmpty()) {
+            for (axis in axes(font, face)) {
+                if (axis.hidden || axis.tag == FontFile.AXIS_WEIGHT || axis.tag == FontFile.AXIS_ITALIC || axis.tag == FontFile.AXIS_SLANT) {
+                    continue
+                }
+                val value = overrides[axis.tag] ?: continue
+                settings.add("'${axis.tag}' ${formatAxisValue(value.coerceIn(axis.min, axis.max))}")
             }
         }
         return FaceSpec(
             file = File(File(root, font.id), face.file),
             settings = settings.joinToString(", ").ifEmpty { null },
             weight = resolved.weight,
-            slanted = face.italic || italic && face.canSlant && axes,
+            slanted = slanted,
             distinct = resolved.distinct,
         )
     }
@@ -332,9 +522,22 @@ object CustomFonts {
     private fun resolve(font: CustomFont, weight: Int, italic: Boolean): Resolved? {
         val pool = pool(font, italic)
         val regular = pick(pool, 400) ?: return null
-        val regularWeight = rendered(regular, 400)
+        val regularRole = if (italic) FontRole.ITALIC else FontRole.REGULAR
+        val regularOverride = if (hasUsableWeightAxis(regular)) font.variations[regularRole]?.get(FontFile.AXIS_WEIGHT)?.roundToInt() else null
+        val regularWeight = rendered(regular, regularOverride ?: 400)
         if (weight < MEDIUM_WEIGHT) return Resolved(regular, regularWeight, true)
         val face = pick(pool, weight) ?: return null
+        val boldRole = roleFor(weight, italic)
+        val boldOverride = if (hasUsableWeightAxis(face)) font.variations[boldRole]?.get(FontFile.AXIS_WEIGHT)?.roundToInt() else null
+        if (boldOverride != null) {
+            val target = if (weight > MEDIUM_WEIGHT) {
+                val shifted = if (boldOverride < MEDIUM_WEIGHT) weight + (boldOverride - MEDIUM_WEIGHT) else maxOf(weight, boldOverride)
+                shifted.coerceIn(maxOf(face.minWeight, boldOverride), face.maxWeight)
+            } else {
+                boldOverride.coerceIn(face.minWeight, face.maxWeight)
+            }
+            return Resolved(face, target, true)
+        }
         val faceWeight = rendered(face, weight)
         if (faceWeight > regularWeight) return Resolved(face, faceWeight, true)
         val target = regularWeight + weight - 400
@@ -450,6 +653,7 @@ object CustomFonts {
                             italicAxis = file.hasItalicAxis,
                             minSlant = if (file.hasSlantAxis) file.minSlant else 0f,
                             cyrillic = file.supports(CYRILLIC_SAMPLE),
+                            hasOtherAxes = file.hasOtherAxes(),
                         )
                     )
                 }
@@ -457,7 +661,7 @@ object CustomFonts {
                     if (previous == null) dir.deleteRecursively()
                     continue
                 }
-                val font = CustomFont(id, previous?.name ?: name, sorted(faces), previous?.fallbacks ?: emptyList())
+                val font = CustomFont(id, previous?.name ?: name, sorted(faces), previous?.fallbacks ?: emptyList(), previous?.variations ?: emptyMap())
                 try {
                     write(dir, font)
                 } catch (e: Exception) {
@@ -511,7 +715,7 @@ object CustomFonts {
             delete(font)
             return null
         }
-        val updated = CustomFont(font.id, font.name, faces, font.fallbacks)
+        val updated = CustomFont(font.id, font.name, faces, font.fallbacks, if (faces.any { it.isVariable }) font.variations else emptyMap())
         synchronized(this) {
             val dir = File(root, font.id)
             try {
@@ -673,6 +877,7 @@ object CustomFonts {
                         italicAxis = face.getBoolean("italicAxis"),
                         minSlant = face.getDouble("minSlant").toFloat(),
                         cyrillic = face.optBoolean("cyrillic", cyrillic),
+                        hasOtherAxes = face.optBoolean("hasOtherAxes", false),
                     )
                 )
             }
@@ -680,7 +885,24 @@ object CustomFonts {
             json.optJSONArray("fallbacks")?.let { ids ->
                 for (i in 0 until ids.length()) fallbacks.add(ids.getString(i))
             }
-            if (faces.isEmpty()) null else CustomFont(dir.name, json.getString("name"), sorted(faces), fallbacks)
+            val variations = LinkedHashMap<FontRole, Map<String, Float>>()
+            json.optJSONObject("variations")?.let { varsJson ->
+                val keys = varsJson.keys()
+                while (keys.hasNext()) {
+                    val roleKey = keys.next()
+                    val role = FontRole.fromKey(roleKey) ?: continue
+                    val axesJson = varsJson.optJSONObject(roleKey) ?: continue
+                    val roleMap = LinkedHashMap<String, Float>()
+                    val axisKeys = axesJson.keys()
+                    while (axisKeys.hasNext()) {
+                        val tag = axisKeys.next()
+                        val value = axesJson.optDouble(tag, Double.NaN)
+                        if (!value.isNaN() && !value.isInfinite()) roleMap[tag] = value.toFloat()
+                    }
+                    if (roleMap.isNotEmpty()) variations[role] = roleMap
+                }
+            }
+            if (faces.isEmpty()) null else CustomFont(dir.name, json.getString("name"), sorted(faces), fallbacks, variations)
         } catch (_: FileNotFoundException) {
             null
         } catch (e: Exception) {
@@ -703,12 +925,24 @@ object CustomFonts {
                     .put("maxWeight", face.maxWeight)
                     .put("italicAxis", face.italicAxis)
                     .put("minSlant", face.minSlant.toDouble())
+                    .put("hasOtherAxes", face.hasOtherAxes)
             )
         }
-        val payload = JSONObject()
+        val rootJson = JSONObject()
             .put("name", font.name)
             .put("faces", faces)
             .put("fallbacks", JSONArray(font.fallbacks))
+        if (font.variations.isNotEmpty()) {
+            val varsJson = JSONObject()
+            for ((role, roleAxes) in font.variations) {
+                if (roleAxes.isEmpty()) continue
+                val axesJson = JSONObject()
+                for ((tag, value) in roleAxes) axesJson.put(tag, value.toDouble())
+                varsJson.put(role.key, axesJson)
+            }
+            if (varsJson.length() > 0) rootJson.put("variations", varsJson)
+        }
+        val payload = rootJson
             .toString()
             .toByteArray(Charsets.UTF_8)
         val atomicFile = AtomicFile(File(dir, META_FILE))

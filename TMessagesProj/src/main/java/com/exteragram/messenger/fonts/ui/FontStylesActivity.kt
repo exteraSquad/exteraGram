@@ -21,9 +21,11 @@ import android.view.View
 import com.exteragram.messenger.fonts.CustomFont
 import com.exteragram.messenger.fonts.CustomFonts
 import com.exteragram.messenger.fonts.FontFace
+import com.exteragram.messenger.fonts.FontFile
 import com.exteragram.messenger.fonts.FontRole
 import com.exteragram.messenger.preferences.BasePreferencesActivity
 import org.telegram.messenger.AndroidUtilities
+import org.telegram.messenger.LocaleController
 import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.R
 import org.telegram.ui.Components.BulletinFactory
@@ -32,6 +34,7 @@ import org.telegram.ui.Components.UItem
 import org.telegram.ui.Components.UniversalAdapter
 import java.util.ArrayList
 import java.util.Locale
+import kotlin.math.abs
 
 class FontStylesActivity(private val fontId: String) : BasePreferencesActivity() {
 
@@ -49,25 +52,50 @@ class FontStylesActivity(private val fontId: String) : BasePreferencesActivity()
         return view
     }
 
+    private class EditableRole(val face: FontFace, val role: FontRole, val editable: Boolean)
+
     override fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
         val font = font ?: return
+        var hasEditable = false
         items.add(UItem.asHeader(getString(R.string.FontStyles)))
         for (face in font.faces) {
-            items.add(
-                FontCell.Factory.of(
-                    FACE_ID_FLAG or (face.file.hashCode() and FACE_ID_MASK),
-                    FontCell.Data(
-                        title = face.style,
-                        subtitle = rolesLabel(CustomFonts.roles(font, face)),
-                        sample = CustomFonts.faceTypeface(font, face),
-                        radio = false,
-                    ),
-                    tag = face,
+            val roles = CustomFonts.roles(font, face)
+            if (CustomFonts.canEditVariations(font, face) && roles.any { CustomFonts.editableAxes(font, face, it).isNotEmpty() }) {
+                hasEditable = true
+                for (role in roles) {
+                    val editable = CustomFonts.editableAxes(font, face, role).isNotEmpty()
+                    val roleTypeface = CustomFonts.roleTypeface(font, role)
+                    items.add(
+                        FontCell.Factory.of(
+                            ROLE_ID_FLAG or (((face.file.hashCode() and 0x03ffffff) xor (role.ordinal shl 26))),
+                            FontCell.Data(
+                                title = roleTitle(role),
+                                subtitle = roleSummary(font, face, role),
+                                sample = roleTypeface,
+                                titleTypeface = roleTypeface,
+                                radio = false,
+                            ),
+                            tag = EditableRole(face, role, editable),
+                        )
+                    )
+                }
+            } else {
+                items.add(
+                    FontCell.Factory.of(
+                        FACE_ID_FLAG or (face.file.hashCode() and FACE_ID_MASK),
+                        FontCell.Data(
+                            title = face.style,
+                            subtitle = rolesLabel(roles),
+                            sample = CustomFonts.faceTypeface(font, face),
+                            radio = false,
+                        ),
+                        tag = face,
+                    )
                 )
-            )
+            }
         }
         items.add(FontUi.addButton(this, ID_ADD, getString(R.string.FontAddStyle)))
-        items.add(UItem.asShadow(getString(R.string.FontStylesInfo)))
+        items.add(UItem.asShadow(getString(if (hasEditable) R.string.FontStylesVariableInfo else R.string.FontStylesInfo)))
         if (CustomFonts.supportsFallbacks) {
             items.add(UItem.asHeader(getString(R.string.FontFallbacks)))
             adapter.reorderSectionStart()
@@ -102,16 +130,29 @@ class FontStylesActivity(private val fontId: String) : BasePreferencesActivity()
             ID_SHARE -> font?.let { FontUi.share(this, it) }
             ID_DELETE -> font?.let { FontsActivity.confirmDelete(this, it, ::finishFragment) }
             else -> when (val tag = item.`object`) {
+                is EditableRole -> {
+                    if (tag.editable) {
+                        presentFragment(FontVariationsActivity(fontId, tag.role))
+                    } else {
+                        showFaceOptions(tag.face, view)
+                    }
+                }
                 is FontFace -> showFaceOptions(tag, view)
                 is CustomFont -> showFallbackOptions(tag, view)
             }
         }
     }
 
-    override fun onLongClick(item: UItem, view: View, position: Int, x: Float, y: Float): Boolean {
-        val face = item.`object` as? FontFace ?: return false
-        showFaceOptions(face, view)
-        return true
+    override fun onLongClick(item: UItem, view: View, position: Int, x: Float, y: Float): Boolean = when (val tag = item.`object`) {
+        is EditableRole -> {
+            showFaceOptions(tag.face, view, if (tag.editable) tag.role else null)
+            true
+        }
+        is FontFace -> {
+            showFaceOptions(tag, view)
+            true
+        }
+        else -> false
     }
 
     override fun onActivityResultFragment(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -130,8 +171,11 @@ class FontStylesActivity(private val fontId: String) : BasePreferencesActivity()
         }
     }
 
-    private fun showFaceOptions(face: FontFace, view: View) {
+    private fun showFaceOptions(face: FontFace, view: View, editRole: FontRole? = null) {
         ItemOptions.makeOptions(this, view).apply {
+            if (editRole != null) {
+                add(R.drawable.msg_customize, getString(R.string.FontCustomize)) { presentFragment(FontVariationsActivity(fontId, editRole)) }
+            }
             add(R.drawable.msg_share, getString(R.string.ShareFile)) { font?.let { FontUi.share(this@FontStylesActivity, it, listOf(face)) } }
             add(R.drawable.msg_delete, getString(R.string.Delete), true) { removeFace(face) }
             setScrimViewBackground(listView.getClipBackground(view))
@@ -204,19 +248,50 @@ class FontStylesActivity(private val fontId: String) : BasePreferencesActivity()
         }
     }
 
+    private fun roleTitle(role: FontRole): String = getString(
+        when (role) {
+            FontRole.REGULAR -> R.string.FontRoleRegular
+            FontRole.BOLD -> R.string.FontRoleBold
+            FontRole.ITALIC -> R.string.FontRoleItalic
+            FontRole.BOLD_ITALIC -> R.string.FontRoleBoldItalic
+        }
+    )
+
+    private fun roleSummary(font: CustomFont, face: FontFace, role: FontRole): String {
+        val parts = ArrayList<String>(4)
+        if (face.hasWeightAxis) {
+            val weight = CustomFonts.resolvedWeight(font, role) ?: face.weight
+            parts.add(LocaleController.formatString(R.string.FontAxisWeightShort, weight))
+        }
+        val axes = CustomFonts.editableAxes(font, face, role)
+        if (CustomFonts.supportsSlantEdit(face, role)) {
+            val slantAxis = axes.firstOrNull { it.tag == FontFile.AXIS_SLANT }
+            if (slantAxis != null) {
+                val slant = CustomFonts.effectiveAxisValue(font, face, role, slantAxis)
+                if (abs(slant) >= CustomFonts.AXIS_EPSILON) {
+                    parts.add("${CustomFonts.formatAxisValue(slant)}°")
+                }
+            }
+        }
+        val overrides = font.variations[role]
+        if (!overrides.isNullOrEmpty()) {
+            var extraCount = 0
+            for (axis in axes) {
+                if (axis.tag == FontFile.AXIS_WEIGHT || axis.tag == FontFile.AXIS_SLANT) continue
+                val value = overrides[axis.tag] ?: continue
+                if (extraCount < 2) {
+                    parts.add("${FontUi.axisTitle(axis)} ${CustomFonts.formatAxisValue(value)}")
+                    extraCount++
+                }
+            }
+        }
+        return if (parts.isEmpty()) getString(R.string.FontVariable) else parts.joinToString(", ")
+    }
+
     private fun rolesLabel(roles: List<FontRole>): String {
         if (roles.isEmpty()) return getString(R.string.FontRoleUnused)
         if (roles.size == FontRole.entries.size) return getString(R.string.FontRoleAll)
-        val names = roles.map {
-            getString(
-                when (it) {
-                    FontRole.REGULAR -> R.string.FontRoleRegular
-                    FontRole.BOLD -> R.string.FontRoleBold
-                    FontRole.ITALIC -> R.string.FontRoleItalic
-                    FontRole.BOLD_ITALIC -> R.string.FontRoleBoldItalic
-                }
-            )
-        }
+        val names = roles.map(::roleTitle)
         return names.first() + names.drop(1).joinToString("") { ", " + it.lowercase(Locale.getDefault()) }
     }
 
@@ -226,6 +301,7 @@ class FontStylesActivity(private val fontId: String) : BasePreferencesActivity()
         const val ID_DELETE = 2
         const val ID_SHARE = 3
         const val ID_ADD_FALLBACK = 4
+        const val ROLE_ID_FLAG = 0x10000000
         const val FALLBACK_ID_FLAG = 0x20000000
         const val FALLBACK_ID_MASK = 0x1fffffff
         const val FACE_ID_FLAG = 0x40000000
