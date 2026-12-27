@@ -58,15 +58,21 @@ class TraceSite(val id: String, spec: String) : Interceptor, AutoCloseable {
         val event = JSONObject()
         var record = true
         var last = false
+        var counted = false
         try {
             val target = chain.target
             val args = chain.args
             var previous: Any? = null
+            var readError: Throwable? = null
             if (kind == "write" && target is HookTarget.FieldAccess) {
                 val field = target.field
                 field.isAccessible = true
-                previous = field.get(if (Modifier.isStatic(field.modifiers)) null else chain.thisObject)
-                if (changedOnly && same(previous, args.firstOrNull())) {
+                try {
+                    previous = field.get(if (Modifier.isStatic(field.modifiers)) null else chain.thisObject)
+                } catch (t: Throwable) {
+                    readError = t
+                }
+                if (readError == null && changedOnly && same(previous, args.firstOrNull())) {
                     skipped.incrementAndGet()
                     record = false
                 }
@@ -76,6 +82,7 @@ class TraceSite(val id: String, spec: String) : Interceptor, AutoCloseable {
                 if (hit > limit) {
                     record = false
                 } else {
+                    counted = true
                     last = hit == limit
                     event.put("hook", id)
                     event.put("hit", hit)
@@ -97,7 +104,11 @@ class TraceSite(val id: String, spec: String) : Interceptor, AutoCloseable {
                     chain.caller?.let { event.put("caller", ValueDescriber.describe(it, 0)) }
                     chain.thisObject?.let { event.put("this", ValueDescriber.describe(it, 0)) }
                     if (kind == "write") {
-                        event.put("from", ValueDescriber.describe(previous, depth))
+                        if (readError == null) {
+                            event.put("from", ValueDescriber.describe(previous, depth))
+                        } else {
+                            event.put("error", readError.toString())
+                        }
                         event.put("to", ValueDescriber.describe(args.firstOrNull(), depth))
                     } else if (kind == "call") {
                         val described = JSONArray()
@@ -110,7 +121,22 @@ class TraceSite(val id: String, spec: String) : Interceptor, AutoCloseable {
                 }
             }
         } catch (t: Throwable) {
-            event.put("error", t.toString())
+            if (!counted) {
+                val hit = hits.incrementAndGet()
+                if (hit > limit) {
+                    record = false
+                } else {
+                    last = hit == limit
+                    event.put("hook", id)
+                    event.put("hit", hit)
+                    event.put("site", kind)
+                    event.put("thread", Thread.currentThread().name)
+                    event.put("time", System.currentTimeMillis())
+                }
+            }
+            if (record) {
+                event.put("error", t.toString())
+            }
         }
         if (!record) {
             return chain.proceed()
@@ -120,7 +146,11 @@ class TraceSite(val id: String, spec: String) : Interceptor, AutoCloseable {
         try {
             val result = chain.proceed()
             if (kind != "write") {
-                event.put("result", ValueDescriber.describe(result, depth))
+                try {
+                    event.put("result", ValueDescriber.describe(result, depth))
+                } catch (t: Throwable) {
+                    event.put("error", t.toString())
+                }
             }
             return result
         } catch (t: Throwable) {

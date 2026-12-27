@@ -1124,15 +1124,29 @@ class PluginsController private constructor() : PluginsHooks {
     }
 
     private fun addHook(pluginId: String?, newHook: HookRecord?, logMessage: String) {
-        if (pluginId.isNullOrEmpty() || newHook == null) {
+        if (newHook == null) {
             return
         }
-        if (stopping || !pluginsEngine) {
+        if (pluginId.isNullOrEmpty() || stopping || !pluginsEngine) {
             newHook.cleanup()
             return
         }
-        val pluginHooks = hooks.computeIfAbsent(pluginId) { CopyOnWriteArraySet() }
-        if (pluginHooks.add(newHook)) {
+        var added = false
+        var rejected = false
+        hooks.compute(pluginId) { _, existing ->
+            if (stopping || !pluginsEngine) {
+                rejected = true
+                return@compute existing
+            }
+            val pluginHooks = existing ?: CopyOnWriteArraySet()
+            added = pluginHooks.add(newHook)
+            pluginHooks
+        }
+        if (rejected) {
+            newHook.cleanup()
+            return
+        }
+        if (added) {
             FileLog.d(logMessage)
             interestedPluginsCache.clear()
             hooksCacheDirty = true
@@ -1151,31 +1165,25 @@ class PluginsController private constructor() : PluginsHooks {
         if (pluginId.isNullOrEmpty()) {
             return
         }
-        val pluginHooks = hooks[pluginId]
-        if (!pluginHooks.isNullOrEmpty()) {
-            val toKeep = ArrayList<HookRecord>()
-            val toRemove = ArrayList<HookRecord>()
+        val toRemove = ArrayList<HookRecord>()
+        hooks.computeIfPresent(pluginId) { _, pluginHooks ->
             for (record in pluginHooks) {
                 if (filter(record)) {
                     toRemove.add(record)
-                } else {
-                    toKeep.add(record)
                 }
             }
-
             if (toRemove.isNotEmpty()) {
-                toRemove.forEach(HookRecord::cleanup)
-
-                if (toKeep.isEmpty()) {
-                    hooks.remove(pluginId)
-                } else {
-                    hooks[pluginId] = CopyOnWriteArraySet(toKeep)
-                }
-
-                FileLog.d(logMessage)
-                interestedPluginsCache.clear()
-                hooksCacheDirty = true
+                pluginHooks.removeAll(toRemove)
             }
+            if (pluginHooks.isEmpty()) null else pluginHooks
+        }
+        if (toRemove.isNotEmpty()) {
+            toRemove.forEach { record ->
+                runCatching { record.cleanup() }.onFailure { FileLog.e(it) }
+            }
+            FileLog.d(logMessage)
+            interestedPluginsCache.clear()
+            hooksCacheDirty = true
         }
     }
 
