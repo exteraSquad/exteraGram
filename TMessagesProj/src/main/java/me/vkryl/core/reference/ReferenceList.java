@@ -149,7 +149,7 @@ public final class ReferenceList<T> implements Iterable<T>, ReferenceCreator<T> 
     synchronized (items) {
       int i = indexOf(itemToAdd);
       if (i != -1) {
-        return false;
+        return isLocked && ReferenceUtils.removeReference(itemsToRemove, itemToAdd);
       }
       if (isLocked) {
         boolean isAdded = ReferenceUtils.addReference(this, itemsToAdd, itemToAdd);
@@ -168,7 +168,7 @@ public final class ReferenceList<T> implements Iterable<T>, ReferenceCreator<T> 
     synchronized (items) {
       int i = indexOf(itemToRemove);
       if (i == -1) {
-        return false;
+        return isLocked && ReferenceUtils.removeReference(itemsToAdd, itemToRemove);
       }
       if (isLocked) {
         Reference<T> item = items.get(i);

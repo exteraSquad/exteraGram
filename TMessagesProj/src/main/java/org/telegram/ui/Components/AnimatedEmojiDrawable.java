@@ -1254,8 +1254,10 @@ public class AnimatedEmojiDrawable extends Drawable {
                 particles.setBounds(bounds);
                 particles.process();
                 particles.draw(canvas, Theme.multAlpha(lastColor == null ? 0xFFFFFFFF : lastColor, particlesAlpha));
-                Choreographer60FpsContent.getInstance().addFrameCallback(invalidateRunnable, 15);
-            } else {
+                if (Looper.myLooper() == Looper.getMainLooper()) {
+                    Choreographer60FpsContent.getInstance().addFrameCallback(invalidateRunnable, 15);
+                }
+            } else if (Looper.myLooper() == Looper.getMainLooper()) {
                 Choreographer60FpsContent.getInstance().removeFrameCallback(invalidateRunnable);
             }
             if (drawables[1] != null && progress < 1) {

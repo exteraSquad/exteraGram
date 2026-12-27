@@ -33,7 +33,9 @@ public class ReferenceUtils {
     final int size = list.size();
     for (int i = size - 1; i >= 0; i--) {
       T oldData = list.get(i).get();
-      if (oldData == null || oldData == data) {
+      if (oldData == null) {
+        list.remove(i);
+      } else if (oldData == data) {
         list.remove(i);
         return true;
       }
@@ -132,7 +134,7 @@ public class ReferenceUtils {
 
   public static <T> void gcReferenceList (List<Reference<T>> list) {
     if (list != null) {
-      final int size = list.size() - 1;
+      final int size = list.size();
       for (int i = size - 1; i >= 0; i--) {
         T data = list.get(i).get();
         if (data == null) {
