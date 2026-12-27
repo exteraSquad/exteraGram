@@ -93,7 +93,7 @@ public class WindowInsetsStateHolder implements WindowInsetsProvider, WindowInse
 
     /** The system's insets animation of the IME runs now (see getSystemAnimatedImeBottomInset). */
     public boolean isSystemImeAnimating() {
-        return animatedInsetsProvider != null && activeAnimations > 0;
+        return hasActiveSystemImeProgress();
     }
 
     /** The IME's inset as the system's insets animation moved it last, without this holder's own animation. */
@@ -173,6 +173,7 @@ public class WindowInsetsStateHolder implements WindowInsetsProvider, WindowInse
             insetsAnimator.cancel();
 
             animatedImeInset = imeInsets.bottom;
+            hasAnimatedImeInsetProgress = false;
             keyboardVisibility.set(inputInsets.bottom > 0 ? 1 : 0);
             insetsMaxRect.set(maxInsets.left, maxInsets.top, maxInsets.right, maxInsets.bottom);
             insetsImeRect.set(inputInsets.left, inputInsets.top, inputInsets.right, inputInsets.bottom);
@@ -216,7 +217,7 @@ public class WindowInsetsStateHolder implements WindowInsetsProvider, WindowInse
             return Math.max(systemBottomInset, getAnimatedImeBottomInset());
         }
 
-        if (animatedInsetsProvider != null && activeAnimations > 0) {
+        if (hasActiveSystemImeProgress()) {
             return Math.max(animatedImeInset, insetsMaxRect.getBottom());
         }
 
@@ -229,7 +230,7 @@ public class WindowInsetsStateHolder implements WindowInsetsProvider, WindowInse
             return Math.max(systemBottomInset, Math.round(interactiveImeBottomInset));
         }
 
-        if (animatedInsetsProvider != null && activeAnimations > 0) {
+        if (hasActiveSystemImeProgress()) {
             return Math.max(animatedImeInset, Math.max(getInsets(WindowInsetsCompat.Type.ime() | WindowInsetsCompat.Type.systemBars()).bottom, inAppKeyboardHeight));
         }
 
@@ -243,7 +244,7 @@ public class WindowInsetsStateHolder implements WindowInsetsProvider, WindowInse
         }
 
         final float inputBottomInset = insetsImeRect.getBottom() * (1f - inAppKeyboardBackProgress);
-        if (animatedInsetsProvider != null && activeAnimations > 0) {
+        if (hasActiveSystemImeProgress()) {
             return Math.max(animatedImeInset, inputBottomInset);
         }
 
@@ -293,6 +294,7 @@ public class WindowInsetsStateHolder implements WindowInsetsProvider, WindowInse
         interactiveImeActive = false;
         interactiveImeBottomInset = 0f;
         cancelPendingFinish();
+        hasAnimatedImeInsetProgress = false;
         if (isSystemIme) {
             animatedImeInset = imeHeight;
             if (imeHeight == 0 && lastInsets != null) {
@@ -372,6 +374,11 @@ public class WindowInsetsStateHolder implements WindowInsetsProvider, WindowInse
     private @Nullable WindowAnimatedInsetsProvider animatedInsetsProvider;
     private @Nullable View animatedInsetsProviderTarget;
     private int animatedImeInset;
+    private boolean hasAnimatedImeInsetProgress;
+
+    private boolean hasActiveSystemImeProgress() {
+        return animatedInsetsProvider != null && activeAnimations > 0 && hasAnimatedImeInsetProgress;
+    }
 
     public void setupAnimatedInsetsProvider(WindowAnimatedInsetsProvider provider, View target) {
         cancelPendingFinish();
@@ -381,6 +388,7 @@ public class WindowInsetsStateHolder implements WindowInsetsProvider, WindowInse
         animatedInsetsProvider = provider;
         animatedInsetsProviderTarget = target;
         activeAnimations = 0;
+        hasAnimatedImeInsetProgress = false;
         if (animatedInsetsProvider != null) {
             animatedInsetsProvider.subscribeToWindowInsetsAnimation(this);
         }
@@ -396,6 +404,7 @@ public class WindowInsetsStateHolder implements WindowInsetsProvider, WindowInse
         animatedInsetsProviderTarget = null;
         activeAnimations = 0;
         animatedImeInset = 0;
+        hasAnimatedImeInsetProgress = false;
         interactiveImeActive = false;
         interactiveImeBottomInset = 0f;
         insetsAnimator.cancel();
@@ -418,6 +427,9 @@ public class WindowInsetsStateHolder implements WindowInsetsProvider, WindowInse
         }
         insets = filterInsets(insets);
         animatedImeInset = insets != null ? insets.getInsets(WindowInsetsCompat.Type.ime()).bottom : 0;
+        if (activeAnimations > 0) {
+            hasAnimatedImeInsetProgress = true;
+        }
         if (!interactiveImeActive) {
             onUpdateListener.run();
         }
@@ -430,11 +442,13 @@ public class WindowInsetsStateHolder implements WindowInsetsProvider, WindowInse
     private void finishAnimatedInsets() {
         if (activeAnimations == 0) {
             pendingFinish = false;
+            hasAnimatedImeInsetProgress = false;
             return;
         }
         if (animatedInsetsProviderTarget == null || !animatedInsetsProviderTarget.isAttachedToWindow()) {
             pendingFinish = false;
             activeAnimations = 0;
+            hasAnimatedImeInsetProgress = false;
             return;
         }
         if (settleViaTreeDispatch) {
@@ -443,9 +457,14 @@ public class WindowInsetsStateHolder implements WindowInsetsProvider, WindowInse
             onUpdateListener.run();
             ViewCompat.requestApplyInsets(animatedInsetsProviderTarget);
         } else {
+            final boolean hadProgress = hasAnimatedImeInsetProgress;
             pendingFinish = false;
             activeAnimations = 0;
-            setInsets(useLastInsetsOnAnimationEnd ? lastInsets : WindowAnimatedInsetsProvider.calculateWindowInsets(animatedInsetsProviderTarget), false);
+            hasAnimatedImeInsetProgress = false;
+            final WindowInsetsCompat finalInsets = useLastInsetsOnAnimationEnd
+                ? lastInsets
+                : WindowAnimatedInsetsProvider.calculateWindowInsets(animatedInsetsProviderTarget);
+            setInsets(finalInsets, !hadProgress && insetsAnimator.isAnimating());
         }
     }
 
@@ -453,7 +472,8 @@ public class WindowInsetsStateHolder implements WindowInsetsProvider, WindowInse
         if (!pendingFinish) {
             return false;
         }
-        if (activeAnimations > 0) {
+        final boolean hadProgress = activeAnimations > 0 && hasAnimatedImeInsetProgress;
+        if (hadProgress) {
             final float syncedImeBottom = Math.max(animatedImeInset, insetsImeRect.getBottom());
             final float syncedMaxBottom = Math.max(animatedImeInset, insetsMaxRect.getBottom());
             final float syncedKeyboardVisibility = animatedImeInset > 0 ? 1f : keyboardVisibility.get();
@@ -463,7 +483,7 @@ public class WindowInsetsStateHolder implements WindowInsetsProvider, WindowInse
             insetsMaxRect.set(insetsMaxRect.getLeft(), insetsMaxRect.getTop(), insetsMaxRect.getRight(), syncedMaxBottom);
         }
         cancelPendingFinish();
-        return true;
+        return hadProgress;
     }
 
     private void cancelPendingFinish() {
@@ -475,6 +495,7 @@ public class WindowInsetsStateHolder implements WindowInsetsProvider, WindowInse
             if (activeAnimations > 0) {
                 activeAnimations = 0;
             }
+            hasAnimatedImeInsetProgress = false;
         }
     }
 
@@ -490,10 +511,12 @@ public class WindowInsetsStateHolder implements WindowInsetsProvider, WindowInse
                 animatedImeInset = Math.round(insetsImeRect.getBottom());
                 activeAnimations = 1;
             }
+            hasAnimatedImeInsetProgress = false;
             return;
         }
         if (activeAnimations == 0) {
             animatedImeInset = Math.round(insetsImeRect.getBottom());
+            hasAnimatedImeInsetProgress = false;
         }
         activeAnimations++;
     }
@@ -512,6 +535,7 @@ public class WindowInsetsStateHolder implements WindowInsetsProvider, WindowInse
         inAppKeyboardViewHeight = 0;
         activeAnimations = 0;
         animatedImeInset = 0;
+        hasAnimatedImeInsetProgress = false;
         interactiveImeActive = false;
         interactiveImeBottomInset = 0f;
         lastInsets = null;
@@ -537,6 +561,7 @@ public class WindowInsetsStateHolder implements WindowInsetsProvider, WindowInse
             cancelPendingFinish();
             activeAnimations = 0;
             animatedImeInset = 0;
+            hasAnimatedImeInsetProgress = false;
             return;
         }
         pendingFinish = true;
