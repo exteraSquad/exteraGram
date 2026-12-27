@@ -46,6 +46,7 @@ import androidx.dynamicanimation.animation.SpringForce;
 import com.exteragram.messenger.utils.ui.AccountsUiHelper;
 import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.badges.BadgesController;
+import com.exteragram.messenger.components.SnowflakesView;
 import com.exteragram.messenger.components.supporter.SupporterBadgeEditSheet;
 import com.exteragram.messenger.utils.AppUtils;
 import com.exteragram.messenger.utils.ui.MonetUtils;
@@ -97,6 +98,8 @@ public class DrawerContainer extends FrameLayout implements NotificationCenter.N
     private static final String DRAWER_TAG = "drawer_container";
 
     private final FrameLayout drawerPanel;
+    private final SnowflakesView snowflakesView;
+    private final LinearLayout content;
     private final FrameLayout bulletinContainer;
     private final DrawerHeaderView headerView;
     private final DrawerAccountPickerView accountPickerView;
@@ -151,7 +154,16 @@ public class DrawerContainer extends FrameLayout implements NotificationCenter.N
 
         drawerWidth = calculateDrawerWidth();
 
-        drawerPanel = new FrameLayout(context);
+        drawerPanel = new FrameLayout(context) {
+            @Override
+            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                int topInset = AndroidUtilities.statusBarHeight;
+                snowflakesView.getLayoutParams().height = dp(HEADER_HEIGHT_DP) + topInset;
+                ((FrameLayout.LayoutParams) content.getLayoutParams()).topMargin = topInset;
+                ((FrameLayout.LayoutParams) bulletinContainer.getLayoutParams()).topMargin = topInset;
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+            }
+        };
         drawerPanel.setBackgroundColor(Theme.getColor(MonetUtils.dialogsBackgroundKey()));
         drawerPanel.setTranslationX(-drawerWidth);
         addView(drawerPanel, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.LEFT));
@@ -160,7 +172,11 @@ public class DrawerContainer extends FrameLayout implements NotificationCenter.N
         panelLp.width = drawerWidth;
         drawerPanel.setLayoutParams(panelLp);
 
-        var content = new LinearLayout(context);
+        snowflakesView = new SnowflakesView(context, 0);
+        snowflakesView.setColorKey(Theme.key_windowBackgroundWhiteGrayIcon);
+        drawerPanel.addView(snowflakesView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, HEADER_HEIGHT_DP));
+
+        content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
         drawerPanel.addView(content, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
@@ -503,7 +519,6 @@ public class DrawerContainer extends FrameLayout implements NotificationCenter.N
         isOpen = true;
         updateDrawerWidth();
         super.setVisibility(VISIBLE);
-        applyDrawerPanelPadding();
 
         refreshContents();
 
@@ -1064,7 +1079,6 @@ public class DrawerContainer extends FrameLayout implements NotificationCenter.N
             cancelAnimations();
         }
         super.setVisibility(VISIBLE);
-        applyDrawerPanelPadding();
         refreshContents();
         offsetTrackingStart(ev, dx);
         resetTrackingVelocity(ev);
@@ -1364,6 +1378,7 @@ public class DrawerContainer extends FrameLayout implements NotificationCenter.N
 
     private void updateColors() {
         drawerPanel.setBackgroundColor(Theme.getColor(MonetUtils.dialogsBackgroundKey()));
+        snowflakesView.check();
         headerView.updateColors();
         accountPickerView.updateColors();
         menuView.updateColors();
@@ -1372,10 +1387,6 @@ public class DrawerContainer extends FrameLayout implements NotificationCenter.N
 
     private int calculateDrawerWidth() {
         return Math.min(dp(DRAWER_MAX_WIDTH_DP), AndroidUtilities.displaySize.x - dp(DRAWER_REMAINING_WIDTH_DP));
-    }
-
-    private void applyDrawerPanelPadding() {
-        drawerPanel.setPadding(0, AndroidUtilities.statusBarHeight, 0, 0);
     }
 
     private int getPopupWidth() {

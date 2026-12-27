@@ -30,7 +30,6 @@ import android.widget.LinearLayout;
 import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.api.dto.BadgeDTO;
 import com.exteragram.messenger.badges.BadgesController;
-import com.exteragram.messenger.components.SnowflakesView;
 
 import org.telegram.PhoneFormat.PhoneFormat;
 import org.telegram.messenger.AndroidUtilities;
@@ -96,8 +95,6 @@ public class DrawerHeaderView extends FrameLayout {
     private final AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable premiumStatusDrawable;
     private final AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable exteraBadgeDrawable;
 
-    private final SnowflakesView snowflakesView;
-
     private boolean chevronExpanded;
     private int lastProxyState = -1;
     private int lastProxyColor = -1;
@@ -111,10 +108,6 @@ public class DrawerHeaderView extends FrameLayout {
 
     public DrawerHeaderView(Context context) {
         super(context);
-
-        snowflakesView = new SnowflakesView(context, 0);
-        snowflakesView.setColorKey(COLOR_KEY_ICON);
-        addView(snowflakesView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
         avatarDrawable = new AvatarDrawable();
 
@@ -420,7 +413,6 @@ public class DrawerHeaderView extends FrameLayout {
         if (!DialogsActivity.switchingTheme || Theme.isCurrentThemeDark()) {
             updateThemeToggleColors();
         }
-        snowflakesView.check();
     }
 
     @Override

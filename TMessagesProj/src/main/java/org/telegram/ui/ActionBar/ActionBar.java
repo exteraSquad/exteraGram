@@ -632,7 +632,6 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 return supportsHolidayImage && !titleOverlayShown && !actionModeVisible && !LocaleController.isRTL && !fireworks;
             }
         };
-        snowflakesView.setOccupyStatusBar(occupyStatusBar);
         snowflakesView.setClickable(false);
         snowflakesView.setFocusable(false);
         snowflakesView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -711,7 +710,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         boolean clip = shouldClipChild(child);
         if (clip) {
             canvas.save();
-            canvas.clipRect(0, -getTranslationY() + (occupyStatusBar ? getStatusBarInset() : 0), getMeasuredWidth(), getMeasuredHeight());
+            canvas.clipRect(0, -getTranslationY() + (occupyStatusBar && child != snowflakesView ? getStatusBarInset() : 0), getMeasuredWidth(), getMeasuredHeight());
         }
         boolean result = super.drawChild(canvas, child, drawingTime);
         if (supportsHolidayImage && !titleOverlayShown && !LocaleController.isRTL && (child == titleTextView[0] || child == titleTextView[1] || child == titlesContainer && useContainerForTitles)) {
@@ -2399,9 +2398,6 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
 
     public void setOccupyStatusBar(boolean value) {
         occupyStatusBar = value;
-        if (snowflakesView != null) {
-            snowflakesView.setOccupyStatusBar(occupyStatusBar);
-        }
         if (actionMode != null) {
             actionMode.setPadding(0, occupyStatusBar ? getStatusBarInset() : 0, 0, 0);
         }

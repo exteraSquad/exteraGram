@@ -28,7 +28,6 @@ public class SnowflakesView extends View {
     private final int viewType;
     private SnowflakesEffect effect;
     private int colorKey = -1;
-    private boolean occupyStatusBar;
 
     public SnowflakesView(Context context, int viewType) {
         super(context);
@@ -42,13 +41,6 @@ public class SnowflakesView extends View {
         this.colorKey = colorKey;
         if (effect != null) {
             effect.setColorKey(colorKey);
-        }
-    }
-
-    public void setOccupyStatusBar(boolean occupyStatusBar) {
-        this.occupyStatusBar = occupyStatusBar;
-        if (effect != null) {
-            effect.occupyStatusBar = occupyStatusBar;
         }
     }
 
@@ -85,7 +77,7 @@ public class SnowflakesView extends View {
         }
         if (effect == null) {
             effect = new SnowflakesEffect(viewType);
-            effect.occupyStatusBar = occupyStatusBar;
+            effect.occupyStatusBar = false;
             if (colorKey != -1) {
                 effect.setColorKey(colorKey);
             }
