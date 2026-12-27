@@ -476,6 +476,7 @@ public class Browser {
                         }
                     }));
                     if (inCaseLoading != null) {
+                        inCaseLoading.onCancel(() -> ConnectionsManager.getInstance(UserConfig.selectedAccount).cancelRequest(reqId, true));
                         inCaseLoading.init();
                     } else {
                         AndroidUtilities.runOnUIThread(() -> {

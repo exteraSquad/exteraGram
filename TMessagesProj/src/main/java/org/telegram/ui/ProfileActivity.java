@@ -5324,7 +5324,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             } else if (position >= profileLinksStartRow && position < profileLinksEndRow) {
                 int linkIndex = position - profileLinksStartRow;
                 if (profileLinks != null && linkIndex >= 0 && linkIndex < profileLinks.size()) {
-                    AlertsCreator.showOpenUrlAlert(ProfileActivity.this, profileLinks.get(linkIndex).getUrl(), true, true, resourcesProvider);
+                    ProfileLinkCell.openLink(ProfileActivity.this, profileLinks.get(linkIndex).getUrl());
                 }
             } else if (position == linkedCommunityRow) {
                 if (currentChat != null) {

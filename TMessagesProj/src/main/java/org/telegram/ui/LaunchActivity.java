@@ -422,6 +422,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     private TLRPC.TL_theme loadingTheme;
     private boolean loadingThemeAccent;
     private AlertDialog loadingThemeProgressDialog;
+    private Runnable loadingThemeDismiss;
 
     private boolean isNavigationBarColorFrozen = false;
 
@@ -4596,10 +4597,17 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 }
             }));
         } else if (username != null) {
+            progressDialog.setOnCancelListener(dialog -> requestCancelled.set(true));
             if (progress != null) {
+                progress.onCancel(() -> requestCancelled.set(true));
                 progress.init();
+            } else {
+                progressDialog.showDelayed(300);
             }
             MessagesController.getInstance(intentAccount).getUserNameResolver().resolve(username, referrer, (peerId) -> {
+                if (requestCancelled.get()) {
+                    return;
+                }
                 if (peerId != null && peerId == Long.MAX_VALUE) {
                     try {
                         dismissLoading.run();
@@ -4622,6 +4630,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                 dismissLoading.run();
                             } catch (Exception e) {
                                 FileLog.e(e);
+                            }
+                            if (requestCancelled.get()) {
+                                return;
                             }
                             BaseFragment baseFragment = getLastFragment();
                             if (storyItem == null) {
@@ -4652,6 +4663,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                             } catch (Exception e) {
                                 FileLog.e(e);
                             }
+                            if (requestCancelled.get()) {
+                                return;
+                            }
                             BaseFragment baseFragment = getLastFragment();
                             if (storyItem == null) {
                                 BulletinFactory factory = BulletinFactory.global();
@@ -4680,6 +4694,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                 dismissLoading.run();
                             } catch (Exception e) {
                                 FileLog.e(e);
+                            }
+                            if (requestCancelled.get()) {
+                                return;
                             }
                             BaseFragment baseFragment = getLastFragment();
                             if (storyAlbum == null) {
@@ -4710,13 +4727,22 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                     final TLRPC.TL_messages_getAttachMenuBot getAttachMenuBot = new TLRPC.TL_messages_getAttachMenuBot();
                                     getAttachMenuBot.bot = MessagesController.getInstance(intentAccount).getInputUser(peerId);
                                     ConnectionsManager.getInstance(intentAccount).sendRequest(getAttachMenuBot, (response1, error1) -> AndroidUtilities.runOnUIThread(() -> {
+                                        if (requestCancelled.get()) {
+                                            return;
+                                        }
                                         if (error1 != null) {
+                                            try {
+                                                progressDialog.dismiss();
+                                            } catch (Exception ignore) {}
                                             AndroidUtilities.runOnUIThread(() -> runLinkRequest(intentAccount, username, group, sticker, emoji, botUser, botChat, botChannel, botChatAdminParams, message, contactToken, folderSlug, text, hasUrl, messageId, channelId, threadId, commentId, game, auth, lang, unsupportedUrl, code, loginToken, wallPaper, inputInvoiceSlug, uniqueGiftSlug, theme, voicechat, videochat, livestream, state, videoTimestamp, setAsAttachBot, attachMenuBotToOpen, attachMenuBotChoose, null, null, progress, forceNotInternalForApps, storyId, liveStory, storyAlbumId, giftCollectionId, auctionSlug, stargiftPreviewSlug, isBoost, chatLinkSlug, botCompact, botFullscreen, openedTelegram, openProfile, forceRequest, referrer, taskId, openDirect, pollOptionId));
                                         } else if (response1 instanceof TLRPC.TL_attachMenuBotsBot) {
                                             TLRPC.TL_attachMenuBotsBot bot = (TLRPC.TL_attachMenuBotsBot) response1;
                                             TLRPC.TL_attachMenuBot attachBot = bot.bot;
                                             final boolean botAttachable = attachBot != null && (attachBot.show_in_side_menu || attachBot.show_in_attach_menu);
                                             if ((attachBot.inactive || attachBot.side_menu_disclaimer_needed) && botAttachable) {
+                                                try {
+                                                    dismissLoading.run();
+                                                } catch (Exception ignore) {}
                                                 WebAppDisclaimerAlert.show(this, (allowSendMessage) -> {
                                                     attachBot.inactive = false;
                                                     attachBot.request_write_access = false;
@@ -4734,6 +4760,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                                     processWebAppBot(intentAccount, username, group, sticker, emoji, botUser, botChat, botChannel, botChatAdminParams, message, contactToken, folderSlug, text, hasUrl, messageId, channelId, threadId, commentId, game, auth, lang, unsupportedUrl, code, loginToken, wallPaper, inputInvoiceSlug, uniqueGiftSlug, theme, voicechat, videochat, livestream, state, videoTimestamp, setAsAttachBot, attachMenuBotToOpen, attachMenuBotChoose, botAppMaybe, botAppStartParam, progress, forceNotInternalForApps, storyId, false, storyAlbumId, giftCollectionId, isBoost, chatLinkSlug, user, dismissLoading, botAttachable, true, botCompact, botFullscreen, openedTelegram, openProfile, forceRequest, referrer, openDirect);
                                                 }, null, progress != null ? progress::end : null);
                                             } else if (attachBot.request_write_access || forceNotInternalForApps) {
+                                                try {
+                                                    dismissLoading.run();
+                                                } catch (Exception ignore) {}
                                                 AtomicBoolean allowWrite = new AtomicBoolean(true);
                                                 AlertsCreator.createBotLaunchAlert(getLastFragment(), allowWrite, user, () -> {
                                                     SharedPrefsHelper.setWebViewConfirmShown(currentAccount, peerId, true);
@@ -4775,7 +4804,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                         if (botAppStartParam != null) {
                             TLRPC.User user = MessagesController.getInstance(intentAccount).getUser(peerId);
                             if (user != null && user.bot) {
-                                MessagesController.getInstance(intentAccount).openApp(null, user, botAppStartParam, 0, progress, botCompact, botFullscreen);
+                                MessagesController.getInstance(intentAccount).openApp(null, user, botAppStartParam, 0, progress != null ? progress : new Browser.Progress(null, dismissLoading), botCompact, botFullscreen);
+                                hideProgressDialog = false;
                             }
                         } else if (setAsAttachBot != null && attachMenuBotToOpen == null) {
                             TLRPC.User user = MessagesController.getInstance(intentAccount).getUser(peerId);
@@ -5014,6 +5044,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                         final TLRPC.TL_channels_getFullChannel req = new TLRPC.TL_channels_getFullChannel();
                                         req.channel = MessagesController.getInputChannel(chat);
                                         ConnectionsManager.getInstance(intentAccount).sendRequest(req, (res3, err) -> AndroidUtilities.runOnUIThread(() -> {
+                                            if (requestCancelled.get()) {
+                                                return;
+                                            }
                                             if (res3 instanceof TLRPC.TL_messages_chatFull) {
                                                 final TLRPC.TL_messages_chatFull r = (TLRPC.TL_messages_chatFull) res3;
                                                 MessagesController.getInstance(intentAccount).putUsers(r.users, false);
@@ -5030,6 +5063,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                                     return;
                                                 }
 
+                                                try {
+                                                    progressDialog.dismiss();
+                                                } catch (Exception ignore) {}
                                                 runLinkRequest(intentAccount, username, group, sticker, emoji, botUser, botChat, botChannel, botChatAdminParams, message, contactToken, folderSlug, text, hasUrl, messageId, channelId, threadId, commentId, game, auth, lang, unsupportedUrl, code, loginToken, wallPaper, inputInvoiceSlug, uniqueGiftSlug, theme, voicechat, videochat, livestream, state, videoTimestamp, setAsAttachBot, attachMenuBotToOpen, attachMenuBotChoose, botAppMaybe, botAppStartParam, progress, forceNotInternalForApps, storyId, liveStory, storyAlbumId, giftCollectionId, auctionSlug, stargiftPreviewSlug, isBoost, chatLinkSlug, botCompact, botFullscreen, openedTelegram, openProfile, forceRequest, referrer, taskId, openDirect, pollOptionId);
                                             } else {
                                                 try {
@@ -5163,6 +5199,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                                 } catch (Exception e) {
                                                     FileLog.e(e);
                                                 }
+                                                if (requestCancelled.get()) {
+                                                    return;
+                                                }
                                                 if (!LaunchActivity.this.isFinishing()) {
                                                     BaseFragment voipLastFragment;
                                                     if (livestream == null || !(lastFragment instanceof ChatActivity) || ((ChatActivity) lastFragment).getDialogId() != dialog_id) {
@@ -5218,14 +5257,17 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
                                             @Override
                                             public void onError() {
-                                                if (!LaunchActivity.this.isFinishing()) {
-                                                    BaseFragment fragment = mainFragmentsStack.get(mainFragmentsStack.size() - 1);
-                                                    AlertsCreator.showSimpleAlert(fragment, LocaleController.getString(R.string.JoinToGroupErrorNotExist));
-                                                }
                                                 try {
                                                     dismissLoading.run();
                                                 } catch (Exception e) {
                                                     FileLog.e(e);
+                                                }
+                                                if (requestCancelled.get()) {
+                                                    return;
+                                                }
+                                                if (!LaunchActivity.this.isFinishing()) {
+                                                    BaseFragment fragment = mainFragmentsStack.get(mainFragmentsStack.size() - 1);
+                                                    AlertsCreator.showSimpleAlert(fragment, LocaleController.getString(R.string.JoinToGroupErrorNotExist));
                                                 }
                                             }
                                         });
@@ -5280,6 +5322,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                 if (mainFragmentsStack.isEmpty() || MessagesController.getInstance(intentAccount).checkCanOpenChat(args, mainFragmentsStack.get(mainFragmentsStack.size() - 1))) {
                                     boolean[] canceled = new boolean[1];
                                     progressDialog.setOnCancelListener(dialog -> canceled[0] = true);
+                                    if (progress != null) {
+                                        progress.onCancel(() -> canceled[0] = true);
+                                    }
                                     if (invite.chat.forum) {
                                         Bundle bundle = new Bundle();
                                         bundle.putLong("chat_id", invite.chat.id);
@@ -5305,14 +5350,17 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
                                             @Override
                                             public void onError() {
-                                                if (!LaunchActivity.this.isFinishing()) {
-                                                    BaseFragment fragment = mainFragmentsStack.get(mainFragmentsStack.size() - 1);
-                                                    AlertsCreator.showSimpleAlert(fragment, LocaleController.getString(R.string.JoinToGroupErrorNotExist));
-                                                }
                                                 try {
                                                     dismissLoading.run();
                                                 } catch (Exception e) {
                                                     FileLog.e(e);
+                                                }
+                                                if (canceled[0]) {
+                                                    return;
+                                                }
+                                                if (!LaunchActivity.this.isFinishing()) {
+                                                    BaseFragment fragment = mainFragmentsStack.get(mainFragmentsStack.size() - 1);
+                                                    AlertsCreator.showSimpleAlert(fragment, LocaleController.getString(R.string.JoinToGroupErrorNotExist));
                                                 }
                                             }
                                         });
@@ -5623,6 +5671,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 loadingThemeWallpaper = null;
                 loadingThemeInfo = null;
                 loadingThemeProgressDialog = null;
+                loadingThemeDismiss = null;
                 loadingTheme = null;
 
                 if (progress != null) {
@@ -5652,6 +5701,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                 File path = FileLoader.getInstance(currentAccount).getPathToAttach(object.document, true);
                                 if (!path.exists()) {
                                     loadingThemeProgressDialog = progressDialog;
+                                    loadingThemeDismiss = dismissLoading;
                                     loadingThemeAccent = true;
                                     loadingThemeInfo = info;
                                     loadingTheme = t;
@@ -5678,6 +5728,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                         loadingTheme = t;
                         loadingThemeFileName = FileLoader.getAttachFileName(loadingTheme.document);
                         loadingThemeProgressDialog = progressDialog;
+                        loadingThemeDismiss = dismissLoading;
                         FileLoader.getInstance(currentAccount).loadFile(loadingTheme.document, t, FileLoader.PRIORITY_NORMAL, 1);
                         notFound = 0;
                     } else {
@@ -5801,7 +5852,15 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             TL_account.resolveBusinessChatLink req = new TL_account.resolveBusinessChatLink();
             req.slug = chatLinkSlug;
 
-            ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+            requestId[0] = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+                try {
+                    dismissLoading.run();
+                } catch (Exception e) {
+                    FileLog.e(e);
+                }
+                if (requestCancelled.get()) {
+                    return;
+                }
                 if (res instanceof TL_account.resolvedBusinessChatLinks) {
                     TL_account.resolvedBusinessChatLinks resolvedLink = (TL_account.resolvedBusinessChatLinks) res;
 
@@ -5921,7 +5980,12 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 progress.end();
             }
             if (error1 != null) {
-                AndroidUtilities.runOnUIThread(() -> runLinkRequest(intentAccount, username, group, sticker, emoji, botUser, botChat, botChannel, botChatAdminParams, message, contactToken, folderSlug, text, hasUrl, messageId, channelId, threadId, commentId, game, auth, lang, unsupportedUrl, code, loginToken, wallPaper, inputInvoiceSlug, uniqueGiftSlug, theme, voicechat, videochat, livestream, state, videoTimestamp, setAsAttachBot, attachMenuBotToOpen, attachMenuBotChoose, null, null, progress, forceNotInternalForApps, storyId, liveStory, storyAlbumId, giftCollectionId, null, null, isBoost, chatLinkSlug, botCompact, botFullscreen, openedTelegram, openProfile, forceRequest, referrer, null, openDirect, null));
+                AndroidUtilities.runOnUIThread(() -> {
+                    try {
+                        dismissLoading.run();
+                    } catch (Exception ignore) {}
+                    runLinkRequest(intentAccount, username, group, sticker, emoji, botUser, botChat, botChannel, botChatAdminParams, message, contactToken, folderSlug, text, hasUrl, messageId, channelId, threadId, commentId, game, auth, lang, unsupportedUrl, code, loginToken, wallPaper, inputInvoiceSlug, uniqueGiftSlug, theme, voicechat, videochat, livestream, state, videoTimestamp, setAsAttachBot, attachMenuBotToOpen, attachMenuBotChoose, null, null, progress, forceNotInternalForApps, storyId, liveStory, storyAlbumId, giftCollectionId, null, null, isBoost, chatLinkSlug, botCompact, botFullscreen, openedTelegram, openProfile, forceRequest, referrer, null, openDirect, null);
+                });
             } else {
                 TLRPC.TL_messages_botApp botApp = (TLRPC.TL_messages_botApp) response1;
                 AndroidUtilities.runOnUIThread(() -> {
@@ -6052,6 +6116,13 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 }
                 final BaseFragment lastFragment = getLastFragmentIncludeMainTabs();
                 if (lastFragment == null) {
+                    try {
+                        if (dismissLoading != null) {
+                            dismissLoading.run();
+                        }
+                    } catch (Exception e) {
+                        FileLog.e(e);
+                    }
                     return;
                 }
                 Theme.ResourcesProvider resourcesProvider = lastFragment.getResourceProvider();
@@ -8445,6 +8516,13 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 loadingThemeProgressDialog.dismiss();
             } finally {
                 loadingThemeProgressDialog = null;
+            }
+        }
+        if (loadingThemeDismiss != null) {
+            try {
+                loadingThemeDismiss.run();
+            } finally {
+                loadingThemeDismiss = null;
             }
         }
         loadingThemeWallpaperName = null;

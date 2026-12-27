@@ -47,7 +47,6 @@ import org.telegram.ui.ActionBar.AlertDialog
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Cells.EditTextCell
 import org.telegram.ui.Cells.TextCell
-import org.telegram.ui.Components.AlertsCreator
 import org.telegram.ui.Components.BulletinFactory
 import org.telegram.ui.Components.CircularProgressDrawable
 import org.telegram.ui.Components.CrossfadeDrawable
@@ -327,7 +326,7 @@ class SetupNowPlayingActivity : BasePreferencesActivity() {
             .setDimAlpha(40)
             .add(R.drawable.msg_edit, getString(R.string.ProfileEditLink)) { editLink(link) }
             .add(R.drawable.msg_openin, getString(R.string.OpenLink)) {
-                AlertsCreator.showOpenUrlAlert(this, link.url, true, true, resourceProvider)
+                ProfileLinkCell.openLink(this, link.url)
             }
             .add(R.drawable.msg_copy, getString(R.string.CopyLink)) {
                 if (AndroidUtilities.addToClipboard(link.url)) {

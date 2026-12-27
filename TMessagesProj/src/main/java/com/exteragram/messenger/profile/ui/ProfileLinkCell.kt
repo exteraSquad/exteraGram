@@ -22,6 +22,7 @@ import android.graphics.PorterDuffColorFilter
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.net.Uri
+import android.os.Looper
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -44,8 +45,10 @@ import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.MessagesController
 import org.telegram.messenger.R
 import org.telegram.messenger.UserObject
+import org.telegram.messenger.browser.Browser
 import org.telegram.tgnet.TLObject
 import org.telegram.tgnet.TLRPC
+import org.telegram.ui.ActionBar.AlertDialog
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Components.AlertsCreator
@@ -408,6 +411,56 @@ class ProfileLinkCell @JvmOverloads constructor(
     }
 
     companion object {
+        private const val LINK_PROGRESS_DELAY_MS = 150L
+        private var activeLinkProgress: Browser.Progress? = null
+
+        @JvmStatic
+        fun openLink(fragment: BaseFragment, url: String) {
+            val activity = fragment.parentActivity ?: return
+            val resourcesProvider = fragment.resourceProvider
+            var progressDialog: AlertDialog? = null
+            var cancelled = false
+            val progress = object : Browser.Progress() {
+                override fun init() {
+                    val show = Runnable {
+                        if (cancelled) return@Runnable
+                        if (activeLinkProgress !== this) {
+                            activeLinkProgress?.cancel(true)
+                            activeLinkProgress = this
+                        }
+                        if (progressDialog == null && !fragment.isFinished && AndroidUtilities.isSafeToShow(activity)) {
+                            val self = this
+                            progressDialog = AlertDialog(activity, AlertDialog.ALERT_TYPE_SPINNER, resourcesProvider).apply {
+                                setOnCancelListener { self.cancel() }
+                                showDelayed(LINK_PROGRESS_DELAY_MS)
+                            }
+                        }
+                    }
+                    if (Looper.myLooper() == Looper.getMainLooper()) show.run() else AndroidUtilities.runOnUIThread(show)
+                }
+
+                override fun cancel(replaced: Boolean) {
+                    cancelled = true
+                    super.cancel(replaced)
+                }
+
+                override fun end(replaced: Boolean) {
+                    val dismiss = Runnable {
+                        if (activeLinkProgress === this) {
+                            activeLinkProgress = null
+                        }
+                        try {
+                            progressDialog?.dismiss()
+                        } catch (_: Throwable) {
+                        }
+                        progressDialog = null
+                    }
+                    if (Looper.myLooper() == Looper.getMainLooper()) dismiss.run() else AndroidUtilities.runOnUIThread(dismiss)
+                }
+            }
+            AlertsCreator.showOpenUrlAlert(fragment, url, true, true, true, progress, resourcesProvider)
+        }
+
         @JvmStatic
         @JvmOverloads
         fun showLinkMenu(fragment: BaseFragment, anchor: View, link: ProfileLinkDTO, onEdit: Runnable? = null) {
@@ -417,7 +470,7 @@ class ProfileLinkCell @JvmOverloads constructor(
                 .setScrimViewBackground(bg)
                 .setDimAlpha(40)
                 .add(R.drawable.msg_openin, getString(R.string.OpenLink)) {
-                    AlertsCreator.showOpenUrlAlert(fragment, link.url, true, true, fragment.resourceProvider)
+                    openLink(fragment, link.url)
                 }
                 .add(R.drawable.msg_copy, getString(R.string.CopyLink)) {
                     if (AndroidUtilities.addToClipboard(link.url)) {
