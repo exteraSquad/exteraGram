@@ -16,6 +16,7 @@ import importlib
 import importlib.abc
 import importlib.util
 import marshal
+import os
 import sys
 import types
 from pathlib import Path
@@ -35,6 +36,34 @@ _EXTERNAL_ROOTS = frozenset((
     "elyx", "hook_utils", "importlib", "java", "org", "ui",
 ))
 _MISSING = object()
+
+
+def _module_under_dir(module, target_dir: Path) -> bool:
+    if module is None:
+        return False
+    try:
+        target = target_dir.resolve()
+    except OSError:
+        target = target_dir
+    file_attr = getattr(module, "__file__", None)
+    if isinstance(file_attr, str) and file_attr:
+        try:
+            path = Path(file_attr).resolve()
+            if path == target or target in path.parents:
+                return True
+        except OSError:
+            pass
+    path_attr = getattr(module, "__path__", None)
+    if path_attr is not None:
+        try:
+            for entry in list(path_attr):
+                if isinstance(entry, str) and entry:
+                    path = Path(entry).resolve()
+                    if path == target or target in path.parents:
+                        return True
+        except Exception:
+            pass
+    return False
 
 
 def _patch_code_filename(code_obj, filename: str):
@@ -376,22 +405,56 @@ class ElyxImporter(importlib.abc.MetaPathFinder, importlib.abc.Loader):
             if active_plugin_token is not None:
                 self._active_plugin_id.reset(active_plugin_token)
 
+    def invalidate_path_caches(self, plugin_dir: Optional[Path] = None):
+        plugins_dir = self._plugins_dir()
+        roots = []
+        for directory in (plugins_dir, plugin_dir):
+            if directory is None:
+                continue
+            raw = str(directory)
+            if raw not in roots:
+                roots.append(raw)
+            try:
+                resolved = str(directory.resolve())
+                if resolved not in roots:
+                    roots.append(resolved)
+            except OSError:
+                pass
+        if roots:
+            for key in tuple(sys.path_importer_cache):
+                if isinstance(key, str) and any(key == root or key.startswith(root + os.sep) for root in roots):
+                    sys.path_importer_cache.pop(key, None)
+        importlib.invalidate_caches()
+
     def unload_plugin(self, plugin_id: str):
         prefix = f"{PLUGIN_NAMESPACE}.{plugin_id}"
+        plugins_dir = self._plugins_dir()
+        plugin_dir = plugins_dir / plugin_id if plugins_dir is not None else None
         for name in tuple(sys.modules):
             if name == prefix or name.startswith(prefix + "."):
                 sys.modules.pop(name, None)
+            elif (
+                plugin_dir is not None
+                and (name == plugin_id or name.startswith(plugin_id + "."))
+                and _module_under_dir(sys.modules.get(name), plugin_dir)
+            ):
+                sys.modules.pop(name, None)
         self._builtins_by_plugin.pop(plugin_id, None)
         self.invalidate_caches()
+        self.invalidate_path_caches(plugin_dir)
 
     def unload_all(self):
         prefix = PLUGIN_NAMESPACE + "."
+        plugins_dir = self._plugins_dir()
         for name in tuple(sys.modules):
             if name == PLUGIN_NAMESPACE or name.startswith(prefix):
+                sys.modules.pop(name, None)
+            elif plugins_dir is not None and _module_under_dir(sys.modules.get(name), plugins_dir):
                 sys.modules.pop(name, None)
         sys.modules.pop(PUBLIC_MODULE, None)
         self._builtins_by_plugin.clear()
         self.invalidate_caches()
+        self.invalidate_path_caches()
 
 
 importer = ElyxImporter()

@@ -1742,6 +1742,10 @@ class PluginsController private constructor() : PluginsHooks {
         fun openPluginSettings(plugin: Plugin, fragment: BaseFragment)
         fun openPluginSetting(plugin: Plugin, linkAlias: String, fragment: BaseFragment)
         fun openPluginSetting(pluginId: String, linkAlias: String, fragment: BaseFragment)
+        fun ownsModulePath(pluginId: String, path: String): Boolean = false
+        fun prepareReplace(pluginId: String): Boolean = false
+        fun commitReplace(pluginId: String) {}
+        fun rollbackReplace(pluginId: String, wasEnabled: Boolean) {}
     }
 
     private object SingletonHolder {

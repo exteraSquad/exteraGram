@@ -1208,6 +1208,77 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
         loadPluginFromFile(filePath, pluginMetadata, callback, null)
     }
 
+    override fun ownsModulePath(pluginId: String, path: String): Boolean {
+        val canonical = canonicalPathOrNull(path) ?: return false
+        val pluginPath = canonicalPathOrNull(
+            File(getPluginsController().pluginsDir, "$pluginId.py").absolutePath
+        )
+        if (canonical == pluginPath) {
+            return true
+        }
+        val dataDir = canonicalPathOrNull(
+            File(getPluginsController().pluginsDir, pluginId).absolutePath
+        )
+        return canonical == dataDir
+    }
+
+    override fun prepareReplace(pluginId: String): Boolean {
+        val pluginFile = File(getPluginsController().pluginsDir, "$pluginId.py")
+        if (!pluginFile.exists()) {
+            return false
+        }
+        val backupFile = File(getPluginsController().pluginsDir, "$pluginId.py.bak")
+        unloadPlugin(pluginId)
+        deleteFileIfExists(backupFile)
+        return try {
+            SimpliFiles.file(pluginFile).moveTo(backupFile, OverwritePolicy.ERROR)
+            true
+        } catch (e: Throwable) {
+            FileLog.e("Failed to back up plugin $pluginId", e)
+            if (pluginFile.exists()) {
+                try {
+                    loadPlugin(pluginId, pluginFile.absolutePath)
+                } catch (reloadEx: Exception) {
+                    FileLog.e("Failed to reload original plugin after backup failure for $pluginId", reloadEx)
+                    getPluginsController().plugins[pluginId]?.setError(reloadEx)
+                }
+            }
+            false
+        }
+    }
+
+    override fun commitReplace(pluginId: String) {
+        deleteFileIfExists(File(getPluginsController().pluginsDir, "$pluginId.py.bak"))
+    }
+
+    override fun rollbackReplace(pluginId: String, wasEnabled: Boolean) {
+        val pluginFile = File(getPluginsController().pluginsDir, "$pluginId.py")
+        val backupFile = File(getPluginsController().pluginsDir, "$pluginId.py.bak")
+        if (!backupFile.exists()) {
+            return
+        }
+        try {
+            SimpliFiles.file(backupFile).moveTo(pluginFile, OverwritePolicy.REPLACE)
+            getPluginsController().preferences.edit {
+                putBoolean(
+                    PluginsController.PREF_PLUGIN_ENABLED_KEY_PREFIX + pluginId,
+                    wasEnabled
+                )
+            }
+            try {
+                loadPlugin(pluginId, pluginFile.absolutePath)
+            } catch (reloadEx: Exception) {
+                FileLog.e(
+                    "Failed to reload original plugin after update failure for $pluginId",
+                    reloadEx
+                )
+                getPluginsController().plugins[pluginId]?.setError(reloadEx)
+            }
+        } catch (e: Exception) {
+            FileLog.e("Failed to restore backup for plugin $pluginId", e)
+        }
+    }
+
     override fun loadPluginFromFile(
         filePath: String,
         pluginMetadata: Plugin?,
@@ -1217,8 +1288,7 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
         PluginsController.runOnPluginsQueue {
             var pluginId: String? = null
             var pluginFile: File? = null
-            var backupFile: File? = null
-            var isUpdate = false
+            var existingEngine: PluginsController.PluginsEngine? = null
             var backupCreated = false
             var newFileWritten = false
             var wasEnabledBeforeUpdate = false
@@ -1241,18 +1311,21 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
                 )
                 pluginFile = File(getPluginsController().pluginsDir, "$pluginId.py")
                 val currentPluginFile = pluginFile
-                isUpdate = currentPluginFile.exists()
+                existingEngine = if (currentPluginFile.exists()) {
+                    this
+                } else {
+                    getPluginsController().getPluginEngine(pluginId)?.takeIf { it !== this }
+                }
 
                 if (!File(filePath).exists()) {
                     throw Exception("Plugin file is no longer available. It may have been moved or deleted.")
                 }
 
-                if (isUpdate) {
-                    unloadPlugin(pluginId)
-                    backupFile = File(getPluginsController().pluginsDir, "$pluginId.py.bak")
-                    val currentBackupFile = backupFile
-                    deleteFileIfExists(currentBackupFile)
-                    SimpliFiles.file(currentPluginFile).moveTo(currentBackupFile, OverwritePolicy.ERROR)
+                val previousEngine = existingEngine
+                if (previousEngine != null) {
+                    if (!previousEngine.prepareReplace(pluginId)) {
+                        throw IOException("Failed to prepare plugin $pluginId for replacement.")
+                    }
                     backupCreated = true
                 }
 
@@ -1261,8 +1334,7 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
 
                 loadPlugin(pluginId, currentPluginFile.absolutePath, metadata, delegate)
 
-                val currentBackupFile = backupFile
-                deleteFileIfExists(currentBackupFile)
+                previousEngine?.commitReplace(pluginId)
 
                 getPluginsController().notifyPluginsChanged()
                 if (callback != null) {
@@ -1272,50 +1344,14 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
                 FileLog.e("Unexpected error loading plugin from file: $filePath", t)
                 if (pluginId != null) {
                     val currentPluginFile = pluginFile
-                    val currentBackupFile = backupFile
-                    if (isUpdate) {
+                    val previousEngine = existingEngine
+                    if (previousEngine != null) {
+                        if (newFileWritten) {
+                            unloadPlugin(pluginId)
+                            deleteFileIfExists(currentPluginFile)
+                        }
                         if (backupCreated) {
-                            if (newFileWritten) {
-                                deleteFileIfExists(currentPluginFile)
-                            }
-                            if (currentBackupFile != null && currentBackupFile.exists() && currentPluginFile != null) {
-                                try {
-                                    SimpliFiles.file(currentBackupFile).moveTo(currentPluginFile, OverwritePolicy.REPLACE)
-                                    getPluginsController().preferences.edit {
-                                        putBoolean(
-                                            PluginsController.PREF_PLUGIN_ENABLED_KEY_PREFIX + pluginId,
-                                            wasEnabledBeforeUpdate
-                                        )
-                                    }
-                                    try {
-                                        loadPlugin(pluginId, currentPluginFile.absolutePath)
-                                    } catch (reloadEx: Exception) {
-                                        FileLog.e(
-                                            "Failed to reload original plugin after update failure for $pluginId",
-                                            reloadEx
-                                        )
-                                        getPluginsController().plugins[pluginId]?.setError(reloadEx)
-                                    }
-                                } catch (e: Exception) {
-                                    FileLog.e("Failed to restore backup for plugin $pluginId", e)
-                                }
-                            }
-                        } else if (currentPluginFile != null && currentPluginFile.exists()) {
-                            getPluginsController().preferences.edit {
-                                putBoolean(
-                                    PluginsController.PREF_PLUGIN_ENABLED_KEY_PREFIX + pluginId,
-                                    wasEnabledBeforeUpdate
-                                )
-                            }
-                            try {
-                                loadPlugin(pluginId, currentPluginFile.absolutePath)
-                            } catch (reloadEx: Exception) {
-                                FileLog.e(
-                                    "Failed to reload original plugin after backup failure for $pluginId",
-                                    reloadEx
-                                )
-                                getPluginsController().plugins[pluginId]?.setError(reloadEx)
-                            }
+                            previousEngine.rollbackReplace(pluginId, wasEnabledBeforeUpdate)
                         }
                     } else {
                         if (newFileWritten) {
@@ -1341,6 +1377,10 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
         }
     }
 
+    private fun isOwnedByPluginEngine(pluginId: String, path: String): Boolean {
+        return PluginsController.getEngines().values.any { it.ownsModulePath(pluginId, path) }
+    }
+
     private fun findModuleNameOwner(pluginId: String): String? {
         if (topLevelModuleNames(SDK_DIR).contains(pluginId)) {
             return "the plugins SDK"
@@ -1359,19 +1399,13 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
                 ?: return null
             val origin = spec["origin"]?.toString()
             if (origin != null) {
-                val pluginPath = canonicalPathOrNull(
-                    File(getPluginsController().pluginsDir, "$pluginId.py").absolutePath
-                )
-                return if (canonicalPathOrNull(origin) == pluginPath) null else origin
+                return if (isOwnedByPluginEngine(pluginId, origin)) null else origin
             }
 
             val locations = spec["submodule_search_locations"] ?: return "another Python module"
-            val dataDir = canonicalPathOrNull(
-                File(getPluginsController().pluginsDir, pluginId).absolutePath
-            )
             currentPython.builtins.callAttr("list", locations).asList()
                 .map { it.toString() }
-                .firstOrNull { canonicalPathOrNull(it) != dataDir }
+                .firstOrNull { !isOwnedByPluginEngine(pluginId, it) }
         } catch (e: PyException) {
             FileLog.w("Treating plugin id '$pluginId' as taken: ${e.message}")
             "another Python module"

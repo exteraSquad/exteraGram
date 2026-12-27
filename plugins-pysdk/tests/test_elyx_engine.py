@@ -10,9 +10,12 @@
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import shutil
+import sys
 import tempfile
+import types
 import unittest
 import zipfile
 from pathlib import Path
@@ -48,6 +51,9 @@ class FakeJavaFile:
         return True
 
     def getAbsolutePath(self) -> str:
+        return str(self._path)
+
+    def __str__(self) -> str:
         return str(self._path)
 
     def renameTo(self, dest: "FakeJavaFile") -> bool:
@@ -161,9 +167,9 @@ class ElyxEngineFixesTest(unittest.TestCase):
 
     def test_rollback_restores_py_file_and_settings_on_elyx_update_failure(self):
         eng = self._new_engine()
-        py_path = self.plugins_dir / "probe.py"
-        py_path.write_text("# original\n")
         self.prefs_map["plugin_enabled_probe"] = True
+        self.pc.getPluginEngine.return_value = self.py_engine
+        self.py_engine.prepareReplace.return_value = True
 
         archive_path = self.root / "probe.elyx"
         with zipfile.ZipFile(archive_path, "w") as zf:
@@ -185,14 +191,15 @@ class ElyxEngineFixesTest(unittest.TestCase):
             eng.load_from_archive(fake_pl, True, on_error=lambda e: errors.append(e))
 
         self.assertEqual(len(errors), 1)
-        self.assertTrue(py_path.exists())
-        self.assertEqual(py_path.read_text(), "# original\n")
-        self.assertFalse((self.plugins_dir / "probe.py.bak").exists())
-        self.py_engine.unloadPlugin.assert_called_once_with("probe")
-        self.py_engine.loadPlugin.assert_called_once_with("probe", str(py_path))
+        self.assertFalse((self.elyx_dir / "probe").exists())
+        self.py_engine.prepareReplace.assert_called_once_with("probe")
+        self.py_engine.rollbackReplace.assert_called_once_with("probe", True)
+        self.py_engine.commitReplace.assert_not_called()
         self.pc.clearPluginSettingsPreferences.assert_not_called()
 
     def test_failed_dir_backup_aborts_without_extracting_or_deleting_old_dir(self):
+        import elyxcore._plugin as plugin_module
+
         eng = self._new_engine()
         old_dir = self.elyx_dir / "probe_dir"
         old_dir.mkdir(parents=True)
@@ -211,11 +218,13 @@ class ElyxEngineFixesTest(unittest.TestCase):
         errors = []
         eng.loadPlugin = MagicMock()
         with patch.object(engine_module, "PluginsController") as pc_cls, \
+             patch.object(plugin_module, "PluginsController") as plugin_pc_cls, \
              patch.object(engine_module, "File", FailingDirFile), \
              patch.object(engine_module, "Runnable", side_effect=lambda fn: SimpleNamespace(run=fn)), \
              patch.object(engine_module, "AndroidUtilities") as au_mod:
             au_mod.runOnUIThread.side_effect = lambda r: r.run()
             pc_cls.getInstance.return_value = self.pc
+            plugin_pc_cls.getInstance.return_value = self.pc
             pc_cls.isPluginEngineAvailable.return_value = True
             pc_cls.runOnPluginsQueue.side_effect = lambda r: r.run()
             eng.load_from_archive(fake_pl, False, on_error=lambda e: errors.append(e))
@@ -224,3 +233,190 @@ class ElyxEngineFixesTest(unittest.TestCase):
         self.assertTrue((old_dir / "keep.txt").exists())
         self.assertFalse((old_dir / "main.py").exists())
         self.pc.clearPluginSettingsPreferences.assert_not_called()
+
+    def test_load_plugins_appends_elyx_dir_once_and_shutdown_removes_it(self):
+        saved_path = list(sys.path)
+        self.addCleanup(sys.path.__setitem__, slice(None), saved_path)
+
+        eng = self._new_engine()
+        with patch.object(engine_module, "run_on_queue", side_effect=lambda fn: fn()), \
+             patch.object(engine_module, "AndroidUtilities") as au_mod, \
+             patch.object(engine_module, "Runnable", side_effect=lambda fn: fn), \
+             patch.object(engine_module, "PluginsController") as pc_cls:
+            au_mod.runOnUIThread.side_effect = lambda r: r()
+            pc_cls.getInstance.return_value = self.pc
+            eng.loadPlugins(None)
+            eng.loadPlugins(None)
+
+        self.assertEqual(sys.path.count(str(self.elyx_dir)), 1)
+        self.assertEqual(sys.path[-1], str(self.elyx_dir))
+
+        eng.shutdown(None)
+        self.assertNotIn(str(self.elyx_dir), sys.path)
+        self.assertNotIn(str(self.elyx_dir), sys.path_importer_cache)
+
+    def test_delete_plugin_evicts_bare_modules_and_clears_find_spec(self):
+        saved_path = list(sys.path)
+        self.addCleanup(sys.path.__setitem__, slice(None), saved_path)
+
+        import elyxcore._importer as importer_module
+        import elyxcore._plugin as plugin_module
+
+        eng = self._new_engine()
+        sys.path.append(str(self.elyx_dir))
+
+        ns_id = "elyx_ns_probe"
+        ns_dir = self.elyx_dir / ns_id
+        ns_dir.mkdir()
+        (ns_dir / "main.py").write_text("X = 1\n")
+
+        pkg_id = "elyx_pkg_probe"
+        pkg_dir = self.elyx_dir / pkg_id
+        pkg_dir.mkdir()
+        (pkg_dir / "__init__.py").write_text("VALUE = 1\n")
+        (pkg_dir / "sub.py").write_text("SUB = 2\n")
+
+        foreign_id = "elyx_foreign_probe"
+        foreign_file = self.plugins_dir / f"{foreign_id}.py"
+        foreign_file.write_text("OK = True\n")
+        foreign_mod = types.ModuleType(foreign_id)
+        foreign_mod.__file__ = str(foreign_file)
+        sys.modules[foreign_id] = foreign_mod
+        self.addCleanup(sys.modules.pop, foreign_id, None)
+
+        ns_mod = importlib.import_module(ns_id)
+        pkg_mod = importlib.import_module(pkg_id)
+        sub_mod = importlib.import_module(f"{pkg_id}.sub")
+        self.addCleanup(sys.modules.pop, ns_id, None)
+        self.addCleanup(sys.modules.pop, pkg_id, None)
+        self.addCleanup(sys.modules.pop, f"{pkg_id}.sub", None)
+        self.assertIsNotNone(ns_mod)
+        self.assertIsNotNone(pkg_mod)
+        self.assertIsNotNone(sub_mod)
+        self.assertIsNotNone(importlib.util.find_spec(ns_id))
+        self.assertIsNotNone(importlib.util.find_spec(pkg_id))
+
+        plugins_map = MagicMock()
+        plugins_map.get.return_value = None
+        self.pc.plugins = plugins_map
+
+        with patch.object(engine_module, "PluginsController") as pc_cls, \
+             patch.object(plugin_module, "PluginsController") as plugin_pc_cls, \
+             patch.object(engine_module, "PipController") as pip_cls, \
+             patch.object(engine_module, "AndroidUtilities") as au_mod, \
+             patch.object(engine_module, "Runnable", side_effect=lambda fn: fn):
+            pc_cls.getInstance.return_value = self.pc
+            plugin_pc_cls.getInstance.return_value = self.pc
+            pc_cls.isPluginPinned.return_value = False
+            pip_cls.INSTANCE.uninstallDependencies.return_value = None
+            au_mod.runOnUIThread.side_effect = lambda r: r()
+
+            eng.deletePlugin(ns_id, None)
+            eng.deletePlugin(pkg_id, None)
+            importer_module.importer.unload_plugin(foreign_id)
+
+        self.assertFalse(ns_dir.exists())
+        self.assertFalse(pkg_dir.exists())
+        self.assertNotIn(ns_id, sys.modules)
+        self.assertNotIn(pkg_id, sys.modules)
+        self.assertNotIn(f"{pkg_id}.sub", sys.modules)
+        self.assertIsNone(importlib.util.find_spec(ns_id))
+        self.assertIsNone(importlib.util.find_spec(pkg_id))
+        self.assertIs(sys.modules.get(foreign_id), foreign_mod)
+
+    def test_owns_module_path_matches_only_own_elyx_plugin_and_wheels(self):
+        import elyxcore._plugin as plugin_module
+
+        eng = self._new_engine()
+        tweaklet_dir = self.elyx_dir / "tweaklet"
+        tweaklet_dir.mkdir()
+        (tweaklet_dir / "metainfo.yaml").write_text("id: tweaklet\nname: Tweaklet\n")
+        (tweaklet_dir / "__init__.py").write_text("")
+
+        other_dir = self.elyx_dir / "other"
+        other_dir.mkdir()
+        (other_dir / "metainfo.yaml").write_text("id: other\nname: Other\n")
+
+        archives_dir = self.elyx_dir / "archives"
+        archives_dir.mkdir()
+
+        own_wheel = self.plugins_dir / "elyx_local_libs" / "tweaklet" / "dep-1.0" / "tweaklet.py"
+        own_wheel.parent.mkdir(parents=True)
+        own_wheel.write_text("")
+
+        other_wheel = self.plugins_dir / "elyx_local_libs" / "other" / "dep-1.0" / "tweaklet.py"
+        other_wheel.parent.mkdir(parents=True)
+        other_wheel.write_text("")
+
+        with patch.object(engine_module, "PluginsController") as pc_cls, \
+             patch.object(plugin_module, "PluginsController") as plugin_pc_cls:
+            pc_cls.getInstance.return_value = self.pc
+            plugin_pc_cls.getInstance.return_value = self.pc
+
+            self.assertTrue(eng.ownsModulePath("tweaklet", str(tweaklet_dir)))
+            self.assertTrue(eng.ownsModulePath("tweaklet", str(tweaklet_dir / "__init__.py")))
+            self.assertTrue(eng.ownsModulePath("tweaklet", str(own_wheel)))
+            self.assertFalse(eng.ownsModulePath("tweaklet", str(other_dir)))
+            self.assertFalse(eng.ownsModulePath("tweaklet", str(other_wheel)))
+            self.assertFalse(eng.ownsModulePath("tweaklet", str(self.plugins_dir / "tweaklet.py")))
+            self.assertFalse(eng.ownsModulePath("archives", str(archives_dir)))
+
+    def test_replace_prepare_commit_and_rollback(self):
+        saved_path = list(sys.path)
+        self.addCleanup(sys.path.__setitem__, slice(None), saved_path)
+
+        import elyxcore._plugin as plugin_module
+
+        eng = self._new_engine()
+        sys.path.append(str(self.elyx_dir))
+
+        pid = "elyx_migrate_probe"
+        plugin_dir = self.elyx_dir / pid
+        plugin_dir.mkdir()
+        (plugin_dir / "metainfo.yaml").write_text(f"id: {pid}\nname: Probe\n")
+        (plugin_dir / "__init__.py").write_text("V = 1\n")
+
+        wheel_root = self.plugins_dir / "elyx_local_libs" / pid / "w-1.0"
+        wheel_root.mkdir(parents=True)
+        (wheel_root / "wdep.py").write_text("W = 1\n")
+        sys.path.insert(0, str(wheel_root))
+
+        importlib.import_module(pid)
+        importlib.import_module("wdep")
+        self.addCleanup(sys.modules.pop, pid, None)
+        self.addCleanup(sys.modules.pop, "wdep", None)
+        self.assertIsNotNone(importlib.util.find_spec(pid))
+
+        eng.loadPlugin = MagicMock()
+        with patch.object(engine_module, "PluginsController") as pc_cls, \
+             patch.object(plugin_module, "PluginsController") as plugin_pc_cls, \
+             patch.object(engine_module, "File", FakeJavaFile):
+            pc_cls.getInstance.return_value = self.pc
+            plugin_pc_cls.getInstance.return_value = self.pc
+
+            self.assertTrue(eng.prepareReplace(pid))
+            self.assertFalse(plugin_dir.exists())
+            self.assertTrue((self.plugins_dir / f".elyx_backup_{pid}").is_dir())
+            self.assertNotIn(pid, sys.modules)
+            self.assertNotIn("wdep", sys.modules)
+            self.assertNotIn(str(wheel_root), sys.path)
+            self.assertIsNone(importlib.util.find_spec(pid))
+
+            eng.rollbackReplace(pid, True)
+            self.assertTrue((plugin_dir / "__init__.py").is_file())
+            self.assertFalse((self.plugins_dir / f".elyx_backup_{pid}").exists())
+            self.assertTrue(self.prefs_map.get(f"plugin_enabled_{pid}"))
+            eng.loadPlugin.assert_called_once_with(pid, str(plugin_dir), True)
+            self.pc.clearPluginSettingsPreferences.assert_not_called()
+
+            self.assertTrue(eng.prepareReplace(pid))
+            plugin_dir.mkdir()
+            eng.commitReplace(pid)
+            self.assertFalse((self.plugins_dir / f".elyx_backup_{pid}").exists())
+            self.assertTrue((self.plugins_dir / "elyx_local_libs" / pid).exists())
+
+            self.assertTrue(eng.prepareReplace(pid))
+            eng.commitReplace(pid)
+            self.assertFalse((self.plugins_dir / f".elyx_backup_{pid}").exists())
+            self.assertFalse((self.plugins_dir / "elyx_local_libs" / pid).exists())
+            self.pc.clearPluginSettingsPreferences.assert_not_called()

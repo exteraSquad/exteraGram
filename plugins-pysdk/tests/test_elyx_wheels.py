@@ -10,6 +10,8 @@
 
 from __future__ import annotations
 
+import importlib
+import importlib.util
 import io
 import shutil
 import sys
@@ -95,8 +97,13 @@ class ElyxWheelsTest(unittest.TestCase):
     def test_clear_removes_wheels_left_by_a_deleted_plugin(self):
         self.ship(1)
         plugin_module._install_local_wheels(self.plugin, "probe")
+        imported = importlib.import_module("probe_dep")
+        self.addCleanup(sys.modules.pop, "probe_dep", None)
+        self.assertEqual(imported.VALUE, 1)
         plugin_module._clear_local_wheels("probe")
         self.assertFalse(self.lib_dir.exists())
+        self.assertNotIn("probe_dep", sys.modules)
+        self.assertIsNone(importlib.util.find_spec("probe_dep"))
 
     def test_directories_outside_the_manifest_are_not_import_roots(self):
         self.ship(1)
