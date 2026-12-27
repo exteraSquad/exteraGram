@@ -401,9 +401,7 @@ public class UniversalRecyclerView extends RecyclerListView {
                     } else if (actionState == ItemTouchHelper.ACTION_STATE_DRAG) {
                         reorderingBackgroundView = viewHolder.itemView;
                         reorderingOriginalBackground = viewHolder.itemView.getBackground();
-                        viewHolder.itemView.setBackground(Theme.createRoundRectDrawable(
-                                dp(ExteraConfig.getSectionRadiusDp()),
-                                Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider)));
+                        viewHolder.itemView.setBackground(createDraggingBackground(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider)));
                     }
                     if (actionState == ItemTouchHelper.ACTION_STATE_DRAG) {
                         reorderingViewHolder = viewHolder;
