@@ -229,7 +229,6 @@ public class ApplicationLoader extends Application implements Provider {
             e.printStackTrace();
         }
 
-        FontUtils.applyDefaultTypeface();
         IconManager.INSTANCE.initialize(false);
 
         try {
@@ -446,6 +445,7 @@ public class ApplicationLoader extends Application implements Provider {
         }
 
         applicationHandler = new Handler(applicationContext.getMainLooper());
+        FontUtils.applyDefaultTypeface();
 
         RemoteUtils.initCached();
         AndroidUtilities.runOnUIThread(ApplicationLoader::startPushService);

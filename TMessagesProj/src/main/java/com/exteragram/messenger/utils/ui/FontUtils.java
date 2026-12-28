@@ -48,7 +48,6 @@ import java.util.concurrent.atomic.AtomicReference;
 
 public class FontUtils {
 
-    private static final String TEST_TEXT;
     private static final int CANVAS_SIZE = AndroidUtilities.dp(20);
     private static final Paint PAINT;
     private static final int WEIGHT_NORMAL = 400;
@@ -101,32 +100,37 @@ public class FontUtils {
         PAINT.setAntiAlias(true);
         PAINT.setSubpixelText(false);
         PAINT.setFakeBoldText(false);
+    }
 
-        String lang = "en";
+    private static String getTestText() {
+        String lang = null;
         try {
-            if (LocaleController.getInstance() != null &&
-                    LocaleController.getInstance().getCurrentLocale() != null) {
-                lang = LocaleController.getInstance().getCurrentLocale().getLanguage();
+            Locale locale = LocaleController.hasInstance()
+                    ? LocaleController.getInstance().getCurrentLocale()
+                    : Locale.getDefault();
+            if (locale != null) {
+                lang = locale.getLanguage();
             }
         } catch (Exception e) {
             FileLog.e(e);
         }
-
-        if (List.of("zh", "ja", "ko").contains(lang)) {
-            TEST_TEXT = "你好";
-        } else if (List.of("ar", "fa").contains(lang)) {
-            TEST_TEXT = "مرحبا";
-        } else if ("iw".equals(lang)) {
-            TEST_TEXT = "שלום";
-        } else if ("th".equals(lang)) {
-            TEST_TEXT = "สวัสดี";
-        } else if ("hi".equals(lang)) {
-            TEST_TEXT = "नमस्ते";
-        } else if (List.of("ru", "uk", "ky", "be", "sr").contains(lang)) {
-            TEST_TEXT = "Привет";
-        } else {
-            TEST_TEXT = "R";
+        if (lang == null) {
+            lang = "en";
         }
+        if (List.of("zh", "ja", "ko").contains(lang)) {
+            return "你好";
+        } else if (List.of("ar", "fa").contains(lang)) {
+            return "مرحبا";
+        } else if ("iw".equals(lang)) {
+            return "שלום";
+        } else if ("th".equals(lang)) {
+            return "สวัสดี";
+        } else if ("hi".equals(lang)) {
+            return "नमस्ते";
+        } else if (List.of("ru", "uk", "ky", "be", "sr").contains(lang)) {
+            return "Привет";
+        }
+        return "R";
     }
 
     public static boolean isMediumWeightSupported() {
@@ -160,7 +164,7 @@ public class FontUtils {
     }
 
     private static boolean rendersDifferently(Typeface typeface1, Typeface typeface2) {
-        return rendersDifferently(typeface1, typeface2, TEST_TEXT);
+        return rendersDifferently(typeface1, typeface2, getTestText());
     }
 
     private static boolean rendersDifferently(Typeface typeface1, Typeface typeface2, String text) {
@@ -855,11 +859,23 @@ public class FontUtils {
         return OPLUS_FONT_UTILS != null ? findStaticField(OPLUS_FONT_UTILS, name) : null;
     }
 
+    private static Class<?> resolveFieldType(Field field) {
+        Class<?> type = field.getType();
+        ClassLoader loader = field.getDeclaringClass().getClassLoader();
+        if (!type.isPrimitive() && type.getClassLoader() != loader) {
+            try {
+                return Class.forName(type.getName(), false, loader);
+            } catch (ClassNotFoundException ignored) {
+            }
+        }
+        return type;
+    }
+
     private static Method findTypefaceExtMethod(String name, Class<?>... parameterTypes) {
         if (TYPEFACE_EXT == null) {
             return null;
         }
-        Class<?> extType = TYPEFACE_EXT.getType();
+        Class<?> extType = resolveFieldType(TYPEFACE_EXT);
         try {
             Method method = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
                     ? HiddenApiBypass.getDeclaredMethod(extType, name, parameterTypes)
