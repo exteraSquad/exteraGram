@@ -3205,6 +3205,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (rightSlidingDialogContainer != null) {
             rightSlidingDialogContainer.onDestroy();
         }
+        searchViewPager = null;
         super.clearViews();
     }
 

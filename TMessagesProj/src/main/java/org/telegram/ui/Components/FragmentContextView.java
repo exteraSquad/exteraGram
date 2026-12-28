@@ -1592,7 +1592,9 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
     @Override
     public void onWindowFocusChanged(boolean hasWindowFocus) {
         super.onWindowFocusChanged(hasWindowFocus);
-        if (hasWindowFocus && miniPlayer == null && currentStyle == STYLE_AUDIO_PLAYER && isShown()) {
+        if (miniPlayer != null) {
+            miniPlayer.onWindowFocusChanged(hasWindowFocus);
+        } else if (hasWindowFocus && currentStyle == STYLE_AUDIO_PLAYER && isShown()) {
             invalidate();
         }
     }

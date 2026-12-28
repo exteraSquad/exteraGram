@@ -41,7 +41,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewConfiguration;
 import android.view.ViewParent;
-import android.view.ViewTreeObserver;
 import android.view.animation.AnimationUtils;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -200,7 +199,6 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
     private int ringTrackColor;
     private boolean darkSurface;
     private NotificationCenter.ObserversGroup colorObservers;
-    private final ViewTreeObserver.OnWindowFocusChangeListener windowFocusListener;
 
     public static boolean isActive(MiniPlayerUiHelper helper) {
         return helper != null && helper.active;
@@ -209,12 +207,6 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
     public MiniPlayerUiHelper(FrameLayout host, Theme.ResourcesProvider resourcesProvider) {
         this.host = host;
         this.resourcesProvider = resourcesProvider;
-        this.windowFocusListener = hasFocus -> {
-            if (hasFocus && active && host.isShown()) {
-                lastWaveFrame = 0;
-                host.invalidate();
-            }
-        };
         final Context context = host.getContext();
         resolveColors();
 
@@ -314,7 +306,6 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
             public void onViewAttachedToWindow(@NonNull View v) {
                 coverView.setCoverRadius(dp(resolveCoverRadiusDp()));
                 observeColors(true);
-                v.getViewTreeObserver().addOnWindowFocusChangeListener(windowFocusListener);
                 if (active) {
                     updateColors();
                     requestCoverColors();
@@ -324,9 +315,6 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
             @Override
             public void onViewDetachedFromWindow(@NonNull View v) {
                 observeColors(false);
-                if (v.getViewTreeObserver().isAlive()) {
-                    v.getViewTreeObserver().removeOnWindowFocusChangeListener(windowFocusListener);
-                }
                 closeSpring.cancel();
                 applyCloseProgress(closeMode ? 1f : 0f);
                 waveSpring.cancel();
@@ -342,13 +330,17 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
                 accentWait.cancel();
             }
         });
-        if (host.isAttachedToWindow()) {
-            host.getViewTreeObserver().addOnWindowFocusChangeListener(windowFocusListener);
-        }
 
         observeColors(host.isAttachedToWindow());
         setOwnViewsVisible(false);
         updateColors();
+    }
+
+    public void onWindowFocusChanged(boolean hasFocus) {
+        if (hasFocus && active && host.isShown()) {
+            lastWaveFrame = 0;
+            host.invalidate();
+        }
     }
 
     private void observeColors(boolean observe) {

@@ -4119,7 +4119,6 @@ public class ChatActivity extends BaseFragment implements
             glassBackgroundDrawableFactory.setGlassEngine(glassEngine);
             glassBackgroundDrawableFactoryFrosted.setGlassEngine(glassEngine);
             navbarContentDrawableFactory.setGlassEngine(glassEngine);
-            scrimBlur3Factory.setGlassEngine(glassEngine);
         } else {
             glassBackgroundDrawableFactory = parentChatActivity.glassBackgroundDrawableFactory;
             glassBackgroundDrawableFactoryFrosted = parentChatActivity.glassBackgroundDrawableFactoryFrosted;
