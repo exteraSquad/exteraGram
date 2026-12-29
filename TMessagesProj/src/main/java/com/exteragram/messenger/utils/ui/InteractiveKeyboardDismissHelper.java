@@ -15,6 +15,7 @@
 package com.exteragram.messenger.utils.ui;
 
 import android.graphics.Insets;
+import android.graphics.RectF;
 import android.os.Build;
 import android.os.CancellationSignal;
 import android.os.SystemClock;
@@ -45,6 +46,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.ui.Components.ChatActivityEnterView;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.chat.ChatInputViewsContainer;
+import org.telegram.ui.Components.chat.ViewPositionWatcher;
 import org.telegram.ui.Components.inset.WindowInsetsStateHolder;
 
 @RequiresApi(api = Build.VERSION_CODES.R)
@@ -85,7 +87,10 @@ public class InteractiveKeyboardDismissHelper {
     private float dragAnchorRawY;
     private float lastDragRawY;
     private float scrollRemainder;
+    private final RectF tmpRectF = new RectF();
     private int startKeyboardHeight;
+    private int startViewKeyboardHeight;
+    private int windowBottomOffset;
     private float currentInset;
 
     private VelocityTracker velocityTracker;
@@ -159,7 +164,7 @@ public class InteractiveKeyboardDismissHelper {
         } else if (finishingControl) {
             reopenRequested = true;
         } else if (insetsController != null && insetsController.isReady()) {
-            if (isCurrentInsetBelowSystemBar()) {
+            if (isInsetBelowRestingBottom(currentInset)) {
                 completeHideSettleForKeyboardOpen();
             } else {
                 reopenRequested = false;
@@ -170,8 +175,12 @@ public class InteractiveKeyboardDismissHelper {
         }
     }
 
-    private boolean isCurrentInsetBelowSystemBar() {
-        return insetsStateHolder.getAnimatedMaxBottomInset() > currentInset + SETTLE_EPSILON_PX;
+    private float toViewInset(float inset) {
+        return Math.max(0f, inset - windowBottomOffset);
+    }
+
+    private boolean isInsetBelowRestingBottom(float inset) {
+        return insetsStateHolder.getAnimatedMaxBottomInset() + windowBottomOffset > inset + SETTLE_EPSILON_PX;
     }
 
     private void cancelPendingControlForKeyboardOpen() {
@@ -277,8 +286,8 @@ public class InteractiveKeyboardDismissHelper {
             if (action == MotionEvent.ACTION_DOWN) {
                 flingHandedOff = true;
                 if (settleTargetHide
-                    && isCurrentInsetBelowSystemBar()
-                    && ev.getY() >= getTriggerTopY(Math.round(currentInset))
+                    && isInsetBelowRestingBottom(currentInset)
+                    && ev.getY() >= getTriggerTopY(Math.round(toViewInset(currentInset)))
                     && (!isSystemIme || (insetsController != null && insetsController.isReady()))) {
                     completeHideSettleForKeyboardOpen();
                 }
@@ -381,7 +390,9 @@ public class InteractiveKeyboardDismissHelper {
                     dragging = true;
                     needCancelChildren = true;
                     isSystemIme = systemIme;
-                    startKeyboardHeight = activeHeight;
+                    startViewKeyboardHeight = activeHeight;
+                    windowBottomOffset = systemIme ? getWindowBottomOffset(imeBottom) : 0;
+                    startKeyboardHeight = startViewKeyboardHeight + windowBottomOffset;
                     dragAnchorRawY = rawY;
                     lastDragRawY = rawY;
                     scrollRemainder = 0f;
@@ -450,6 +461,21 @@ public class InteractiveKeyboardDismissHelper {
 
     private int getSystemImeBottomInset() {
         return insetsStateHolder.getInsets(WindowInsetsCompat.Type.ime()).bottom;
+    }
+
+    private int getWindowBottomOffset(int viewImeBottom) {
+        WindowInsetsCompat rootInsets = ViewCompat.getRootWindowInsets(rootView);
+        if (rootInsets != null) {
+            int rootImeBottom = rootInsets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
+            if (rootImeBottom > 0) {
+                return Math.max(0, rootImeBottom - viewImeBottom);
+            }
+        }
+        View windowRoot = rootView.getRootView();
+        if (windowRoot != null && ViewPositionWatcher.computeRectInParent(rootView, windowRoot, tmpRectF)) {
+            return Math.max(0, windowRoot.getHeight() - Math.round(tmpRectF.bottom));
+        }
+        return 0;
     }
 
     private int getInAppKeyboardHeight() {
@@ -568,11 +594,11 @@ public class InteractiveKeyboardDismissHelper {
                         insetsStateHolder.finishInteractiveIme(true, 0);
                         ViewCompat.requestApplyInsets(rootView);
                     } else if (shouldHideAfterFinish) {
-                        insetsStateHolder.finishInteractiveIme(true, startKeyboardHeight);
+                        insetsStateHolder.finishInteractiveIme(true, startViewKeyboardHeight);
                         AndroidUtilities.hideKeyboard(rootView);
                     } else {
-                        beginTransientZeroImeSuppression(startKeyboardHeight);
-                        insetsStateHolder.finishInteractiveIme(true, startKeyboardHeight);
+                        beginTransientZeroImeSuppression(startViewKeyboardHeight);
+                        insetsStateHolder.finishInteractiveIme(true, startViewKeyboardHeight);
                     }
                 }
 
@@ -624,7 +650,7 @@ public class InteractiveKeyboardDismissHelper {
 
     private void updateInset(float inset) {
         currentInset = Utilities.clamp(inset, startKeyboardHeight, 0f);
-        insetsStateHolder.setInteractiveImeInset(true, currentInset);
+        insetsStateHolder.setInteractiveImeInset(true, toViewInset(currentInset));
         if (isSystemIme && insetsController != null && insetsController.isReady()) {
             int hiddenBottom = insetsController.getHiddenStateInsets().bottom;
             int shownBottom = insetsController.getShownStateInsets().bottom;
@@ -726,8 +752,8 @@ public class InteractiveKeyboardDismissHelper {
                     AndroidUtilities.hideKeyboard(rootView);
                     ViewCompat.requestApplyInsets(rootView);
                 } else {
-                    beginTransientZeroImeSuppression(startKeyboardHeight);
-                    insetsStateHolder.finishInteractiveIme(true, startKeyboardHeight);
+                    beginTransientZeroImeSuppression(startViewKeyboardHeight);
+                    insetsStateHolder.finishInteractiveIme(true, startViewKeyboardHeight);
                 }
             }
         } else {
@@ -748,7 +774,7 @@ public class InteractiveKeyboardDismissHelper {
         settleScroller = scroller;
         settleFlingStartInset = currentInset;
         flingHandedOff = false;
-        if (insetsStateHolder.getAnimatedMaxBottomInset() > currentInset + SETTLE_EPSILON_PX) {
+        if (isInsetBelowRestingBottom(currentInset)) {
             handOffChatFling(initialVelocityY);
         }
         rootView.postOnAnimation(flingSettleStep);
@@ -771,7 +797,7 @@ public class InteractiveKeyboardDismissHelper {
             return;
         }
         updateInset(nextInset);
-        if (!flingHandedOff && insetsStateHolder.getAnimatedMaxBottomInset() > nextInset + SETTLE_EPSILON_PX) {
+        if (!flingHandedOff && isInsetBelowRestingBottom(nextInset)) {
             handOffChatFling(settleScroller.getCurrVelocity());
         }
         rootView.postOnAnimation(flingSettleStep);
@@ -852,9 +878,9 @@ public class InteractiveKeyboardDismissHelper {
                 }
             } else if (finishedSystemImeShow) {
                 if (rootView.isAttachedToWindow()) {
-                    beginTransientZeroImeSuppression(startKeyboardHeight);
+                    beginTransientZeroImeSuppression(startViewKeyboardHeight);
                 }
-                insetsStateHolder.finishInteractiveIme(true, startKeyboardHeight);
+                insetsStateHolder.finishInteractiveIme(true, startViewKeyboardHeight);
             } else {
                 insetsStateHolder.setInteractiveImeInset(false, 0f);
                 if (isSystemIme && rootView.isAttachedToWindow()) {
