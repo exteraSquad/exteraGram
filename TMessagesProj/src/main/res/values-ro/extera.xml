@@ -218,7 +218,7 @@
     <string name="HideReactions">Ascunde Reacțiile</string>
     <string name="HideReactionsInfo">Reacţiile vor fi complet ascunse de interfaţă.</string>
     <string name="ReplyBackground">Fundal</string>
-    <string name="ChatSettingsInfo">Setări media, Iconiță Aplicație și altele</string>
+
     <!-- AI -->
     <string name="AIChatInfo">Configurează servicii, roluri și istoric</string>
     <string name="AIChatInfo2">Generează text din mesaje sau înainte de trimitere.</string>

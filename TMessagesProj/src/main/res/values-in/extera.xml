@@ -214,7 +214,7 @@
     <string name="HideReactions">Sembunyikan Reaksi</string>
     <string name="HideReactionsInfo">Reaksi akan disembunyikan sepenuhnya dari antarmuka.</string>
     <string name="ReplyBackground">Latar Belakang</string>
-    <string name="ChatSettingsInfo">Pengaturan Media, Ikon Aplikasi, dan lainnya</string>
+
     <!-- AI -->
     <string name="AIChatInfo">Atur Layanan, Peran, dan Riwayat</string>
     <string name="AIChatInfo2">Hasilkan teks dari pesan atau sebelum mengirim.</string>

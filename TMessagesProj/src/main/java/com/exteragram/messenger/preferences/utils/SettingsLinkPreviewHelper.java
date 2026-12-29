@@ -251,7 +251,7 @@ public final class SettingsLinkPreviewHelper {
         boolean hasSubtext = !TextUtils.isEmpty(entry.subtext());
         String title = hasTitle ? entry.title() : (hasSubtext ? entry.subtext() : alias);
         CharSequence description = (hasTitle && hasSubtext)
-                ? buildBreadcrumb(LocaleController.getString(R.string.Settings), entry.subtext())
+                ? buildBreadcrumb(LocaleController.getString(R.string.Settings), entry.subtext(), entry.groupTitle())
                 : LocaleController.getString(R.string.Preferences);
         int iconRes = entry.icon() != 0 && entry.icon() != R.drawable.extera_outline
                 ? entry.icon()
@@ -325,22 +325,25 @@ public final class SettingsLinkPreviewHelper {
         return new PreviewData(pluginsLabel, pluginName, description, buttonText, R.drawable.msg_plugins, plugin.getEmojiId(), false, false);
     }
 
-    private static CharSequence buildBreadcrumb(String first, String second) {
-        if (TextUtils.isEmpty(first)) {
-            return second;
+    private static CharSequence buildBreadcrumb(String... parts) {
+        SpannableStringBuilder sb = new SpannableStringBuilder();
+        String last = null;
+        for (String part : parts) {
+            if (TextUtils.isEmpty(part) || TextUtils.equals(last, part)) {
+                continue;
+            }
+            if (sb.length() > 0) {
+                sb.append(" > ");
+                ColoredImageSpan arrow = new ColoredImageSpan(R.drawable.settings_arrow, ColoredImageSpan.ALIGN_CENTER);
+                arrow.translate(0, AndroidUtilities.dpf2(0.5f));
+                if (LocaleController.isRTL) {
+                    arrow.rotate = 180f;
+                }
+                sb.setSpan(arrow, sb.length() - 2, sb.length() - 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            sb.append(part);
+            last = part;
         }
-        if (TextUtils.isEmpty(second) || TextUtils.equals(first, second)) {
-            return first;
-        }
-        SpannableStringBuilder sb = new SpannableStringBuilder(first);
-        sb.append(" > ");
-        ColoredImageSpan arrow = new ColoredImageSpan(R.drawable.settings_arrow, ColoredImageSpan.ALIGN_CENTER);
-        arrow.translate(0, AndroidUtilities.dpf2(0.5f));
-        if (LocaleController.isRTL) {
-            arrow.rotate = 180f;
-        }
-        sb.setSpan(arrow, sb.length() - 2, sb.length() - 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        sb.append(second);
         return sb;
     }
 

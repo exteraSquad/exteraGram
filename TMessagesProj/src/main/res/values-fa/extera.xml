@@ -239,7 +239,7 @@
     <string name="HideReactions">مخفی کردن واکنش‌ها</string>
     <string name="HideReactionsInfo">واکنش‌ها به طور کامل از رابط کاربری پنهان می‌شوند.</string>
     <string name="ReplyBackground">پس‌زمینه</string>
-    <string name="ChatSettingsInfo">تنظیمات رسانه، آیکون برنامه و موارد دیگر</string>
+
     <!-- AI -->
     <string name="AIChatInfo">راه‌اندازی خدمات، نقش‌ها و تاریخچه</string>
     <string name="AIChatInfo2">تولید متن از پیام‌ها یا قبل از ارسال.</string>

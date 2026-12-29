@@ -223,7 +223,7 @@
     <string name="HideReactions">Piilota reaktiot</string>
     <string name="HideReactionsInfo">Reaktiot piilotetaan kokonaan käyttöliittymästä.</string>
     <string name="ReplyBackground">Tausta</string>
-    <string name="ChatSettingsInfo">Median asetukset, sovelluskuvake ja muut</string>
+
     <!-- AI -->
     <string name="AIChatInfo">Asenna palvelut, roolit ja historia</string>
     <string name="AIChatInfo2">Luo tekstiä viesteistä tai ennen lähettämistä.</string>

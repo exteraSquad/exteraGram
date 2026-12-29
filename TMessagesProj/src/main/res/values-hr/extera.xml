@@ -221,7 +221,7 @@
     <string name="HideReactions">Sakrij reakcije</string>
     <string name="HideReactionsInfo">Reakcije će biti potpuno skrivene iz sučelja.</string>
     <string name="ReplyBackground">Pozadina</string>
-    <string name="ChatSettingsInfo">Postavke medija, ikona aplikacije i ostalo</string>
+
     <!-- AI -->
     <string name="AIChatInfo">Postavite usluge, uloge i povijest</string>
     <string name="AIChatInfo2">Generirajte tekst iz poruka ili prije slanja.</string>

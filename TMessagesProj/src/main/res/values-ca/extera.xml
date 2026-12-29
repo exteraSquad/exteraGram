@@ -217,7 +217,7 @@
     <string name="HideReactions">Amaga les reaccions</string>
     <string name="HideReactionsInfo">Les reaccions quedaran completament ocultes a la interfície.</string>
     <string name="ReplyBackground">Fons</string>
-    <string name="ChatSettingsInfo">Configuració multimèdia, icona de l\'aplicació i altres</string>
+
     <!-- AI -->
     <string name="AIChatInfo">Configura serveis, rols i historial</string>
     <string name="AIChatInfo2">Genera text a partir de missatges o abans d\'enviar.</string>

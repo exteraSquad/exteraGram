@@ -56,6 +56,8 @@
     <string name="WeatherLocationServicesEnable">Включить геолокацию</string>
     <string name="WeatherPillTopInfo">Настройки виджета погоды для Pill Stack.</string>
     <string name="PillStackInfiniteScrolling">Бесконечная прокрутка</string>
+    <string name="PillStackResetTitle">Сбросить Pill Stack</string>
+    <string name="PillStackResetInfo">Вы уверены, что хотите сбросить активные виджеты и их порядок до стандартных?</string>
     <string name="CryptoPillTargetCurrency">Целевая валюта</string>
 
     <!-- Custom Pills -->
@@ -345,7 +347,9 @@
     <string name="FontAxisMonospace">Моноширинность</string>
     <string name="FontAxisCursive">Курсивность</string>
     <string name="FontResetRole">Сбросить это начертание</string>
+    <string name="FontResetRoleInfo">Вы уверены, что хотите сбросить параметры начертания **%1$s** до стандартных?</string>
     <string name="FontResetAll">Сбросить все начертания</string>
+    <string name="FontResetAllInfo">Вы уверены, что хотите сбросить параметры всех начертаний до стандартных?</string>
     <string name="FontVariationsSaved">Начертания шрифта обновлены.</string>
     <string name="FontInstall">Установить шрифт</string>
     <string name="FontInstallMany">Установить шрифты</string>
@@ -487,6 +491,8 @@
     <string name="MainMenuHiddenItems">Скрытые элементы</string>
     <string name="MainMenuAddDivider">Добавить разделитель</string>
     <string name="MainMenuRemoveSettingsInfo">Настройки нельзя скрыть, если отключена нижняя панель навигации.</string>
+    <string name="MainMenuResetTitle">Сбросить элементы меню</string>
+    <string name="MainMenuResetInfo">Вы уверены, что хотите сбросить элементы меню и их порядок до стандартных?</string>
     <string name="DrawerIconSet">Набор иконок</string>
     <string name="DependsOnTheDate">Зависит от даты</string>
     <string name="NewYear">Новый год</string>
@@ -558,9 +564,10 @@
     <string name="HideReactions">Скрыть реакции</string>
     <string name="HideReactionsInfo">Реакции будут полностью скрыты из интерфейса.</string>
     <string name="ReplyBackground">Фон</string>
-    <string name="ChatSettingsInfo">Настройки медиа, иконки приложения и другое</string>
+
 
     <!-- Действия в чате -->
+    <string name="DoubleTap">Двойное нажатие</string>
     <string name="DoubleTapIncoming">Входящие сообщения</string>
     <string name="DoubleTapOutgoing">Исходящие сообщения</string>
     <string name="DoubleTapInfo">Некоторые действия требуют прав администратора в чате или канале.</string>
@@ -576,9 +583,12 @@
     <string name="SwipeActionsOrderInfo">Нажмите на действие, чтобы включить или выключить, перетащите — чтобы изменить порядок. Верхнее срабатывает при обычном свайпе.</string>
     <string name="SwipeActionsPreviewReply">а если промахнусь и удалю?</string>
     <string name="SwipeActionsPreviewMessage">страх убивает разум. веди палец медленнее</string>
+    <string name="MessageInput">Поле ввода</string>
+    <string name="ChannelsAndGroups">Каналы и группы</string>
     <string name="BottomButton">Нижняя кнопка</string>
     <string name="WidePosts">Широкие посты</string>
     <string name="AIFeatures">ИИ-функции</string>
+    <string name="TelegramAIFeatures">ИИ-функции Telegram</string>
     <string name="AIFeaturesEditor">Редактор</string>
     <string name="AIFeaturesSummaries">Краткие сводки</string>
     <string name="AIFeaturesInstantViewSummaries">Сводки в Instant View</string>
@@ -695,7 +705,9 @@
     <string name="DownloadingModel">Загрузка модели…</string>
 
     <!-- Камера -->
+    <string name="MediaPreferencesInfo">Видеосообщения, фото и воспроизведение</string>
     <string name="UseCameraX">Использовать CameraX</string>
+    <string name="UseCameraXInfo">Современный движок камеры Android</string>
     <string name="ExtendedSettings">Расширенные настройки</string>
     <string name="SeamlessSwitching">Бесшовное переключение</string>
     <string name="ExtendedFramesPerSecond">Расширенный диапазон FPS</string>
@@ -716,6 +728,7 @@
     <string name="RememberLastUsedCameraInfo">При записи видеосообщений будет автоматически выбрана последняя использованная камера.</string>
 
     <!-- Воспроизведение -->
+    <string name="MediaPlayback">Воспроизведение</string>
     <string name="DoubleTapSeekDuration">Перемотка двойным нажатием</string>
     <string name="PreferOriginalQuality">Предпочитать исходное качество</string>
     <string name="PauseOnMinimize">Автопауза</string>
@@ -1313,7 +1326,7 @@
     <string name="SupporterTransfer">Передать другому аккаунту</string>
     <string name="SupporterTransferTitle">Передача значка</string>
     <string name="SupporterTransferOtherAccount">Другой аккаунт…</string>
-    <string name="SupporterTransferConfirm">Передать значок **%1$s** аккаунту **%2$s**? Этот аккаунт его потеряет, а следующая передача будет доступна через 30 дней.</string>
+    <string name="SupporterTransferConfirm">Передать значок **%1$s** аккаунту **%2$s**? Этот аккаунт его потеряет, а следующая передача будет доступна через 7 дней.</string>
     <string name="SupporterTransferDone">Значок передан аккаунту **%1$s**</string>
     <string name="SupporterTransferCooldown">Следующая передача будет доступна **%1$s**</string>
     <string name="SupporterTransferTargetHasBadge">У этого аккаунта уже есть значок</string>

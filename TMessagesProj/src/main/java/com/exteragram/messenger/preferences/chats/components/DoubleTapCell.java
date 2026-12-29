@@ -75,6 +75,7 @@ public class DoubleTapCell extends LinearLayout implements CustomPreferenceCell 
         super(context);
         setWillNotDraw(false);
         setOrientation(VERTICAL);
+        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
         setPadding(AndroidUtilities.dp(13), 0, AndroidUtilities.dp(13), AndroidUtilities.dp(10));
 
@@ -148,6 +149,7 @@ public class DoubleTapCell extends LinearLayout implements CustomPreferenceCell 
             }
         };
         preview.setWillNotDraw(false);
+        preview.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         addView(preview, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         updateIcons(0, false);
     }

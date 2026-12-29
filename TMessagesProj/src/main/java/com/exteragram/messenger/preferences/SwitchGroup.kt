@@ -46,6 +46,10 @@ class SwitchGroup @JvmOverloads constructor(
     private var onChanged: (() -> Unit)? = null
     private var expanded = false
 
+    init {
+        fragment.registerSwitchGroup(this)
+    }
+
     val isExpanded: Boolean
         get() = expanded
 
@@ -57,14 +61,16 @@ class SwitchGroup @JvmOverloads constructor(
         enum: Enum<*>,
         text: CharSequence?,
         property: KMutableProperty0<Boolean>,
-    ) = add(Child(enum.ordinal + 1, 0, text, null, { property.get() }, { property.set(it) }))
+        linkAlias: String? = null,
+    ) = add(Child(enum.ordinal + 1, 0, text, null, { property.get() }, { property.set(it) }, linkAlias))
 
     fun add(
         enum: Enum<*>,
         textRes: Int = 0,
         property: KMutableProperty0<Boolean>,
         text: CharSequence? = null,
-    ) = add(Child(enum.ordinal + 1, textRes, text, null, { property.get() }, { property.set(it) }))
+        linkAlias: String? = null,
+    ) = add(Child(enum.ordinal + 1, textRes, text, null, { property.get() }, { property.set(it) }, linkAlias))
 
     fun add(
         enum: Enum<*>,
@@ -72,14 +78,16 @@ class SwitchGroup @JvmOverloads constructor(
         getter: BooleanSupplier,
         setter: Setter,
         text: CharSequence? = null,
-    ) = add(Child(enum.ordinal + 1, textRes, text, null, getter::getAsBoolean, setter::set))
+        linkAlias: String? = null,
+    ) = add(Child(enum.ordinal + 1, textRes, text, null, getter::getAsBoolean, setter::set, linkAlias))
 
     fun addIf(
         visible: BooleanSupplier,
         enum: Enum<*>,
         text: CharSequence?,
         property: KMutableProperty0<Boolean>,
-    ) = add(Child(enum.ordinal + 1, 0, text, visible::getAsBoolean, { property.get() }, { property.set(it) }))
+        linkAlias: String? = null,
+    ) = add(Child(enum.ordinal + 1, 0, text, visible::getAsBoolean, { property.get() }, { property.set(it) }, linkAlias))
 
     fun addIf(
         visible: BooleanSupplier,
@@ -87,7 +95,8 @@ class SwitchGroup @JvmOverloads constructor(
         textRes: Int = 0,
         property: KMutableProperty0<Boolean>,
         text: CharSequence? = null,
-    ) = add(Child(enum.ordinal + 1, textRes, text, visible::getAsBoolean, { property.get() }, { property.set(it) }))
+        linkAlias: String? = null,
+    ) = add(Child(enum.ordinal + 1, textRes, text, visible::getAsBoolean, { property.get() }, { property.set(it) }, linkAlias))
 
     fun addIf(
         visible: BooleanSupplier,
@@ -96,13 +105,22 @@ class SwitchGroup @JvmOverloads constructor(
         getter: BooleanSupplier,
         setter: Setter,
         text: CharSequence? = null,
-    ) = add(Child(enum.ordinal + 1, textRes, text, visible::getAsBoolean, getter::getAsBoolean, setter::set))
+        linkAlias: String? = null,
+    ) = add(Child(enum.ordinal + 1, textRes, text, visible::getAsBoolean, getter::getAsBoolean, setter::set, linkAlias))
+
+    internal fun expandForChild(childId: Int): Boolean {
+        val child = children.firstOrNull { it.id == childId } ?: return false
+        if (!child.isVisible() || expanded) return false
+        expanded = true
+        return true
+    }
 
     fun fill(items: ArrayList<UItem>) {
         val enabled = count(enabledOnly = true)
         val total = count(enabledOnly = false)
+        val groupTitle = title()
         val item = UItem.asExteraExpandableSwitch(
-            id, title(), "%d/%d".format(enabled, total)
+            id, groupTitle, "%d/%d".format(enabled, total)
         ) { view -> onSwitchClick(view) }.apply {
             setChecked(enabled > 0)
             setCollapsed(!expanded)
@@ -111,13 +129,34 @@ class SwitchGroup @JvmOverloads constructor(
         }
         items.add(item)
 
-        if (!expanded) return
+        val groupTitleText = groupTitle.toString()
+        val registry = SettingsRegistry.getInstance()
         for (child in children) {
-            if (!child.isVisible())
+            val visible = child.isVisible()
+            if (!expanded) {
+                if (searchable && visible) {
+                    registry.addSearchEntry(fragment, child.id, child.plainText(), groupTitleText)
+                }
+                child.linkAlias?.let {
+                    registry.addLinkAliasForOption(it, fragment, child.id, child.plainText(), groupTitleText)
+                }
                 continue
+            }
+            if (!visible) {
+                child.linkAlias?.let {
+                    registry.addLinkAliasForOption(it, fragment, child.id, child.plainText(), groupTitleText)
+                }
+                continue
+            }
 
             val checkbox = UItem.asRoundCheckbox(child.id, child.text()).apply {
                 setChecked(child.getter()).pad()
+                if (searchable) {
+                    registry.addSearchEntry(fragment, this, groupTitleText)
+                }
+                child.linkAlias?.let {
+                    registry.addLinkAliasForOption(it, fragment, this, groupTitleText)
+                }
             }
             items.add(checkbox)
         }
@@ -166,13 +205,16 @@ class SwitchGroup @JvmOverloads constructor(
         val visible: (() -> Boolean)?,
         val getter: () -> Boolean,
         val setter: (Boolean) -> Unit,
+        val linkAlias: String? = null,
     ) {
         var newFeatureAlias: String? = null
 
         fun isVisible() = visible?.invoke() ?: true
 
+        fun plainText(): CharSequence = text ?: getString(textRes)
+
         fun text(): CharSequence {
-            val value = text ?: getString(textRes)
+            val value = plainText()
             val alias = newFeatureAlias
             return if (alias != null && SettingsRegistry.markAsNewFeature(alias)) {
                 LocaleUtils.applyNewSpan(value)

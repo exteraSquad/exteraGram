@@ -222,7 +222,7 @@
     <string name="HideReactions">Reakciók elrejtése</string>
     <string name="HideReactionsInfo">A reakciók teljesen elrejtésre kerülnek a felületen.</string>
     <string name="ReplyBackground">Háttér</string>
-    <string name="ChatSettingsInfo">Média beállítások, alkalmazás ikon és egyéb</string>
+
     <!-- AI -->
     <string name="AIChatInfo">Szolgáltatások, szerepek és előzmények beállítása</string>
     <string name="AIChatInfo2">Szöveg generálása üzenetekből vagy küldés előtt.</string>

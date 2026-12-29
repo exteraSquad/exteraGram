@@ -58,7 +58,6 @@ public class MessagesPreviewCell extends LinearLayout implements CustomPreferenc
 
     private ChatMessageCell[] cells;
     private final MessageObject[] messageObjects;
-    private final Drawable shadowDrawable;
     private final INavigationLayout parentLayout;
     private final int type;
     private final Drawable monetBackgroundDrawable;
@@ -95,7 +94,6 @@ public class MessagesPreviewCell extends LinearLayout implements CustomPreferenc
         setPadding(0, AndroidUtilities.dp(11), 0, AndroidUtilities.dp(11));
 
         monetBackgroundDrawable = new ColorDrawable(Theme.getColor(Theme.key_windowBackgroundGray));
-        shadowDrawable = Theme.getThemedDrawable(context, R.drawable.greydivider_bottom, Theme.key_windowBackgroundGrayShadow);
 
         TLRPC.TL_message message = new TLRPC.TL_message();
         int date = (int) (System.currentTimeMillis() / 1000) - 60 * 60;
@@ -400,8 +398,6 @@ public class MessagesPreviewCell extends LinearLayout implements CustomPreferenc
                 invalidate();
             }
         }
-        shadowDrawable.setBounds(0, 0, getMeasuredWidth(), getMeasuredHeight());
-        shadowDrawable.draw(canvas);
     }
 
     @Override

@@ -88,7 +88,7 @@ class PillStackPreferencesActivity : BasePreferencesActivity(), NotificationCent
         val view = super.createView(context)
         resetItem = actionBar.createMenu().addItem(0, R.drawable.msg_reset).apply {
             contentDescription = getString(R.string.Reset)
-            setOnClickListener { resetToDefault() }
+            setOnClickListener { confirmResetToDefault() }
         }
         updateResetButtonVisibility(false)
 
@@ -99,6 +99,11 @@ class PillStackPreferencesActivity : BasePreferencesActivity(), NotificationCent
         }
 
         return view
+    }
+
+    override fun clearViews() {
+        resetItem = null
+        super.clearViews()
     }
 
     override fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
@@ -275,6 +280,14 @@ class PillStackPreferencesActivity : BasePreferencesActivity(), NotificationCent
             val isModified = activePills != getDefaultActivePills()
             AndroidUtilities.updateViewVisibilityAnimated(item, isModified, 0.5f, animated)
         }
+    }
+
+    private fun confirmResetToDefault() {
+        showConfirmResetDialog(
+            getString(R.string.PillStackResetTitle),
+            getString(R.string.PillStackResetInfo),
+            ::resetToDefault
+        )
     }
 
     private fun resetToDefault() {

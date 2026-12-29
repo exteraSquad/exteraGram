@@ -23,6 +23,7 @@ import android.graphics.RectF;
 import android.graphics.drawable.ShapeDrawable;
 import android.graphics.drawable.shapes.RoundRectShape;
 import android.text.TextPaint;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 
@@ -117,7 +118,22 @@ public class StickerShapeCell extends LinearLayout implements CustomPreferenceCe
 
             textPaint.setTextSize(AndroidUtilities.dp(13));
 
+            setFocusable(true);
+            setContentDescription(getLabel());
             setSelected(!isRounded && !isRoundedAsMsg && ExteraConfig.getStickerShape() == 0 || isRounded && ExteraConfig.getStickerShape() == 1 || isRoundedAsMsg && ExteraConfig.getStickerShape() == 2, false);
+        }
+
+        private String getLabel() {
+            return isRounded ? LocaleController.getString(R.string.StickerShapeRounded) : isRoundedAsMsg ? LocaleController.getString(R.string.StickerShapeRoundedMsg) : LocaleController.getString(R.string.Default);
+        }
+
+        @Override
+        public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(info);
+            info.setContentDescription(getLabel());
+            info.setCheckable(true);
+            info.setChecked(selected);
+            info.setSelected(selected);
         }
 
         @Override
@@ -129,7 +145,7 @@ public class StickerShapeCell extends LinearLayout implements CustomPreferenceCe
             backgroundDrawable.setBounds(0, 0, getMeasuredWidth(), AndroidUtilities.dp(80));
             backgroundDrawable.draw(canvas);
 
-            String text = isRounded ? LocaleController.getString(R.string.StickerShapeRounded) : isRoundedAsMsg ? LocaleController.getString(R.string.StickerShapeRoundedMsg) : LocaleController.getString(R.string.Default);
+            String text = getLabel();
             int width = (int) Math.ceil(textPaint.measureText(text));
 
             canvas.drawText(text, (getMeasuredWidth() - width) >> 1, AndroidUtilities.dp(102), textPaint);
@@ -155,6 +171,8 @@ public class StickerShapeCell extends LinearLayout implements CustomPreferenceCe
 
         private void setSelected(boolean selected, boolean animate) {
             this.selected = selected;
+            super.setSelected(selected);
+            setContentDescription(getLabel());
             if (!animate) {
                 selectionProgress.force(selected ? 1f : 0f);
             }

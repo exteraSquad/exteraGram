@@ -210,7 +210,7 @@
     <string name="HideReactions">Masquer les réactions</string>
     <string name="HideReactionsInfo">Les réactions seront complètement masquées de l\'interface.</string>
     <string name="ReplyBackground">Arrière-plan</string>
-    <string name="ChatSettingsInfo">Paramètres média, icône de l\'application et autres</string>
+
     <!-- AI -->
     <string name="AIChatInfo">Configurer les services, les rôles et l\'historique</string>
     <string name="AIChatInfo2">Générer du texte à partir de messages ou avant l\'envoi.</string>

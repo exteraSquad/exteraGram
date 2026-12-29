@@ -213,7 +213,7 @@
     <string name="HideReactions">Reacties verbergen</string>
     <string name="HideReactionsInfo">Reacties worden volledig verborgen in de interface.</string>
     <string name="ReplyBackground">Achtergrond</string>
-    <string name="ChatSettingsInfo">Media-instellingen, app-pictogram en overige</string>
+
     <!-- AI -->
     <string name="AIChatInfo">Services, rollen en geschiedenis instellen</string>
     <string name="AIChatInfo2">Genereer tekst uit berichten of vóór het verzenden.</string>

@@ -217,7 +217,7 @@
     <string name="HideReactions">Dölj reaktioner</string>
     <string name="HideReactionsInfo">Reaktioner kommer att döljas helt från gränssnittet.</string>
     <string name="ReplyBackground">Bakgrund</string>
-    <string name="ChatSettingsInfo">Medieinställningar, appikon och annat</string>
+
     <!-- AI -->
     <string name="AIChatInfo">Konfigurera tjänster, roller och historik</string>
     <string name="AIChatInfo2">Generera text från meddelanden eller innan sändning.</string>

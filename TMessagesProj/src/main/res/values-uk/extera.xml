@@ -380,7 +380,7 @@
     <string name="HideReactions">Сховати реакції</string>
     <string name="HideReactionsInfo">Реакції будуть повністю приховані з інтерфейсу.</string>
     <string name="ReplyBackground">Фон</string>
-    <string name="ChatSettingsInfo">Налаштування медіа, іконка додатку та інше</string>
+
     <!-- AI -->
     <string name="AIChatInfo">Налаштувати сервіси, ролі та історію</string>
     <string name="AIChatInfo2">Генерувати текст із повідомлень або перед надсиланням.</string>

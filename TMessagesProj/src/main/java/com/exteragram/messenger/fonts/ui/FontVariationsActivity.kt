@@ -35,6 +35,7 @@ import com.exteragram.messenger.fonts.FontFace
 import com.exteragram.messenger.fonts.FontFile
 import com.exteragram.messenger.fonts.FontRole
 import com.exteragram.messenger.preferences.BasePreferencesActivity
+import com.exteragram.messenger.preferences.components.SliderCell
 import com.exteragram.messenger.utils.ui.UIUtil
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.AndroidUtilities.dp
@@ -84,7 +85,7 @@ class FontVariationsActivity(
     private val previewTypefaces = HashMap<String, Typeface?>()
     private val appliedPreviewStyles = HashMap<TextView, PreviewStyle>()
     private val rolePreviewViews = LinkedHashMap<FontRole, TextView>()
-    private val axisDataByTag = HashMap<String, FontAxisCell.Data>()
+    private val axisDataByTag = HashMap<String, SliderCell.Data>()
 
     private var mainPreviewView: TextView? = null
     private var tabsView: FilterTabsView? = null
@@ -93,6 +94,7 @@ class FontVariationsActivity(
     private var applyAnimator: ValueAnimator? = null
     private var applyVisible = false
     private var applyProgress = 0f
+    private var draggingAxes = 0
 
     private val font: CustomFont?
         get() = CustomFonts.find(fontId)
@@ -308,6 +310,7 @@ class FontVariationsActivity(
         appliedPreviewStyles.clear()
         axisDataByTag.clear()
         resetItem = null
+        draggingAxes = 0
     }
 
     override fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
@@ -387,17 +390,30 @@ class FontVariationsActivity(
         val defaultIndex = closestIndex(values, def)
         val suffix = if (axis.tag == FontFile.AXIS_SLANT) "°" else ""
         val tag = axis.tag
-        val data = FontAxisCell.Data(
-            tag = tag,
+        val data = SliderCell.Data.discrete(
+            key = tag,
             title = FontUi.axisTitle(axis),
             values = values,
             index = index,
             defaultIndex = defaultIndex,
-            suffix = suffix,
+            formatValue = { CustomFonts.formatAxisValue(it) + suffix },
             onChanged = { newIndex, value -> onAxisChanged(tag, newIndex, value, isExtra && shareAxes) },
+            onTrackingChanged = ::onAxisTrackingChanged,
         )
         axisDataByTag[tag] = data
-        return FontAxisCell.Factory.of(AXIS_ID_FLAG or (tag.hashCode() and AXIS_ID_MASK), data)
+        return SliderCell.of(AXIS_ID_FLAG or (tag.hashCode() and AXIS_ID_MASK), data)
+    }
+
+    private fun onAxisTrackingChanged(dragging: Boolean) {
+        if (dragging) {
+            draggingAxes++
+        } else {
+            draggingAxes = maxOf(0, draggingAxes - 1)
+            if (draggingAxes == 0) {
+                updateResetVisibility()
+                updateApplyButton(true)
+            }
+        }
     }
 
     private fun onAxisChanged(tag: String, index: Int, value: Float, propagate: Boolean) {
@@ -427,6 +443,7 @@ class FontVariationsActivity(
 
     private fun selectRole(role: FontRole, fromTabs: Boolean) {
         if (selectedRole == role) return
+        draggingAxes = 0
         selectedRole = role
         if (!fromTabs) {
             val index = roles.indexOf(role)
@@ -535,15 +552,15 @@ class FontVariationsActivity(
         val modified = modifiedRoles(font)
         if (modified.isEmpty()) return
         if (roles.size <= 1 || modified.size == 1 && modified.first() == selectedRole) {
-            resetRole(selectedRole)
+            confirmResetRole(selectedRole)
             return
         }
         val anchor = resetItem ?: return
         ItemOptions.makeOptions(this, anchor).apply {
             if (selectedRole in modified) {
-                add(R.drawable.msg_reset, getString(R.string.FontResetRole)) { resetRole(selectedRole) }
+                add(R.drawable.msg_reset, getString(R.string.FontResetRole)) { confirmResetRole(selectedRole) }
             }
-            add(R.drawable.msg_delete, getString(R.string.FontResetAll), true) { resetAll() }
+            add(R.drawable.msg_delete, getString(R.string.FontResetAll), true) { confirmResetAll() }
             setGravity(Gravity.RIGHT)
             setOnTopOfScrim()
             val padding = Rect()
@@ -551,6 +568,21 @@ class FontVariationsActivity(
             translate(0f, -padding.top.toFloat())
             actionBar.showMenuOverlay(anchor, this)
         }
+    }
+
+    private fun confirmResetRole(role: FontRole) {
+        showConfirmResetDialog(
+            getString(R.string.FontResetRole),
+            AndroidUtilities.replaceTags(LocaleController.formatString(R.string.FontResetRoleInfo, roleShortTitle(role))),
+        ) { resetRole(role) }
+    }
+
+    private fun confirmResetAll() {
+        showConfirmResetDialog(
+            getString(R.string.FontResetAll),
+            getString(R.string.FontResetAllInfo),
+            ::resetAll
+        )
     }
 
     private fun resetRole(role: FontRole) {
@@ -600,12 +632,15 @@ class FontVariationsActivity(
 
     private fun updateResetVisibility(animated: Boolean = true) {
         val item = resetItem ?: return
+        val visible = hasAnyOverrides()
+        if (!visible && draggingAxes > 0) return
         item.setOpensMenuOnClick(willOpenResetMenu())
-        AndroidUtilities.updateViewVisibilityAnimated(item, hasAnyOverrides(), 0.5f, animated)
+        AndroidUtilities.updateViewVisibilityAnimated(item, visible, 0.5f, animated)
     }
 
     private fun updateApplyButton(animated: Boolean) {
         val visible = hasChanges()
+        if (!visible && draggingAxes > 0) return
         if (applyVisible == visible) return
         applyVisible = visible
         applyAnimator?.cancel()

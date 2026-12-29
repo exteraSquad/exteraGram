@@ -14,7 +14,6 @@
 
 package com.exteragram.messenger.preferences.chats
 
-import android.animation.ValueAnimator
 import android.content.Context
 import android.os.Build
 import android.text.SpannableStringBuilder
@@ -23,7 +22,6 @@ import android.view.View
 import androidx.core.content.ContextCompat
 import com.exteragram.messenger.*
 import com.exteragram.messenger.ai.ui.activities.AiPreferencesActivity
-import com.exteragram.messenger.camera.CameraXSession
 import com.exteragram.messenger.preferences.BasePreferencesActivity
 import com.exteragram.messenger.preferences.SwitchGroup
 import com.exteragram.messenger.preferences.chats.components.DoubleTapCell
@@ -35,19 +33,13 @@ import com.exteragram.messenger.utils.chats.SwipeAction
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.LocaleController
 import org.telegram.messenger.LocaleController.getString
-import org.telegram.messenger.MessagesController
 import org.telegram.messenger.R
-import org.telegram.ui.ActionBar.ActionBarMenuItem
 import org.telegram.ui.ActionBar.INavigationLayout.REBUILD_FLAG_REBUILD_LAST
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Components.ColoredImageSpan
 import org.telegram.ui.Components.UItem
 import org.telegram.ui.Components.UniversalAdapter
-import org.telegram.ui.Stories.recorder.DualCameraView
-import org.telegram.ui.ThemeActivity
 import java.util.ArrayList
-import androidx.core.content.edit
-import com.exteragram.messenger.utils.addIf
 
 class ChatsPreferencesActivity : BasePreferencesActivity() {
 
@@ -64,7 +56,6 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
         REPLY_BACKGROUND,
         STICKER_SHAPE,
         AI,
-        CHAT_SETTINGS,
         UNLIMITED_RECENT_STICKERS,
         HIDE_REACTIONS,
         DOUBLE_TAP,
@@ -96,30 +87,10 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
         HIDE_SHARE_BUTTON,
         SHOW_RESULTS_BEFORE_VOTING,
         MESSAGE_MENU,
+        MEDIA,
         GROUPS,
         CHANNELS,
         PRIVATE_CHATS,
-        CAMERA_TYPE,
-        CAMERA_SETTINGS,
-        DUAL_CAMERA,
-        EXTENDED_FRAMES_PER_SECOND,
-        CAMERA_STABILIZATION,
-        CAMERA_MIRROR_MODE,
-        VIDEO_MESSAGES_CAMERA,
-        REMEMBER_LAST_USED_CAMERA,
-        START_WITH_WIDE_ANGLE_CAMERA,
-        ZOOM_SLIDER,
-        STATIC_ZOOM,
-        ALWAYS_SEND_IN_HD,
-        HIDE_CAMERA_TILE,
-        DOUBLE_TAP_SEEK_DURATION,
-        PREFER_ORIGINAL_QUALITY,
-        SWIPE_TO_PIP,
-        UNMUTE_WITH_VOLUME_BUTTONS,
-        PAUSE_ON_MINIMIZE,
-        PAUSE_ON_MINIMIZE_VIDEO,
-        PAUSE_ON_MINIMIZE_VOICE,
-        PAUSE_ON_MINIMIZE_ROUND,
         SHOW_FORWARDS_COUNT;
 
         val id: Int = ordinal + 1
@@ -129,11 +100,8 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
     private lateinit var doubleTapActions: Array<CharSequence>
     private lateinit var doubleTapOutActions: Array<CharSequence>
     private lateinit var bottomButtonOptions: Array<CharSequence>
-    private lateinit var videoMessagesCameraOptions: Array<CharSequence>
-    private lateinit var doubleTapSeekDurationOptions: Array<CharSequence>
     private lateinit var hideKeyboardOnScrollModes: Array<CharSequence>
 
-    private var resetItem: ActionBarMenuItem? = null
     private var stickerSizeCell: SliderPreviewCell? = null
     private var doubleTapCell: DoubleTapCell? = null
     private var stickerShapeCell: StickerShapeCell? = null
@@ -142,60 +110,38 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
     private val replyElements =
         SwitchGroup(this, ChatsItem.REPLY_ELEMENTS, R.string.RepliesTitle, linkAlias = "replyElements").apply {
             onChanged(this@ChatsPreferencesActivity::updateReplySettings)
-            add(ChatsItem.REPLY_COLORS, R.string.BackgroundColors, ::replyColors)
-            add(ChatsItem.REPLY_EMOJI, R.string.Emoji, ::replyEmoji)
-            add(ChatsItem.REPLY_BACKGROUND, R.string.ReplyBackground, ::replyBackground)
+            add(ChatsItem.REPLY_COLORS, R.string.BackgroundColors, ::replyColors, linkAlias = "replyColors")
+            add(ChatsItem.REPLY_EMOJI, R.string.Emoji, ::replyEmoji, linkAlias = "replyEmoji")
+            add(ChatsItem.REPLY_BACKGROUND, R.string.ReplyBackground, ::replyBackground, linkAlias = "replyBackground")
         }
 
     private val hideReactions =
         SwitchGroup(this, ChatsItem.HIDE_REACTIONS, R.string.HideReactions, linkAlias = "hideReactions").apply {
-            onChanged(this@ChatsPreferencesActivity::updateReplySettings)
-            add(ChatsItem.CHANNELS, R.string.ChannelsTab, ::hideReactionsInChannels)
-            add(ChatsItem.GROUPS, R.string.SaveToGalleryGroups, ::hideReactionsInGroups)
-            add(ChatsItem.PRIVATE_CHATS, R.string.PrivateChats, ::hideReactionsInPrivateChats)
+            onChanged { parentLayout.rebuildFragments(0) }
+            add(ChatsItem.CHANNELS, R.string.ChannelsTab, ::hideReactionsInChannels, linkAlias = "hideReactionsInChannels")
+            add(ChatsItem.GROUPS, R.string.SaveToGalleryGroups, ::hideReactionsInGroups, linkAlias = "hideReactionsInGroups")
+            add(ChatsItem.PRIVATE_CHATS, R.string.PrivateChats, ::hideReactionsInPrivateChats, linkAlias = "hideReactionsInPrivateChats")
         }
 
     private val widePosts =
         SwitchGroup(this, ChatsItem.WIDE_POSTS, R.string.WidePosts, linkAlias = "widePosts").apply {
             onChanged { parentLayout.rebuildFragments(if (AndroidUtilities.isTablet()) REBUILD_FLAG_REBUILD_LAST else 0) }
-            add(ChatsItem.WIDE_POSTS_FEED, R.string.Feed, ::widePostsInFeed)
-            add(ChatsItem.WIDE_POSTS_CHANNELS, R.string.ChannelsTab, ::widePostsInChannels)
+            add(ChatsItem.WIDE_POSTS_FEED, R.string.Feed, ::widePostsInFeed, linkAlias = "widePostsInFeed")
+            add(ChatsItem.WIDE_POSTS_CHANNELS, R.string.ChannelsTab, ::widePostsInChannels, linkAlias = "widePostsInChannels")
         }
 
     private val aiFeatures =
-        SwitchGroup(this, ChatsItem.AI_FEATURES, R.string.AIFeatures, linkAlias = "aiFeatures").apply {
+        SwitchGroup(this, ChatsItem.AI_FEATURES, R.string.TelegramAIFeatures, linkAlias = "aiFeatures").apply {
             onChanged { parentLayout.rebuildFragments(0) }
-            add(ChatsItem.AI_FEATURES_EDITOR, R.string.AIFeaturesEditor, ::telegramAiEditor)
-            add(ChatsItem.AI_FEATURES_SUMMARIES, R.string.AIFeaturesSummaries, ::telegramAiSummaries)
-            add(ChatsItem.AI_FEATURES_INSTANT_VIEW_SUMMARIES, R.string.AIFeaturesInstantViewSummaries, ::telegramAiInstantViewSummaries)
+            add(ChatsItem.AI_FEATURES_EDITOR, R.string.AIFeaturesEditor, ::telegramAiEditor, linkAlias = "telegramAiEditor")
+            add(ChatsItem.AI_FEATURES_SUMMARIES, R.string.AIFeaturesSummaries, ::telegramAiSummaries, linkAlias = "telegramAiSummaries")
+            add(ChatsItem.AI_FEATURES_INSTANT_VIEW_SUMMARIES, R.string.AIFeaturesInstantViewSummaries, ::telegramAiInstantViewSummaries, linkAlias = "telegramAiInstantViewSummaries")
         }
 
     private val quickTransitions =
         SwitchGroup(this, ChatsItem.QUICK_TRANSITIONS, R.string.QuickTransitions, linkAlias = "quickTransitions").apply {
-            add(ChatsItem.QUICK_TRANSITION_FOR_CHANNELS, R.string.FilterChannels, ::quickTransitionForChannels)
-            add(ChatsItem.QUICK_TRANSITION_FOR_TOPICS, R.string.Topics, ::quickTransitionForTopics)
-        }
-
-    private val cameraSettings =
-        SwitchGroup(this, ChatsItem.CAMERA_SETTINGS, R.string.ExtendedSettings, linkAlias = "cameraSettings").apply {
-            addIf(
-                { isSeamlessSwitchingAvailable() }, ChatsItem.DUAL_CAMERA, R.string.SeamlessSwitching,
-                { DualCameraView.roundDualAvailableStatic(context) },
-                { checked -> MessagesController.getGlobalMainSettings().edit {
-                    putBoolean("rounddual_available", checked)
-                } }
-            )
-            add(ChatsItem.EXTENDED_FRAMES_PER_SECOND, R.string.ExtendedFramesPerSecond, ::extendedFramesPerSecond)
-            add(ChatsItem.CAMERA_STABILIZATION, R.string.CameraStabilization, ::cameraStabilization)
-            addIf({ cameraType == CameraType.CAMERA_X }, ChatsItem.CAMERA_MIRROR_MODE, R.string.CameraMirrorMode, ::cameraMirrorMode)
-            addIf({ cameraType == CameraType.CAMERA_X }, ChatsItem.START_WITH_WIDE_ANGLE_CAMERA, R.string.StartWithWideAngleCamera, ::startWithWideAngleCamera)
-        }
-
-    private val pauseOnMinimize =
-        SwitchGroup(this, ChatsItem.PAUSE_ON_MINIMIZE, R.string.PauseOnMinimize, linkAlias = "pauseOnMinimize").apply {
-            add(ChatsItem.PAUSE_ON_MINIMIZE_VIDEO, R.string.PauseOnMinimizeVideo, ::pauseOnMinimizeVideo)
-            add(ChatsItem.PAUSE_ON_MINIMIZE_VOICE, R.string.PauseOnMinimizeVoice, ::pauseOnMinimizeVoice)
-            add(ChatsItem.PAUSE_ON_MINIMIZE_ROUND, R.string.PauseOnMinimizeRound, ::pauseOnMinimizeRound)
+            add(ChatsItem.QUICK_TRANSITION_FOR_CHANNELS, R.string.FilterChannels, ::quickTransitionForChannels, linkAlias = "quickTransitionForChannels")
+            add(ChatsItem.QUICK_TRANSITION_FOR_TOPICS, R.string.Topics, ::quickTransitionForTopics, linkAlias = "quickTransitionForTopics")
         }
 
     override fun initializeOptionStrings() {
@@ -211,17 +157,6 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
             getString(R.string.ChannelMuteNoCaps),
             getString(R.string.ChannelDiscussNoCaps),
             getString(R.string.NewsMenu)
-        )
-        videoMessagesCameraOptions = arrayOf(
-            getString(R.string.VideoMessagesCameraFront),
-            getString(R.string.VideoMessagesCameraRear),
-            getString(R.string.VideoMessagesCameraAsk)
-        )
-        doubleTapSeekDurationOptions = arrayOf(
-            LocaleController.formatPluralString("Seconds", 5),
-            LocaleController.formatPluralString("Seconds", 10),
-            LocaleController.formatPluralString("Seconds", 15),
-            LocaleController.formatPluralString("Seconds", 30)
         )
         hideKeyboardOnScrollModes = arrayOf(
             getString(R.string.Disable),
@@ -241,13 +176,8 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
             getString(R.string.StickerSizeRight),
             false
         )
-        slider.setListener { p ->
-            stickerSize = p
-            resetItem?.let { reset ->
-                if (reset.visibility != View.VISIBLE)
-                    AndroidUtilities.updateViewVisibilityAnimated(reset, true, 0.5f, true)
-            }
-        }
+        slider.seekBar.setDefaultValue(12.0f)
+        slider.setListener { p -> stickerSize = p }
         stickerSizeCell = slider
 
         stickerShapeCell = object : StickerShapeCell(context) {
@@ -257,29 +187,19 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
             }
         }
         doubleTapCell = DoubleTapCell(context)
-        messagesPreviewCell = MessagesPreviewCell(context, parentLayout, MessagesPreviewCell.TYPE_SINGLE)
-
-        val contentView = super.createView(context)
-
-        resetItem = actionBar.createMenu().addItem(0, R.drawable.msg_reset).apply {
-            contentDescription = getString(R.string.Reset)
-            visibility = if (stickerSize != 12.0f) View.VISIBLE else View.GONE
-            tag = null
-            setOnClickListener {
-                AndroidUtilities.updateViewVisibilityAnimated(it, false, 0.5f, true)
-                val animator = ValueAnimator.ofFloat(stickerSize, 12.0f)
-                animator.duration = 200
-                animator.addUpdateListener { valueAnimator ->
-                    val progress = valueAnimator.animatedValue as Float
-                    stickerSize = progress
-                    stickerSizeCell?.seekBar?.setProgress(progress)
-                    stickerSizeCell?.invalidate()
-                }
-                animator.start()
-            }
+        messagesPreviewCell = MessagesPreviewCell(context, parentLayout, MessagesPreviewCell.TYPE_SINGLE).apply {
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         }
 
-        return contentView
+        return super.createView(context)
+    }
+
+    override fun clearViews() {
+        stickerSizeCell = null
+        doubleTapCell = null
+        stickerShapeCell = null
+        messagesPreviewCell = null
+        super.clearViews()
     }
 
     override fun getTitle(): String = getString(R.string.SearchAllChatsShort)
@@ -318,7 +238,7 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
         items.add(uButton(ChatsItem.AI, getString(R.string.AIChat), R.drawable.ai_chat, subtext = getString(R.string.AIChatInfo), linkAlias = "aiChat"))
         items.add(uButton(ChatsItem.INLINE_MATH_RESULT, getString(R.string.InlineMathResult), R.drawable.msg_calculator, subtext = getString(R.string.InlineMathResultInfo), linkAlias = "inlineMathResult"))
         items.add(uButton(ChatsItem.MESSAGE_MENU, getString(R.string.MessageMenu), R.drawable.msg_list, subtext = getString(R.string.MessageMenuInfo), linkAlias = "messageMenu"))
-        items.add(uButton(ChatsItem.CHAT_SETTINGS, getString(R.string.ChatSettings), R.drawable.msg_discussion, subtext = getString(R.string.ChatSettingsInfo), searchable = false, linkAlias = "chatSettings"))
+        items.add(uButton(ChatsItem.MEDIA, getString(R.string.SharedMediaTab2), R.drawable.msg_photos, subtext = getString(R.string.MediaPreferencesInfo), linkAlias = "media"))
         items.add(UItem.asShadow())
 
         items.add(UItem.asHeader(getString(R.string.StickersName)))
@@ -326,29 +246,16 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
         hideReactions.fill(items)
         items.add(UItem.asShadow(getString(R.string.HideReactionsInfo)))
 
-        items.add(UItem.asHeader(getString(R.string.Gestures)))
+        items.add(UItem.asHeader(getString(R.string.DoubleTap)))
         items.add(UItem.asCustom(ChatsItem.DOUBLE_TAP.id, doubleTapCell))
         items.add(uButton(ChatsItem.DOUBLE_TAP_ACTION, getString(R.string.DoubleTapIncoming), value = DoubleTapUtils.getDoubleTapActionLabel(doubleTapAction, false), linkAlias = "doubleTapIncoming"))
         items.add(uButton(ChatsItem.DOUBLE_TAP_ACTION_OUT_OWNER, getString(R.string.DoubleTapOutgoing), value = DoubleTapUtils.getDoubleTapActionLabel(doubleTapActionOutOwner, true), linkAlias = "doubleTapOutgoing"))
-        items.add(uButton(ChatsItem.SWIPE_ACTIONS, getString(R.string.SwipeActions), value = swipeActionsValue(), linkAlias = "swipeActions"))
         items.add(UItem.asShadow(getString(R.string.DoubleTapInfo)))
 
-        items.add(UItem.asHeader(getString(R.string.MainTabsChats)))
-        items.add(uButton(ChatsItem.BOTTOM_BUTTON, getString(R.string.BottomButton), value = bottomButtonOptions[bottomButton], linkAlias = "bottomButton"))
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            items.add(uButton(ChatsItem.HIDE_KEYBOARD_ON_SCROLL, getString(R.string.HideKeyboard), value = hideKeyboardOnScrollModes[hideKeyboardOnScrollMode.ordinal], linkAlias = "hideKeyboardOnScroll"))
-        } else {
-            items.add(uCheck(ChatsItem.HIDE_KEYBOARD_ON_SCROLL, getString(R.string.HideKeyboardOnScroll), hideKeyboardOnScrollMode != HideKeyboardOnScrollMode.DISABLED, linkAlias = "hideKeyboardOnScroll"))
-        }
-        widePosts.fill(items)
-        aiFeatures.fill(items)
-        items.add(uCheck(ChatsItem.ADMIN_SHORTCUTS, getString(R.string.AdminShortcuts), quickAdminShortcuts, linkAlias = "adminShortcuts"))
+        items.add(UItem.asHeader(getString(R.string.Gestures)))
+        items.add(uButton(ChatsItem.SWIPE_ACTIONS, getString(R.string.SwipeActions), value = swipeActionsValue(), linkAlias = "swipeActions"))
         quickTransitions.fill(items)
-        items.add(uCheck(ChatsItem.DISABLE_GREETING_STICKER, getString(R.string.DisableGreetingSticker), disableGreetingSticker, linkAlias = "disableGreetingSticker"))
-        items.add(uCheck(ChatsItem.AUTO_RUN_WIDGETS, getString(R.string.AutoRunWidgets), autoRunWidgets, getString(R.string.AutoRunWidgetsInfo), linkAlias = "autoRunWidgets"))
-        items.add(uCheck(ChatsItem.ADD_COMMA_AFTER_MENTION, getString(R.string.AddCommaAfterMention), addCommaAfterMention, linkAlias = "addCommaAfterMention"))
-        items.add(uCheck(ChatsItem.HIDE_SEND_AS_PEER, getString(R.string.HideSendAsPeer), hideSendAsPeer, linkAlias = "hideSendAsPeer"))
-        items.add(UItem.asShadow(getString(R.string.HideSendAsPeerInfo)))
+        items.add(UItem.asShadow())
 
         items.add(UItem.asHeader(getString(R.string.MessagesChartTitle)))
         items.add(UItem.asCustom(ChatsItem.MESSAGES_PREVIEW.id, messagesPreviewCell))
@@ -357,32 +264,30 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
         items.add(uCheck(ChatsItem.SHOW_ONLINE_STATUS, getString(R.string.ShowOnlineStatus), showOnlineStatus, linkAlias = "showOnlineStatus"))
         items.add(uCheck(ChatsItem.SHOW_FORWARDS_COUNT, getString(R.string.ShowForwardsCount), showForwardsCount, linkAlias = "showForwardsCount"))
         items.add(uCheck(ChatsItem.HIDE_SHARE_BUTTON, LocaleController.formatString(R.string.HideShareButton, getString(R.string.ShareFile)), hideShareButton, linkAlias = "hideShareButton"))
-        items.add(uCheck(ChatsItem.SHOW_RESULTS_BEFORE_VOTING, getString(R.string.ShowPollResultsBeforeVoting), showResultsBeforeVoting, getString(R.string.ShowPollResultsBeforeVotingHint), linkAlias = "showResultsBeforeVoting"))
         items.add(UItem.asShadow())
 
-        items.add(UItem.asHeader(getString(R.string.VoipCamera)))
-        items.add(uCheck(ChatsItem.CAMERA_TYPE, getString(R.string.UseCameraX), cameraType == CameraType.CAMERA_X, linkAlias = "cameraType"))
-        cameraSettings.fill(items)
-        if (!isSeamlessSwitchingAvailable())
-            MessagesController.getGlobalMainSettings().edit { putBoolean("rounddual_available", false) }
-        items.add(uButton(ChatsItem.VIDEO_MESSAGES_CAMERA, getString(R.string.VideoMessagesCamera), value = videoMessagesCameraOptions[videoMessagesCamera.ordinal], linkAlias = "videoMessagesCamera"))
-        items.addIf(videoMessagesCamera != VideoMessagesCamera.ASK, uCheck(ChatsItem.REMEMBER_LAST_USED_CAMERA, getString(R.string.RememberLastUsedCamera), rememberLastUsedCamera, getString(R.string.RememberLastUsedCameraInfo), linkAlias = "rememberLastUsedCamera"))
-        items.add(uCheck(ChatsItem.ZOOM_SLIDER, getString(R.string.ZoomSlider), zoomSlider, getString(R.string.ZoomSliderInfo), linkAlias = "zoomSlider"))
-        items.add(uCheck(ChatsItem.STATIC_ZOOM, getString(R.string.StaticZoom), staticZoom, linkAlias = "staticZoom"))
-        items.add(UItem.asShadow(getString(R.string.StaticZoomInfo)))
+        items.add(UItem.asHeader(getString(R.string.MessageInput)))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            items.add(uButton(ChatsItem.HIDE_KEYBOARD_ON_SCROLL, getString(R.string.HideKeyboard), value = hideKeyboardOnScrollModes[hideKeyboardOnScrollMode.ordinal], linkAlias = "hideKeyboardOnScroll"))
+        } else {
+            items.add(uCheck(ChatsItem.HIDE_KEYBOARD_ON_SCROLL, getString(R.string.HideKeyboardOnScroll), hideKeyboardOnScrollMode != HideKeyboardOnScrollMode.DISABLED, linkAlias = "hideKeyboardOnScroll"))
+        }
+        items.add(uCheck(ChatsItem.ADD_COMMA_AFTER_MENTION, getString(R.string.AddCommaAfterMention), addCommaAfterMention, linkAlias = "addCommaAfterMention"))
+        items.add(uCheck(ChatsItem.HIDE_SEND_AS_PEER, getString(R.string.HideSendAsPeer), hideSendAsPeer, linkAlias = "hideSendAsPeer"))
+        items.add(UItem.asShadow(getString(R.string.HideSendAsPeerInfo)))
 
-        items.add(UItem.asHeader(getString(R.string.AutoDownloadPhotos)))
-        items.add(uCheck(ChatsItem.ALWAYS_SEND_IN_HD, getString(R.string.AlwaysSendInHD), alwaysSendInHD, linkAlias = "alwaysSendInHD"))
-        items.add(uCheck(ChatsItem.HIDE_CAMERA_TILE, getString(R.string.HideCameraTile), hideCameraTile, linkAlias = "hideCameraTile"))
-        items.add(UItem.asShadow(getString(R.string.HideCameraTileInfo)))
+        items.add(UItem.asHeader(getString(R.string.ChannelsAndGroups)))
+        items.add(uButton(ChatsItem.BOTTOM_BUTTON, getString(R.string.BottomButton), value = bottomButtonOptions[bottomButton], linkAlias = "bottomButton"))
+        widePosts.fill(items)
+        items.add(uCheck(ChatsItem.ADMIN_SHORTCUTS, getString(R.string.AdminShortcuts), quickAdminShortcuts, linkAlias = "adminShortcuts"))
+        items.add(UItem.asShadow())
 
-        items.add(UItem.asHeader(getString(R.string.AutoDownloadVideos)))
-        items.add(uButton(ChatsItem.DOUBLE_TAP_SEEK_DURATION, getString(R.string.DoubleTapSeekDuration), value = doubleTapSeekDurationOptions[doubleTapSeekDuration], linkAlias = "doubleTapSeekDuration"))
-        items.add(uCheck(ChatsItem.PREFER_ORIGINAL_QUALITY, getString(R.string.PreferOriginalQuality), preferOriginalQuality, linkAlias = "preferOriginalQuality"))
-        items.add(uCheck(ChatsItem.SWIPE_TO_PIP, getString(R.string.SwipeToPip), swipeToPip, linkAlias = "swipeToPip"))
-        items.add(uCheck(ChatsItem.UNMUTE_WITH_VOLUME_BUTTONS, getString(R.string.UnmuteWithVolumeButtons), unmuteWithVolumeButtons, getString(R.string.UnmuteWithVolumeButtonsInfo), linkAlias = "unmuteWithVolumeButtons"))
-        pauseOnMinimize.fill(items)
-        items.add(UItem.asShadow(getString(R.string.PauseOnMinimizeInfo)))
+        items.add(UItem.asHeader(getString(R.string.LocalOther)))
+        aiFeatures.fill(items)
+        items.add(uCheck(ChatsItem.DISABLE_GREETING_STICKER, getString(R.string.DisableGreetingSticker), disableGreetingSticker, linkAlias = "disableGreetingSticker"))
+        items.add(uCheck(ChatsItem.AUTO_RUN_WIDGETS, getString(R.string.AutoRunWidgets), autoRunWidgets, getString(R.string.AutoRunWidgetsInfo), linkAlias = "autoRunWidgets"))
+        items.add(uCheck(ChatsItem.SHOW_RESULTS_BEFORE_VOTING, getString(R.string.ShowPollResultsBeforeVoting), showResultsBeforeVoting, getString(R.string.ShowPollResultsBeforeVotingHint), linkAlias = "showResultsBeforeVoting"))
+        items.add(UItem.asShadow())
     }
 
     override fun onClick(item: UItem, view: View, position: Int, x: Float, y: Float) {
@@ -399,7 +304,7 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
             ChatsItem.AI -> presentFragment(AiPreferencesActivity())
             ChatsItem.INLINE_MATH_RESULT -> presentFragment(InlineResultsPreferencesActivity())
             ChatsItem.MESSAGE_MENU -> presentFragment(MessageMenuPreferencesActivity())
-            ChatsItem.CHAT_SETTINGS -> presentFragment(ThemeActivity(ThemeActivity.THEME_TYPE_BASIC))
+            ChatsItem.MEDIA -> presentFragment(MediaPreferencesActivity())
             ChatsItem.UNLIMITED_RECENT_STICKERS ->
                 toggleBooleanSettingAndRefresh(item) { unlimitedRecentStickers = it }
             ChatsItem.HIDE_REACTIONS, ChatsItem.CHANNELS, ChatsItem.GROUPS, ChatsItem.PRIVATE_CHATS -> hideReactions.onClick(item)
@@ -458,6 +363,8 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
                 Theme.chat_msgInDrawable = null
                 Theme.createChatResources(parentActivity, false)
                 messagesPreviewCell?.refreshMessages()
+                stickerSizeCell?.invalidate()
+                parentLayout.rebuildFragments(0)
             }
             ChatsItem.SHOW_RESULTS_BEFORE_VOTING -> {
                 toggleBooleanSettingAndRefresh(item) { showResultsBeforeVoting = it }
@@ -467,20 +374,6 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
                 toggleBooleanSettingAndRefresh(item) { hideShareButton = it }
                 messagesPreviewCell?.refreshMessages()
             }
-            ChatsItem.CAMERA_TYPE -> toggleBooleanSettingAndRefresh(item) { cameraType = if (it) CameraType.CAMERA_X else CameraType.CAMERA_2 }
-            ChatsItem.CAMERA_SETTINGS, ChatsItem.DUAL_CAMERA, ChatsItem.EXTENDED_FRAMES_PER_SECOND, ChatsItem.CAMERA_STABILIZATION,
-            ChatsItem.CAMERA_MIRROR_MODE, ChatsItem.START_WITH_WIDE_ANGLE_CAMERA -> cameraSettings.onClick(item)
-            ChatsItem.VIDEO_MESSAGES_CAMERA -> showListDialog(item, videoMessagesCameraOptions, getString(R.string.VideoMessagesCamera), videoMessagesCamera.ordinal) { i -> videoMessagesCamera = VideoMessagesCamera.entries[i] }
-            ChatsItem.REMEMBER_LAST_USED_CAMERA -> toggleBooleanSettingAndRefresh(item) { rememberLastUsedCamera = it }
-            ChatsItem.ZOOM_SLIDER -> toggleBooleanSettingAndRefresh(item) { zoomSlider = it }
-            ChatsItem.STATIC_ZOOM -> toggleBooleanSettingAndRefresh(item) { staticZoom = it }
-            ChatsItem.ALWAYS_SEND_IN_HD -> toggleBooleanSettingAndRefresh(item) { alwaysSendInHD = it }
-            ChatsItem.HIDE_CAMERA_TILE -> toggleBooleanSettingAndRefresh(item) { hideCameraTile = it }
-            ChatsItem.DOUBLE_TAP_SEEK_DURATION -> showListDialog(item, doubleTapSeekDurationOptions, getString(R.string.DoubleTapSeekDuration), doubleTapSeekDuration) { doubleTapSeekDuration = it }
-            ChatsItem.PREFER_ORIGINAL_QUALITY -> toggleBooleanSettingAndRefresh(item) { preferOriginalQuality = it }
-            ChatsItem.SWIPE_TO_PIP -> toggleBooleanSettingAndRefresh(item) { swipeToPip = it }
-            ChatsItem.UNMUTE_WITH_VOLUME_BUTTONS -> toggleBooleanSettingAndRefresh(item) { unmuteWithVolumeButtons = it }
-            ChatsItem.PAUSE_ON_MINIMIZE, ChatsItem.PAUSE_ON_MINIMIZE_VIDEO, ChatsItem.PAUSE_ON_MINIMIZE_VOICE, ChatsItem.PAUSE_ON_MINIMIZE_ROUND -> pauseOnMinimize.onClick(item)
             else -> {}
         }
     }
@@ -494,8 +387,4 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
         updateIcons(if (outOwner) 2 else 1, true)
         invalidate()
     }
-
-    private fun isSeamlessSwitchingAvailable(): Boolean =
-        if (cameraType == CameraType.CAMERA_X) CameraXSession.isSeamlessSwitchingAvailable(context)
-        else DualCameraView.dualAvailableStatic(context)
 }

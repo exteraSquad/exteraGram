@@ -216,7 +216,7 @@
     <string name="UnlimitedRecentStickers">Cheksiz oxirgi stikerlar</string>
     <string name="HideReactions">Reaksiyalarni berkitish</string>
     <string name="ReplyBackground">Orqa fon</string>
-    <string name="ChatSettingsInfo">Media sozlamalari, ilova belgisi va boshqalar</string>
+
     <!-- AI -->
     <string name="AIChatInfo">Xizmatlar, rollar va tarixni sozlash</string>
     <string name="AIChatInfo2">Xabarlardan yoki yuborishdan oldin matn yaratish.</string>

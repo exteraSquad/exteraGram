@@ -399,7 +399,7 @@
     <string name="HideReactions">Схаваць Рэакцыі</string>
     <string name="HideReactionsInfo">Рэакцыі будуць цалкам схаваны з інтэрфейсу.</string>
     <string name="ReplyBackground">Фон</string>
-    <string name="ChatSettingsInfo">Налады мультымедыя, значок праграмы і іншыя</string>
+
     <!-- AI -->
     <string name="AIChatInfo">Налада службаў, роляў і гісторыі</string>
     <string name="AIChatInfo2">Генерацыя тэксту з паведамленняў або перад адпраўкай.</string>

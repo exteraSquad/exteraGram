@@ -34,6 +34,7 @@ import com.exteragram.messenger.preferences.appearance.AppearancePreferencesActi
 import com.exteragram.messenger.preferences.appearance.AppNavigationPreferencesActivity;
 import com.exteragram.messenger.preferences.chats.ChatsPreferencesActivity;
 import com.exteragram.messenger.preferences.chats.InlineResultsPreferencesActivity;
+import com.exteragram.messenger.preferences.chats.MediaPreferencesActivity;
 import com.exteragram.messenger.preferences.chats.MessageMenuPreferencesActivity;
 import com.exteragram.messenger.preferences.chats.SwipeActionsPreferencesActivity;
 import com.exteragram.messenger.utils.text.LocaleUtils;
@@ -84,6 +85,7 @@ public class SettingsRegistry {
             Map.entry(FeedChannelsActivity.class, R.drawable.ic_feed),
             Map.entry(SwipeActionsPreferencesActivity.class, R.drawable.menu_reply),
             Map.entry(InlineResultsPreferencesActivity.class, R.drawable.msg_calculator),
+            Map.entry(MediaPreferencesActivity.class, R.drawable.msg_photos),
             Map.entry(MessageMenuPreferencesActivity.class, R.drawable.msg_list)
     );
 
@@ -143,11 +145,22 @@ public class SettingsRegistry {
     }
 
     public void addSearchEntry(BaseFragment fragment, UItem item) {
+        addSearchEntry(fragment, item, null);
+    }
+
+    public void addSearchEntry(BaseFragment fragment, UItem item, String groupTitle) {
         if (!isValidForSearch(item))
             return;
 
+        addSearchEntry(fragment, item.id, item.text, groupTitle);
+    }
+
+    public void addSearchEntry(BaseFragment fragment, int itemId, CharSequence text, String groupTitle) {
+        if (itemId == 0 || TextUtils.isEmpty(text))
+            return;
+
         ensureCurrentLanguage();
-        var entry = Entry.fromUItem(fragment, item);
+        var entry = Entry.create(fragment, itemId, text, groupTitle);
         preparedEntries.putIfAbsent(entry.guid, entry);
     }
 
@@ -176,6 +189,10 @@ public class SettingsRegistry {
     }
 
     public void addLinkAliasForOption(String alias, BaseFragment fragment, UItem item) {
+        addLinkAliasForOption(alias, fragment, item, null);
+    }
+
+    public void addLinkAliasForOption(String alias, BaseFragment fragment, UItem item, String groupTitle) {
         if (!isValidForLinkAliases(item))
             return;
 
@@ -183,14 +200,26 @@ public class SettingsRegistry {
         if (markAsNewFeature(alias) && !TextUtils.isEmpty(item.text) && !hasNewSpan(item.text))
             item.text = LocaleUtils.applyNewSpan(item.text);
 
+        registerLinkAlias(alias, fragment, item.id, item.text, groupTitle);
+    }
+
+    public void addLinkAliasForOption(String alias, BaseFragment fragment, int itemId, CharSequence text, String groupTitle) {
+        if (itemId == 0 || TextUtils.isEmpty(alias))
+            return;
+
+        ensureCurrentLanguage();
+        registerLinkAlias(alias, fragment, itemId, text, groupTitle);
+    }
+
+    private void registerLinkAlias(String alias, BaseFragment fragment, int itemId, CharSequence text, String groupTitle) {
         if (entriesStringAlias.containsKey(alias)) {
             return;
         }
 
-        var guid = generateGUIDForUItem(fragment.getClass(), item);
+        var guid = generateGUID(fragment.getClass(), itemId);
         var entry = preparedEntries.get(guid);
         if (entry == null)
-            entry = Entry.fromUItem(fragment, item);
+            entry = Entry.create(fragment, itemId, text, groupTitle);
 
         entriesStringAlias.put(alias, entry);
         primaryAliases.putIfAbsent(entry.guid, alias);
@@ -225,7 +254,11 @@ public class SettingsRegistry {
     }
 
     public String getFirstSettingLink(Class<? extends BaseFragment> fragmentClass, UItem item) {
-        var alias = primaryAliases.get(generateGUIDForUItem(fragmentClass, item));
+        return getSettingLinkByGuid(generateGUID(fragmentClass, item.id));
+    }
+
+    private String getSettingLinkByGuid(int guid) {
+        var alias = primaryAliases.get(guid);
         if (alias == null)
             return null;
         return "https://t.me/" + deeplinkPrefix + "?" + deeplinkSettingQueryKey + "=" + alias;
@@ -446,8 +479,8 @@ public class SettingsRegistry {
         if (TextUtils.isEmpty(title)) {
             return;
         }
-        int guid = Objects.hash(fragmentClass.getName(), itemId);
-        Entry entry = new Entry(guid, itemId, title, subtext, icon, fragmentClass);
+        int guid = generateGUID(fragmentClass, itemId);
+        Entry entry = new Entry(guid, itemId, title, subtext, null, icon, fragmentClass);
         preparedEntries.put(guid, entry);
         if (!TextUtils.isEmpty(alias)) {
             entriesStringAlias.put(alias, entry);
@@ -455,8 +488,8 @@ public class SettingsRegistry {
         }
     }
 
-    private static int generateGUIDForUItem(Class<?> fragmentClass, UItem item) {
-        return Objects.hash(fragmentClass.getName(), item.id);
+    private static int generateGUID(Class<?> fragmentClass, int itemId) {
+        return Objects.hash(fragmentClass.getName(), itemId);
     }
 
     private static String extractCleanText(CharSequence text) {
@@ -478,25 +511,39 @@ public class SettingsRegistry {
         return text.toString();
     }
 
-    public record Entry(int guid, int itemId, String title, String subtext, int icon,
+    public record Entry(int guid, int itemId, String title, String subtext, String groupTitle, int icon,
                         Class<? extends BaseFragment> fragmentClass) {
 
-        public static Entry fromUItem(BaseFragment fragment, UItem item) {
+        public static Entry create(BaseFragment fragment, int itemId, CharSequence itemText, String groupTitle) {
             var fragmentClass = fragment.getClass();
-            var text = extractCleanText(item.text);
+            var text = extractCleanText(itemText);
+            var cleanGroup = extractCleanText(groupTitle);
+            if (TextUtils.isEmpty(cleanGroup))
+                cleanGroup = null;
             var subtext = (fragment instanceof BasePreferencesActivity p) ? p.getTitle() : null;
             var icon = SettingsRegistry.getInstance().getCategoryIcon(fragmentClass);
             return new Entry(
-                    generateGUIDForUItem(fragmentClass, item),
-                    item.id, text, subtext, icon, fragmentClass
+                    generateGUID(fragmentClass, itemId),
+                    itemId, text, subtext, cleanGroup, icon, fragmentClass
             );
         }
 
         public SearchAdapter.SearchResult toSearchResult(SearchAdapter adapter) {
-            return adapter.new SearchResult(
-                    guid, title, String.valueOf(itemId), subtext, icon,
+            var path1 = subtext;
+            var path2 = groupTitle;
+            if (path1 == null && path2 != null) {
+                path1 = path2;
+                path2 = null;
+            }
+            var result = adapter.new SearchResult(
+                    guid, title, String.valueOf(itemId), path1, path2, icon,
                     () -> SettingsRegistry.getInstance().openActivity(fragmentClass, itemId)
             );
+            var link = SettingsRegistry.getInstance().getSettingLinkByGuid(guid);
+            if (link != null) {
+                result.withLink(link);
+            }
+            return result;
         }
     }
 

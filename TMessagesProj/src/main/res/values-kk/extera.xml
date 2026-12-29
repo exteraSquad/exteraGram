@@ -226,7 +226,7 @@
     <string name="HideReactions">Реакцияларды жасыру</string>
     <string name="HideReactionsInfo">Реакциялар интерфейстен толық жасырылады.</string>
     <string name="ReplyBackground">Фон</string>
-    <string name="ChatSettingsInfo">Медиа параметрлері, қолданба белгішесі және басқалар</string>
+
     <!-- AI -->
     <string name="AIChatInfo">Қызметтерді, рөлдерді және тарихты орнату</string>
     <string name="AIChatInfo2">Хабарламалардан немесе жіберу алдында мәтін генерациялау.</string>

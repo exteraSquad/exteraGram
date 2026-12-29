@@ -237,7 +237,7 @@
     <string name="HideReactions">Tepkileri Gizle</string>
     <string name="HideReactionsInfo">Tepkiler sohbet arayüzünden tamamen kaldırılır.</string>
     <string name="ReplyBackground">Yanıt Arka Planı</string>
-    <string name="ChatSettingsInfo">Medya ayarları, uygulama simgesi ve daha fazlası</string>
+
     <!-- AI -->
     <string name="AIChatInfo">Servisler, Roller ve Sohbet Geçmişi</string>
     <string name="AIChatInfo2">Gelen iletilerden esinlenerek veya göndermeden önce metin oluşturun.</string>

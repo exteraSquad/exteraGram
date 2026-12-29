@@ -221,7 +221,7 @@
     <string name="HideReactions">Skrýt reakce</string>
     <string name="HideReactionsInfo">Reakce budou zcela skryty z rozhraní.</string>
     <string name="ReplyBackground">Pozadí</string>
-    <string name="ChatSettingsInfo">Nastavení médií, ikona aplikace a další</string>
+
     <!-- AI -->
     <string name="AIChatInfo">Nastavení služeb, rolí a historie</string>
     <string name="AIChatInfo2">Generovat text ze zpráv nebo před odesláním.</string>

@@ -215,7 +215,7 @@
     <string name="HideReactions">Nascondi reazioni</string>
     <string name="HideReactionsInfo">Le reazioni saranno completamente disattivate.</string>
     <string name="ReplyBackground">Sfondo</string>
-    <string name="ChatSettingsInfo">Preferenze standard di Telegram</string>
+
     <!-- AI -->
     <string name="AIChatInfo">Impostazione di servizi, ruoli e cronologia</string>
     <string name="AIChatInfo2">Genera testo dai messaggi o prima dell\'invio.</string>

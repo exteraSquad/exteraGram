@@ -119,17 +119,17 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
     private val md3Styles =
         SwitchGroup(this, AppearanceItem.MD3_STYLES, R.string.MaterialDesign3, linkAlias = "md3Styles").apply {
             onChanged(this@AppearancePreferencesActivity::updateMD3Styles)
-            add(AppearanceItem.NEW_LOADING_STYLE, R.string.NewLoadingStyle, ::newLoadingStyle)
-            add(AppearanceItem.NEW_SLIDER_STYLE, R.string.NewSliderStyle, ::newSliderStyle)
-            add(AppearanceItem.NEW_SWITCH_STYLE, R.string.NewSwitchStyle, ::newSwitchStyle)
-            add(AppearanceItem.NEW_CHAT_HEADER_STYLE, R.string.ChatHeader, ::newChatHeaderStyle)
-            add(AppearanceItem.NEW_NAVIGATION_BAR_STYLE, R.string.BottomNavigationBarMode, ::newNavigationBarStyle)
-            add(AppearanceItem.NEW_FAB_STYLE, R.string.NewFabStyle, ::newFabStyle)
-            add(AppearanceItem.NEW_PROFILE_ACTIONS_STYLE, R.string.NewProfileActionsStyle, ::newProfileActionsStyle)
-            add(AppearanceItem.NEW_PLAYER_STYLE, R.string.NewPlayerStyle, ::newPlayerStyle)
-            add(AppearanceItem.NEW_ATTACH_TOOLBAR_STYLE, R.string.NewAttachToolbarStyle, ::newAttachToolbarStyle)
+            add(AppearanceItem.NEW_LOADING_STYLE, R.string.NewLoadingStyle, ::newLoadingStyle, linkAlias = "newLoadingStyle")
+            add(AppearanceItem.NEW_SLIDER_STYLE, R.string.NewSliderStyle, ::newSliderStyle, linkAlias = "newSliderStyle")
+            add(AppearanceItem.NEW_SWITCH_STYLE, R.string.NewSwitchStyle, ::newSwitchStyle, linkAlias = "newSwitchStyle")
+            add(AppearanceItem.NEW_CHAT_HEADER_STYLE, R.string.ChatHeader, ::newChatHeaderStyle, linkAlias = "newChatHeaderStyle")
+            add(AppearanceItem.NEW_NAVIGATION_BAR_STYLE, R.string.BottomNavigationBarMode, ::newNavigationBarStyle, linkAlias = "newNavigationBarStyle")
+            add(AppearanceItem.NEW_FAB_STYLE, R.string.NewFabStyle, ::newFabStyle, linkAlias = "newFabStyle")
+            add(AppearanceItem.NEW_PROFILE_ACTIONS_STYLE, R.string.NewProfileActionsStyle, ::newProfileActionsStyle, linkAlias = "newProfileActionsStyle")
+            add(AppearanceItem.NEW_PLAYER_STYLE, R.string.NewPlayerStyle, ::newPlayerStyle, linkAlias = "newPlayerStyle")
+            add(AppearanceItem.NEW_ATTACH_TOOLBAR_STYLE, R.string.NewAttachToolbarStyle, ::newAttachToolbarStyle, linkAlias = "newAttachToolbarStyle")
             markNew("Appearance-M3Styles-AttachToolbar")
-            add(AppearanceItem.NEW_SETTINGS_STYLE, R.string.NewSettingsStyle, ::newSettingsStyle)
+            add(AppearanceItem.NEW_SETTINGS_STYLE, R.string.NewSettingsStyle, ::newSettingsStyle, linkAlias = "newSettingsStyle")
             markNew("Appearance-M3Styles-Settings")
         }
 
@@ -170,6 +170,14 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
             override fun rebuildFragments() = parentLayout.rebuildFragments(0)
         }
         return super.createView(context)
+    }
+
+    override fun clearViews() {
+        avatarCornersPreviewCell = null
+        chatListPreviewCell = null
+        filterTabsPreviewCell = null
+        fabShapeCell = null
+        super.clearViews()
     }
 
     override fun getTitle(): String = getString(R.string.Appearance)

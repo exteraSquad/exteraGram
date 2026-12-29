@@ -239,7 +239,7 @@
     <string name="HideReactions">הסתר תגובות</string>
     <string name="HideReactionsInfo">התגובות יהיו מוסתרות לחלוטין מהממשק.</string>
     <string name="ReplyBackground">רקע</string>
-    <string name="ChatSettingsInfo">הגדרות מדיה, סמל אפליקציה ועוד</string>
+
     <!-- AI -->
     <string name="AIChatInfo">הגדרת שירותים, תפקידים והיסטוריה</string>
     <string name="AIChatInfo2">צור טקסט מתוך הודעות או לפני שליחה.</string>

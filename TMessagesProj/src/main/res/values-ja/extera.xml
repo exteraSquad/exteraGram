@@ -216,7 +216,7 @@
     <string name="HideReactions">リアクションを隠す</string>
     <string name="HideReactionsInfo">リアクションはインターフェースから完全に隠されます。</string>
     <string name="ReplyBackground">背景</string>
-    <string name="ChatSettingsInfo">メディア設定、アプリアイコンなど</string>
+
     <!-- AI -->
     <string name="AIChatInfo">サービス、役割、履歴を設定</string>
     <string name="AIChatInfo2">メッセージから、または送信前にテキストを生成します。</string>

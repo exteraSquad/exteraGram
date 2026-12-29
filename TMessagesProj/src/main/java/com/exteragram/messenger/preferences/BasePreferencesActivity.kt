@@ -17,12 +17,14 @@ package com.exteragram.messenger.preferences
 import android.animation.ValueAnimator
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.os.Parcelable
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import androidx.annotation.StringRes
 import androidx.collection.LongSparseArray
+import androidx.core.graphics.ColorUtils
 import androidx.core.util.Consumer
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.exteragram.messenger.preferences.utils.SettingsRegistry
@@ -38,6 +40,7 @@ import org.telegram.messenger.SavedMessagesController
 import org.telegram.tgnet.TLRPC
 import org.telegram.ui.ActionBar.ActionBar
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem
+import org.telegram.ui.ActionBar.AlertDialog
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Cells.CheckBoxCell
@@ -54,6 +57,8 @@ import org.telegram.ui.Components.UItem
 import org.telegram.ui.Components.UniversalAdapter
 import org.telegram.ui.Components.UniversalRecyclerView
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory
+import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider
+import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProviderBuilder
 import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl
 import org.telegram.ui.Dictation.DictationController
 import org.telegram.ui.Gifts.GiftMarketMorphMenu
@@ -80,8 +85,10 @@ abstract class BasePreferencesActivity : BaseFragment() {
     private var pinnedHeaderAnimator: ValueAnimator? = null
     private var topInset = AndroidUtilities.statusBarHeight
     private var listMenu: GiftMarketMorphMenu? = null
+    private var itemOptionsGlassColors: BlurredBackgroundColorProvider? = null
     private val listMenuLocation = IntArray(2)
     private val listMenuParentLocation = IntArray(2)
+    private val switchGroups = ArrayList<SwitchGroup>()
 
     override fun createView(context: Context): View {
         initializeOptionStrings()
@@ -168,6 +175,12 @@ abstract class BasePreferencesActivity : BaseFragment() {
         if (fragmentView != null && ::layoutManager.isInitialized) {
             recyclerViewState = layoutManager.onSaveInstanceState()
         }
+        pinnedHeaderAnimator?.cancel()
+        pinnedHeaderAnimator = null
+        pinnedHeader = null
+        headerFadeView = null
+        listMenu = null
+        itemOptionsGlassColors = null
         super.clearViews()
     }
 
@@ -219,8 +232,17 @@ abstract class BasePreferencesActivity : BaseFragment() {
 
     protected open fun initializeOptionStrings() {}
 
+    internal fun registerSwitchGroup(group: SwitchGroup) {
+        if (!switchGroups.contains(group)) {
+            switchGroups.add(group)
+        }
+    }
+
     fun scrollToItem(itemId: Int) {
         if (!::listView.isInitialized) return
+        if (switchGroups.any { it.expandForChild(itemId) }) {
+            listView.adapter?.update(false)
+        }
         val position = listView.findPositionByItemId(itemId)
         if (position in 0 until (listView.adapter?.itemCount ?: 0)) {
             layoutManager.scrollToPositionWithOffset(position, dp(80f))
@@ -405,6 +427,50 @@ abstract class BasePreferencesActivity : BaseFragment() {
             return true
         }
         return false
+    }
+
+    override fun getItemOptionsGlassColors(): BlurredBackgroundColorProvider =
+        itemOptionsGlassColors ?: BlurredBackgroundProviderBuilder(resourceProvider)
+            .setBackgroundColor { r, isDark ->
+                val target = Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, r)
+                if (!BlurredBackgroundProviderImpl.checkBlurEnabled(r)) {
+                    ColorUtils.setAlphaComponent(target, 255)
+                } else {
+                    val alpha = if (isDark) 0.85f else 0.825f
+                    val card = Theme.getColor(Theme.key_windowBackgroundWhite, r)
+                    val shift = if (isDark) -51 else -18
+                    val under = Color.rgb(
+                        (Color.red(card) + shift).coerceIn(0, 255),
+                        (Color.green(card) + shift).coerceIn(0, 255),
+                        (Color.blue(card) + shift).coerceIn(0, 255),
+                    )
+                    BlurredBackgroundProviderImpl.solveSrcColor(under, target, alpha)
+                }
+            }
+            .setStrokeColorTop(0xFFFFFFFF.toInt(), 0x20FFFFFF)
+            .setStrokeColorBottom(0xFFFFFFFF.toInt(), 0x14FFFFFF)
+            .setStrokeColorFull { r, _ -> Theme.getDividerColor(r) }
+            .setShadowColor(0x26000000, 0x40000000)
+            .setShadowLayer(AndroidUtilities.dpf2(4f), 0f, 0f)
+            .setStrokeWidth(AndroidUtilities.dpf2(0.55f), AndroidUtilities.dpf2(0.55f))
+            .setShadowAlwaysVisible()
+            .build()
+            .also { itemOptionsGlassColors = it }
+
+    protected fun showConfirmResetDialog(
+        title: CharSequence,
+        message: CharSequence,
+        onConfirm: () -> Unit,
+    ) {
+        val activity = parentActivity ?: return
+        val dialog = AlertDialog.Builder(activity, resourceProvider).apply {
+            setTitle(title)
+            setMessage(message)
+            setPositiveButton(getString(R.string.Reset)) { _, _ -> onConfirm() }
+            setNegativeButton(getString(R.string.Cancel), null)
+        }.create()
+        showDialog(dialog)
+        dialog.redPositive()
     }
 
     protected fun showCopyLinkOptions(view: View, settingLink: String) {

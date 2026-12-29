@@ -205,7 +205,7 @@
     <string name="HideReactions">Reaktionen verbergen</string>
     <string name="HideReactionsInfo">Reaktionen werden vollständig von der Benutzeroberfläche ausgeblendet.</string>
     <string name="ReplyBackground">Hintergrund</string>
-    <string name="ChatSettingsInfo">Medieneinstellungen, App-Symbol und andere</string>
+
     <!-- AI -->
     <string name="AIChatInfo">Dienste, Rollen und Verlauf einrichten</string>
     <string name="AIChatInfo2">Text aus Nachrichten generieren oder vor dem Senden.</string>

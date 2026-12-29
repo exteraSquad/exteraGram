@@ -395,7 +395,7 @@
     <string name="HideReactions">隐藏回应</string>
     <string name="HideReactionsInfo">表情回应将从界面中完全隐藏。</string>
     <string name="ReplyBackground">背景</string>
-    <string name="ChatSettingsInfo">媒体设置、应用图标及其他</string>
+
     <!-- AI -->
     <string name="AIChatInfo">配置服务、角色和历史记录</string>
     <string name="AIChatInfo2">根据消息生成文本，或在发送前生成内容。</string>

@@ -222,7 +222,7 @@
     <string name="HideReactions">반응 숨기기</string>
     <string name="HideReactionsInfo">반응이 인터페이스에서 완전히 숨겨집니다.</string>
     <string name="ReplyBackground">배경</string>
-    <string name="ChatSettingsInfo">미디어 설정, 앱 아이콘 및 기타</string>
+
     <!-- AI -->
     <string name="AIChatInfo">서비스, 역할 및 기록 설정</string>
     <string name="AIChatInfo2">메시지에서 텍스트를 생성하거나 전송하기 전에 생성합니다.</string>

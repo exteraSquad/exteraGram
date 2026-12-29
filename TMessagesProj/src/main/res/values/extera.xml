@@ -56,6 +56,8 @@
     <string name="WeatherLocationServicesEnable">Enable Location</string>
     <string name="WeatherPillTopInfo">Weather widget settings for Pill Stack.</string>
     <string name="PillStackInfiniteScrolling">Infinite Scrolling</string>
+    <string name="PillStackResetTitle">Reset Pill Stack</string>
+    <string name="PillStackResetInfo">Are you sure you want to reset active pills and their order to default?</string>
     <string name="CryptoPillTargetCurrency">Target currency</string>
 
     <!-- Custom Pills -->
@@ -347,6 +349,8 @@
     <string name="MainMenuHiddenItems">Hidden Menu Items</string>
     <string name="MainMenuAddDivider">Add Divider</string>
     <string name="MainMenuRemoveSettingsInfo">Settings cannot be hidden while the bottom navigation bar is disabled.</string>
+    <string name="MainMenuResetTitle">Reset Menu Items</string>
+    <string name="MainMenuResetInfo">Are you sure you want to reset the menu items and their order to default?</string>
     <string name="DrawerIconSet">Icon Set</string>
     <string name="DependsOnTheDate">Depends on the Date</string>
     <string name="NewYear">New Year</string>
@@ -450,7 +454,9 @@
     <string name="FontAxisMonospace">Monospace</string>
     <string name="FontAxisCursive">Cursive</string>
     <string name="FontResetRole">Reset This Style</string>
+    <string name="FontResetRoleInfo">Are you sure you want to reset **%1$s** variations to default?</string>
     <string name="FontResetAll">Reset All Styles</string>
+    <string name="FontResetAllInfo">Are you sure you want to reset variations for all styles to default?</string>
     <string name="FontVariationsSaved">Font styles updated.</string>
     <string name="FontInstall">Install Font</string>
     <string name="FontInstallMany">Install Fonts</string>
@@ -582,7 +588,7 @@
     <string name="HideReactions">Hide Reactions</string>
     <string name="HideReactionsInfo">Reactions will be completely hidden from the interface.</string>
     <string name="ReplyBackground">Background</string>
-    <string name="ChatSettingsInfo">Media Settings, App Icon and other</string>
+
 
     <!-- AI -->
     <string name="AIChat" translatable="false">AI Chat</string>
@@ -693,6 +699,7 @@
     <string name="AIAssistant">Assistant</string>
 
     <!-- Chat Actions -->
+    <string name="DoubleTap">Double Tap</string>
     <string name="DoubleTapIncoming">Incoming Messages</string>
     <string name="DoubleTapOutgoing">Outgoing Messages</string>
     <string name="DoubleTapInfo">Some actions require administrator rights in the chat or channel.</string>
@@ -708,9 +715,12 @@
     <string name="SwipeActionsOrderInfo">Tap an action to turn it on or off, drag to reorder. The topmost action runs on a plain swipe.</string>
     <string name="SwipeActionsPreviewReply">what if i slip and delete it?</string>
     <string name="SwipeActionsPreviewMessage">fear is the mind-killer. drag slower</string>
+    <string name="MessageInput">Input</string>
+    <string name="ChannelsAndGroups">Channels and Groups</string>
     <string name="BottomButton">Bottom Button</string>
     <string name="WidePosts">Wide Posts</string>
     <string name="AIFeatures">AI Features</string>
+    <string name="TelegramAIFeatures">Telegram AI Features</string>
     <string name="AIFeaturesEditor">Editor</string>
     <string name="AIFeaturesSummaries">Summaries</string>
     <string name="AIFeaturesInstantViewSummaries">Instant View Summaries</string>
@@ -822,7 +832,9 @@
     <string name="DownloadingModel">Downloading model…</string>
 
     <!-- Camera -->
+    <string name="MediaPreferencesInfo">Video Messages, Photos, and Playback</string>
     <string name="UseCameraX">Use CameraX</string>
+    <string name="UseCameraXInfo">Modern Android camera engine</string>
     <string name="ExtendedSettings">Extended Settings</string>
     <string name="SeamlessSwitching">Seamless Switching</string>
     <string name="ExtendedFramesPerSecond">Extended FPS Range</string>
@@ -849,6 +861,7 @@
     <string name="ShortStandardQuality">SD</string>
 
     <!-- Playback -->
+    <string name="MediaPlayback">Playback</string>
     <string name="DoubleTapSeekDuration">Double Tap Skip Time</string>
     <string name="PreferOriginalQuality">Prefer Original Quality</string>
     <string name="PauseOnMinimize">Auto-Pause</string>
@@ -1029,7 +1042,7 @@
     <string name="SupporterTransfer">Transfer to Another Account</string>
     <string name="SupporterTransferTitle">Transfer Badge</string>
     <string name="SupporterTransferOtherAccount">Another Account…</string>
-    <string name="SupporterTransferConfirm">Move badge **%1$s** to **%2$s**? This account will lose it, and the next transfer will be available in 30 days.</string>
+    <string name="SupporterTransferConfirm">Move badge **%1$s** to **%2$s**? This account will lose it, and the next transfer will be available in 7 days.</string>
     <string name="SupporterTransferDone">Badge transferred to **%1$s**</string>
     <string name="SupporterTransferCooldown">Next transfer will be available on **%1$s**</string>
     <string name="SupporterTransferTargetHasBadge">This account already has a badge</string>

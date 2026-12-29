@@ -244,7 +244,7 @@
     <string name="HideReactions">Ukryj reakcje</string>
     <string name="HideReactionsInfo">Reakcje będą całkowicie ukryte z interfejsu.</string>
     <string name="ReplyBackground">Tło</string>
-    <string name="ChatSettingsInfo">Ustawienia multimediów, ikony aplikacji i inne</string>
+
     <!-- AI -->
     <string name="AIChatInfo">Konfiguracja usług, ról i historii</string>
     <string name="AIChatInfo2">Generuj tekst z wiadomości lub przed wysłaniem.</string>
