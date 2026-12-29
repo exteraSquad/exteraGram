@@ -591,7 +591,7 @@
     <string name="SearchOfApproximate">第 %1$d 条，共约 %2$d 条</string>
     <!-- Voice & Video Recognition -->
     <string name="RecognitionLanguage">识别语言</string>
-    <string name="RecognitionInfo">使用 Vosk API。离线工作。翻译后文本的质量可能很低。</string>
+    <string name="RecognitionInfo">使用 TinyASR。离线工作。翻译后文本的质量可能很低。</string>
     <string name="MissingLanguageModel">缺失语言模型</string>
     <string name="DownloadingModel">模型下载中…</string>
     <string name="DownloadingModelInfo">下载语言模型时请保持此窗口打开。</string>

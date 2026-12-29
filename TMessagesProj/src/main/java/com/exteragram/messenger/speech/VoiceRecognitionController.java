@@ -21,7 +21,7 @@ import com.exteragram.messenger.ai.AiController;
 import com.exteragram.messenger.ai.data.Role;
 import com.exteragram.messenger.ai.network.Client;
 import com.exteragram.messenger.ai.network.GenerationCallback;
-import com.exteragram.messenger.speech.recognizers.VoskRecognizer;
+import com.exteragram.messenger.speech.recognizers.TinyAsrRecognizer;
 import com.exteragram.messenger.translator.TranslatorUtils;
 
 import org.telegram.messenger.FileLog;
@@ -43,6 +43,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 public class VoiceRecognitionController {
+    public static final String DEFAULT_PROVIDER = "tinyasr";
     private static final long INACTIVITY_THRESHOLD = 10 * 60 * 1000; // 10 minutes
     private static final int MAX_CACHED_RESULTS = 128;
 
@@ -94,7 +95,7 @@ public class VoiceRecognitionController {
                         Please process the following text in its original language:
                         """))
                 .build();
-        this.providers.put("vosk", new VoskRecognizer());
+        this.providers.put(DEFAULT_PROVIDER, new TinyAsrRecognizer());
     }
 
     public static VoiceRecognitionController getInstance() {
@@ -262,7 +263,7 @@ public class VoiceRecognitionController {
                             chunks.add(partialText);
                         }
 
-                        String joinedText = String.join(" ", chunks);
+                        String joinedText = joinChunks(chunks);
                         callback.onChunk(joinedText);
                     }
 
@@ -272,7 +273,7 @@ public class VoiceRecognitionController {
                             chunks.add(finalText);
                         }
 
-                        String joinedText = String.join(" ", chunks);
+                        String joinedText = joinChunks(chunks);
 
                         Utilities.Callback<String> saveResult = res -> {
                             RecognitionResult result = new RecognitionResult(res);
@@ -326,6 +327,20 @@ public class VoiceRecognitionController {
                 callback.onError(e);
             }
         });
+    }
+
+    private static String joinChunks(List<String> chunks) {
+        StringBuilder sb = new StringBuilder();
+        for (String chunk : chunks) {
+            if (TextUtils.isEmpty(chunk)) {
+                continue;
+            }
+            if (sb.length() > 0 && sb.charAt(sb.length() - 1) != '\n' && chunk.charAt(0) != '\n') {
+                sb.append(' ');
+            }
+            sb.append(chunk);
+        }
+        return sb.toString();
     }
 
     public RecognitionResult getCachedResult(String key) {

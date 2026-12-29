@@ -298,7 +298,7 @@
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
     <string name="RecognitionLanguage">Herkenningstaal</string>
-    <string name="RecognitionInfo">Gebruikt Vosk API. Werkt offline. De kwaliteit van de getranscribeerde tekst kan laag zijn.</string>
+    <string name="RecognitionInfo">Gebruikt TinyASR. Werkt offline. De kwaliteit van de getranscribeerde tekst kan laag zijn.</string>
     <string name="MissingLanguageModel">Taalmodel ontbreekt</string>
     <string name="DownloadingModel">Model downloaden…</string>
     <string name="DownloadingModelInfo">Houd dit venster geopend terwijl het taalmodel wordt gedownload.</string>

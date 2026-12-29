@@ -307,7 +307,7 @@
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
     <string name="RecognitionLanguage">Jezik prepoznavanja</string>
-    <string name="RecognitionInfo">Koristi Vosk API. Radi van mreže. Kvalitet transkribovanog teksta može biti nizak.</string>
+    <string name="RecognitionInfo">Koristi TinyASR. Radi van mreže. Kvalitet transkribovanog teksta može biti nizak.</string>
     <string name="MissingLanguageModel">Nedostaje jezički model</string>
     <string name="DownloadingModel">Preuzimanje modela…</string>
     <string name="DownloadingModelInfo">Molimo vas da ovaj prozor ostane otvoren dok se jezički model preuzima.</string>

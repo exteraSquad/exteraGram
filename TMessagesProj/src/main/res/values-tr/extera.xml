@@ -386,7 +386,7 @@
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
     <string name="RecognitionLanguage">Ses Tanıma Dili</string>
-    <string name="RecognitionInfo">Vosk API kullanır. Çevrim dışı çalışır. Yazıya dökülen metnin doğruluğu ortama göre değişebilir.</string>
+    <string name="RecognitionInfo">TinyASR kullanır. Çevrim dışı çalışır. Yazıya dökülen metnin doğruluğu ortama göre değişebilir.</string>
     <string name="MissingLanguageModel">Dil Modeli Eksik</string>
     <string name="DownloadingModel">Dil modeli indiriliyor…</string>
     <string name="DownloadingModelInfo">Dil modeli indirilirken lütfen bu pencereyi açık tutun.</string>

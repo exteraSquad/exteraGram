@@ -293,7 +293,7 @@
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
     <string name="RecognitionLanguage">Erkennungssprache</string>
-    <string name="RecognitionInfo">Verwendet die Vosk-API. Funktioniert offline. Die Qualität des transkribierten Textes kann gering sein.</string>
+    <string name="RecognitionInfo">Verwendet die TinyASR. Funktioniert offline. Die Qualität des transkribierten Textes kann gering sein.</string>
     <string name="MissingLanguageModel">Fehlendes Sprachmodell</string>
     <string name="DownloadingModel">Modell herunterladen…</string>
     <string name="DownloadingModelInfo">Bitte lassen Sie dieses Fenster geöffnet, während das Sprachmodell heruntergeladen wird.</string>

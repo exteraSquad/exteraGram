@@ -392,7 +392,7 @@
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
     <string name="RecognitionLanguage">Język rozpoznawania</string>
-    <string name="RecognitionInfo">Używa Vosk API. Działa offline. Jakość rozpoznanego tekstu może być niska.</string>
+    <string name="RecognitionInfo">Używa TinyASR. Działa offline. Jakość rozpoznanego tekstu może być niska.</string>
     <string name="MissingLanguageModel">Brakujący model językowy</string>
     <string name="DownloadingModel">Pobieranie modelu…</string>
     <string name="DownloadingModelInfo">Pozostaw to okno otwarte podczas pobierania modelu językowego.</string>

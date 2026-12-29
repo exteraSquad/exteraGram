@@ -389,7 +389,7 @@
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
     <string name="RecognitionLanguage">שפת זיהוי</string>
-    <string name="RecognitionInfo">משתמש ב-Vosk API. עובד במצב לא מקוון. איכות הטקסט המתועתק עשויה להיות נמוכה.</string>
+    <string name="RecognitionInfo">משתמש ב-TinyASR. עובד במצב לא מקוון. איכות הטקסט המתועתק עשויה להיות נמוכה.</string>
     <string name="MissingLanguageModel">מודל שפה חסר</string>
     <string name="DownloadingModel">מוריד מודל…</string>
     <string name="DownloadingModelInfo">אנא השאר חלון זה פתוח בזמן הורדת מודל השפה.</string>

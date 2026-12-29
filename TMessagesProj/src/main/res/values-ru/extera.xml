@@ -549,9 +549,9 @@
     <string name="HideCameraTile">Скрыть плитку камеры</string>
     <string name="HideCameraTileInfo">Плитка камеры будет заменена плавающей кнопкой. Нажатие на неё запускает камеру Telegram, удержание — системную камеру.</string>
 
-    <!-- Vosk -->
+    <!-- TinyASR -->
     <string name="RecognitionLanguage">Язык распознавания</string>
-    <string name="RecognitionInfo">Используется Vosk API. Работает офлайн. Качество расшифрованного текста может быть низким.</string>
+    <string name="RecognitionInfo">Используется TinyASR. Работает офлайн. Качество расшифрованного текста может быть низким.</string>
     <string name="MissingLanguageModel">Отсутствует языковая модель</string>
     <string name="DownloadingModel">Загрузка модели…</string>
     <string name="DownloadingModelInfo">Пожалуйста, не закрывайте это окно, пока загружается языковая модель.</string>

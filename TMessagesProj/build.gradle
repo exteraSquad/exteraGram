@@ -376,7 +376,6 @@ dependencies {
 
     implementation 'com.stripe:stripe-android:2.0.2'
     implementation 'com.android.billingclient:billing:8.0.0'
-    implementation 'com.alphacephei:vosk-android:0.3.75'
     fullImplementation("com.exteragram.hook:hook-core:1.0.0")
     fullImplementation("com.exteragram.hook.thirdparty:lsplant:6.4-extera.8")
     fullImplementation("com.bytedance.android:shadowhook:2.0.1")

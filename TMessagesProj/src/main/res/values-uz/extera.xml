@@ -357,7 +357,7 @@
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
     <string name="RecognitionLanguage">Tilni avtomatik aniqlash</string>
-    <string name="RecognitionInfo">Vosk API dan foydalanadi. Offline ishlaydi. Transkripsiya matnining sifati past boʻlishi mumkin.</string>
+    <string name="RecognitionInfo">TinyASR dan foydalanadi. Offline ishlaydi. Transkripsiya matnining sifati past boʻlishi mumkin.</string>
     <string name="MissingLanguageModel">Til modeli yetishmayapti</string>
     <string name="DownloadingModel">Model yuklanmoqda…</string>
     <string name="DownloadingModelInfo">Til modeli yuklanayotganda iltimos, bu oynani ochiq qoldiring.</string>

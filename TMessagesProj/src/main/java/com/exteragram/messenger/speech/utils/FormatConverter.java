@@ -14,192 +14,222 @@
 
 package com.exteragram.messenger.speech.utils;
 
+import android.media.AudioFormat;
 import android.media.MediaCodec;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
 
-import org.telegram.messenger.FileLog;
-
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.nio.ShortBuffer;
 
 public class FormatConverter {
-    public static int getSampleRate(String path) {
+    private static final int TARGET_SAMPLE_RATE = 16000;
+    private static final int CHUNK_SAMPLES = 32000; // 2 seconds at 16 kHz
+
+    public interface FloatChunkConsumer {
+        void onChunk(float[] pcm, int length);
+    }
+
+    public static void decodeTo16kMonoFloat(String filePath, FloatChunkConsumer consumer) throws IOException {
         MediaExtractor extractor = new MediaExtractor();
-        int sampleRate = -1;
-
+        MediaCodec codec = null;
         try {
-            extractor.setDataSource(path);
-            int numTracks = extractor.getTrackCount();
-
-            for (int i = 0; i < numTracks; i++) {
-                MediaFormat format = extractor.getTrackFormat(i);
-                String mime = format.getString(MediaFormat.KEY_MIME);
-
+            extractor.setDataSource(filePath);
+            int audioTrack = -1;
+            MediaFormat format = null;
+            int trackCount = extractor.getTrackCount();
+            for (int i = 0; i < trackCount; i++) {
+                MediaFormat trackFormat = extractor.getTrackFormat(i);
+                String mime = trackFormat.getString(MediaFormat.KEY_MIME);
                 if (mime != null && mime.startsWith("audio/")) {
-                    if (format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
-                        sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE);
-                        break;
-                    }
+                    audioTrack = i;
+                    format = trackFormat;
+                    break;
                 }
             }
-        } catch (IOException e) {
-            FileLog.e("Error detecting sample rate", e);
-        } finally {
-            extractor.release();
-        }
-
-        return sampleRate != -1 ? sampleRate : 48000;
-    }
-
-    public static InputStream extractAndConvertToPcm(String oggFilePath, boolean limitToOneMinute) throws IOException {
-        return new LazyPcmInputStream(oggFilePath, limitToOneMinute);
-    }
-
-    public static ByteArrayOutputStream resamplePcm(InputStream inputStream, int inputSampleRate, int outputSampleRate) throws IOException {
-        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-
-        byte[] inputBytes = new byte[2 * inputSampleRate]; // 1 second of audio
-        short[] inputShorts = new short[inputSampleRate];
-        short[] outputShorts = new short[outputSampleRate];
-
-        int bytesRead;
-        while ((bytesRead = inputStream.read(inputBytes)) > 0) {
-            ByteBuffer.wrap(inputBytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(inputShorts);
-
-            for (int i = 0; i < outputSampleRate; i++) {
-                int inputIndex = i * inputSampleRate / outputSampleRate;
-                outputShorts[i] = inputShorts[inputIndex];
+            if (audioTrack < 0 || format == null) {
+                throw new IOException("No audio track found in " + filePath);
             }
 
-            ByteBuffer outputBuffer = ByteBuffer.allocate(outputShorts.length * 2);
-            outputBuffer.order(ByteOrder.LITTLE_ENDIAN);
-            ShortBuffer shortBuffer = outputBuffer.asShortBuffer();
-            shortBuffer.put(outputShorts);
-
-            outputStream.write(outputBuffer.array());
-        }
-
-        return outputStream;
-    }
-
-    public static float[] convertPCM16BitToFloat(byte[] pcmData) {
-        float[] floatData = new float[pcmData.length / 2];
-        for (int i = 0; i < floatData.length; i++) {
-            short shortVal = (short) ((pcmData[i * 2] & 0xFF) | (pcmData[i * 2 + 1] << 8));
-            floatData[i] = shortVal / 32768.0f;
-        }
-        return floatData;
-    }
-
-    private static class LazyPcmInputStream extends InputStream {
-        private final MediaExtractor extractor;
-        private final MediaCodec codec;
-        private final MediaCodec.BufferInfo bufferInfo;
-        private final boolean limitToOneMinute;
-        private final long oneMinuteUs = 60_000_000;
-        private ByteBuffer currentOutputBuffer;
-        private boolean isEOS;
-        private long totalDecodedDurationUs;
-
-        public LazyPcmInputStream(String oggFilePath, boolean limitToOneMinute) throws IOException {
-            this.limitToOneMinute = limitToOneMinute;
-            this.bufferInfo = new MediaCodec.BufferInfo();
-
-            extractor = new MediaExtractor();
-            extractor.setDataSource(oggFilePath);
-
-            MediaFormat format = extractor.getTrackFormat(0);
+            extractor.selectTrack(audioTrack);
             String mime = format.getString(MediaFormat.KEY_MIME);
-            if (!mime.startsWith("audio/")) {
-                throw new IOException("Not an audio file");
-            }
-
             codec = MediaCodec.createDecoderByType(mime);
             codec.configure(format, null, null, 0);
             codec.start();
 
-            extractor.selectTrack(0);
-        }
+            MediaFormat outputFormat = codec.getOutputFormat();
+            int sampleRate = getIntegerOrDefault(outputFormat, MediaFormat.KEY_SAMPLE_RATE,
+                    getIntegerOrDefault(format, MediaFormat.KEY_SAMPLE_RATE, 48000));
+            int channelCount = Math.max(1, getIntegerOrDefault(outputFormat, MediaFormat.KEY_CHANNEL_COUNT,
+                    getIntegerOrDefault(format, MediaFormat.KEY_CHANNEL_COUNT, 1)));
+            int pcmEncoding = getIntegerOrDefault(outputFormat, MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_16BIT);
 
-        @Override
-        public int read() throws IOException {
-            byte[] singleByte = new byte[1];
-            int bytesRead = read(singleByte, 0, 1);
-            return bytesRead == -1 ? -1 : singleByte[0] & 0xFF;
-        }
+            StreamingResampler resampler = new StreamingResampler(sampleRate, TARGET_SAMPLE_RATE, consumer);
+            MediaCodec.BufferInfo bufferInfo = new MediaCodec.BufferInfo();
+            boolean inputDone = false;
+            boolean outputDone = false;
+            float[] monoScratch = new float[0];
 
-        @Override
-        public int read(byte[] b, int off, int len) throws IOException {
-            if (isEOS) {
-                return -1;
-            }
-
-            int totalBytesRead = 0;
-
-            while (totalBytesRead < len && !isEOS) {
-                if (currentOutputBuffer == null || !currentOutputBuffer.hasRemaining()) {
-                    currentOutputBuffer = getNextOutputBuffer();
-                    if (currentOutputBuffer == null) {
-                        break;
-                    }
-                }
-
-                int bytesToRead = Math.min(len - totalBytesRead, currentOutputBuffer.remaining());
-                currentOutputBuffer.get(b, off + totalBytesRead, bytesToRead);
-                totalBytesRead += bytesToRead;
-            }
-
-            return totalBytesRead > 0 ? totalBytesRead : -1;
-        }
-
-        private ByteBuffer getNextOutputBuffer() throws IOException {
-            while (!isEOS) {
-                int inIndex = codec.dequeueInputBuffer(10000);
-                if (inIndex >= 0) {
-                    ByteBuffer buffer = codec.getInputBuffer(inIndex);
-                    int sampleSize = extractor.readSampleData(buffer, 0);
-
-                    if (sampleSize < 0) {
-                        codec.queueInputBuffer(inIndex, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
-                        isEOS = true;
-                    } else {
-                        long presentationTimeUs = extractor.getSampleTime();
-                        codec.queueInputBuffer(inIndex, 0, sampleSize, presentationTimeUs, 0);
-                        extractor.advance();
+            while (!outputDone) {
+                if (!inputDone) {
+                    int inIndex = codec.dequeueInputBuffer(10000);
+                    if (inIndex >= 0) {
+                        ByteBuffer inputBuffer = codec.getInputBuffer(inIndex);
+                        int sampleSize = inputBuffer == null ? -1 : extractor.readSampleData(inputBuffer, 0);
+                        if (sampleSize < 0) {
+                            codec.queueInputBuffer(inIndex, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                            inputDone = true;
+                        } else {
+                            long pts = extractor.getSampleTime();
+                            codec.queueInputBuffer(inIndex, 0, sampleSize, pts, 0);
+                            extractor.advance();
+                        }
                     }
                 }
 
                 int outIndex = codec.dequeueOutputBuffer(bufferInfo, 10000);
                 if (outIndex >= 0) {
-                    ByteBuffer buffer = codec.getOutputBuffer(outIndex);
-                    ByteBuffer copyBuffer = ByteBuffer.allocate(bufferInfo.size);
-                    copyBuffer.put(buffer);
-                    copyBuffer.flip();
-                    codec.releaseOutputBuffer(outIndex, false);
+                    if (bufferInfo.size > 0) {
+                        ByteBuffer outBuffer = codec.getOutputBuffer(outIndex);
+                        if (outBuffer != null) {
+                            outBuffer.position(bufferInfo.offset);
+                            outBuffer.limit(bufferInfo.offset + bufferInfo.size);
+                            outBuffer.order(ByteOrder.LITTLE_ENDIAN);
 
-                    totalDecodedDurationUs += bufferInfo.presentationTimeUs - totalDecodedDurationUs;
-                    if (limitToOneMinute && totalDecodedDurationUs >= oneMinuteUs) {
-                        isEOS = true;
+                            boolean isFloat = pcmEncoding == AudioFormat.ENCODING_PCM_FLOAT;
+                            int bytesPerSample = isFloat ? 4 : 2;
+                            int frameBytes = bytesPerSample * channelCount;
+                            int frameCount = bufferInfo.size / frameBytes;
+
+                            if (frameCount > 0) {
+                                if (monoScratch.length < frameCount) {
+                                    monoScratch = new float[frameCount];
+                                }
+                                if (isFloat) {
+                                    for (int i = 0; i < frameCount; i++) {
+                                        float sum = 0f;
+                                        for (int c = 0; c < channelCount; c++) {
+                                            sum += outBuffer.getFloat();
+                                        }
+                                        monoScratch[i] = sum / channelCount;
+                                    }
+                                } else {
+                                    for (int i = 0; i < frameCount; i++) {
+                                        float sum = 0f;
+                                        for (int c = 0; c < channelCount; c++) {
+                                            sum += outBuffer.getShort() / 32768.0f;
+                                        }
+                                        monoScratch[i] = sum / channelCount;
+                                    }
+                                }
+                                resampler.push(monoScratch, frameCount);
+                            }
+                        }
                     }
-
-                    return copyBuffer;
+                    codec.releaseOutputBuffer(outIndex, false);
+                    if ((bufferInfo.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                        outputDone = true;
+                    }
+                } else if (outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    MediaFormat newFormat = codec.getOutputFormat();
+                    int newRate = getIntegerOrDefault(newFormat, MediaFormat.KEY_SAMPLE_RATE, sampleRate);
+                    channelCount = Math.max(1, getIntegerOrDefault(newFormat, MediaFormat.KEY_CHANNEL_COUNT, channelCount));
+                    pcmEncoding = getIntegerOrDefault(newFormat, MediaFormat.KEY_PCM_ENCODING, pcmEncoding);
+                    if (newRate != sampleRate) {
+                        resampler.flush();
+                        sampleRate = newRate;
+                        resampler = new StreamingResampler(sampleRate, TARGET_SAMPLE_RATE, consumer);
+                    }
                 }
             }
 
-            return null;
+            resampler.flush();
+        } finally {
+            if (codec != null) {
+                try {
+                    codec.stop();
+                } catch (Exception ignored) {
+                }
+                try {
+                    codec.release();
+                } catch (Exception ignored) {
+                }
+            }
+            extractor.release();
+        }
+    }
+
+    private static int getIntegerOrDefault(MediaFormat format, String key, int defaultValue) {
+        if (format != null && format.containsKey(key)) {
+            return format.getInteger(key);
+        }
+        return defaultValue;
+    }
+
+    private static final class StreamingResampler {
+        private final int fromRate;
+        private final int toRate;
+        private final double step;
+        private final FloatChunkConsumer consumer;
+        private final float[] outBuf = new float[CHUNK_SAMPLES];
+        private int outLen;
+        private double srcPos;
+        private float prevSample;
+
+        StreamingResampler(int fromRate, int toRate, FloatChunkConsumer consumer) {
+            this.fromRate = fromRate;
+            this.toRate = toRate;
+            this.step = (double) fromRate / (double) toRate;
+            this.consumer = consumer;
         }
 
-        @Override
-        public void close() throws IOException {
-            codec.stop();
-            codec.release();
-            extractor.release();
-            super.close();
+        void push(float[] in, int length) {
+            if (length <= 0) {
+                return;
+            }
+            if (fromRate == toRate) {
+                int offset = 0;
+                while (offset < length) {
+                    int copy = Math.min(length - offset, CHUNK_SAMPLES - outLen);
+                    System.arraycopy(in, offset, outBuf, outLen, copy);
+                    outLen += copy;
+                    offset += copy;
+                    if (outLen == CHUNK_SAMPLES) {
+                        consumer.onChunk(outBuf, outLen);
+                        outLen = 0;
+                    }
+                }
+                return;
+            }
+
+            while (srcPos < length - 1) {
+                float sample;
+                if (srcPos < 0.0) {
+                    double frac = srcPos + 1.0;
+                    sample = (float) (prevSample * (1.0 - frac) + in[0] * frac);
+                } else {
+                    int i0 = (int) srcPos;
+                    double frac = srcPos - i0;
+                    sample = (float) (in[i0] * (1.0 - frac) + in[i0 + 1] * frac);
+                }
+                outBuf[outLen++] = sample;
+                if (outLen == CHUNK_SAMPLES) {
+                    consumer.onChunk(outBuf, outLen);
+                    outLen = 0;
+                }
+                srcPos += step;
+            }
+
+            prevSample = in[length - 1];
+            srcPos -= length;
+        }
+
+        void flush() {
+            if (outLen > 0) {
+                consumer.onChunk(outBuf, outLen);
+                outLen = 0;
+            }
         }
     }
 }

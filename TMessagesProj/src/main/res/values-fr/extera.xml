@@ -297,7 +297,7 @@
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
     <string name="RecognitionLanguage">Langue de reconnaissance</string>
-    <string name="RecognitionInfo">Utilise l\'API Vosk. Fonctionne hors ligne. La qualité du texte transcrit peut être faible.</string>
+    <string name="RecognitionInfo">Utilise l\'TinyASR. Fonctionne hors ligne. La qualité du texte transcrit peut être faible.</string>
     <string name="MissingLanguageModel">Modèle de langue manquant</string>
     <string name="DownloadingModel">Téléchargement du modèle…</string>
     <string name="DownloadingModelInfo">Veuillez garder cette fenêtre ouverte pendant le téléchargement du modèle de langue.</string>

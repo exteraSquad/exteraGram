@@ -315,7 +315,7 @@
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
     <string name="RecognitionLanguage">Тану тілі</string>
-    <string name="RecognitionInfo">Vosk API-ін пайдаланады. Офлайн жұмыс істейді. Транскрипцияланған мәтіннің сапасы төмен болуы мүмкін.</string>
+    <string name="RecognitionInfo">TinyASR-ін пайдаланады. Офлайн жұмыс істейді. Транскрипцияланған мәтіннің сапасы төмен болуы мүмкін.</string>
     <string name="MissingLanguageModel">Тіл моделі жоқ</string>
     <string name="DownloadingModel">Модель жүктелуде…</string>
     <string name="DownloadingModelInfo">Тіл моделі жүктеліп жатқанда осы терезені жабмаңыз.</string>

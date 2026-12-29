@@ -312,7 +312,7 @@
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
     <string name="RecognitionLanguage">Tunnistuskieli</string>
-    <string name="RecognitionInfo">Käyttää Vosk API:ta. Toimii offline-tilassa. Transkription laatu voi olla heikko.</string>
+    <string name="RecognitionInfo">Käyttää TinyASR:ta. Toimii offline-tilassa. Transkription laatu voi olla heikko.</string>
     <string name="MissingLanguageModel">Kielimalli puuttuu</string>
     <string name="DownloadingModel">Ladataan mallia…</string>
     <string name="DownloadingModelInfo">Pidä tämä ikkuna auki, kun kielimallia ladataan.</string>

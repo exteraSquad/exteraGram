@@ -674,7 +674,7 @@
 
     <!-- Voice & Video Recognition -->
     <string name="RecognitionLanguage">Recognition Language</string>
-    <string name="RecognitionInfo">Uses Vosk API. Works offline. The quality of the transcribed text can be low.</string>
+    <string name="RecognitionInfo">Uses TinyASR. Works offline. The quality of the transcribed text can be low.</string>
     <string name="MissingLanguageModel">Missing Language Model</string>
     <string name="DownloadingModel">Downloading model…</string>
     <string name="DownloadingModelInfo">Please keep this window open while the language model is downloading.</string>

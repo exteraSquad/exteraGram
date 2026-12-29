@@ -58,7 +58,11 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
 
     companion object {
         private const val SWIPE_ACTIONS_SHOWN = 5
-        private val languageCodes = listOf("none", "en", "es", "zh", "hi", "fa", "fr", "ru", "pt", "de", "ja", "ko", "it", "uk", "gu", "pl", "nl", "tr", "vi", "cs", "uz", "eo", "kk", "tg", "ca")
+        private val languageCodes: List<String> by lazy {
+            listOf("none") + VoiceRecognitionController.getInstance()
+                .listAvailableModels(VoiceRecognitionController.DEFAULT_PROVIDER)
+                .map { it.language }
+        }
     }
 
     enum class ChatsItem {
@@ -551,7 +555,7 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
 
             if (newValue != "none" && downloadedRecognitionModels.none { model -> model.language == newValue }) {
                 val model = VoiceRecognitionController.getInstance()
-                    .listAvailableModels("vosk")
+                    .listAvailableModels(VoiceRecognitionController.DEFAULT_PROVIDER)
                     .firstOrNull { m -> m.language == newValue }
                     ?: return@showDialog
 
@@ -563,11 +567,13 @@ class ChatsPreferencesActivity : BasePreferencesActivity() {
     }
 
     private val downloadedRecognitionModels: List<VoiceRecognitionController.RecognitionModel>
-        get() = VoiceRecognitionController.getInstance().listDownloadedModels("vosk")
+        get() = VoiceRecognitionController.getInstance().listDownloadedModels(VoiceRecognitionController.DEFAULT_PROVIDER)
 
     private fun handleDeleteRecognitionModelClick() {
         RecognitionModelDialogs.showDeleteFlow(this, downloadedRecognitionModels) { model ->
-            if (recognitionLanguage == model.language) recognitionLanguage = "none"
+            if (recognitionLanguage == model.language || downloadedRecognitionModels.none { it.language == recognitionLanguage }) {
+                recognitionLanguage = "none"
+            }
             listView.adapter.update(true)
         }
     }

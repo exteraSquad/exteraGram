@@ -304,7 +304,7 @@
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
     <string name="RecognitionLanguage">Lingua di riconoscimento</string>
-    <string name="RecognitionInfo">Usa le API di Vosk e funziona offline. La qualità del testo trascritto potrebbe essere bassa.</string>
+    <string name="RecognitionInfo">Usa le TinyASR e funziona offline. La qualità del testo trascritto potrebbe essere bassa.</string>
     <string name="MissingLanguageModel">Pacchetto lingua mancante</string>
     <string name="DownloadingModel">Download pacchetto…</string>
     <string name="DownloadingModelInfo">Il pacchetto lingua è in download: non abbandonare questa schermata.</string>

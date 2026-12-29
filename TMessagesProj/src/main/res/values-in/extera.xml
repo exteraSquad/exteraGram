@@ -301,7 +301,7 @@
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
     <string name="RecognitionLanguage">Bahasa Pengenalan</string>
-    <string name="RecognitionInfo">Menggunakan Vosk API. Bekerja secara offline. Kualitas teks transkripsi mungkin rendah.</string>
+    <string name="RecognitionInfo">Menggunakan TinyASR. Bekerja secara offline. Kualitas teks transkripsi mungkin rendah.</string>
     <string name="MissingLanguageModel">Model Bahasa Hilang</string>
     <string name="DownloadingModel">Mengunduh model…</string>
     <string name="DownloadingModelInfo">Harap jaga jendela ini tetap terbuka saat model bahasa sedang diunduh.</string>

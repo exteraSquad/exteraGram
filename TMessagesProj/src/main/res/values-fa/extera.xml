@@ -349,7 +349,7 @@
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
     <string name="RecognitionLanguage">زبان تشخیص</string>
-    <string name="RecognitionInfo">از Vosk API استفاده می‌کند. به صورت آفلاین کار می‌کند. کیفیت متن رونویسی‌شده ممکن است پایین باشد.</string>
+    <string name="RecognitionInfo">از TinyASR استفاده می‌کند. به صورت آفلاین کار می‌کند. کیفیت متن رونویسی‌شده ممکن است پایین باشد.</string>
     <string name="MissingLanguageModel">مدل زبانی موجود نیست</string>
     <string name="DownloadingModel">درحال دانلود مدل…</string>
     <string name="DownloadingModelInfo">لطفا تا زمانی که مدل زبانی درحال دانلود است این صفحه را باز نگه دارید.</string>

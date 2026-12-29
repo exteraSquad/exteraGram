@@ -305,7 +305,7 @@
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
     <string name="RecognitionLanguage">Igenkänningsspråk</string>
-    <string name="RecognitionInfo">Använder Vosk API. Fungerar offline. Kvaliteten på den transkriberade texten kan vara låg.</string>
+    <string name="RecognitionInfo">Använder TinyASR. Fungerar offline. Kvaliteten på den transkriberade texten kan vara låg.</string>
     <string name="MissingLanguageModel">Saknar språkmodell</string>
     <string name="DownloadingModel">Laddar ner modell…</string>
     <string name="DownloadingModelInfo">Håll detta fönster öppet medan språkmodellen laddas ner.</string>

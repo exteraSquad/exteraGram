@@ -806,7 +806,7 @@ public class TranscribeButton {
         var key = recognitionController.key(dialogId, messageId);
         var hashCode = Long.valueOf(key.hashCode());
 
-        recognitionController.startRecognition(key, ExteraConfig.getRecognitionLanguage(), mediaPath, "vosk", new VoiceRecognitionController.RecognitionCallback() {
+        recognitionController.startRecognition(key, ExteraConfig.getRecognitionLanguage(), mediaPath, VoiceRecognitionController.DEFAULT_PROVIDER, new VoiceRecognitionController.RecognitionCallback() {
             @Override
             public void onChunk(String text) {
                 var res = new TLRPC.TL_messages_transcribedAudio();
@@ -834,12 +834,12 @@ public class TranscribeButton {
 
             @Override
             public void onLanguageNotDownloaded(String language) {
-
+                onError(new IllegalStateException("Language model not downloaded: " + language));
             }
 
             @Override
             public void onLanguageNotSupported(String language) {
-
+                onError(new IllegalStateException("Language not supported: " + language));
             }
         });
     }

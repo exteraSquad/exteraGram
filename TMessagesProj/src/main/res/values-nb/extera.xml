@@ -308,7 +308,7 @@
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
     <string name="RecognitionLanguage">Gjenkjenningsspråk</string>
-    <string name="RecognitionInfo">Bruker Vosk API. Fungerer offline. Kvaliteten på den transkriberte teksten kan være lav.</string>
+    <string name="RecognitionInfo">Bruker TinyASR. Fungerer offline. Kvaliteten på den transkriberte teksten kan være lav.</string>
     <string name="MissingLanguageModel">Manglende språkmodell</string>
     <string name="DownloadingModel">Laster ned modellen…</string>
     <string name="DownloadingModelInfo">Vennligst hold dette vinduet åpent mens språkmodellen lastes ned.</string>

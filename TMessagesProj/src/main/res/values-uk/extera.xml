@@ -577,7 +577,7 @@
     <string name="SearchOfApproximate">%1$d з ≈%2$d</string>
     <!-- Voice & Video Recognition -->
     <string name="RecognitionLanguage">Мова розпізнавання</string>
-    <string name="RecognitionInfo">Використовується Vosk API. Працює офлайн. Якість розшифрованого тексту може бути низькою.</string>
+    <string name="RecognitionInfo">Використовується TinyASR. Працює офлайн. Якість розшифрованого тексту може бути низькою.</string>
     <string name="MissingLanguageModel">Відсутня модель мови</string>
     <string name="DownloadingModel">Завантаження моделі…</string>
     <string name="DownloadingModelInfo">Будь ласка, не закривайте це вікно доки не закінчиться завантаження мовної моделі.</string>

@@ -305,7 +305,7 @@
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
     <string name="RecognitionLanguage">Bahasa Pengecaman</string>
-    <string name="RecognitionInfo">Menggunakan API Vosk. Berfungsi secara luar talian. Kualiti teks yang ditranskripsi mungkin rendah.</string>
+    <string name="RecognitionInfo">Menggunakan TinyASR. Berfungsi secara luar talian. Kualiti teks yang ditranskripsi mungkin rendah.</string>
     <string name="MissingLanguageModel">Model Bahasa Hilang</string>
     <string name="DownloadingModel">Memuat turun model…</string>
     <string name="DownloadingModelInfo">Sila pastikan tetingkap ini terbuka semasa model bahasa dimuat turun.</string>

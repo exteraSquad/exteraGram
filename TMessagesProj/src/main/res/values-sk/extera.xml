@@ -307,7 +307,7 @@
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
     <string name="RecognitionLanguage">Jazyk rozpoznávania</string>
-    <string name="RecognitionInfo">Používa Vosk API. Funguje offline. Kvalita prepisu môže byť nízka.</string>
+    <string name="RecognitionInfo">Používa TinyASR. Funguje offline. Kvalita prepisu môže byť nízka.</string>
     <string name="MissingLanguageModel">Chýbajúci jazykový model</string>
     <string name="DownloadingModel">Sťahovanie modelu…</string>
     <string name="DownloadingModelInfo">Počas sťahovania jazykového modelu ponechajte toto okno otvorené.</string>

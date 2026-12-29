@@ -306,7 +306,7 @@
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
     <string name="RecognitionLanguage">Idioma de Reconocimiento</string>
-    <string name="RecognitionInfo">Utiliza la API de Vosk. Funciona sin conexión. La calidad del texto transcrito puede ser baja.</string>
+    <string name="RecognitionInfo">Utiliza la TinyASR. Funciona sin conexión. La calidad del texto transcrito puede ser baja.</string>
     <string name="MissingLanguageModel">Falta el modelo de idioma</string>
     <string name="DownloadingModel">Descargando modelo…</string>
     <string name="DownloadingModelInfo">Mantenga esta ventana abierta mientras se descarga el modelo de idioma.</string>

@@ -307,7 +307,7 @@
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
     <string name="RecognitionLanguage">Limbă de recunoaștere</string>
-    <string name="RecognitionInfo">Folosește Vosk API. Funcționează offline. Calitatea textului transcris poate fi scăzută.</string>
+    <string name="RecognitionInfo">Folosește TinyASR. Funcționează offline. Calitatea textului transcris poate fi scăzută.</string>
     <string name="MissingLanguageModel">Modelul de limbă lipsă</string>
     <string name="DownloadingModel">Descărcare model…</string>
     <string name="DownloadingModelInfo">Vă rugăm să păstraţi această fereastră deschisă în timp ce modelul de limbă se descarce.</string>

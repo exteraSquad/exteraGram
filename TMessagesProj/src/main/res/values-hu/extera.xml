@@ -310,7 +310,7 @@
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
     <string name="RecognitionLanguage">Felismerési nyelv</string>
-    <string name="RecognitionInfo">Vosk API-t használ. Offline működik. Az átírt szöveg minősége alacsony lehet.</string>
+    <string name="RecognitionInfo">TinyASR-t használ. Offline működik. Az átírt szöveg minősége alacsony lehet.</string>
     <string name="MissingLanguageModel">Hiányzó nyelvi modell</string>
     <string name="DownloadingModel">Modell letöltése…</string>
     <string name="DownloadingModelInfo">Kérlek, tartsd nyitva ezt az ablakot, amíg a nyelvi modell letöltődik.</string>

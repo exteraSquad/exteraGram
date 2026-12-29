@@ -312,7 +312,7 @@
     <!-- Chat Search -->
     <!-- Voice & Video Recognition -->
     <string name="RecognitionLanguage">認識言語</string>
-    <string name="RecognitionInfo">Vosk APIを使用します。オフラインで動作します。文字起こしされたテキストの品質は低い場合があります。</string>
+    <string name="RecognitionInfo">TinyASRを使用します。オフラインで動作します。文字起こしされたテキストの品質は低い場合があります。</string>
     <string name="MissingLanguageModel">言語モデルがありません</string>
     <string name="DownloadingModel">モデルをダウンロード中…</string>
     <string name="DownloadingModelInfo">言語モデルのダウンロード中は、このウィンドウを開いたままにしてください。</string>

@@ -76,7 +76,7 @@ public final class RecognitionModelDialogs {
                 }
             }, 150);
 
-            VoiceRecognitionController.getInstance().downloadModel("vosk", languageCode, new VoiceRecognitionController.DownloadModelCallback() {
+            VoiceRecognitionController.getInstance().downloadModel(VoiceRecognitionController.DEFAULT_PROVIDER, languageCode, new VoiceRecognitionController.DownloadModelCallback() {
                 @Override
                 public void onProgress(float progress) {
                     progressValue[0] = progress;
@@ -102,6 +102,7 @@ public final class RecognitionModelDialogs {
                 @Override
                 public void onError(Exception e) {
                     AndroidUtilities.runOnUIThread(() -> {
+                        done[0] = true;
                         alert.dismiss();
                         BulletinFactory.of(fragment).createErrorBulletin(getString(R.string.ModelError)).show();
                     });
@@ -143,7 +144,7 @@ public final class RecognitionModelDialogs {
         builder.setSubtitle(AndroidUtilities.replaceTags(LocaleController.formatString(R.string.DeleteRecognitionModelInfo, getRecognitionLanguageOption(model.getLanguage()))));
         builder.setNegativeButton(getString(R.string.Cancel), null);
         builder.setPositiveButton(getString(R.string.Delete), (dialog, which) -> {
-            VoiceRecognitionController.getInstance().deleteModel("vosk", model.getLanguage(), new VoiceRecognitionController.DeleteModelCallback() {
+            VoiceRecognitionController.getInstance().deleteModel(VoiceRecognitionController.DEFAULT_PROVIDER, model.getLanguage(), new VoiceRecognitionController.DeleteModelCallback() {
                 @Override
                 public void onCompleted() {
                     AndroidUtilities.runOnUIThread(() -> {
