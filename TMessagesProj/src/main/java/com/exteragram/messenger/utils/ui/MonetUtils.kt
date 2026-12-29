@@ -262,27 +262,62 @@ object MonetUtils {
     }
 
     @ColorInt
+    private fun resolveFallback(fallback: String): Int {
+        val separator = fallback.indexOf(':')
+        if (separator < 0) {
+            return ApplicationLoader.applicationContext.getColor(COLOR_MAP[fallback] ?: return 0)
+        }
+        val base = COLOR_MAP[fallback.substring(0, separator) + "_500"] ?: return 0
+        val hct = FloatArray(3)
+        ColorUtils.colorToM3HCT(ApplicationLoader.applicationContext.getColor(base), hct)
+        return ColorUtils.M3HCTToColor(hct[0], hct[1], fallback.substring(separator + 1).toFloat())
+    }
+
+    @ColorInt
     private fun resolveSemantic(color: SemanticColor, dark: Boolean): Int {
-        var resolved: Int
-        if (Build.VERSION.SDK_INT >= color.sinceSdk) {
-            resolved = ApplicationLoader.applicationContext.getColor(if (dark) color.dark else color.light)
+        val fallback = if (dark) color.fallbackDark else color.fallbackLight
+        var resolved = if (Build.VERSION.SDK_INT >= color.sinceSdk) {
+            ApplicationLoader.applicationContext.getColor(if (dark) color.dark else color.light)
         } else {
-            val fallback = if (dark) color.fallbackDark else color.fallbackLight
-            val separator = fallback.indexOf(':')
-            if (separator < 0) {
-                resolved = ApplicationLoader.applicationContext.getColor(COLOR_MAP[fallback] ?: return 0)
-            } else {
-                val base = COLOR_MAP[fallback.substring(0, separator) + "_500"] ?: return 0
-                val hct = FloatArray(3)
-                ColorUtils.colorToM3HCT(ApplicationLoader.applicationContext.getColor(base), hct)
-                resolved = ColorUtils.M3HCTToColor(hct[0], hct[1], fallback.substring(separator + 1).toFloat())
+            resolveFallback(fallback)
+        }
+        if (resolved == 0) {
+            return 0
+        }
+        val minTone = if (dark) color.darkMinTone else -1f
+        val maxTone = if (dark) color.darkMaxTone else color.lightMaxTone
+        var hct: FloatArray? = null
+        var fellBack = false
+        if (minTone >= 0f || maxTone >= 0f) {
+            hct = FloatArray(3)
+            ColorUtils.colorToM3HCT(resolved, hct)
+            if ((minTone >= 0f && hct[2] < minTone) || (maxTone >= 0f && hct[2] > maxTone)) {
+                resolved = resolveFallback(fallback)
+                if (resolved == 0) {
+                    return 0
+                }
+                ColorUtils.colorToM3HCT(resolved, hct)
+                fellBack = true
+            }
+        }
+        val chromaCap = if (fellBack && color.fallbackMaxChroma >= 0f) color.fallbackMaxChroma else color.maxChroma
+        if (chromaCap >= 0f) {
+            if (hct == null) {
+                hct = FloatArray(3)
+                ColorUtils.colorToM3HCT(resolved, hct)
+            }
+            if (hct[1] > chromaCap) {
+                hct[1] = chromaCap
+                resolved = ColorUtils.M3HCTToColor(hct[0], hct[1], hct[2])
             }
         }
         if (dark && color.darkSurface) {
             val scale = darkToneScale()
             if (scale < 1f) {
-                val hct = FloatArray(3)
-                ColorUtils.colorToM3HCT(resolved, hct)
+                if (hct == null) {
+                    hct = FloatArray(3)
+                    ColorUtils.colorToM3HCT(resolved, hct)
+                }
                 if (hct[2] <= 45f) {
                     val tone = if (hct[2] <= 8f) hct[2] * scale else 8f * scale + (hct[2] - 8f) * (0.45f + 0.55f * scale)
                     resolved = ColorUtils.M3HCTToColor(hct[0], hct[1], tone)
@@ -518,10 +553,35 @@ object MonetUtils {
         }
     }
 
-    private class SemanticColor(val light: Int, val dark: Int, val sinceSdk: Int, val fallbackLight: String, val fallbackDark: String, val darkSurface: Boolean)
+    private class SemanticColor(
+        val light: Int,
+        val dark: Int,
+        val sinceSdk: Int,
+        val fallbackLight: String,
+        val fallbackDark: String,
+        val darkSurface: Boolean,
+        val darkMinTone: Float = -1f,
+        val darkMaxTone: Float = -1f,
+        val lightMaxTone: Float = -1f,
+        val maxChroma: Float = -1f,
+        val fallbackMaxChroma: Float = -1f,
+    )
 
-    private fun semantic(name: String, sinceSdk: Int, light: Int, dark: Int, fallbackLight: String, fallbackDark: String, darkSurface: Boolean = false) {
-        SEMANTIC_MAP[name] = SemanticColor(light, dark, sinceSdk, fallbackLight, fallbackDark, darkSurface)
+    private fun semantic(
+        name: String,
+        sinceSdk: Int,
+        light: Int,
+        dark: Int,
+        fallbackLight: String,
+        fallbackDark: String,
+        darkSurface: Boolean = false,
+        darkMinTone: Float = -1f,
+        darkMaxTone: Float = -1f,
+        lightMaxTone: Float = -1f,
+        maxChroma: Float = -1f,
+        fallbackMaxChroma: Float = -1f,
+    ) {
+        SEMANTIC_MAP[name] = SemanticColor(light, dark, sinceSdk, fallbackLight, fallbackDark, darkSurface, darkMinTone, darkMaxTone, lightMaxTone, maxChroma, fallbackMaxChroma)
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
@@ -531,13 +591,13 @@ object MonetUtils {
 
         semantic("primary", u, android.R.color.system_primary_light, android.R.color.system_primary_dark, "a1_600", "a1_200")
         semantic("onPrimary", u, android.R.color.system_on_primary_light, android.R.color.system_on_primary_dark, "mWhite", "a1_800")
-        semantic("primaryContainer", u, android.R.color.system_primary_container_light, android.R.color.system_primary_container_dark, "a1_100", "a1_700", true)
-        semantic("onPrimaryContainer", u, android.R.color.system_on_primary_container_light, android.R.color.system_on_primary_container_dark, "a1_900", "a1_100")
+        semantic("primaryContainer", u, android.R.color.system_primary_container_light, android.R.color.system_primary_container_dark, "a1_100", "a1_700", darkSurface = true, darkMaxTone = 45f)
+        semantic("onPrimaryContainer", u, android.R.color.system_on_primary_container_light, android.R.color.system_on_primary_container_dark, "a1_900", "a1_100", darkMinTone = 60f, fallbackMaxChroma = 12f)
         semantic("inversePrimary", c, android.R.color.system_inverse_primary_light, android.R.color.system_inverse_primary_dark, "a1_200", "a1_600")
         semantic("primaryFixed", u, android.R.color.system_primary_fixed, android.R.color.system_primary_fixed, "a1_100", "a1_100")
         semantic("primaryFixedDim", u, android.R.color.system_primary_fixed_dim, android.R.color.system_primary_fixed_dim, "a1_200", "a1_200")
-        semantic("onPrimaryFixed", u, android.R.color.system_on_primary_fixed, android.R.color.system_on_primary_fixed, "a1_900", "a1_900")
-        semantic("onPrimaryFixedVariant", u, android.R.color.system_on_primary_fixed_variant, android.R.color.system_on_primary_fixed_variant, "a1_700", "a1_700")
+        semantic("onPrimaryFixed", u, android.R.color.system_on_primary_fixed, android.R.color.system_on_primary_fixed, "a1_900", "a1_900", darkMaxTone = 50f, lightMaxTone = 50f)
+        semantic("onPrimaryFixedVariant", u, android.R.color.system_on_primary_fixed_variant, android.R.color.system_on_primary_fixed_variant, "a1_700", "a1_700", darkMaxTone = 55f, lightMaxTone = 55f)
 
         semantic("secondary", u, android.R.color.system_secondary_light, android.R.color.system_secondary_dark, "a2_600", "a2_200")
         semantic("onSecondary", u, android.R.color.system_on_secondary_light, android.R.color.system_on_secondary_dark, "mWhite", "a2_800")
@@ -563,9 +623,9 @@ object MonetUtils {
         semantic("onErrorContainer", u, android.R.color.system_on_error_container_light, android.R.color.system_on_error_container_dark, "mError10", "mError90")
 
         semantic("background", u, android.R.color.system_background_light, android.R.color.system_background_dark, "n1:98", "n1:6", true)
-        semantic("onBackground", u, android.R.color.system_on_background_light, android.R.color.system_on_background_dark, "n1_900", "n1_100")
+        semantic("onBackground", u, android.R.color.system_on_background_light, android.R.color.system_on_background_dark, "n1_900", "n1_100", maxChroma = 12f)
         semantic("surface", u, android.R.color.system_surface_light, android.R.color.system_surface_dark, "n1:98", "n1:6", true)
-        semantic("onSurface", u, android.R.color.system_on_surface_light, android.R.color.system_on_surface_dark, "n1_900", "n1_100")
+        semantic("onSurface", u, android.R.color.system_on_surface_light, android.R.color.system_on_surface_dark, "n1_900", "n1_100", maxChroma = 12f)
         semantic("surfaceVariant", u, android.R.color.system_surface_variant_light, android.R.color.system_surface_variant_dark, "n2_100", "n2_700", true)
         semantic("onSurfaceVariant", u, android.R.color.system_on_surface_variant_light, android.R.color.system_on_surface_variant_dark, "n2_700", "n2_200")
         semantic("surfaceDim", u, android.R.color.system_surface_dim_light, android.R.color.system_surface_dim_dark, "n1:87", "n1:6", true)
