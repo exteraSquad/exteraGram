@@ -12705,8 +12705,11 @@ public class MessagesController extends BaseController implements NotificationCe
                 () -> sendHelper.sendVote(
                         messageObject,
                         null,
-                        null
+                        null,
+                        true,
+                        false
                 ),
+                false,
                 false
         );
         return true;

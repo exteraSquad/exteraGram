@@ -3922,10 +3922,14 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     }
 
     public int sendVote(final MessageObject messageObject, final ArrayList<TLRPC.PollAnswer> answers, final Runnable finishRunnable) {
-        return sendVote(messageObject, answers, finishRunnable, true);
+        return sendVote(messageObject, answers, finishRunnable, true, true);
     }
 
     public int sendVote(final MessageObject messageObject, final ArrayList<TLRPC.PollAnswer> answers, final Runnable finishRunnable, boolean processUpdates) {
+        return sendVote(messageObject, answers, finishRunnable, processUpdates, true);
+    }
+
+    public int sendVote(final MessageObject messageObject, final ArrayList<TLRPC.PollAnswer> answers, final Runnable finishRunnable, boolean processUpdates, boolean trackPending) {
         if (messageObject == null) {
             return 0;
         }
@@ -3948,7 +3952,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         } else {
             options = new byte[0];
         }
-        waitingForVote.put(key, options);
+        if (trackPending) {
+            waitingForVote.put(key, options);
+        }
         return getConnectionsManager().sendRequest(req, (response, error) -> {
             if (error == null) {
                 voteSendTime.put(messageObject.getPollId(), 0L);
@@ -3957,7 +3963,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 voteSendTime.put(messageObject.getPollId(), SystemClock.elapsedRealtime());
             }
             AndroidUtilities.runOnUIThread(() -> {
-                waitingForVote.remove(key);
+                if (trackPending) {
+                    waitingForVote.remove(key);
+                }
                 if (finishRunnable != null) {
                     finishRunnable.run();
                 }

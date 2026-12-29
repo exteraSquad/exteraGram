@@ -163,6 +163,9 @@ class ChatMessagePoll {
     }
 
     void setMessageContentIfPoll(final MessageObject messageObject, boolean messageIdChanged) {
+        if (messageIdChanged) {
+            cell.vibrateOnPollVote = false;
+        }
         if (cell.timerParticles == null) {
             cell.timerParticles = new TimerParticles();
         }
@@ -381,6 +384,7 @@ class ChatMessagePoll {
 
         int maxVote = 0;
         if (!animateAnswer && cell.pollVoteInProgress && cell.vibrateOnPollVote) {
+            cell.vibrateOnPollVote = false;
             try {
                 cell.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
             } catch (Exception ignored) {}
