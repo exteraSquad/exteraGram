@@ -3719,12 +3719,21 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     }
 
     public void notifyFragmentsThemeColorsChanged() {
+        notifyFragmentsThemeColorsChanged(false);
+    }
+
+    public void notifyFragmentsThemeColorsChanged(boolean updateDetachedTrees) {
         for (int i = 0; i < fragmentsStack.size(); ++i) {
-            if (fragmentsStack.get(i).getFragmentView() == null) {
+            final BaseFragment fragment = fragmentsStack.get(i);
+            final View view = fragment.getFragmentView();
+            if (view == null) {
                 continue; // views not created (or cleared): nothing to recolor
             }
+            if (updateDetachedTrees && view.getWindowToken() == null) {
+                ThemeBind.updateTree(view, true);
+            }
             try {
-                fragmentsStack.get(i).onThemeColorsChanged();
+                fragment.onThemeColorsChanged();
             } catch (Exception e) {
                 FileLog.e(e);
             }

@@ -7387,9 +7387,13 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     /** onThemeColorsChanged() of every fragment in every navigation layout (ThemeBind / Colorable are updated separately) */
     public void notifyThemeColorsChanged() {
+        notifyThemeColorsChanged(false);
+    }
+
+    public void notifyThemeColorsChanged(boolean updateDetachedTrees) {
         for (INavigationLayout layout : new INavigationLayout[] { actionBarLayout, layersActionBarLayout, rightActionBarLayout }) {
             if (layout instanceof ActionBarLayout) {
-                ((ActionBarLayout) layout).notifyFragmentsThemeColorsChanged();
+                ((ActionBarLayout) layout).notifyFragmentsThemeColorsChanged(updateDetachedTrees);
             }
         }
     }
@@ -7975,7 +7979,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             dialog.setCanceledOnTouchOutside(false);
         } else if (id == NotificationCenter.didSetNewTheme) {
             ThemeBind.updateAll();
-            notifyThemeColorsChanged();
+            notifyThemeColorsChanged(true);
             AppIconController.syncSplashScreen(this);
             Boolean nightTheme = (Boolean) args[0];
             if (!nightTheme) {

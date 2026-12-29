@@ -1026,8 +1026,10 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         if (drawLoading || drawLoadingProgress != 0) {
             if (paint == null) {
                 paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                paint.setColor(Theme.getColor(Theme.key_dialogSearchBackground, resourcesProvider));
             }
+            final int loadingColor = Theme.isCurrentThemeMonet(resourcesProvider)
+                ? Theme.multAlpha(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider), 0.14f)
+                : Theme.getColor(Theme.key_dialogSearchBackground, resourcesProvider);
             //LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT;
             if (incrementLoadingProgress) {
                 loadingProgress += 16 / 1000f;
@@ -1058,7 +1060,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
             }
 
             float alpha = (0.6f + 0.4f * loadingProgress) * drawLoadingProgress;
-            paint.setAlpha((int) (255 * alpha));
+            paint.setColor(Theme.multAlpha(loadingColor, alpha));
             int cy = getMeasuredHeight() >> 1;
             AndroidUtilities.rectTmp.set(
                 getMeasuredWidth() - dp(21) - dp(loadingSize),

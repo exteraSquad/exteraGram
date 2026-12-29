@@ -15032,6 +15032,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             actionBarDefaultPaint.setColor(getThemedColor(MonetUtils.dialogsBackgroundKey()));
             cellDelegateThemeColors();
             updateExtraThemeColors();
+            if (rightSlidingDialogContainer != null) {
+                BaseFragment slidingFragment = rightSlidingDialogContainer.getFragment();
+                if (slidingFragment != null && slidingFragment.getFragmentView() != null) {
+                    slidingFragment.onThemeColorsChanged();
+                }
+            }
         } catch (Exception e) {
             FileLog.e(e);
         }

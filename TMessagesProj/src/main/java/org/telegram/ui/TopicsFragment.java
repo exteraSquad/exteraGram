@@ -4341,8 +4341,18 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
     @Override
     public void onThemeColorsChanged() {
         super.onThemeColorsChanged();
+        if (fragmentView != null) {
+            ThemeBind.backgroundColor(fragmentView, MonetUtils.dialogsBackgroundKey(), getResourceProvider());
+        }
+        if (searchContainer != null) {
+            ThemeBind.backgroundColor(searchContainer, MonetUtils.dialogsBackgroundKey(), getResourceProvider());
+        }
+        if (searchTabsView != null) {
+            ThemeBind.backgroundColor(searchTabsView, MonetUtils.dialogsBackgroundKey(), getResourceProvider());
+        }
         if (iBlur3SourceColor != null) {
             iBlur3SourceColor.setColor(getThemedColor(MonetUtils.dialogsBackgroundKey()));
+            iBlur3Invalidated = true;
         }
         if (closeReportSpam != null) {
             final int rippleColor = Theme.AdaptiveRipple.calcRippleColor(getThemedColor(Theme.key_chat_topPanelClose)); // no allocation

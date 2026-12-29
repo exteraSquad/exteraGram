@@ -311,6 +311,9 @@ public abstract class ViewPagerActivity extends BaseFragment {
             final FragmentState state = fragmentsArr.valueAt(a);
             if (state != null && state.fragment.fragmentView != null) {
                 try {
+                    if (state.fragment.fragmentView.getParent() == null) {
+                        ThemeBind.updateTree(state.fragment.fragmentView, true);
+                    }
                     state.fragment.onThemeColorsChanged();
                 } catch (Exception e) {
                     FileLog.e(e);

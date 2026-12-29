@@ -307,6 +307,38 @@ object MonetUtils {
         return if (Theme.isCurrentThemeMonet() && Theme.isCurrentThemeDark()) Theme.key_windowBackgroundGray else Theme.key_windowBackgroundWhite
     }
 
+    @JvmStatic
+    @ColorInt
+    fun resolveDarkSurfaceColor(key: Int, resourcesProvider: Theme.ResourcesProvider?): Int {
+        val monet = Theme.isCurrentThemeMonet(resourcesProvider)
+        val isDark = resourcesProvider?.isDark() ?: Theme.isCurrentThemeDark()
+        if (monet && !isDark && isSupported()) {
+            when (key) {
+                Theme.key_chat_editMediaButton,
+                Theme.key_chat_messagePanelSend,
+                Theme.key_featuredStickers_addButton,
+                Theme.key_dialogFloatingButton,
+                Theme.key_chats_actionBackground,
+                Theme.key_chat_attachCheckBoxBackground -> return getColor("primary", true)
+
+                Theme.key_chats_actionIcon,
+                Theme.key_chat_messagePanelVoicePressed,
+                Theme.key_featuredStickers_buttonText,
+                Theme.key_dialogFloatingIcon,
+                Theme.key_chat_attachCheckBoxCheck,
+                Theme.key_chat_messagePanelBackground -> return getColor("onPrimary", true)
+            }
+        }
+        return Theme.getColor(key, resourcesProvider)
+    }
+
+    @JvmField
+    val DARK_SURFACE_RESOURCES_PROVIDER: Theme.ResourcesProvider = object : Theme.ResourcesProvider {
+        override fun getColor(key: Int): Int = resolveDarkSurfaceColor(key, null)
+
+        override fun isDark(): Boolean = true
+    }
+
     private val SETTINGS_ICON_TONES = arrayOf(
         intArrayOf(0xFFA1C9FF.toInt(), 0xFFD0E4FF.toInt(), 0xFF04409F.toInt()),
         intArrayOf(0xFF67D4FF.toInt(), 0xFFBDE9FF.toInt(), 0xFF004D68.toInt()),

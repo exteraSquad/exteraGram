@@ -344,8 +344,10 @@ public class TextSettingsCell extends FrameLayout {
         if (drawLoading || drawLoadingProgress != 0) {
             if (paint == null) {
                 paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                paint.setColor(Theme.isCurrentThemeMonet() ? Theme.multAlpha(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider), 0.1f) : Theme.getColor(Theme.key_dialogSearchBackground, resourcesProvider));
             }
+            final int loadingColor = Theme.isCurrentThemeMonet(resourcesProvider)
+                ? Theme.multAlpha(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider), 0.14f)
+                : Theme.getColor(Theme.key_dialogSearchBackground, resourcesProvider);
             //LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT;
             if (incrementLoadingProgress) {
                 loadingProgress += 16 / 1000f;
@@ -376,7 +378,7 @@ public class TextSettingsCell extends FrameLayout {
             }
 
             float alpha = (0.6f + 0.4f * loadingProgress) * drawLoadingProgress;
-            paint.setAlpha((int) (255 * alpha));
+            paint.setColor(Theme.multAlpha(loadingColor, alpha));
             int cy = getMeasuredHeight() >> 1;
             AndroidUtilities.rectTmp.set(getMeasuredWidth() - AndroidUtilities.dp(padding) - AndroidUtilities.dp(loadingSize), cy - AndroidUtilities.dp(3), getMeasuredWidth() - AndroidUtilities.dp(padding), cy + AndroidUtilities.dp(3));
             if (LocaleController.isRTL) {

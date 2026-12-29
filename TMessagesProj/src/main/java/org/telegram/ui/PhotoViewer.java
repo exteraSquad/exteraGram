@@ -165,6 +165,7 @@ import com.exteragram.messenger.utils.media.JpegFingerprint;
 import com.exteragram.messenger.utils.media.MediaUtils;
 import com.exteragram.messenger.utils.media.VideoSubtitlesHelper;
 import com.exteragram.messenger.translator.TranslatorUtils;
+import com.exteragram.messenger.utils.ui.MonetUtils;
 import com.exteragram.messenger.utils.ui.PopupUtils;
 import com.exteragram.messenger.utils.ui.ProfileUiHelper.ProfilePhotoList;
 import com.exteragram.messenger.utils.ui.predictiveback.PredictiveBackAnimationHelper;
@@ -1255,6 +1256,27 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     public boolean doneButtonPressed;
     boolean keyboardAnimationEnabled;
     private Theme.ResourcesProvider resourcesProvider;
+    private final Theme.ResourcesProvider darkSurfaceResourcesProvider = new Theme.ResourcesProvider() {
+        @Override
+        public int getColor(int key) {
+            return MonetUtils.resolveDarkSurfaceColor(key, resourcesProvider);
+        }
+
+        @Override
+        public boolean isMonet() {
+            return Theme.isCurrentThemeMonet(resourcesProvider);
+        }
+
+        @Override
+        public boolean isDark() {
+            return true;
+        }
+
+        @Override
+        public boolean isCompactMode() {
+            return resourcesProvider != null ? resourcesProvider.isCompactMode() : SharedConfig.compactMode;
+        }
+    };
 
     private boolean pauseOnMinimize = false;
 
@@ -6717,7 +6739,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         qualityPicker.updateSelectedCount(0, false);
         qualityPicker.setTranslationY(dp(120));
         qualityPicker.doneButton.setText(getString("Done", R.string.Done).toUpperCase());
-        ThemeBind.textColor(qualityPicker.doneButton, Theme.key_chat_editMediaButton, resourcesProvider);
+        ThemeBind.textColor(qualityPicker.doneButton, Theme.key_chat_editMediaButton, darkSurfaceResourcesProvider);
         containerView.addView(qualityPicker, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.BOTTOM | Gravity.LEFT));
         qualityPicker.cancelButton.setOnClickListener(view -> {
             selectedCompression = previousCompression;
@@ -6861,8 +6883,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
 
         doneButtonFullWidth = new TextView(containerView.getContext());
-        ThemeBind.selectorBackground(doneButtonFullWidth, Theme.AdaptiveRipple.filledRect(getThemedColor(Theme.key_featuredStickers_addButton), 6), ThemeBind.of(Theme.key_featuredStickers_addButton), ThemeBind.adaptiveRipple(Theme.key_featuredStickers_addButton), resourcesProvider);
-        ThemeBind.textColor(doneButtonFullWidth, Theme.key_featuredStickers_buttonText, resourcesProvider);
+        ThemeBind.selectorBackground(doneButtonFullWidth, Theme.AdaptiveRipple.filledRect(darkSurfaceResourcesProvider.getColor(Theme.key_featuredStickers_addButton), 6), ThemeBind.of(Theme.key_featuredStickers_addButton), ThemeBind.adaptiveRipple(Theme.key_featuredStickers_addButton), darkSurfaceResourcesProvider);
+        ThemeBind.textColor(doneButtonFullWidth, Theme.key_featuredStickers_buttonText, darkSurfaceResourcesProvider);
         doneButtonFullWidth.setEllipsize(TextUtils.TruncateAt.END);
         doneButtonFullWidth.setGravity(Gravity.CENTER);
         doneButtonFullWidth.setLines(1);
@@ -7351,7 +7373,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         });
         containerView.addView(livePhotoButton, LayoutHelper.createFrame(45, 45, Gravity.LEFT | Gravity.BOTTOM, 8, 0, 0, -4));
 
-        captionEdit = new CaptionPhotoViewer(containerView.getContext(), windowView, containerView, containerView, resourcesProvider, blurManager, this::applyCaption) {
+        captionEdit = new CaptionPhotoViewer(containerView.getContext(), windowView, containerView, containerView, darkSurfaceResourcesProvider, blurManager, this::applyCaption) {
             private final Path path = new Path();
 
             @Override
@@ -7516,7 +7538,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             closePhoto(true, false);
         });
 
-        topCaptionEdit = new CaptionPhotoViewer(activityContext, windowView, containerView, containerView, resourcesProvider, blurManager, this::applyCaption) {
+        topCaptionEdit = new CaptionPhotoViewer(activityContext, windowView, containerView, containerView, darkSurfaceResourcesProvider, blurManager, this::applyCaption) {
             private final Path path = new Path();
 
             @Override
@@ -7915,27 +7937,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         videoAvatarTooltip.setTextColor(0xff8c8c8c);
         containerView.addView(videoAvatarTooltip, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.BOTTOM, 0, 8, 0, 0));
 
-        pickerViewSendButton = new ChatActivityEnterView.SendButton(parentActivity, R.drawable.send_extera_24, new Theme.ResourcesProvider() {
-            @Override
-            public int getColor(int key) {
-                return getThemedColor(key);
-            }
-
-            @Override
-            public boolean isMonet() {
-                return Theme.isCurrentThemeMonet(PhotoViewer.this.resourcesProvider);
-            }
-
-            @Override
-            public boolean isDark() {
-                return PhotoViewer.this.resourcesProvider != null ? PhotoViewer.this.resourcesProvider.isDark() : Theme.isCurrentThemeDark();
-            }
-
-            @Override
-            public boolean isCompactMode() {
-                return PhotoViewer.this.resourcesProvider != null ? PhotoViewer.this.resourcesProvider.isCompactMode() : SharedConfig.compactMode;
-            }
-        }) {
+        pickerViewSendButton = new ChatActivityEnterView.SendButton(parentActivity, R.drawable.send_extera_24, darkSurfaceResourcesProvider) {
             @Override
             public boolean isOpen() {
                 return true;
@@ -7954,7 +7956,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             }
             @Override
             public int getFillColor() {
-                return getThemedColor(Theme.key_chat_editMediaButton);
+                return darkSurfaceResourcesProvider.getColor(Theme.key_chat_editMediaButton);
             }
         };
         pickerViewSendButton.setCircleSize(dp(52), dp(38));
@@ -8438,7 +8440,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         checkImageView.setHasBorder(true);
         checkImageView.setSize(34);
         checkImageView.setCheckOffset(dp(1));
-        checkImageView.setColor(getThemedColor(Theme.key_chat_editMediaButton), Theme.isCurrentThemeMonet(resourcesProvider) ? getThemedColor(Theme.key_chats_actionIcon) : 0xffffffff);
+        checkImageView.setColor(darkSurfaceResourcesProvider.getColor(Theme.key_chat_editMediaButton), Theme.isCurrentThemeMonet(resourcesProvider) ? darkSurfaceResourcesProvider.getColor(Theme.key_chats_actionIcon) : 0xffffffff);
         checkImageView.setVisibility(View.GONE);
         containerView.addView(checkImageView, LayoutHelper.createFrame(34, 34, Gravity.RIGHT | Gravity.TOP, 0, rotation == Surface.ROTATION_270 || rotation == Surface.ROTATION_90 ? 61 : 71, 11, 0));
         if (isStatusBarVisible()) {
@@ -8516,8 +8518,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             containerView.addView(playButtonAccessibilityOverlay, LayoutHelper.createFrame(64, 64, Gravity.CENTER));
         }
 
-        ThemeBind.selectorBackground(doneButtonFullWidth, Theme.AdaptiveRipple.filledRect(getThemedColor(Theme.key_featuredStickers_addButton), 6), ThemeBind.of(Theme.key_featuredStickers_addButton), ThemeBind.adaptiveRipple(Theme.key_featuredStickers_addButton), resourcesProvider);
-        ThemeBind.textColor(doneButtonFullWidth, Theme.key_featuredStickers_buttonText, resourcesProvider);
+        ThemeBind.selectorBackground(doneButtonFullWidth, Theme.AdaptiveRipple.filledRect(darkSurfaceResourcesProvider.getColor(Theme.key_featuredStickers_addButton), 6), ThemeBind.of(Theme.key_featuredStickers_addButton), ThemeBind.adaptiveRipple(Theme.key_featuredStickers_addButton), darkSurfaceResourcesProvider);
+        ThemeBind.textColor(doneButtonFullWidth, Theme.key_featuredStickers_buttonText, darkSurfaceResourcesProvider);
 
         textSelectionHelper.allowScrollPrentRelative = true;
         textSelectionHelper.useMovingOffset = false;
@@ -9949,7 +9951,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     return;
                 }
                 if (photoCropView.mirror()) {
-                    ThemeBind.colorFilter(mirrorItem, Theme.key_chat_editMediaButton, PhotoViewer.this.resourcesProvider, PorterDuff.Mode.MULTIPLY);
+                    ThemeBind.colorFilter(mirrorItem, Theme.key_chat_editMediaButton, darkSurfaceResourcesProvider, PorterDuff.Mode.MULTIPLY);
                 } else {
                     mirrorItem.setColorFilter(null);
                 }
@@ -10063,7 +10065,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 photoCropView.wheelView.setRotated(false);
                 if (Math.abs(diff) > 0) {
                     if (photoCropView.rotate(diff)) {
-                        ThemeBind.colorFilter(rotateItem, Theme.key_chat_editMediaButton, PhotoViewer.this.resourcesProvider, PorterDuff.Mode.MULTIPLY);
+                        ThemeBind.colorFilter(rotateItem, Theme.key_chat_editMediaButton, darkSurfaceResourcesProvider, PorterDuff.Mode.MULTIPLY);
                     } else {
                         rotateItem.setColorFilter(null);
                     }
@@ -10809,13 +10811,13 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     public void updateColors() {
-        int color = getThemedColor(Theme.key_chat_editMediaButton);
+        int color = darkSurfaceResourcesProvider.getColor(Theme.key_chat_editMediaButton);
         if (pickerViewSendButton != null) {
             pickerViewSendButton.updateColors();
             pickerViewSendButton.invalidate();
         }
         if (checkImageView != null) {
-            checkImageView.setColor(getThemedColor(Theme.key_chat_editMediaButton), Theme.isCurrentThemeMonet(resourcesProvider) ? getThemedColor(Theme.key_chats_actionIcon) : 0xffffffff);
+            checkImageView.setColor(color, Theme.isCurrentThemeMonet(resourcesProvider) ? darkSurfaceResourcesProvider.getColor(Theme.key_chats_actionIcon) : 0xffffffff);
         }
         PorterDuffColorFilter filter = new PorterDuffColorFilter(color, PorterDuff.Mode.MULTIPLY);
         if (paintItem != null && paintItem.getColorFilter() != null) {
@@ -10849,10 +10851,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             photoFilterView.updateColors();
         }
         if (captionEdit != null) {
-            captionEdit.updateColors(resourcesProvider);
+            captionEdit.updateColors(darkSurfaceResourcesProvider);
         }
         if (topCaptionEdit != null) {
-            topCaptionEdit.updateColors(resourcesProvider);
+            topCaptionEdit.updateColors(darkSurfaceResourcesProvider);
         }
         if (videoTimelineView != null) {
             videoTimelineView.invalidate();
@@ -12680,17 +12682,17 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         if (currentEditMode == EDIT_MODE_CROP) {
             entry.isCropped = true;
             if (entry.isCropped) {
-                ThemeBind.colorFilter(cropItem, Theme.key_chat_editMediaButton, resourcesProvider, PorterDuff.Mode.MULTIPLY);
+                ThemeBind.colorFilter(cropItem, Theme.key_chat_editMediaButton, darkSurfaceResourcesProvider, PorterDuff.Mode.MULTIPLY);
             } else {
                 cropItem.setColorFilter(null);
             }
         } else if (currentEditMode == EDIT_MODE_FILTER) {
             entry.isFiltered = true;
-            ThemeBind.colorFilter(tuneItem, Theme.key_chat_editMediaButton, resourcesProvider, PorterDuff.Mode.MULTIPLY);
+            ThemeBind.colorFilter(tuneItem, Theme.key_chat_editMediaButton, darkSurfaceResourcesProvider, PorterDuff.Mode.MULTIPLY);
         } else if (currentEditMode == EDIT_MODE_PAINT) {
             if (hasChanged) {
                 entry.isPainted = true;
-                ThemeBind.colorFilter(paintItem, Theme.key_chat_editMediaButton, resourcesProvider, PorterDuff.Mode.MULTIPLY);
+                ThemeBind.colorFilter(paintItem, Theme.key_chat_editMediaButton, darkSurfaceResourcesProvider, PorterDuff.Mode.MULTIPLY);
             } else if (sendPhotoType == SELECT_TYPE_STICKER) {
                 entry.isPainted = true;
             }
@@ -12782,7 +12784,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         if (photoCropView != null) {
             return;
         }
-        photoCropView = new PhotoCropView(activityContext, resourcesProvider);
+        photoCropView = new PhotoCropView(activityContext, darkSurfaceResourcesProvider);
         photoCropView.setVisibility(View.GONE);
         photoCropView.onDisappear();
         int index = containerView.indexOfChild(videoTimelineViewContainer);
@@ -13360,7 +13362,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             photoCropView.onAppear();
 
             editorDoneLayout.doneButton.setText(getString(R.string.Crop));
-            ThemeBind.textColor(editorDoneLayout.doneButton, Theme.key_chat_editMediaButton, resourcesProvider);
+            ThemeBind.textColor(editorDoneLayout.doneButton, Theme.key_chat_editMediaButton, darkSurfaceResourcesProvider);
 
             changeModeAnimation = new AnimatorSet();
             ArrayList<Animator> arrayList = new ArrayList<>();
@@ -13556,7 +13558,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     hasFaces = currentImageHasFace == 1 ? 1 : 0;
                 }
                 Bitmap bitmapMask = stickerMakerView.getSegmentedDarkMaskImage();
-                photoFilterView = new PhotoFilterView(parentActivity, filterVideo ? (VideoEditTextureView) videoTextureView : null, bitmap, bitmapMask, orientation, state, filterVideo ? null : paintingOverlay, hasFaces, !filterVideo && (editState.cropState != null && editState.cropState.mirrored || cropTransform.isMirrored()), true, null, resourcesProvider);
+                photoFilterView = new PhotoFilterView(parentActivity, filterVideo ? (VideoEditTextureView) videoTextureView : null, bitmap, bitmapMask, orientation, state, filterVideo ? null : paintingOverlay, hasFaces, !filterVideo && (editState.cropState != null && editState.cropState.mirrored || cropTransform.isMirrored()), true, null, darkSurfaceResourcesProvider);
                 containerView.addView(photoFilterView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
                 photoFilterView.getDoneTextView().setOnClickListener(v -> {
                     applyCurrentEditMode();
@@ -13987,7 +13989,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 photoPaintView.updatePlusEmojiKeyboardButton();
             }).useInsets().useMinusNavbar();
             paintKeyboardNotifier.ignore(currentEditMode != EDIT_MODE_PAINT);
-            photoPaintView = new LPhotoPaintView(parentActivity, parentActivity, currentAccount, bitmap, isCurrentVideo ? null : centerImage.getBitmap(), centerImage.getOrientation(), editState.mediaEntities, state, () -> paintingOverlay.hideBitmap(), resourcesProvider) {
+            photoPaintView = new LPhotoPaintView(parentActivity, parentActivity, currentAccount, bitmap, isCurrentVideo ? null : centerImage.getBitmap(), centerImage.getOrientation(), editState.mediaEntities, state, () -> paintingOverlay.hideBitmap(), darkSurfaceResourcesProvider) {
                 @Override
                 protected void onOpenCloseStickersAlert(boolean open) {
                     if (videoPlayer == null) {
@@ -16415,7 +16417,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             }
 
             updateCaptionTextForCurrentPhoto(object);
-            PorterDuffColorFilter filter = new PorterDuffColorFilter(getThemedColor(Theme.key_chat_editMediaButton), PorterDuff.Mode.MULTIPLY);
+            PorterDuffColorFilter filter = new PorterDuffColorFilter(darkSurfaceResourcesProvider.getColor(Theme.key_chat_editMediaButton), PorterDuff.Mode.MULTIPLY);
             captionEdit.setIsVideo(isVideo);
             captionEdit.setTimer(ttl);
             topCaptionEdit.setIsVideo(isVideo);
@@ -16772,7 +16774,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         if (stickerRoundItem == null || stickerMakerView == null) {
             return;
         }
-        PorterDuffColorFilter filter = new PorterDuffColorFilter(getThemedColor(Theme.key_chat_editMediaButton), PorterDuff.Mode.MULTIPLY);
+        PorterDuffColorFilter filter = new PorterDuffColorFilter(darkSurfaceResourcesProvider.getColor(Theme.key_chat_editMediaButton), PorterDuff.Mode.MULTIPLY);
         stickerRoundItem.setColorFilter(stickerMakerView.getStickerCornerRoundness() != StickerMakerView.STICKER_CORNERS_LARGE ? filter : null);
     }
 
@@ -23607,7 +23609,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
-            PhotoPickerPhotoCell cell = new PhotoPickerPhotoCell(mContext);
+            PhotoPickerPhotoCell cell = new PhotoPickerPhotoCell(mContext, darkSurfaceResourcesProvider);
             cell.checkFrame.setOnClickListener(v -> {
                 Object photoEntry = ((View) v.getParent()).getTag();
                 int idx = imagesArrLocals.indexOf(photoEntry);
