@@ -4953,6 +4953,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
 
             @Override
+            public boolean requestChildRectangleOnScreen(View child, Rect rect, boolean immediate) {
+                return false;
+            }
+
+            @Override
             public void invalidate() {
                 super.invalidate();
                 if (fragmentView != null) {
