@@ -641,6 +641,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private FrameLayout fragmentLocationContextViewWrapper;
     private FragmentContextView fragmentContextView;
     private FrameLayout fragmentContextViewWrapper;
+
+    public FragmentContextView getFragmentContextView() {
+        return fragmentContextView;
+    }
     private DialogsActivityTopPanelLayout topPanelLayout;
     private DialogsActivityTopBubblesFadeView topBubblesFadeView;
     private ActiveGiftAuctionsHintCell activeGiftAuctionsHintCell;
@@ -7418,6 +7422,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (rightSlidingDialogContainer != null) {
             rightSlidingDialogContainer.onResume();
         }
+        FragmentContextView.recheckRightPanePlayer(getParentActivity());
         if (!parentLayout.isInPreviewMode() && blurredView != null && blurredView.getVisibility() == View.VISIBLE) {
             blurredView.setVisibility(View.GONE);
             blurredView.setBackground(null);

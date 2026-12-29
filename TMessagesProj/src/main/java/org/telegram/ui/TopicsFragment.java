@@ -271,6 +271,10 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
 
     private FrameLayout fragmentContextViewWrapper;
     FragmentContextView fragmentContextView;
+
+    public FragmentContextView getFragmentContextView() {
+        return fragmentContextView;
+    }
     private ChatObject.Call groupCall;
     private DefaultItemAnimator itemAnimator;
     private boolean loadingTopics;

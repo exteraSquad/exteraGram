@@ -90,6 +90,7 @@ import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.ActionBarMenuSlider;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.ActionBar.INavigationLayout;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.ChatActivity;
@@ -101,7 +102,9 @@ import org.telegram.ui.DialogsActivity;
 import org.telegram.ui.GroupCallActivity;
 import org.telegram.ui.LaunchActivity;
 import org.telegram.ui.LocationActivity;
+import org.telegram.ui.MainTabsActivity;
 import org.telegram.ui.Stories.LivePlayer;
+import org.telegram.ui.TopicsFragment;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -1920,11 +1923,60 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
         titleTextView.setText(stringBuilder, false);
     }
 
+    private boolean shouldSuppressAudioPlayer() {
+        if (isLocation || fragment == null || applyingView != null) {
+            return false;
+        }
+        if (!AndroidUtilities.isTablet() || !AndroidUtilities.isTabletTwoPane()) {
+            return false;
+        }
+        INavigationLayout parentLayout = fragment.getParentLayout();
+        if (parentLayout == null || !parentLayout.isRightLayout()) {
+            return false;
+        }
+        Activity parentActivity = fragment.getParentActivity();
+        if (!(parentActivity instanceof LaunchActivity)) {
+            return false;
+        }
+        INavigationLayout leftLayout = ((LaunchActivity) parentActivity).getActionBarLayout();
+        if (leftLayout == null || leftLayout.getView() == null || leftLayout.getView().getVisibility() != VISIBLE) {
+            return false;
+        }
+        BaseFragment leftFragment = leftLayout.getLastFragment();
+        if (leftFragment instanceof MainTabsActivity) {
+            leftFragment = ((MainTabsActivity) leftFragment).getCurrentVisibleFragment();
+        }
+        return leftFragment instanceof DialogsActivity && ((DialogsActivity) leftFragment).getFragmentContextView() != null;
+    }
+
+    public void recheckPlayer() {
+        if (!isLocation) {
+            checkPlayer(false);
+        }
+    }
+
+    public static void recheckRightPanePlayer(Activity parentActivity) {
+        if (!AndroidUtilities.isTablet() || !AndroidUtilities.isTabletTwoPane() || !(parentActivity instanceof LaunchActivity)) {
+            return;
+        }
+        INavigationLayout rightLayout = ((LaunchActivity) parentActivity).getRightActionBarLayout();
+        BaseFragment rightFragment = rightLayout != null ? rightLayout.getLastFragment() : null;
+        FragmentContextView contextView = null;
+        if (rightFragment instanceof ChatActivity) {
+            contextView = ((ChatActivity) rightFragment).getFragmentContextView();
+        } else if (rightFragment instanceof TopicsFragment) {
+            contextView = ((TopicsFragment) rightFragment).getFragmentContextView();
+        }
+        if (contextView != null) {
+            contextView.recheckPlayer();
+        }
+    }
+
     private void checkPlayer(boolean create) {
         if (visible && (currentStyle == STYLE_CONNECTING_GROUP_CALL || currentStyle == STYLE_ACTIVE_GROUP_CALL || (currentStyle == STYLE_INACTIVE_GROUP_CALL || currentStyle == STYLE_IMPORTING_MESSAGES) && !isPlayingVoice())) {
             return;
         }
-        MessageObject messageObject = MediaController.getInstance().getPlayingMessageObject();
+        MessageObject messageObject = shouldSuppressAudioPlayer() ? null : MediaController.getInstance().getPlayingMessageObject();
         View fragmentView = fragment.getFragmentView();
         if (!create && fragmentView != null) {
             if (fragmentView.getParent() == null || ((View) fragmentView.getParent()).getVisibility() != VISIBLE) {
