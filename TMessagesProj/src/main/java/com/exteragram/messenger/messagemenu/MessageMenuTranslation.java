@@ -74,7 +74,8 @@ public final class MessageMenuTranslation {
         final TLRPC.InputPeer inputPeer = translateTextOnly ? null : FeedMessageUtils.getInputPeerForMessageRequest(
                 chat.getMessagesController(), chat.getDialogId(), chat.isFeedSearch(), message);
         final TL_iv.RichMessage article = owner != null && menuTarget.type == MessageObject.TYPE_ARTICLE ? owner.rich_message : null;
-        final String originalLanguage = owner == null ? null : owner.originalLanguage;
+        final TLRPC.Message languageOwner = resolveLanguageOwner(owner, groupedMessages, messageIdToTranslate[0]);
+        final String originalLanguage = languageOwner == null ? null : languageOwner.originalLanguage;
         final boolean fallback = article == null && originalLanguage == null && !LanguageDetector.hasSupport();
         final Utilities.Callback2<String, Boolean> bindTranslation = (fromLang, async) -> {
             final boolean visible;
@@ -139,13 +140,33 @@ public final class MessageMenuTranslation {
             if (!TextUtils.isEmpty(messageText) && (translateEnabled || allowPublicTranslation)) {
                 LanguageDetector.detectLanguage(messageText.toString(), lang -> {
                     if (!cancelled) {
-                        if (owner != null && owner.id == messageIdToTranslate[0] && !TextUtils.isEmpty(lang)) {
-                            owner.originalLanguage = lang;
+                        if (languageOwner != null && languageOwner.id == messageIdToTranslate[0] && !TextUtils.isEmpty(lang)) {
+                            languageOwner.originalLanguage = lang;
                         }
                         bindTranslation.run(lang, true);
                     }
                 }, FileLog::e);
             }
         }
+    }
+
+    @Nullable
+    private static TLRPC.Message resolveLanguageOwner(
+            @Nullable TLRPC.Message owner,
+            @Nullable MessageObject.GroupedMessages groupedMessages,
+            int targetMessageId
+    ) {
+        if (owner != null && owner.id == targetMessageId) {
+            return owner;
+        }
+        if (groupedMessages != null) {
+            for (int i = 0, count = groupedMessages.messages.size(); i < count; i++) {
+                final MessageObject item = groupedMessages.messages.get(i);
+                if (item != null && item.getId() == targetMessageId && item.messageOwner != null) {
+                    return item.messageOwner;
+                }
+            }
+        }
+        return owner;
     }
 }

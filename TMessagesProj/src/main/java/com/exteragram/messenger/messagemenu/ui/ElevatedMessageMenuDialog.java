@@ -721,7 +721,8 @@ public final class ElevatedMessageMenuDialog extends Dialog {
             final float maxDelta = layoutResult.stageY - appliedStageScrollY - originStageY;
             return Math.abs(maxDelta) <= dp(64) ? maxDelta * spatial : 0f;
         }
-        return layoutResult.stageY - stackViewport.getScrollY() + computeStageDeltaY(spatial) - originStageY;
+        final float stageSwipeShiftY = !dismissing ? computeStageSwipeShiftY() : 0f;
+        return layoutResult.stageY - stackViewport.getScrollY() + computeStageDeltaY(spatial) + stageSwipeShiftY + reflowStageShiftY - originStageY;
     }
 
     public boolean fillListEdgeClip(@NonNull View chatListView, @NonNull MessageMenuController.ListEdgeClip out) {
@@ -1196,16 +1197,25 @@ public final class ElevatedMessageMenuDialog extends Dialog {
             requestReflow();
             return;
         }
-        final float prevStageY = stageLayer.getTranslationY();
-        final float prevMenuY = menuStack.getTranslationY();
-        final float prevReactionsY = reactionsView != null ? reactionsView.getTranslationY() : 0f;
+        if (!openAnimationRequested) {
+            cancelReflowAnimation();
+            windowView.removeCallbacks(reflowRunnable);
+            computeAndApplyLayout(true);
+            animateReactionsIfReady();
+            return;
+        }
+        final int prevScrollY = stackViewport.getScrollY();
+        final float prevStageY = stageLayer.getTop() + stageLayer.getTranslationY() - prevScrollY;
+        final float prevMenuY = menuStack.getTop() + menuStack.getTranslationY() - prevScrollY;
+        final float prevReactionsY = reactionsView != null ? reactionsView.getTop() + reactionsView.getTranslationY() : 0f;
         cancelReflowAnimation();
         windowView.removeCallbacks(reflowRunnable);
         computeAndApplyLayout(true);
         animateReactionsIfReady();
-        final float dStage = prevStageY - stageLayer.getTranslationY();
-        final float dMenu = prevMenuY - menuStack.getTranslationY();
-        final float dReactions = reactionsView != null ? prevReactionsY - reactionsView.getTranslationY() : 0f;
+        final int newScrollY = stackViewport.getScrollY();
+        final float dStage = prevStageY - (stageLayer.getTop() + stageLayer.getTranslationY() - newScrollY);
+        final float dMenu = prevMenuY - (menuStack.getTop() + menuStack.getTranslationY() - newScrollY);
+        final float dReactions = reactionsView != null ? prevReactionsY - (reactionsView.getTop() + reactionsView.getTranslationY()) : 0f;
         if (Math.abs(dStage) > 0.5f || Math.abs(dMenu) > 0.5f || Math.abs(dReactions) > 0.5f) {
             reflowStageShiftY = dStage;
             reflowMenuShiftY = dMenu;
@@ -1247,10 +1257,15 @@ public final class ElevatedMessageMenuDialog extends Dialog {
     }
 
     private void reflowIfActive() {
-        if (!dismissing) {
-            computeAndApplyLayout(layoutInitialized);
-            animateReactionsIfReady();
+        if (dismissing || cleanedUp) {
+            return;
         }
+        if (layoutInitialized && openAnimationRequested) {
+            onMenuContentChanged();
+            return;
+        }
+        computeAndApplyLayout(layoutInitialized);
+        animateReactionsIfReady();
     }
 
     private void prepareReactionsForOpen() {
@@ -1570,7 +1585,7 @@ public final class ElevatedMessageMenuDialog extends Dialog {
         final float clampedSpatial = Utilities.clamp01(spatial);
         final float stageSwipeShiftY = !dismissing ? computeStageSwipeShiftY() : 0f;
         final float stageDeltaY = computeStageDeltaY(spatial);
-        final float stageCurrentY = layoutResult.stageY + stageDeltaY + stageSwipeShiftY;
+        final float stageCurrentY = layoutResult.stageY + stageDeltaY + stageSwipeShiftY + reflowStageShiftY;
 
         stageView.setCompactScrimAlpha(clampedAlpha);
         if (dismissingWithAlpha) {
@@ -1620,7 +1635,7 @@ public final class ElevatedMessageMenuDialog extends Dialog {
                 }
             }
             stageLayer.setTranslationX(layoutResult.stageX);
-            stageLayer.setTranslationY(stageCurrentY - stackViewport.getTop() + reflowStageShiftY);
+            stageLayer.setTranslationY(stageCurrentY - stackViewport.getTop());
             final float s = lerp(1f, layoutResult.bubbleScale, spatial);
             stageLayer.setScaleX(s);
             stageLayer.setScaleY(s);
@@ -1914,11 +1929,10 @@ public final class ElevatedMessageMenuDialog extends Dialog {
                 if (surfaceControl != null) {
                     final SurfaceControl.Transaction tx = new SurfaceControl.Transaction();
                     tx.addTransactionCommittedListener(getContext().getMainExecutor(), this::onFirstFrameCommitted);
-                    final boolean applied = surfaceControl.applyTransactionOnDraw(tx);
-                    tx.close();
-                    if (applied) {
+                    if (surfaceControl.applyTransactionOnDraw(tx)) {
                         return;
                     }
+                    tx.close();
                 }
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && isHardwareAccelerated()) {
