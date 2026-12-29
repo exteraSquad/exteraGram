@@ -573,13 +573,12 @@ open class NowPlayingCard(
             true
         }
 
+        val placeholder = cardData.coverBitmap?.takeIf { !it.isRecycled }?.toDrawable(resources)
+            ?: getNoCoverDrawable()
         if (cardData.imageLocation != null) {
-            imageView.setImage(cardData.imageLocation, null, cardData.coverBitmap?.toDrawable(resources), 0, null)
+            imageView.setImage(cardData.imageLocation, null, placeholder, 0, null)
         } else {
-            if (noCoverDrawable == null) {
-                noCoverDrawable = ContextCompat.getDrawable(context, R.drawable.nocover)?.mutate()
-            }
-            imageView.setImageDrawable(noCoverDrawable)
+            imageView.setImageDrawable(placeholder)
         }
 
         val newPreviewUrl = dto.previewUrl
@@ -725,6 +724,12 @@ open class NowPlayingCard(
         abandonAudioFocus()
     }
 
+    private fun getNoCoverDrawable(): Drawable? {
+        return noCoverDrawable ?: ContextCompat.getDrawable(context, R.drawable.nocover)?.mutate()?.also {
+            noCoverDrawable = it
+        }
+    }
+
     private fun getThemedColor(key: Int) = Theme.getColor(key, resourcesProvider)
 
     override fun updateColors() {
@@ -744,8 +749,11 @@ open class NowPlayingCard(
         val primaryColor = getThemedColor(Theme.key_windowBackgroundWhiteBlackText)
         val secondaryColor = getThemedColor(Theme.key_windowBackgroundWhiteGrayText2)
 
-        playPauseBackgroundDrawable.paint.color = data?.accentColor ?: getThemedColor(Theme.key_featuredStickers_addButton)
-        playPauseDrawable.setColor(Color.WHITE)
+        val accentColor = data?.accentColor
+        playPauseBackgroundDrawable.paint.color = accentColor ?: getThemedColor(Theme.key_featuredStickers_addButton)
+        playPauseDrawable.setColor(
+            if (accentColor != null) Color.WHITE else getThemedColor(Theme.key_featuredStickers_buttonText)
+        )
         playPauseButton.invalidate()
 
         albumView.setTextColor(musicTextColor)
@@ -769,12 +777,11 @@ open class NowPlayingCard(
         steamArrowView.setColorFilter(secondaryColor)
         steamArrowView.alpha = .5f
 
-        if (data == null || data.imageLocation == null) {
-            noCoverDrawable?.colorFilter = PorterDuffColorFilter(
-                primaryColor,
-                PorterDuff.Mode.MULTIPLY
-            )
-            imageView.invalidate()
+        noCoverDrawable?.let {
+            it.colorFilter = PorterDuffColorFilter(musicTextColor, PorterDuff.Mode.MULTIPLY)
+            if (!imageView.imageReceiver.hasImageLoaded()) {
+                imageView.invalidate()
+            }
         }
         cardLayout.invalidate()
         musicRow.invalidate()
