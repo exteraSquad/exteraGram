@@ -52,7 +52,11 @@ public record TrackQuery(String artist, String title, String album, int duration
         if (TextUtils.isEmpty(title)) {
             return null;
         }
-        return new TrackQuery(artist, title, clean(audioInfo != null ? audioInfo.getAlbum() : null), (int) Math.round(messageObject.getDuration()));
+        int duration = (int) Math.round(messageObject.getDuration());
+        if (duration <= 0 && audioInfo != null && audioInfo.getDuration() > 0) {
+            duration = (int) (audioInfo.getDuration() / 1000L);
+        }
+        return new TrackQuery(artist, title, clean(audioInfo != null ? audioInfo.getAlbum() : null), duration);
     }
 
     public String key() {

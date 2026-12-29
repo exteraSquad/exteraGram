@@ -2165,6 +2165,14 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
 
     private void updateProgress(MessageObject messageObject) {
         final MediaController controller = MediaController.getInstance();
+        final int duration = (int) messageObject.getDuration();
+        if (lastDuration <= 0 && duration > 0) {
+            lastDuration = duration;
+            lastTime = -1;
+            if (mode == MODE_LYRICS && lyricsView.getState() != LyricsView.STATE_READY) {
+                loadLyrics(false);
+            }
+        }
         final int newTime;
         if (seekBar.isDragging()) {
             newTime = messageObject.audioProgressSec;
