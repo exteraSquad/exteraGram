@@ -10702,8 +10702,10 @@ public class MessageObject {
         return message.out;
     }
 
+    public boolean forceBubbles;
+
     public boolean isCompactMode() {
-        return SharedConfig.compactMode;
+        return !forceBubbles && SharedConfig.compactMode;
     }
 
     public long getDialogId() {

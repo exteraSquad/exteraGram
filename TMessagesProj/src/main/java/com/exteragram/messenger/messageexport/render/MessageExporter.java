@@ -17,12 +17,15 @@ package com.exteragram.messenger.messageexport.render;
 import android.content.Context;
 import android.view.View;
 
+import com.exteragram.messenger.messageexport.model.MessageExportDocument;
 import com.exteragram.messenger.messageexport.model.MessageExportSession;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.Utilities;
+import org.telegram.ui.ActionBar.Theme;
 
 import java.io.File;
+import java.util.List;
 
 public final class MessageExporter {
 
@@ -73,14 +76,19 @@ public final class MessageExporter {
             return;
         }
         host.clear();
-        pendingLayout = MessageExportLayout.measure(session.document.blocks, host, width, layout -> {
+        boolean needBubbles = transparent && session.appearance.isCompact();
+        Theme.ResourcesProvider exportProvider = needBubbles ? session.appearance.getBubbleProvider() : session.appearance.getProvider();
+        host.setProviderOverride(needBubbles ? exportProvider : null);
+        List<MessageExportDocument.Block> blocks = needBubbles ? session.createBubbleExportBlocks(width) : session.document.blocks;
+        pendingLayout = MessageExportLayout.measure(blocks, host, width, layout -> {
             pendingLayout = null;
             File file = new File(getDirectory(), "messages_" + System.currentTimeMillis() + ".png");
-            job = new MessageExportJob(layout, host, transparent ? null : session.appearance.getBackground(), watermark, session.appearance.getProvider(), backgroundPeriod, OUTPUT_WIDTH / (float) layout.width, file, new MessageExportJob.Callback() {
+            job = new MessageExportJob(layout, host, transparent ? null : session.appearance.getBackground(), watermark, exportProvider, backgroundPeriod, OUTPUT_WIDTH / (float) layout.width, file, new MessageExportJob.Callback() {
                 @Override
                 public void onDone(File file) {
                     job = null;
                     host.clear();
+                    clearExportState();
                     exportedFile = file;
                     exportedKey = key;
                     callback.onExported(file);
@@ -90,6 +98,7 @@ public final class MessageExporter {
                 public void onError(boolean noSpace) {
                     job = null;
                     host.clear();
+                    clearExportState();
                     callback.onFailed(noSpace);
                 }
             });
@@ -107,6 +116,12 @@ public final class MessageExporter {
             pendingLayout = null;
         }
         host.clear();
+        clearExportState();
+    }
+
+    private void clearExportState() {
+        host.setProviderOverride(null);
+        session.clearBubbleExportBlocks();
     }
 
     private static File getDirectory() {

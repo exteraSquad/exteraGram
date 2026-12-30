@@ -150,10 +150,50 @@ public final class MessageExportDocument {
         return count;
     }
 
+    public boolean setForceBubbles(boolean forceBubbles) {
+        boolean changed = false;
+        for (int i = 0; i < entries.size(); i++) {
+            MessageObject message = entries.get(i).message;
+            boolean wasCompact = message.isCompactMode();
+            message.forceBubbles = forceBubbles;
+            if (message.isCompactMode() != wasCompact) {
+                if (message.richLayout != null) {
+                    if (message.richLayout.view != null) {
+                        message.richLayout.detach(message.richLayout.view);
+                    }
+                    message.richLayout = null;
+                }
+                message.resetLayout();
+                message.forceUpdate = true;
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    public ArrayList<Block> createBubbleBlocks(IdentityHashMap<MessageObject, MessageObject> sourceByCopy, int width) {
+        ArrayList<Entry> bubbleEntries = new ArrayList<>(entries.size());
+        for (int i = 0; i < entries.size(); i++) {
+            Entry entry = entries.get(i);
+            if (entry.excluded) {
+                continue;
+            }
+            MessageObject copy = snapshot(context.account, entry.message);
+            copy.forceBubbles = true;
+            copy.resetLayout();
+            sourceByCopy.put(copy, entry.message);
+            boolean adjacent = entry.adjacentToPrevious && i > 0 && !entries.get(i - 1).excluded;
+            bubbleEntries.add(new Entry(copy, adjacent));
+        }
+        ArrayList<Block> outBlocks = new ArrayList<>();
+        buildBlocks(bubbleEntries, outBlocks, new LongSparseArray<>(), width > 0 ? width : parentWidth, false, false);
+        return outBlocks;
+    }
+
     public void setParentWidth(int width) {
         parentWidth = width;
         for (int i = 0; i < entries.size(); i++) {
-            applyParentWidth(entries.get(i).message);
+            applyParentWidth(entries.get(i).message, parentWidth);
         }
         for (int i = 0; i < blocks.size(); i++) {
             if (blocks.get(i).group != null) {
@@ -163,11 +203,11 @@ public final class MessageExportDocument {
         revision++;
     }
 
-    private void applyParentWidth(MessageObject message) {
-        if (parentWidth <= 0) {
+    private void applyParentWidth(MessageObject message, int baseWidth) {
+        if (baseWidth <= 0) {
             return;
         }
-        int width = parentWidth + MessageExportChatContext.getWidthCompensation(message);
+        int width = baseWidth + MessageExportChatContext.getWidthCompensation(message);
         if (message.parentWidth != width) {
             message.parentWidth = width;
             message.resetLayout();
@@ -255,12 +295,16 @@ public final class MessageExportDocument {
     }
 
     void rebuild() {
-        blocks.clear();
+        buildBlocks(entries, blocks, groups, parentWidth, true, true);
+    }
+
+    private void buildBlocks(ArrayList<Entry> sourceEntries, ArrayList<Block> outBlocks, LongSparseArray<MessageObject.GroupedMessages> outGroups, int blockParentWidth, boolean trackGroupChanges, boolean cacheDates) {
+        outBlocks.clear();
         LongSparseArray<Integer> previousSizes = new LongSparseArray<>();
         Block current = null;
         MessageObject previous = null;
-        for (int i = 0; i < entries.size(); i++) {
-            Entry entry = entries.get(i);
+        for (int i = 0; i < sourceEntries.size(); i++) {
+            Entry entry = sourceEntries.get(i);
             if (entry.excluded) {
                 continue;
             }
@@ -270,23 +314,24 @@ public final class MessageExportDocument {
             if (previous == null || startOfDay(previous.messageOwner.date) != startOfDay(message.messageOwner.date)) {
                 if (ExteraConfig.getMessageExportTime() && !hiddenDays.contains(startOfDay(message.messageOwner.date))) {
                     Block date = new Block(BLOCK_DATE);
-                    date.messages.add(getDateObject(message));
-                    blocks.add(date);
+                    date.messages.add(getDateObject(message, cacheDates));
+                    outBlocks.add(date);
                 }
                 current = null;
-            } else if (!continuesGroup && (!entry.adjacentToPrevious || entries.get(i - 1).excluded)) {
+            } else if (!continuesGroup && (!entry.adjacentToPrevious || sourceEntries.get(i - 1).excluded)) {
                 current = null;
             }
             previous = message;
             if (isAction(message)) {
+                applyParentWidth(message, blockParentWidth);
                 Block action = new Block(BLOCK_ACTION);
                 action.messages.add(message);
-                blocks.add(action);
+                outBlocks.add(action);
                 current = null;
                 continue;
             }
             context.applyMessage(message);
-            applyParentWidth(message);
+            applyParentWidth(message, blockParentWidth);
             if (current != null && continuesGroup) {
                 current.messages.add(message);
                 current.group.messages.add(message);
@@ -295,24 +340,26 @@ public final class MessageExportDocument {
             current = new Block(BLOCK_MESSAGES);
             current.messages.add(message);
             if (groupId != 0) {
-                current.group = obtainGroup(groupId, previousSizes);
+                current.group = obtainGroup(outGroups, groupId, previousSizes);
                 current.group.messages.add(message);
             }
-            blocks.add(current);
+            outBlocks.add(current);
         }
-        for (int i = 0; i < groups.size(); i++) {
-            MessageObject.GroupedMessages group = groups.valueAt(i);
-            int index = previousSizes.indexOfKey(group.groupId);
-            int previousSize = index >= 0 ? previousSizes.valueAt(index) : group.messages.size();
-            if (index < 0) {
-                group.messages.clear();
-            }
-            if (previousSize != group.messages.size() && !changedGroups.contains(group)) {
-                changedGroups.add(group);
+        if (trackGroupChanges) {
+            for (int i = 0; i < outGroups.size(); i++) {
+                MessageObject.GroupedMessages group = outGroups.valueAt(i);
+                int index = previousSizes.indexOfKey(group.groupId);
+                int previousSize = index >= 0 ? previousSizes.valueAt(index) : group.messages.size();
+                if (index < 0) {
+                    group.messages.clear();
+                }
+                if (previousSize != group.messages.size() && !changedGroups.contains(group)) {
+                    changedGroups.add(group);
+                }
             }
         }
-        for (int i = 0; i < blocks.size(); i++) {
-            Block block = blocks.get(i);
+        for (int i = 0; i < outBlocks.size(); i++) {
+            Block block = outBlocks.get(i);
             if (block.type != BLOCK_MESSAGES) {
                 continue;
             }
@@ -323,20 +370,20 @@ public final class MessageExportDocument {
                     block.group = null;
                 }
             }
-            Block prev = i > 0 ? blocks.get(i - 1) : null;
-            Block next = i < blocks.size() - 1 ? blocks.get(i + 1) : null;
+            Block prev = i > 0 ? outBlocks.get(i - 1) : null;
+            Block next = i < outBlocks.size() - 1 ? outBlocks.get(i + 1) : null;
             block.pinnedTop = prev != null && prev.type == BLOCK_MESSAGES && canJoin(prev.last(), block.first());
             block.pinnedBottom = next != null && next.type == BLOCK_MESSAGES && canJoin(block.last(), next.first());
         }
     }
 
-    private MessageObject.GroupedMessages obtainGroup(long groupId, LongSparseArray<Integer> previousSizes) {
-        MessageObject.GroupedMessages group = groups.get(groupId);
+    private MessageObject.GroupedMessages obtainGroup(LongSparseArray<MessageObject.GroupedMessages> targetGroups, long groupId, LongSparseArray<Integer> previousSizes) {
+        MessageObject.GroupedMessages group = targetGroups.get(groupId);
         if (group == null) {
             group = new MessageObject.GroupedMessages();
             group.groupId = groupId;
             group.shareHidden = true;
-            groups.put(groupId, group);
+            targetGroups.put(groupId, group);
         }
         if (previousSizes.indexOfKey(groupId) < 0) {
             previousSizes.put(groupId, group.messages.size());
@@ -345,7 +392,7 @@ public final class MessageExportDocument {
         return group;
     }
 
-    private MessageObject getDateObject(MessageObject base) {
+    private MessageObject getDateObject(MessageObject base, boolean cache) {
         int day = startOfDay(base.messageOwner.date);
         MessageObject object = dateObjects.get(day);
         if (object != null) {
@@ -360,7 +407,9 @@ public final class MessageExportDocument {
         object.contentType = ChatItemType.ACTION;
         object.isDateObject = true;
         object.stableId = ChatActivity.lastStableId++;
-        dateObjects.put(day, object);
+        if (cache) {
+            dateObjects.put(day, object);
+        }
         return object;
     }
 

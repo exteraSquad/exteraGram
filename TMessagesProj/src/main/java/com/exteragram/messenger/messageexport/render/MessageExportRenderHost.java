@@ -27,6 +27,8 @@ import androidx.annotation.NonNull;
 import com.exteragram.messenger.messageexport.model.MessageExportDocument;
 import com.exteragram.messenger.messageexport.model.MessageExportSession;
 
+import org.telegram.ui.ActionBar.Theme;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -38,6 +40,7 @@ public final class MessageExportRenderHost extends FrameLayout {
 
     private final MessageExportSession session;
     private final ArrayList<MessageExportListView> pool = new ArrayList<>(POOL_SIZE);
+    private Theme.ResourcesProvider providerOverride;
     private int providerGeneration = -1;
 
     public MessageExportRenderHost(Context ctx, MessageExportSession session) {
@@ -45,6 +48,13 @@ public final class MessageExportRenderHost extends FrameLayout {
         this.session = session;
         setWillNotDraw(true);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+    }
+
+    public void setProviderOverride(Theme.ResourcesProvider provider) {
+        if (providerOverride != provider) {
+            providerOverride = provider;
+            clear();
+        }
     }
 
     public MessageExportListView obtain(MessageExportDocument.Block block, int width) {
@@ -62,7 +72,8 @@ public final class MessageExportRenderHost extends FrameLayout {
         }
         if (view == null) {
             if (pool.size() < POOL_SIZE) {
-                view = new MessageExportListView(getContext(), session, session.appearance.getProvider(), null);
+                Theme.ResourcesProvider provider = providerOverride != null ? providerOverride : session.appearance.getProvider();
+                view = new MessageExportListView(getContext(), session, provider, null);
                 addView(view);
             } else {
                 view = pool.remove(0);

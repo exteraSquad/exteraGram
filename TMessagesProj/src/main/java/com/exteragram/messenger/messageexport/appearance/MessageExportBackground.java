@@ -50,6 +50,10 @@ public final class MessageExportBackground {
         this.color = color | 0xff000000;
     }
 
+    static MessageExportBackground fromColor(int color) {
+        return new MessageExportBackground(null, null, color);
+    }
+
     static MessageExportBackground fromChat(Drawable source, Theme.ResourcesProvider provider) {
         if (source instanceof ChatBackgroundDrawable) {
             source = ((ChatBackgroundDrawable) source).getDrawable(false);
