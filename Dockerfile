@@ -1,15 +1,23 @@
-FROM gradle:8.13-jdk17
+FROM python:3.11-bookworm
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends openjdk-17-jdk-headless unzip && \
+    rm -rf /var/lib/apt/lists/*
+
+ENV HOME=/home/gradle
+ENV GRADLE_USER_HOME=/home/gradle/.gradle
+ENV BUILD_PYTHON=/usr/local/bin/python3.11
+WORKDIR /home/gradle
 
 ENV ANDROID_CMDLINE_TOOLS_VERSION=15859902
 ENV ANDROID_SDK_URL=https://dl.google.com/android/repository/commandlinetools-linux-${ANDROID_CMDLINE_TOOLS_VERSION}_latest.zip
 
 ENV ANDROID_HOME=/usr/local/android-sdk-linux
 
-ENV ANDROID_API_LEVEL=android-36
-ENV ANDROID_VERSION=36
+ENV ANDROID_API_LEVEL=android-37.0
 ENV ANDROID_BUILD_TOOLS_VERSION=36.0.0
 
-ENV ANDROID_NDK_VERSION=27.2.12479018
+ENV ANDROID_NDK_VERSION=29.0.14206865
 ENV ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/${ANDROID_NDK_VERSION}
 
 ENV PATH=${PATH}:${ANDROID_HOME}/cmdline-tools/latest/bin:${ANDROID_HOME}/platform-tools
@@ -26,30 +34,20 @@ RUN mkdir -p "${ANDROID_HOME}/cmdline-tools" /home/gradle/.android && \
 RUN yes | sdkmanager --sdk_root="${ANDROID_HOME}" --licenses
 RUN sdkmanager \
     --sdk_root="${ANDROID_HOME}" \
-    "build-tools;36.0.0" \
     "build-tools;${ANDROID_BUILD_TOOLS_VERSION}" \
-    "platforms;android-${ANDROID_VERSION}" \
+    "platforms;${ANDROID_API_LEVEL}" \
     "platform-tools" \
     "ndk;${ANDROID_NDK_VERSION}" \
-    "cmake;3.22.1"
+    "cmake;4.1.2"
 
-CMD mkdir -p /home/source/TMessagesProj/build/outputs/apk && \
-    mkdir -p /home/gradle/TMessagesProj/build/outputs/bundle && \
-    mkdir -p /home/source/TMessagesProj/build/outputs/native-debug-symbols && \
-    mkdir -p /home/source/TMessagesProj/build/outputs/mapping/TMessagesProj_App \
-             /home/source/TMessagesProj/build/outputs/mapping/TMessagesProj_AppHuawei \
-             /home/source/TMessagesProj/build/outputs/mapping/TMessagesProj_AppStandalone && \
+SHELL ["/bin/bash", "-c"]
+CMD set -eo pipefail; \
+    mkdir -p /home/source/TMessagesProj/build/outputs && \
     tar -C /home/source \
         --exclude=./.git --exclude=.cxx --exclude=build --exclude=.gradle --exclude=./local.properties \
         -cf - . | tar -C /home/gradle -xf - && \
     cd /home/gradle && \
-    gradle --parallel \
-        :TMessagesProj_App:bundleBundleAfatRelease \
-        :TMessagesProj_AppStandalone:assembleAfatStandalone \
-        :TMessagesProj_AppHuawei:assembleAfatRelease --stacktrace && \
-    cp -R /home/gradle/TMessagesProj_AppHuawei/build/outputs/apk/. /home/source/TMessagesProj/build/outputs/apk && \
-    cp -R /home/gradle/TMessagesProj_AppStandalone/build/outputs/apk/. /home/source/TMessagesProj/build/outputs/apk && \
-    cp -R /home/gradle/TMessagesProj_App/build/outputs/bundle/. /home/source/TMessagesProj/build/outputs/bundle && \
-    cp -R /home/gradle/TMessagesProj_App/build/outputs/mapping/. /home/source/TMessagesProj/build/outputs/mapping/TMessagesProj_App && \
-    cp -R /home/gradle/TMessagesProj_AppHuawei/build/outputs/mapping/. /home/source/TMessagesProj/build/outputs/mapping/TMessagesProj_AppHuawei && \
-    cp -R /home/gradle/TMessagesProj_AppStandalone/build/outputs/mapping/. /home/source/TMessagesProj/build/outputs/mapping/TMessagesProj_AppStandalone
+    sh ./gradlew --parallel \
+        assembleLiteAndFullAfatRelease \
+        :TMessagesProj:bundleFullAfatRelease --stacktrace && \
+    cp -R /home/gradle/TMessagesProj/build/outputs/. /home/source/TMessagesProj/build/outputs/
