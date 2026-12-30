@@ -36,6 +36,7 @@ import org.telegram.messenger.ImageLoader;
 import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.NotificationImageProvider;
+import org.telegram.messenger.NotificationsController;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
@@ -247,6 +248,14 @@ public final class NotificationMediaPreviewHelper {
 
         if (!TextUtils.isEmpty(messageObject.caption)) {
             messagingStyle.addMessage(messageObject.caption, ((long) messageObject.messageOwner.date) * 1000, person);
+        } else if (messageObject.hasSavedTranscription()) {
+            String transcription = NotificationsController.replaceSpoilers(messageObject);
+            if (TextUtils.isEmpty(transcription)) {
+                transcription = messageObject.messageOwner.message;
+            }
+            if (!TextUtils.isEmpty(transcription)) {
+                messagingStyle.addMessage(transcription, ((long) messageObject.messageOwner.date) * 1000, person);
+            }
         }
         return true;
     }

@@ -2511,9 +2511,17 @@ public class NotificationsController extends BaseController implements Notificat
                     } else if (messageObject.isGame()) {
                         return LocaleController.getString(R.string.AttachGame);
                     } else if (messageObject.isVoice()) {
-                        return LocaleController.getString(R.string.AttachAudio);
+                        if (!messageObject.isSecretMedia() && messageObject.hasSavedTranscription()) {
+                            return "\uD83C\uDFA4 " + replaceSpoilers(messageObject);
+                        } else {
+                            return LocaleController.getString(R.string.AttachAudio);
+                        }
                     } else if (messageObject.isRoundVideo()) {
-                        return LocaleController.getString(R.string.AttachRound);
+                        if (!messageObject.isSecretMedia() && messageObject.hasSavedTranscription()) {
+                            return "\uD83D\uDCF9 " + replaceSpoilers(messageObject);
+                        } else {
+                            return LocaleController.getString(R.string.AttachRound);
+                        }
                     } else if (messageObject.isMusic()) {
                         return LocaleController.getString(R.string.AttachMusic);
                     } else if (messageObject.messageOwner.media instanceof TLRPC.TL_messageMediaContact) {
@@ -2584,11 +2592,11 @@ public class NotificationsController extends BaseController implements Notificat
         return null;
     }
 
-    char[] spoilerChars = new char[] {
+    static final char[] spoilerChars = new char[] {
         '⠌', '⡢', '⢑', '⠨', '⠥', '⠮', '⡑'
     };
 
-    private String replaceSpoilers(MessageObject messageObject) {
+    public static String replaceSpoilers(MessageObject messageObject) {
         if (messageObject == null || messageObject.messageOwner == null) {
             return null;
         }
@@ -2807,9 +2815,19 @@ public class NotificationsController extends BaseController implements Notificat
                         } else if (messageObject.isGame()) {
                             msg = LocaleController.formatString(R.string.NotificationMessageGame, name, messageObject.messageOwner.media.game.title);
                         } else if (messageObject.isVoice()) {
-                            msg = LocaleController.formatString(R.string.NotificationMessageAudio, name);
+                            if (!shortMessage && !messageObject.isSecretMedia() && messageObject.hasSavedTranscription()) {
+                                msg = LocaleController.formatString(R.string.NotificationMessageText, name, "\uD83C\uDFA4 " + messageObject.messageOwner.message);
+                                text[0] = true;
+                            } else {
+                                msg = LocaleController.formatString(R.string.NotificationMessageAudio, name);
+                            }
                         } else if (messageObject.isRoundVideo()) {
-                            msg = LocaleController.formatString(R.string.NotificationMessageRound, name);
+                            if (!shortMessage && !messageObject.isSecretMedia() && messageObject.hasSavedTranscription()) {
+                                msg = LocaleController.formatString(R.string.NotificationMessageText, name, "\uD83D\uDCF9 " + messageObject.messageOwner.message);
+                                text[0] = true;
+                            } else {
+                                msg = LocaleController.formatString(R.string.NotificationMessageRound, name);
+                            }
                         } else if (messageObject.isMusic()) {
                             msg = LocaleController.formatString(R.string.NotificationMessageMusic, name);
                         } else if (messageObject.messageOwner.media instanceof TLRPC.TL_messageMediaContact) {
@@ -3201,9 +3219,19 @@ public class NotificationsController extends BaseController implements Notificat
                                 msg = LocaleController.formatString(R.string.ChannelMessageVideo, name);
                             }
                         } else if (messageObject.isVoice()) {
-                            msg = LocaleController.formatString(R.string.ChannelMessageAudio, name);
+                            if (!shortMessage && !messageObject.isSecretMedia() && messageObject.hasSavedTranscription()) {
+                                msg = LocaleController.formatString(R.string.NotificationMessageText, name, "\uD83C\uDFA4 " + messageObject.messageOwner.message);
+                                text[0] = true;
+                            } else {
+                                msg = LocaleController.formatString(R.string.ChannelMessageAudio, name);
+                            }
                         } else if (messageObject.isRoundVideo()) {
-                            msg = LocaleController.formatString(R.string.ChannelMessageRound, name);
+                            if (!shortMessage && !messageObject.isSecretMedia() && messageObject.hasSavedTranscription()) {
+                                msg = LocaleController.formatString(R.string.NotificationMessageText, name, "\uD83D\uDCF9 " + messageObject.messageOwner.message);
+                                text[0] = true;
+                            } else {
+                                msg = LocaleController.formatString(R.string.ChannelMessageRound, name);
+                            }
                         } else if (messageObject.isMusic()) {
                             msg = LocaleController.formatString(R.string.ChannelMessageMusic, name);
                         } else if (messageObject.messageOwner.media instanceof TLRPC.TL_messageMediaContact) {
@@ -3280,9 +3308,17 @@ public class NotificationsController extends BaseController implements Notificat
                                 msg = LocaleController.formatString(R.string.NotificationMessageGroupVideo, name, getTitle(chat));
                             }
                         } else if (messageObject.isVoice()) {
-                            msg = LocaleController.formatString(R.string.NotificationMessageGroupAudio, name, getTitle(chat));
+                            if (!shortMessage && !messageObject.isSecretMedia() && messageObject.hasSavedTranscription()) {
+                                msg = LocaleController.formatString(R.string.NotificationMessageGroupText, name, getTitle(chat), "\uD83C\uDFA4 " + messageObject.messageOwner.message);
+                            } else {
+                                msg = LocaleController.formatString(R.string.NotificationMessageGroupAudio, name, getTitle(chat));
+                            }
                         } else if (messageObject.isRoundVideo()) {
-                            msg = LocaleController.formatString(R.string.NotificationMessageGroupRound, name, getTitle(chat));
+                            if (!shortMessage && !messageObject.isSecretMedia() && messageObject.hasSavedTranscription()) {
+                                msg = LocaleController.formatString(R.string.NotificationMessageGroupText, name, getTitle(chat), "\uD83D\uDCF9 " + messageObject.messageOwner.message);
+                            } else {
+                                msg = LocaleController.formatString(R.string.NotificationMessageGroupRound, name, getTitle(chat));
+                            }
                         } else if (messageObject.isMusic()) {
                             msg = LocaleController.formatString(R.string.NotificationMessageGroupMusic, name, getTitle(chat));
                         } else if (messageObject.messageOwner.media instanceof TLRPC.TL_messageMediaContact) {
