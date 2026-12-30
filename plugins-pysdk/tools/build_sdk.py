@@ -23,7 +23,15 @@ from pathlib import Path
 
 
 SDK_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = SDK_ROOT.parent
 SOURCE_DIR = SDK_ROOT / "src"
+OLD_NAMES_FILE = REPO_ROOT / "Tools" / "old_method_names.txt"
+TL_COMPAT_DATA_MODULE = Path("extera_utils/_tl_compat_data.py")
+STANDALONE_ONLY_TL_TARGETS = frozenset((
+    "TLGen_SmsJob",
+    "TLGen_smsjobs_EligibilityToJoin",
+    "TLGen_smsjobs_Status",
+))
 VERSION_MODULE = "_sdk_version.py"
 TARGET_PYTHON = "3.11"
 ASSETS_DIR = "plugins_pysdk"
@@ -134,7 +142,43 @@ def compile_module(source_path, relative, staging_dir):
         fail(f"could not compile {relative.as_posix()}: {error.msg.strip()}")
 
 
-def stage(staging_dir, work_dir, version_source):
+def generate_tl_compat_data(names_path):
+    if not names_path.is_file():
+        fail(f"TL name map not found at {names_path}")
+
+    aliases = {}
+    outer_packages = {}
+    event_hook_aliases = {}
+
+    for raw_line in names_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split()
+        if len(parts) != 2 or "." not in parts[0]:
+            continue
+        old_name, new_name = parts
+        if new_name in STANDALONE_ONLY_TL_TARGETS:
+            continue
+        outer, inner = old_name.split(".", 1)
+        outer_packages[outer] = "org.telegram.tgnet" if outer == "TLRPC" else "org.telegram.tgnet.tl"
+        aliases.setdefault(outer, {})[inner] = new_name
+        if (
+            "." not in new_name
+            and "<" not in new_name
+            and new_name.startswith(("TLMethod_", "TLGen_Update_", "TLGen_Updates_"))
+            and new_name not in event_hook_aliases
+        ):
+            event_hook_aliases[new_name] = inner
+
+    return (
+        f"OUTER_PACKAGES = {outer_packages!r}\n"
+        f"ALIASES = {aliases!r}\n"
+        f"EVENT_HOOK_ALIASES = {event_hook_aliases!r}\n"
+    )
+
+
+def stage(staging_dir, work_dir, version_source, tl_names_path):
     for relative in list_sources():
         source_path = SOURCE_DIR / relative
         if relative.suffix != ".py":
@@ -146,6 +190,11 @@ def stage(staging_dir, work_dir, version_source):
             source_path = work_dir / VERSION_MODULE
             source_path.write_text(version_source, encoding="utf-8")
         compile_module(source_path, relative, staging_dir)
+
+    compat_source = work_dir / TL_COMPAT_DATA_MODULE
+    compat_source.parent.mkdir(parents=True, exist_ok=True)
+    compat_source.write_text(generate_tl_compat_data(tl_names_path), encoding="utf-8")
+    compile_module(compat_source, TL_COMPAT_DATA_MODULE, staging_dir)
 
 
 def write_entry(archive, name, data, mode):
@@ -190,6 +239,8 @@ def parse_args():
                         help="ABI to pack an archive for; repeat for several")
     parser.add_argument("--python", default=TARGET_PYTHON, metavar="MAJOR.MINOR",
                         help=f"Python version embedded in the app (default: {TARGET_PYTHON})")
+    parser.add_argument("--tl-names", default=OLD_NAMES_FILE, type=Path,
+                        help=f"path to old_method_names.txt (default: {OLD_NAMES_FILE})")
     return parser.parse_args()
 
 
@@ -205,7 +256,7 @@ def main():
         work_dir = Path(temporary)
         staging_dir = work_dir / "sdk"
         staging_dir.mkdir()
-        stage(staging_dir, work_dir, stamp_channel(source, beta_node, is_beta))
+        stage(staging_dir, work_dir, stamp_channel(source, beta_node, is_beta), args.tl_names)
         (staging_dir / VERSION_FILE).write_text(f"{version}|{int(is_beta)}", encoding="utf-8")
 
         archive_path = work_dir / "sdk.zip"

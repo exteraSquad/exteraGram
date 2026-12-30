@@ -22,6 +22,7 @@ import weakref
 from typing import Optional
 
 from com.exteragram.messenger.plugins.utils import ClassProxy as CP  # type: ignore
+from extera_utils import _tl_compat
 import java  # type: ignore
 from java import dynamic_proxy, jarray, jclass, jvoid  # type: ignore
 
@@ -227,6 +228,11 @@ def release_plugin(plugin_id=None):
                         count += 1
             peer = None
     _release_proxy_classes(plugin_id)
+    if plugin_id:
+        try:
+            _tl_compat.clear_plugin(plugin_id)
+        except BaseException:
+            pass
     return count
 
 _PRIMITIVE_TYPES = {
@@ -267,9 +273,16 @@ def _normalize_java_type(type_ref):
         return None
     if isinstance(type_ref, JavaClass):
         return type_ref.getClass()
+    resolved = _tl_compat.resolve_java_class(type_ref)
+    if resolved is not None:
+        return resolved
     if isinstance(type_ref, str):
         primitive = _PRIMITIVE_TYPES.get(type_ref.strip().lower())
-        return primitive if primitive is not None else jclass(type_ref).getClass()
+        if primitive is not None:
+            return primitive
+        cls = java.jclass(type_ref)
+        resolved = _tl_compat.resolve_java_class(cls)
+        return resolved if resolved is not None else cls.getClass()
     return type_ref
 
 

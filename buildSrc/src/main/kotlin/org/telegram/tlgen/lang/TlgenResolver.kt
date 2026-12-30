@@ -85,7 +85,7 @@ class TlgenResolver(private val types: TypeMap) {
         }
         extraFields.firstOrNull { f -> params.any { it.javaName == f.name } }?.let { fail(e.line, "custom: ${it.name} is a param of the scheme, it has a field already") }
         val fields = params.map { p ->
-            FieldSpec(p.javaName, p.kind.javaType, inits[p.javaName], isPrivate = p.kind == ParamKind.Flags && p.javaName !in publicFlags)
+            FieldSpec(p.javaName, p.kind.javaType, inits[p.javaName])
         } + extraFields
 
         val sameName = params.groupBy { it.javaName }.values.firstOrNull { it.size > 1 }

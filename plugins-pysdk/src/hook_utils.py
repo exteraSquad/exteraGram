@@ -17,6 +17,7 @@ import traceback
 from java import jclass
 
 from android_utils import log
+from extera_utils import _tl_compat
 
 JavaClass = type(jclass("java.lang.Object"))
 JavaObject = jclass("java.lang.Object")
@@ -27,7 +28,7 @@ def find_class(class_name: str) -> Optional[JavaClass]:
     if not isinstance(class_name, str):
         return None
     try:
-        return jclass(class_name)
+        return _tl_compat._compat_jclass(class_name) if _tl_compat._installed else jclass(class_name)
     except Exception as e:
         log(f"Error finding class '{class_name}': {e}\n{traceback.format_exc()}")
         return None
@@ -89,7 +90,7 @@ def _java_lang_class(clazz: Any) -> Optional[Any]:
         return clazz.getClass()
     if isinstance(clazz, _JavaLangClass):
         return clazz
-    return None
+    return _tl_compat.resolve_java_class(clazz)
 
 
 _PRIMITIVE_BOXES = {
@@ -108,8 +109,11 @@ def _class_for_name(name: str) -> Any:
     if base in _PRIMITIVE_BOXES:
         java_class = jclass(_PRIMITIVE_BOXES[base]).TYPE
     else:
+        resolved = _tl_compat.resolve_class_name(base, warn=True) if _tl_compat._installed else base
+        if resolved.startswith("[") and "/" in resolved:
+            resolved = resolved.replace("/", ".")
         loader = jclass("org.telegram.messenger.ApplicationLoader").applicationContext.getClassLoader()
-        java_class = _JavaLangClass.forName(base, False, loader)
+        java_class = _JavaLangClass.forName(resolved, False, loader)
     array = jclass("java.lang.reflect.Array")
     for _ in range(dimensions):
         java_class = array.newInstance(java_class, 0).getClass()

@@ -93,8 +93,16 @@ class PluginsController private constructor() : PluginsHooks {
         ConcurrentHashMap<String, CopyOnWriteArrayList<MenuItemRecord>>()
     private val menuItemsLock = Any()
 
+    private class MatchedEventHook(
+        val pluginId: String,
+        val deliveredName: String,
+    )
+
     private val hooks = ConcurrentHashMap<String, MutableSet<HookRecord>>()
-    private val interestedPluginsCache = ConcurrentHashMap<String, List<String>>()
+    private val interestedPluginsCache = ConcurrentHashMap<String, List<MatchedEventHook>>()
+
+    @Volatile
+    private var eventHookAliases: Map<String, String> = Collections.emptyMap()
 
     private val fileIconIdsByExtension = ConcurrentHashMap<String, Int>()
     private val fileIconDrawablesById = ConcurrentHashMap<Int, Drawable>()
@@ -1154,6 +1162,32 @@ class PluginsController private constructor() : PluginsHooks {
         }
     }
 
+    fun setEventHookAliases(encoded: String?) {
+        val parsed = if (encoded.isNullOrEmpty()) {
+            Collections.emptyMap()
+        } else {
+            HashMap<String, String>().apply {
+                for (line in encoded.lineSequence()) {
+                    val sep = line.indexOf('\t')
+                    if (sep > 0 && sep + 1 < line.length) {
+                        put(line.substring(0, sep), line.substring(sep + 1))
+                    }
+                }
+            }
+        }
+        synchronized(hooksCacheLock) {
+            eventHookAliases = parsed
+            interestedPluginsCache.clear()
+        }
+    }
+
+    fun clearEventHookAliases() {
+        synchronized(hooksCacheLock) {
+            eventHookAliases = Collections.emptyMap()
+            interestedPluginsCache.clear()
+        }
+    }
+
     fun addEventHook(pluginId: String?, hookName: String, matchSubstring: Boolean, priority: Int) {
         addHook(
             pluginId,
@@ -1419,64 +1453,88 @@ class PluginsController private constructor() : PluginsHooks {
         }
     }
 
-    private fun getInterestedPluginIds(eventName: String?): List<String> {
+    private fun getInterestedPluginHooks(eventName: String?): List<MatchedEventHook> {
         if (eventName.isNullOrEmpty()) {
             return Collections.emptyList()
         }
 
-        var potentialPluginIds = interestedPluginsCache[eventName]
-        if (potentialPluginIds == null) {
-            rebuildHooksCacheIfNeeded()
-            val pluginMaxPriority = HashMap<String, Int>()
+        var potentialHooks = interestedPluginsCache[eventName]
+        if (potentialHooks == null) {
+            synchronized(hooksCacheLock) {
+                potentialHooks = interestedPluginsCache[eventName]
+                if (potentialHooks == null) {
+                    rebuildHooksCacheIfNeeded()
+                    val legacyName = eventHookAliases[eventName]
+                    val hasLegacy = legacyName != null && legacyName != eventName
+                    val pluginMaxPriority = HashMap<String, Int>()
+                    val pluginUseEventName = HashMap<String, Boolean>()
 
-            exactMatchEventHooksCache[eventName]?.forEach { record ->
-                val pluginId = record.getPluginId() ?: return@forEach
-                pluginMaxPriority.compute(pluginId) { _, value ->
-                    if (value == null) record.getPriority() else maxOf(value, record.getPriority())
-                }
-            }
-
-            for (record in substringMatchEventHooksCache) {
-                if (record.matches(eventName)) {
-                    val pluginId = record.getPluginId() ?: continue
-                    pluginMaxPriority.compute(pluginId) { _, value ->
-                        if (value == null) record.getPriority() else maxOf(
-                            value,
-                            record.getPriority()
-                        )
-                    }
-                }
-            }
-
-            potentialPluginIds = if (pluginMaxPriority.isEmpty()) {
-                Collections.emptyList()
-            } else {
-                val sortedPlugins = ArrayList(pluginMaxPriority.entries)
-                sortedPlugins.sortWith { e1, e2 ->
-                    val priorityCompare = e2.value.compareTo(e1.value)
-                    if (priorityCompare == 0) {
-                        e1.key.compareTo(e2.key)
-                    } else {
-                        priorityCompare
-                    }
-                }
-
-                ArrayList<String>().apply {
-                    for (entry in sortedPlugins) {
-                        if (isPluginActive(entry.key)) {
-                            add(entry.key)
+                    fun recordMatch(record: EventHookRecord, useEventName: Boolean) {
+                        val pluginId = record.getPluginId() ?: return
+                        val priority = record.getPriority()
+                        val existing = pluginMaxPriority[pluginId]
+                        if (existing == null || priority > existing) {
+                            pluginMaxPriority[pluginId] = priority
+                            pluginUseEventName[pluginId] = useEventName
+                        } else if (priority == existing && useEventName) {
+                            pluginUseEventName[pluginId] = true
                         }
                     }
-                }
-            }
 
-            interestedPluginsCache[eventName] = potentialPluginIds
-            if (!potentialPluginIds.isNullOrEmpty()) {
-                FileLog.d("Calculated and cached potential plugins for '$eventName': $potentialPluginIds")
+                    exactMatchEventHooksCache[eventName]?.forEach { record ->
+                        recordMatch(record, true)
+                    }
+                    if (hasLegacy) {
+                        exactMatchEventHooksCache[legacyName]?.forEach { record ->
+                            recordMatch(record, false)
+                        }
+                    }
+
+                    for (record in substringMatchEventHooksCache) {
+                        val matchesEvent = record.matches(eventName)
+                        val matchesLegacy = hasLegacy && record.matches(legacyName)
+                        if (matchesEvent || matchesLegacy) {
+                            recordMatch(record, matchesEvent)
+                        }
+                    }
+
+                    val computed = if (pluginMaxPriority.isEmpty()) {
+                        Collections.emptyList()
+                    } else {
+                        val sortedPlugins = ArrayList(pluginMaxPriority.entries)
+                        sortedPlugins.sortWith { e1, e2 ->
+                            val priorityCompare = e2.value.compareTo(e1.value)
+                            if (priorityCompare == 0) {
+                                e1.key.compareTo(e2.key)
+                            } else {
+                                priorityCompare
+                            }
+                        }
+
+                        ArrayList<MatchedEventHook>().apply {
+                            for (entry in sortedPlugins) {
+                                if (isPluginActive(entry.key)) {
+                                    val deliveredName = if (!hasLegacy || pluginUseEventName[entry.key] == true) {
+                                        eventName
+                                    } else {
+                                        legacyName ?: eventName
+                                    }
+                                    add(MatchedEventHook(entry.key, deliveredName))
+                                }
+                            }
+                        }
+                    }
+
+                    interestedPluginsCache[eventName] = computed
+                    potentialHooks = computed
+                    if (computed.isNotEmpty()) {
+                        FileLog.d("Calculated and cached potential plugins for '$eventName': ${computed.map { it.pluginId }}")
+                    }
+                }
             }
         }
 
-        return potentialPluginIds ?: Collections.emptyList()
+        return potentialHooks ?: Collections.emptyList()
     }
 
     private fun rebuildHooksCacheIfNeeded() {
@@ -1568,13 +1626,14 @@ class PluginsController private constructor() : PluginsHooks {
             return initialObject
         }
 
-        val interestedPluginIds = getInterestedPluginIds(hookName)
-        if (interestedPluginIds.isEmpty()) {
+        val interestedHooks = getInterestedPluginHooks(hookName)
+        if (interestedHooks.isEmpty()) {
             return initialObject
         }
 
         var modifiedObject = initialObject
-        for (pluginId in interestedPluginIds) {
+        for (match in interestedHooks) {
+            val pluginId = match.pluginId
             if (!isPluginActive(pluginId)) {
                 continue
             }
@@ -1582,7 +1641,7 @@ class PluginsController private constructor() : PluginsHooks {
             if (engine != null) {
                 watchdog.onPluginExecutionStarted(pluginId)
                 try {
-                    val hookResult = caller.call(engine, modifiedObject, pluginId)
+                    val hookResult = caller.call(engine, modifiedObject, pluginId, match.deliveredName)
                     modifiedObject = hookResult.result
                     if (hookResult.cancel) {
                         return null
@@ -1602,8 +1661,8 @@ class PluginsController private constructor() : PluginsHooks {
         account: Int,
         request: TLObject
     ): TLObject? {
-        return executeGenericHook(requestName, request) { engine, obj, pluginId ->
-            engine.executePreRequestHook(requestName, account, obj, pluginId)
+        return executeGenericHook(requestName, request) { engine, obj, pluginId, deliveredName ->
+            engine.executePreRequestHook(deliveredName, account, obj, pluginId)
         }
     }
 
@@ -1616,8 +1675,8 @@ class PluginsController private constructor() : PluginsHooks {
         return executeGenericHook(
             requestName,
             PluginsHooks.PostRequestResult(response, error)
-        ) { engine, obj, pluginId ->
-            engine.executePostRequestHook(requestName, account, obj?.response, obj?.error, pluginId)
+        ) { engine, obj, pluginId, deliveredName ->
+            engine.executePostRequestHook(deliveredName, account, obj?.response, obj?.error, pluginId)
         } ?: PluginsHooks.PostRequestResult(response, error)
     }
 
@@ -1626,8 +1685,8 @@ class PluginsController private constructor() : PluginsHooks {
         account: Int,
         update: TLGen_Update
     ): TLGen_Update? {
-        return executeGenericHook(updateName, update) { engine, obj, pluginId ->
-            engine.executeUpdateHook(updateName, account, obj, pluginId)
+        return executeGenericHook(updateName, update) { engine, obj, pluginId, deliveredName ->
+            engine.executeUpdateHook(deliveredName, account, obj, pluginId)
         }
     }
 
@@ -1636,8 +1695,8 @@ class PluginsController private constructor() : PluginsHooks {
         account: Int,
         updates: TLGen_Updates
     ): TLGen_Updates? {
-        return executeGenericHook(containerName, updates) { engine, obj, pluginId ->
-            engine.executeUpdatesHook(containerName, account, obj, pluginId)
+        return executeGenericHook(containerName, updates) { engine, obj, pluginId, deliveredName ->
+            engine.executeUpdatesHook(deliveredName, account, obj, pluginId)
         }
     }
 
@@ -1648,13 +1707,13 @@ class PluginsController private constructor() : PluginsHooks {
         return executeGenericHook(
             PluginsConstants.SEND_MESSAGE_HOOK,
             params
-        ) { engine, obj, pluginId ->
+        ) { engine, obj, pluginId, _ ->
             engine.executeSendMessageHook(account, obj, pluginId)
         }
     }
 
     private fun interface EngineHookCaller<T> {
-        fun call(engine: PluginsEngine, obj: T?, pluginId: String): HookResult<T>
+        fun call(engine: PluginsEngine, obj: T?, pluginId: String, deliveredName: String): HookResult<T>
     }
 
     class HookResult<T>(

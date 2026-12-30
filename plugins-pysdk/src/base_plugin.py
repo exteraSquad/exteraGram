@@ -649,7 +649,12 @@ class BasePlugin:
             return
         
         _sdk_version.Z.c()
-        
+        try:
+            from extera_utils import _tl_compat
+            _tl_compat.warn_deprecated_event_hook(self.id, name, match_substring)
+        except BaseException:
+            pass
+
         PluginsController.getInstance().addEventHook(self.id, name, match_substring, priority)
 
     @final

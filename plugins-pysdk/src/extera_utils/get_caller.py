@@ -47,6 +47,24 @@ def _get_callable_location(fn):
     return None
 
 
+def plugin_id_from_meta(module_name="", filename=""):
+    if module_name:
+        module_parts = str(module_name).split(".")
+        if len(module_parts) > 1 and module_parts[0] == ELYX_PLUGIN_NAMESPACE:
+            return module_parts[1]
+
+    if filename:
+        path_parts = str(filename).replace("\\", "/").split("/")
+        if ELYX_PLUGIN_NAMESPACE in path_parts:
+            index = path_parts.index(ELYX_PLUGIN_NAMESPACE)
+            if index + 1 < len(path_parts) - 1:
+                return path_parts[index + 1]
+        if len(path_parts) >= 2 and path_parts[-2] == "plugins":
+            return os.path.splitext(path_parts[-1])[0]
+
+    return None
+
+
 def _plugin_id_from_location(filename, module_name=""):
     module_parts = str(module_name).split(".")
     if len(module_parts) > 1 and module_parts[0] == ELYX_PLUGIN_NAMESPACE:
