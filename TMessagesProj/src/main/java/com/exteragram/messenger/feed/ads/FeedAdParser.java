@@ -18,6 +18,7 @@ import android.text.TextUtils;
 
 import org.telegram.messenger.FileLog;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -31,7 +32,7 @@ final class FeedAdParser {
     private FeedAdParser() {
     }
 
-    static ArrayList<FeedAd> parse(TLRPC.messages_Messages res) {
+    static ArrayList<FeedAd> parse(TLGen_messages_Messages res) {
         ArrayList<FeedAd> ads = new ArrayList<>();
         if (res == null || res.messages == null) {
             return ads;

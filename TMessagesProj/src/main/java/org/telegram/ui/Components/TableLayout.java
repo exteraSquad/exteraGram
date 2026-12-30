@@ -21,7 +21,7 @@ import androidx.customview.widget.ExploreByTouchHelper;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.NotificationCenter;
-import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ArticleViewer;
 import org.telegram.ui.Cells.TextSelectionHelper;
 
@@ -114,7 +114,7 @@ public class TableLayout extends View {
     public class Child {
         private LayoutParams layoutParams;
         public CellText textLayout;
-        private TL_iv.pageTableCell cell;
+        private TLGen_PageTableCell cell;
         private int index;
 
         public int textWidth;
@@ -402,7 +402,7 @@ public class TableLayout extends View {
     }
 
     public interface TableLayoutDelegate {
-        CellText createTextLayout(TL_iv.pageTableCell cell, int maxWidth);
+        CellText createTextLayout(TLGen_PageTableCell cell, int maxWidth);
         Paint getLinePaint();
         Paint getHalfLinePaint();
         Paint getHeaderPaint();
@@ -414,13 +414,13 @@ public class TableLayout extends View {
 
     private ArrayList<Child> childrens = new ArrayList<>();
 
-    public void addRows(ArrayList<TL_iv.pageTableRow> rows) {
+    public void addRows(ArrayList<TLGen_PageTableRow> rows) {
         int maxCols = 0;
         for (int r = 0, size = rows.size(); r < size; r++) {
-            TL_iv.pageTableRow row = rows.get(r);
+            TLGen_PageTableRow row = rows.get(r);
             int cols = 0;
             for (int c = 0, size2 = row.cells.size(); c < size2 && cols < MAX_COLUMNS; c++) {
-                TL_iv.pageTableCell cell = row.cells.get(c);
+                TLGen_PageTableCell cell = row.cells.get(c);
                 int colspan = max(1, min(cell.colspan, MAX_COLUMNS - cols));
                 int rowspan = max(1, min(cell.rowspan, size - r));
                 if (cell.text != null) {
@@ -446,7 +446,7 @@ public class TableLayout extends View {
         invalidateStructure();
     }
 
-    public void addChild(TL_iv.pageTableCell cell, int x, int y, int colspan, int rowspan) {
+    public void addChild(TLGen_PageTableCell cell, int x, int y, int colspan, int rowspan) {
         Child child = new Child(childrens.size());
         child.cell = cell;
         LayoutParams layoutParams = new LayoutParams();

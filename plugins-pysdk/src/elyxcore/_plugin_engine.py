@@ -49,6 +49,7 @@ from java.lang import Object, Runnable as JavaRunnable, String
 from java.util import ArrayList, Arrays
 from org.telegram.messenger import AndroidUtilities, LocaleController, MessageObject, SendMessagesHelper, Utilities
 from org.telegram.tgnet import TLObject, TLRPC
+from org.telegram.tlgen import TLGen_Update, TLGen_Updates
 from org.telegram.ui import LaunchActivity
 from org.telegram.ui.ActionBar import BaseFragment
 from org.telegram.ui.Components import UItem
@@ -1100,7 +1101,7 @@ fragment.startActivityForResult(android.content.Intent.createChooser(shareIntent
         return PluginsController.HookResult(PluginsHooks.PostRequestResult(modified_value, modified_error), False,
                                             False)
 
-    @joverride(arg_types=[String, "int", TLRPC.Update, String])
+    @joverride(arg_types=[String, "int", TLGen_Update, String])
     @safe_func
     def executeUpdateHook(self, updateName, account, update, pluginId):
         return self.executeHook(
@@ -1110,7 +1111,7 @@ fragment.startActivityForResult(android.content.Intent.createChooser(shareIntent
             lambda instance, r: instance.on_update_hook(updateName, account, r)
         )
 
-    @joverride(arg_types=[String, "int", TLRPC.Updates, String])
+    @joverride(arg_types=[String, "int", TLGen_Updates, String])
     @safe_func
     def executeUpdatesHook(self, containerName, account, updates, pluginId):
         return self.executeHook(

@@ -36,6 +36,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.IMessageCell;
 import org.telegram.ui.Components.AvatarDrawable;
@@ -188,7 +189,7 @@ public class FeedPostActionsView extends View implements IMessageCell, RecyclerL
     private void bindComments() {
         avatarsCount = 0;
         commentUnread = false;
-        final TLRPC.MessageReplies replies = commentsMessage != null ? commentsMessage.messageOwner.replies : null;
+        final TLGen_MessageReplies replies = commentsMessage != null ? commentsMessage.messageOwner.replies : null;
         if (replies == null) {
             commentText = null;
             for (ImageReceiver avatar : avatars) {
@@ -500,11 +501,11 @@ public class FeedPostActionsView extends View implements IMessageCell, RecyclerL
     public static MessageObject pickCommentsMessage(int currentAccount, ArrayList<MessageObject> album) {
         for (int i = 0; i < album.size(); i++) {
             final MessageObject message = album.get(i);
-            final TLRPC.MessageReplies replies = message.messageOwner.replies;
+            final TLGen_MessageReplies replies = message.messageOwner.replies;
             if (replies == null || !replies.comments || message.getDialogId() >= 0 || message.getId() <= 0) {
                 continue;
             }
-            final TLRPC.ChatFull full = MessagesController.getInstance(currentAccount).getChatFull(-message.getDialogId());
+            final TLGen_ChatFull full = MessagesController.getInstance(currentAccount).getChatFull(-message.getDialogId());
             if (full != null && full.linked_chat_id != replies.channel_id) {
                 return null;
             }

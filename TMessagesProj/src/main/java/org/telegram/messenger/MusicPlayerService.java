@@ -44,6 +44,7 @@ import com.exteragram.messenger.utils.AppUtils;
 import org.telegram.messenger.audioinfo.AudioInfo;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AudioPlayerAlert;
 import org.telegram.ui.Components.AvatarDrawable;
@@ -332,8 +333,8 @@ public class MusicPlayerService extends Service implements NotificationCenter.No
         int size = big ? 600 : 100;
         Bitmap bitmap = null;
         try {
-            if (userOrChat instanceof TLRPC.User) {
-                TLRPC.User user = (TLRPC.User) userOrChat;
+            if (userOrChat instanceof TLGen_User) {
+                TLGen_User user = (TLGen_User) userOrChat;
                 TLRPC.FileLocation photoPath = big ? user.photo.photo_big : user.photo.photo_small;
                 if (photoPath != null) {
                     File path = FileLoader.getInstance(UserConfig.selectedAccount).getPathToAttach(photoPath, true);
@@ -351,7 +352,7 @@ public class MusicPlayerService extends Service implements NotificationCenter.No
                     }
                 }
             } else {
-                TLRPC.Chat chat = (TLRPC.Chat) userOrChat;
+                TLGen_Chat chat = (TLGen_Chat) userOrChat;
                 TLRPC.FileLocation photoPath = big ? chat.photo.photo_big : chat.photo.photo_small;
                 if (photoPath != null) {
                     File path = FileLoader.getInstance(UserConfig.selectedAccount).getPathToAttach(photoPath, true);
@@ -375,10 +376,10 @@ public class MusicPlayerService extends Service implements NotificationCenter.No
         if (!big) {
             Theme.createDialogsResources(this);
             AvatarDrawable placeholder;
-            if (userOrChat instanceof TLRPC.User) {
-                placeholder = new AvatarDrawable((TLRPC.User) userOrChat);
+            if (userOrChat instanceof TLGen_User) {
+                placeholder = new AvatarDrawable((TLGen_User) userOrChat);
             } else {
-                placeholder = new AvatarDrawable((TLRPC.Chat) userOrChat);
+                placeholder = new AvatarDrawable((TLGen_Chat) userOrChat);
             }
             placeholder.setRoundRadius(1);
             bitmap = Bitmap.createBitmap(AndroidUtilities.dp(size), AndroidUtilities.dp(size), Bitmap.Config.ARGB_8888);
@@ -401,15 +402,15 @@ public class MusicPlayerService extends Service implements NotificationCenter.No
             intent.setAction(Intent.ACTION_VIEW);
             long fromId = 0;
             TLRPC.Message owner = messageObject.messageOwner;
-            if (owner.peer_id instanceof TLRPC.TL_peerUser) {
+            if (owner.peer_id instanceof TLGen_Peer_peerUser) {
                 fromId = owner.peer_id.user_id;
-            } else if (owner.peer_id instanceof TLRPC.TL_peerChat) {
+            } else if (owner.peer_id instanceof TLGen_Peer_peerChat) {
                 fromId = owner.peer_id.chat_id;
-            } else if (owner.peer_id instanceof TLRPC.TL_peerChannel) {
+            } else if (owner.peer_id instanceof TLGen_Peer_peerChannel) {
                 fromId = owner.peer_id.channel_id;
             }
             if (fromId != 0) {
-                if (owner.peer_id instanceof TLRPC.TL_peerUser) {
+                if (owner.peer_id instanceof TLGen_Peer_peerUser) {
                     intent.setData(Uri.parse("tg://openmessage?user_id=" + fromId + "&message_id=" + messageObject.getId()));
                 } else {
                     intent.setData(Uri.parse("tg://openmessage?chat_id=" + fromId + "&message_id=" + messageObject.getId()));
@@ -449,7 +450,7 @@ public class MusicPlayerService extends Service implements NotificationCenter.No
         } else if (messageObject.isVoice() || messageObject.isRoundVideo()) {
             long senderId = messageObject.getSenderId();
             if (messageObject.isFromUser()) {
-                TLRPC.User user = MessagesController.getInstance(UserConfig.selectedAccount).getUser(senderId);
+                TLGen_User user = MessagesController.getInstance(UserConfig.selectedAccount).getUser(senderId);
                 if (user != null) {
                     contentTitle = UserObject.getUserName(user);
                     fullAlbumArt = getAvatarBitmap(user, true, !forBitmap);
@@ -457,7 +458,7 @@ public class MusicPlayerService extends Service implements NotificationCenter.No
 
                 }
             } else {
-                TLRPC.Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(-senderId);
+                TLGen_Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(-senderId);
                 if (chat != null) {
                     contentTitle = chat.title;
                     fullAlbumArt = getAvatarBitmap(chat, true, !forBitmap);

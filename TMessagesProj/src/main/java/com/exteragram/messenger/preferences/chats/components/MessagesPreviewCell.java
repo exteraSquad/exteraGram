@@ -37,6 +37,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.INavigationLayout;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ChatMessageCell;
@@ -102,7 +103,7 @@ public class MessagesPreviewCell extends LinearLayout implements CustomPreferenc
             message.date = date + 10;
             message.dialog_id = 1;
             message.flags = 257;
-            message.from_id = new TLRPC.TL_peerUser();
+            message.from_id = new TLGen_Peer_peerUser();
             message.from_id.user_id = UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId();
             message.id = 1;
             message.media = new TLRPC.TL_messageMediaDocument();
@@ -121,7 +122,7 @@ public class MessagesPreviewCell extends LinearLayout implements CustomPreferenc
             message.media.document.attributes.add(attributeImageSize);
             message.message = "";
             message.out = true;
-            message.peer_id = new TLRPC.TL_peerUser();
+            message.peer_id = new TLGen_Peer_peerUser();
             message.peer_id.user_id = 0;
             messageObjects[0] = new MessageObject(UserConfig.selectedAccount, message, true, false);
             messageObjects[0].useCustomPhoto = true;
@@ -134,7 +135,7 @@ public class MessagesPreviewCell extends LinearLayout implements CustomPreferenc
             message.id = 2;
             message.media = new TLRPC.TL_messageMediaEmpty();
             message.out = false;
-            message.peer_id = new TLRPC.TL_peerUser();
+            message.peer_id = new TLGen_Peer_peerUser();
             message.peer_id.user_id = 1;
             messageObjects[0].customReplyName = "immat0x1";
             messageObjects[0].replyMessageObject = new MessageObject(UserConfig.selectedAccount, message, true, false);
@@ -147,9 +148,9 @@ public class MessagesPreviewCell extends LinearLayout implements CustomPreferenc
             message.id = 2;
             message.media = new TLRPC.TL_messageMediaEmpty();
             message.out = false;
-            message.peer_id = new TLRPC.TL_peerUser();
+            message.peer_id = new TLGen_Peer_peerUser();
             message.peer_id.user_id = 1;
-            message.from_id = new TLRPC.TL_peerUser();
+            message.from_id = new TLGen_Peer_peerUser();
             message.reply_to = new TLRPC.TL_messageReplyHeader();
             message.reply_to.flags |= 16;
             message.reply_to.reply_to_msg_id = 5;
@@ -173,11 +174,11 @@ public class MessagesPreviewCell extends LinearLayout implements CustomPreferenc
             message.flags = 259 | TLRPC.MESSAGE_FLAG_EDITED | TLRPC.MESSAGE_FLAG_HAS_VIEWS;
             message.forwards = 67;
             message.edit_date = date + 120;
-            message.from_id = new TLRPC.TL_peerUser();
+            message.from_id = new TLGen_Peer_peerUser();
             message.from_id.user_id = UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId();
             message.id = 1;
             message.out = false;
-            message.peer_id = new TLRPC.TL_peerUser();
+            message.peer_id = new TLGen_Peer_peerUser();
             message.peer_id.user_id = 0;
 
             messageObjects[0] = new MessageObject(UserConfig.selectedAccount, message, true, false);
@@ -193,7 +194,7 @@ public class MessagesPreviewCell extends LinearLayout implements CustomPreferenc
         for (int a = 0; a < cells.length; a++) {
             cells[a] = new ChatMessageCell(context, UserConfig.selectedAccount) {
                 @Override
-                protected boolean isUserOnline(TLRPC.User user) {
+                protected boolean isUserOnline(TLGen_User user) {
                     if (type == TYPE_SINGLE) {
                         return true;
                     }
@@ -275,9 +276,9 @@ public class MessagesPreviewCell extends LinearLayout implements CustomPreferenc
         message.id = out ? 2 : 1;
         message.media = new TLRPC.TL_messageMediaEmpty();
         message.out = out;
-        message.from_id = new TLRPC.TL_peerUser();
+        message.from_id = new TLGen_Peer_peerUser();
         message.from_id.user_id = out ? UserConfig.getInstance(account).getClientUserId() : 0;
-        message.peer_id = new TLRPC.TL_peerUser();
+        message.peer_id = new TLGen_Peer_peerUser();
         message.peer_id.user_id = out ? 0 : 1;
         return new MessageObject(account, message, true, false);
     }

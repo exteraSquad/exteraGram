@@ -39,7 +39,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionIntroActivity;
@@ -81,7 +81,7 @@ public class MainMenuHelper {
     public record MenuContext(int currentAccount, BaseFragment fragment, Runnable archiveClick, Map<String, Object> pluginContextData) {
     }
 
-    public record AttachMenuBotInfo(int iconRes, CharSequence text, TLRPC.TL_attachMenuBot bot, Runnable onClick, Runnable onLongClick) {
+    public record AttachMenuBotInfo(int iconRes, CharSequence text, TLGen_AttachMenuBot bot, Runnable onClick, Runnable onLongClick) {
     }
 
     public static MenuContext createMenuContext(int currentAccount, BaseFragment fragment) {
@@ -323,7 +323,7 @@ public class MainMenuHelper {
         }
 
         List<AttachMenuBotInfo> items = new ArrayList<>();
-        for (TLRPC.TL_attachMenuBot attachMenuBot : menuBots.bots) {
+        for (TLGen_AttachMenuBot attachMenuBot : menuBots.bots) {
             if (!attachMenuBot.show_in_side_menu) {
                 continue;
             }
@@ -430,12 +430,12 @@ public class MainMenuHelper {
         return items;
     }
 
-    private static Runnable createAttachMenuBotClickAction(MenuContext menuContext, TLRPC.TL_attachMenuBot attachMenuBot, LaunchActivity launchActivity) {
+    private static Runnable createAttachMenuBotClickAction(MenuContext menuContext, TLGen_AttachMenuBot attachMenuBot, LaunchActivity launchActivity) {
         return () -> {
             if (attachMenuBot.inactive || attachMenuBot.side_menu_disclaimer_needed) {
                 var context = menuContext.fragment().getContext() != null ? menuContext.fragment().getContext() : launchActivity;
                 WebAppDisclaimerAlert.show(context, allowSendMessage -> {
-                    TLRPC.TL_messages_toggleBotInAttachMenu botRequest = new TLRPC.TL_messages_toggleBotInAttachMenu();
+                    TLMethod_messages_toggleBotInAttachMenu botRequest = new TLMethod_messages_toggleBotInAttachMenu();
                     botRequest.bot = MessagesController.getInstance(menuContext.currentAccount()).getInputUser(attachMenuBot.bot_id);
                     botRequest.enabled = true;
                     botRequest.write_allowed = true;
@@ -558,7 +558,7 @@ public class MainMenuHelper {
                 : createPluginContextData(menuContext.currentAccount(), menuContext.fragment());
     }
 
-    private static int getAttachMenuBotIconRes(TLRPC.TL_attachMenuBot bot) {
+    private static int getAttachMenuBotIconRes(TLGen_AttachMenuBot bot) {
         return bot.bot_id == WALLET_BOT_ID ? R.drawable.menu_wallet : R.drawable.msg_bot;
     }
 

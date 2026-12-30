@@ -22,14 +22,14 @@ import androidx.core.content.edit
 import org.telegram.messenger.ApplicationLoader
 import org.telegram.messenger.Emoji
 import org.telegram.messenger.MessagesController
-import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*
 import org.telegram.ui.Components.AnimatedEmojiSpan
 import java.util.TreeMap
 
 class ReactionsEditHelper(
     private val account: Int,
     private val chatId: Long,
-    private val availableReactions: List<TLRPC.TL_availableReaction>
+    private val availableReactions: List<TLGen_AvailableReaction>
 ) {
 
     data class Backup(val reactionIds: List<Long>, val paid: Boolean)

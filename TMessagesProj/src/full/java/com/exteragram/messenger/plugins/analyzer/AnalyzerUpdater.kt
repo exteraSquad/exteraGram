@@ -33,6 +33,7 @@ import org.telegram.messenger.R
 import org.telegram.messenger.UserConfig
 import org.telegram.messenger.Utilities
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.Components.BulletinFactory
 import org.telegram.ui.LaunchActivity
@@ -177,7 +178,7 @@ internal object AnalyzerUpdater {
         }
     }
 
-    private fun searchPackages(account: Int, callback: (TLRPC.messages_Messages?, TLRPC.TL_error?) -> Unit) {
+    private fun searchPackages(account: Int, callback: (TLGen_messages_Messages?, TLRPC.TL_error?) -> Unit) {
         TelegramUpdateSource.search(account, SEARCH_QUERY) { response, error ->
             if (response != null && response.messages.none(::isPackage)) {
                 TelegramUpdateSource.search(account, "", callback)
@@ -343,7 +344,7 @@ internal object AnalyzerUpdater {
     }
 
     fun select(
-        response: TLRPC.messages_Messages,
+        response: TLGen_messages_Messages,
         canOffer: (Long) -> Boolean,
         retryRejected: Boolean,
         skipped: MutableList<String>? = null,

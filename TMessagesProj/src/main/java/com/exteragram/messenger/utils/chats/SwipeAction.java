@@ -20,7 +20,7 @@ import com.exteragram.messenger.ExteraConfig;
 
 import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -60,7 +60,7 @@ public enum SwipeAction {
         if (setting.startsWith("animated_")) {
             return setting;
         }
-        final TLRPC.TL_availableReaction available = controller.getReactionsMap().get(setting);
+        final TLGen_AvailableReaction available = controller.getReactionsMap().get(setting);
         return available != null ? available.reaction : null;
     }
 

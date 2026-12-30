@@ -33,7 +33,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.List;
 
@@ -60,13 +60,13 @@ public final class MenuUserListWidthHelper {
     }
 
     private static boolean hasStatusBadge(@Nullable TLObject peer) {
-        if (peer instanceof TLRPC.User user) {
+        if (peer instanceof TLGen_User user) {
             return user.verified
                     || user.premium
                     || DialogObject.getEmojiStatusDocumentId(user.emoji_status) != 0
                     || BadgesController.INSTANCE.getBadge(user) != null;
         }
-        if (peer instanceof TLRPC.Chat chat) {
+        if (peer instanceof TLGen_Chat chat) {
             return chat.verified
                     || DialogObject.getEmojiStatusDocumentId(chat.emoji_status) != 0
                     || BadgesController.INSTANCE.getBadge(chat) != null;
@@ -131,7 +131,7 @@ public final class MenuUserListWidthHelper {
     public static int measureReactedListWidth(
             int currentAccount,
             int maxWidth,
-            @NonNull List<TLRPC.MessagePeerReaction> reactions,
+            @NonNull List<TLGen_MessagePeerReaction> reactions,
             boolean showReactionPreview
     ) {
         if (reactions.isEmpty()) {
@@ -146,7 +146,7 @@ public final class MenuUserListWidthHelper {
         final int plainPad = dp(RIGHT_PADDING_DP);
         int widest = 0;
         for (int i = 0, count = reactions.size(); i < count; i++) {
-            final TLRPC.MessagePeerReaction reaction = reactions.get(i);
+            final TLGen_MessagePeerReaction reaction = reactions.get(i);
             if (reaction == null || reaction.peer_id == null) {
                 continue;
             }
@@ -154,9 +154,9 @@ public final class MenuUserListWidthHelper {
             final boolean hasReactIcon = showReactionPreview && reaction.reaction != null;
             final int rightPad = hasReactIcon ? reactionPad : plainPad;
             if (peer != null) {
-                final String name = peer instanceof TLRPC.User
-                        ? UserObject.getUserName((TLRPC.User) peer)
-                        : peer instanceof TLRPC.Chat ? ((TLRPC.Chat) peer).title : null;
+                final String name = peer instanceof TLGen_User
+                        ? UserObject.getUserName((TLGen_User) peer)
+                        : peer instanceof TLGen_Chat ? ((TLGen_Chat) peer).title : null;
                 if (!TextUtils.isEmpty(name)) {
                     final int nameW = rowLeft + (int) Math.ceil(NAME_PAINT.measureText(name))
                             + (hasStatusBadge(peer) ? badgeW : 0) + rightPad;

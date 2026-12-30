@@ -54,6 +54,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AlertsCreator;
@@ -114,7 +115,7 @@ public class LocaleUtils {
             case 0 -> title = LocaleController.getString(R.string.exteraAppName);
             case 3 -> title = LocaleController.getString(R.string.FilterChats);
             default -> {
-                TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
+                TLGen_User user = UserConfig.getInstance(account).getCurrentUser();
                 title = actionBarTitle == 1 && !TextUtils.isEmpty(UserObject.getPublicUsername(user)) ? UserObject.getPublicUsername(user) : UserObject.getFirstName(user);
             }
         }
@@ -443,7 +444,7 @@ public class LocaleUtils {
 
         HashSet<Long> groupEmoji = null;
         if (dialogId < 0) {
-            TLRPC.ChatFull chatInfo = MessagesController.getInstance(currentAccount).getChatFull(-dialogId);
+            TLGen_ChatFull chatInfo = MessagesController.getInstance(currentAccount).getChatFull(-dialogId);
             if (chatInfo != null && chatInfo.emojiset != null) {
                 TLRPC.TL_messages_stickerSet stickerSet = MediaDataController.getInstance(currentAccount).getGroupStickerSetById(chatInfo.emojiset);
                 if (stickerSet != null && stickerSet.documents != null) {

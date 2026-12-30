@@ -47,7 +47,7 @@ import org.telegram.messenger.R
 import org.telegram.messenger.UserObject
 import org.telegram.messenger.browser.Browser
 import org.telegram.tgnet.TLObject
-import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*
 import org.telegram.ui.ActionBar.AlertDialog
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.ActionBar.Theme
@@ -123,13 +123,13 @@ internal class ProfileLinkIconView(context: Context) : BackupImageView(context) 
         fun showPeer(peer: TLObject?) {
             if (binding != token || !isAttachedToWindow || peer == null) return
             val resolvedTitle = when (peer) {
-                is TLRPC.Chat -> {
+                is TLGen_Chat -> {
                     if (!ChatObject.isPublic(peer)) return
                     val matches = peer.username.equals(username, true) || peer.usernames?.any { it.active && it.username.equals(username, true) } == true
                     if (!matches) return
                     peer.title?.takeIf { it.isNotBlank() }
                 }
-                is TLRPC.User -> {
+                is TLGen_User -> {
                     if (UserObject.isDeleted(peer)) return
                     val matches = peer.username.equals(username, true) || peer.usernames?.any { it.active && it.username.equals(username, true) } == true
                     if (!matches) return
@@ -142,7 +142,7 @@ internal class ProfileLinkIconView(context: Context) : BackupImageView(context) 
                 onTitleResolved?.invoke(resolvedTitle)
             }
             isTelegramAvatar = true
-            isForumAvatar = peer is TLRPC.Chat && peer.forum
+            isForumAvatar = peer is TLGen_Chat && peer.forum
             usesFallback = false
             val radius = getAvatarCorners(28f, forum = isForumAvatar)
             setSize(-1, -1)

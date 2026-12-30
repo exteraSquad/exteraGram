@@ -28,7 +28,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 import org.json.JSONTokener;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -260,7 +260,7 @@ public class JsonWriter extends AbstractWriter {
         block.append(pushNesting(JsonContext.OBJECT));
         block.append(prepareObjectItemStart("about")).append(JsonContext.serializeString(ExportEnvironment.ABOUT_SESSIONS));
         block.append(prepareObjectItemStart("list")).append(pushNesting(JsonContext.ARRAY));
-        for (TLRPC.TL_authorization session : data.list) {
+        for (TLGen_Authorization session : data.list) {
             block.append(prepareArrayItemStart()).append(context.serializeObject(
                     new JsonContext.Item("last_active", JsonContext.serializeDate(session.date_active)),
                     new JsonContext.Item("last_active_unixtime", JsonContext.serializeDateRaw(session.date_active)),

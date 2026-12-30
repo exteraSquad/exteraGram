@@ -49,7 +49,7 @@ import org.telegram.messenger.R
 import org.telegram.messenger.browser.Browser
 import org.telegram.tgnet.TLRPC
 import org.telegram.tgnet.tl.TL_stars
-import org.telegram.tgnet.tl.TL_stories
+import org.telegram.tlgen.*
 import org.telegram.ui.ActionBar.ActionBar
 import org.telegram.ui.ActionBar.AdjustPanLayoutHelper
 import org.telegram.ui.ActionBar.AlertDialog
@@ -78,10 +78,10 @@ import java.util.concurrent.CountDownLatch
 
 class ReactionsEditActivity(
     private val chatId: Long,
-    private val chatInfo: TLRPC.ChatFull?
+    private val chatInfo: TLGen_ChatFull?
 ) : BaseFragment(), NotificationCenter.NotificationCenterDelegate {
 
-    private lateinit var info: TLRPC.ChatFull
+    private lateinit var info: TLGen_ChatFull
 
     private lateinit var scrollView: SectionsScrollView
     private lateinit var switchLayout: LinearLayout
@@ -93,7 +93,7 @@ class ReactionsEditActivity(
     private var paidCheckCell: TextCheckCell? = null
     private var selectAnimatedEmojiDialog: SelectAnimatedEmojiDialog? = null
 
-    private val allAvailableReactions = ArrayList<TLRPC.TL_availableReaction>()
+    private val allAvailableReactions = ArrayList<TLGen_AvailableReaction>()
     private val selectedEmojisMap = LinkedHashMap<Long, AnimatedEmojiSpan>()
     private val selectedEmojisIds = ArrayList<Long>()
     private val helper = ReactionsEditHelper(currentAccount, chatId, allAvailableReactions)
@@ -110,7 +110,7 @@ class ReactionsEditActivity(
     private var reactionsCount = 0
     private var initialReactionsCount = 0
     private var selectedCustomReactions = 0
-    private var boostsStatus: TL_stories.TL_premium_boostsStatus? = null
+    private var boostsStatus: TLGen_premium_BoostsStatus? = null
     private var emojiKeyboardVisible = false
     private var paused = false
     private var actionButtonShown = true
@@ -301,7 +301,7 @@ class ReactionsEditActivity(
 
         switchLayout.addView(HeaderCell(context, resourceProvider).apply { setText(getString(R.string.MaximumReactionsHeader)) }, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT))
 
-        val hasReactionsLimit = if (info is TLRPC.TL_chatFull) (info.flags and 1048576) != 0 else (info.flags2 and 8192) != 0
+        val hasReactionsLimit = if (info is TLGen_ChatFull_chatFull) (info.flags and 1048576) != 0 else (info.flags2 and 8192) != 0
         reactionsCount = if (hasReactionsLimit) info.reactions_limit else messagesController.config.reactionsUniqMax.get()
         initialReactionsCount = reactionsCount
 
@@ -374,17 +374,17 @@ class ReactionsEditActivity(
 
     private fun fillInitialReactions() {
         when (val reactions = info.available_reactions) {
-            is TLRPC.TL_chatReactionsAll -> {
+            is TLGen_ChatReactions_chatReactionsAll -> {
                 initialType = SELECT_TYPE_ALL
                 appendDefaultReactions()
             }
 
-            is TLRPC.TL_chatReactionsSome -> {
+            is TLGen_ChatReactions_chatReactionsSome -> {
                 initialType = SELECT_TYPE_SOME
                 appendChatReactions(reactions.reactions)
             }
 
-            is TLRPC.TL_chatReactionsNone -> {
+            is TLGen_ChatReactions_chatReactionsNone -> {
                 initialType = SELECT_TYPE_NONE
                 val paidOnly = isChannel && info.paid_media_allowed && info.paid_reactions_available
                 if (!restoreReactionsBackup() && !paidOnly) appendDefaultReactions()
@@ -399,7 +399,7 @@ class ReactionsEditActivity(
         editText.append(SpannableStringBuilder().apply(block))
     }
 
-    private fun SpannableStringBuilder.appendReaction(reaction: TLRPC.TL_availableReaction) =
+    private fun SpannableStringBuilder.appendReaction(reaction: TLGen_AvailableReaction) =
         ReactionsUtils.addReactionToEditText(reaction, selectedEmojisMap, selectedEmojisIds, this, selectAnimatedEmojiDialog, editText.fontMetricsInt)
 
     private fun SpannableStringBuilder.appendCustomReaction(reaction: TLRPC.TL_reactionCustomEmoji) =
@@ -431,7 +431,7 @@ class ReactionsEditActivity(
             .take(maxReactionsCount)
             .forEach { reaction ->
                 when (reaction) {
-                    is TLRPC.TL_availableReaction -> appendReaction(reaction)
+                    is TLGen_AvailableReaction -> appendReaction(reaction)
                     is TLRPC.TL_reactionCustomEmoji -> appendCustomReaction(reaction)
                 }
             }

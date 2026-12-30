@@ -70,6 +70,7 @@ import org.telegram.messenger.voip.VideoCapturerDevice;
 import org.telegram.utils.proxy.ProxySettings;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.ForegroundDetector;
@@ -287,7 +288,7 @@ public class ApplicationLoader extends Application implements Provider {
             } else {
                 ConnectionsManager.getInstance(a);
             }
-            TLRPC.User user = UserConfig.getInstance(a).getCurrentUser();
+            TLGen_User user = UserConfig.getInstance(a).getCurrentUser();
             if (user != null) {
                 MessagesController.getInstance(a).putUser(user, true);
                 SendMessagesHelper.getInstance(a).checkUnsentMessages();
@@ -918,7 +919,7 @@ public class ApplicationLoader extends Application implements Provider {
         return true;
     }
 
-    public boolean showUpdateAppPopup(Activity activity, TLRPC.TL_help_appUpdate update, int account) {
+    public boolean showUpdateAppPopup(Activity activity, TLGen_help_AppUpdate_appUpdate update, int account) {
         try {
             (new UpdateAppAlertDialog(activity, update, account)).show();
         } catch (Exception e) {
@@ -935,11 +936,7 @@ public class ApplicationLoader extends Application implements Provider {
         return new UpdateLayout(activity, sideMenuContainer);
     }
 
-    public TLRPC.Update parseTLUpdate(int constructor) {
-        return null;
-    }
-
-    public void processUpdate(int currentAccount, TLRPC.Update update) {
+    public void processUpdate(int currentAccount, TLGen_Update update) {
 
     }
 

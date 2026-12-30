@@ -17,6 +17,7 @@ package com.exteragram.messenger.feed.ads;
 import org.telegram.messenger.MessageObject;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ChatActivity;
 
 import java.nio.charset.StandardCharsets;
@@ -35,7 +36,7 @@ public final class FeedAdFactory {
         message.id = nextId.getAndDecrement();
         message.date = ConnectionsManager.getInstance(currentAccount).getCurrentTime();
         message.message = ad.bodyText != null ? ad.bodyText.toString() : "";
-        message.peer_id = new TLRPC.TL_peerChannel();
+        message.peer_id = new TLGen_Peer_peerChannel();
         message.flags |= 256;
         if (ad.entities != null && !ad.entities.isEmpty()) {
             message.entities = ad.entities;

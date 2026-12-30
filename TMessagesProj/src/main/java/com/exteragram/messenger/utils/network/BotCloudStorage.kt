@@ -23,8 +23,7 @@ import org.telegram.messenger.FileLog
 import org.telegram.messenger.MessagesController
 import org.telegram.messenger.UserConfig
 import org.telegram.tgnet.ConnectionsManager
-import org.telegram.tgnet.TLRPC
-import org.telegram.tgnet.tl.TL_bots
+import org.telegram.tlgen.*
 
 class BotCloudStorage private constructor(private val account: Int) {
 
@@ -74,15 +73,15 @@ class BotCloudStorage private constructor(private val account: Int) {
         }
     }
 
-    private fun send(bot: TLRPC.User, method: String, params: JSONObject, callback: (String?) -> Unit) {
-        val req = TL_bots.invokeWebViewCustomMethod()
+    private fun send(bot: TLGen_User, method: String, params: JSONObject, callback: (String?) -> Unit) {
+        val req = TLMethod_bots_invokeWebViewCustomMethod()
         req.bot = MessagesController.getInstance(account).getInputUser(bot)
         req.custom_method = method
-        req.params = TLRPC.TL_dataJSON()
+        req.params = TLGen_DataJSON()
         req.params.data = params.toString()
         ConnectionsManager.getInstance(account).sendRequest(req) { response, error ->
             AndroidUtilities.runOnUIThread {
-                if (response is TLRPC.TL_dataJSON) {
+                if (response is TLGen_DataJSON) {
                     callback(response.data)
                 } else {
                     if (error != null) {

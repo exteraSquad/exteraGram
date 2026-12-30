@@ -31,6 +31,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.messenger.utils.tlutils.TLKeyboardHelper;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_keyboard;
+import org.telegram.ui.ActionBar.ServiceType;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.LinkManager;
@@ -43,6 +44,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 
 class ChatMessageBotButtons {
+
+    private static final int COMPACT_KEYBOARD_BOTTOM = 4;
 
     private final ChatMessageCell cell;
 
@@ -74,6 +77,11 @@ class ChatMessageBotButtons {
             separators = 0;
         }
         cell.substractBackgroundHeight = cell.keyboardHeight = dp(44 + 4) * rows + dp(1) + separatorHeight * separators;
+        if (cell.isCompactLayout()) {
+            // Plain: no bubble edge closes the keyboard, so it keeps the air a text message leaves below itself
+            cell.keyboardHeight += dp(COMPACT_KEYBOARD_BOTTOM);
+            cell.substractBackgroundHeight = cell.keyboardHeight;
+        }
         int botButtonsBackgroundWidth = cell.isWidePostsBackground() && !groupedMedia
                 ? cell.getWidePostsBubbleWidth()
                 : cell.backgroundWidth;
@@ -398,14 +406,11 @@ class ChatMessageBotButtons {
                 final int separatorsCount = Math.round((totalWidth - blockWidth) / dp(8.66f));
                 final float partWidth = (totalWidth - blockWidth) / separatorsCount;
 
-                cell.applyServiceShaderMatrix();
+                cell.setServicePosition();
                 final float br = dp(1);
                 for (int n = 0; n < separatorsCount + 1; n++) {
                     cell.rect.set(x1 + partWidth * n, y, x1 + partWidth * n + blockWidth, y + button.height);
-                    canvas.drawRoundRect(cell.rect, br, br, cell.getThemedPaint(Theme.key_paint_chatActionBackground));
-                    if (cell.hasGradientService()) {
-                        canvas.drawRoundRect(cell.rect, br, br, Theme.chat_actionBackgroundGradientDarkenPaint);
-                    }
+                    canvas.drawRoundRect(cell.rect, br, br, cell.getServicePaint(ServiceType.ACTION, 1f));
                 }
 
                 continue;
@@ -417,7 +422,7 @@ class ChatMessageBotButtons {
                 (button.x + button.width) * widthForButtons + addX,
                 y + button.height
             );
-            cell.applyServiceShaderMatrix();
+            cell.setServicePosition();
 
             final TL_keyboard.TL_inlineButtonTypeUrl buttonTypeUrl = TLKeyboardHelper.getType(button.button, TL_keyboard.TL_inlineButtonTypeUrl.class);
             boolean drawProgress = cell.drawButtonProgress(button.button);
@@ -429,7 +434,7 @@ class ChatMessageBotButtons {
                 }
             }
 
-            if (button.draw(canvas, cell.rect, drawProgress, cell.hasInvoicePreview && cell.hasInvoicePrice, cell.isCompactLayout(), cell.resourcesProvider)) {
+            if (button.draw(canvas, cell.rect, drawProgress, cell.hasInvoicePreview && cell.hasInvoicePrice, cell.isCompactLayout(), cell.resourcesProvider, cell.getServiceFill())) {
                 invalidate = true;
             }
         }

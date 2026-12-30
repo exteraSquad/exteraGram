@@ -26,6 +26,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -229,9 +230,9 @@ public final class FeedAdController {
         return code != null && locales.contains(code.toLowerCase(Locale.ROOT));
     }
 
-    private void fetchHistory(org.telegram.messenger.Utilities.Callback2<TLRPC.messages_Messages, TLRPC.TL_error> callback) {
+    private void fetchHistory(org.telegram.messenger.Utilities.Callback2<TLGen_messages_Messages, TLRPC.TL_error> callback) {
         AccountInstance account = AccountInstance.getInstance(currentAccount);
-        TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
+        TLMethod_messages_getHistory req = new TLMethod_messages_getHistory();
         req.offset_id = 0;
         req.limit = HISTORY_LIMIT;
 
@@ -242,10 +243,10 @@ public final class FeedAdController {
             }
             req.peer = peer;
             account.getConnectionsManager().sendRequest(req, (resp, error) -> AndroidUtilities.runOnUIThread(() -> {
-                if (error != null || !(resp instanceof TLRPC.messages_Messages)) {
+                if (error != null || !(resp instanceof TLGen_messages_Messages)) {
                     callback.run(null, error);
                 } else {
-                    callback.run((TLRPC.messages_Messages) resp, null);
+                    callback.run((TLGen_messages_Messages) resp, null);
                 }
             }));
         });

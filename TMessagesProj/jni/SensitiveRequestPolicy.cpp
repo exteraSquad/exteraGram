@@ -50,12 +50,13 @@ constexpr uint32_t tonConnectSubmitConnectResult = 0xc2c00779;
 constexpr uint32_t tonConnectSubmitResponse = 0xfac67d3c;
 
 constexpr uint32_t sendMessage = 0xfef48f62;
-constexpr uint32_t sendMedia = 0x0330e77f;
+constexpr uint32_t sendMedia = 0x57af76ca;
 constexpr uint32_t forwardMessages = 0x13704a7c;
 constexpr uint32_t sendMultiMedia = 0x1bf89d74;
 constexpr uint32_t sendInlineBotResult = 0xc0cf7646;
 constexpr uint32_t searchPosts = 0xf2c4f24d;
 constexpr uint32_t sendGroupCallMessage = 0xb1d11410;
+constexpr uint32_t assignUsername = 0x62c97de4;
 
 struct ProtectedRequest {
     uint32_t constructor;
@@ -121,6 +122,7 @@ constexpr FlaggedRequest flaggedRequests[] = {
         {sendInlineBotResult, 1u << 21, "messages.sendInlineBotResult"},
         {searchPosts, 1u << 2, "channels.searchPosts"},
         {sendGroupCallMessage, 1u << 0, "phone.sendGroupCallMessage"},
+        {assignUsername, 1u << 0, "fragment.assignUsername"},
 };
 
 constexpr uint32_t rejectedWrappers[] = {
@@ -648,6 +650,13 @@ std::vector<Detail> describe(const uint8_t *data, uint32_t length, uint32_t cons
         case toggleChannelUsername:
             addChannel(reader, details);
             break;
+        case assignUsername: {
+            uint32_t flags = reader.u32();
+            if ((flags & (1u << 0)) != 0) {
+                addPeer(reader, details, DetailKind::Recipient);
+            }
+            break;
+        }
         case updateConnectedBot: {
             uint32_t flags = reader.u32();
             if ((flags & (1u << 0)) != 0) {

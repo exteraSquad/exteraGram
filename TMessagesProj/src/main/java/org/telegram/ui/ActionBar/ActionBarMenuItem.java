@@ -74,6 +74,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.utils.GradientProtectionDrawable;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Adapters.FiltersView;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.BackupImageView;
@@ -2753,8 +2754,8 @@ public class ActionBarMenuItem extends FrameLayout {
             Theme.setCombinedDrawableColor(thumbDrawable, getThemedColor(Theme.key_featuredStickers_addButton), false);
             Theme.setCombinedDrawableColor(thumbDrawable, getThemedColor(Theme.key_featuredStickers_buttonText), true);
             if (data.filterType == FiltersView.FILTER_TYPE_CHAT) {
-                if (data.chat instanceof TLRPC.User) {
-                    TLRPC.User user = (TLRPC.User) data.chat;
+                if (data.chat instanceof TLGen_User) {
+                    TLGen_User user = (TLGen_User) data.chat;
                     if (UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser().id == user.id) {
                         CombinedDrawable combinedDrawable = Theme.createCircleDrawableWithIcon(AndroidUtilities.dp(32), R.drawable.chats_saved);
                         combinedDrawable.setIconSize(AndroidUtilities.dp(16), AndroidUtilities.dp(16));
@@ -2765,8 +2766,8 @@ public class ActionBarMenuItem extends FrameLayout {
                         avatarImageView.getImageReceiver().setRoundRadius(ExteraConfig.getAvatarCorners(32));
                         avatarImageView.getImageReceiver().setForUserOrChat(user, thumbDrawable);
                     }
-                } else if (data.chat instanceof TLRPC.Chat) {
-                    TLRPC.Chat chat = (TLRPC.Chat) data.chat;
+                } else if (data.chat instanceof TLGen_Chat) {
+                    TLGen_Chat chat = (TLGen_Chat) data.chat;
                     isCommunity = ChatObject.isCommunity(chat);
                     avatarImageView.getImageReceiver().setRoundRadius(mBackgroundRadius = ExteraConfig.getAvatarCorners(
                             32, false, isCommunity ? AvatarCornerType.COMMUNITY : AvatarCornerType.DEFAULT));

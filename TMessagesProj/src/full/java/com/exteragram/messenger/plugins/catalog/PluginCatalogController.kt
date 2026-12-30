@@ -37,9 +37,10 @@ import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.UserConfig
 import org.telegram.tgnet.ConnectionsManager
 import org.telegram.tgnet.SerializedData
+import org.telegram.tgnet.TLMethod
 import org.telegram.tgnet.TLObject
 import org.telegram.tgnet.TLRPC
-import org.telegram.tgnet.tl.TL_chatlists
+import org.telegram.tlgen.*
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -52,7 +53,7 @@ class PluginCatalogController private constructor(private val account: Int) :
 
     private class MetadataJob(val repositoryId: Long, val entry: CatalogEntryEntity, val maxSize: Long)
 
-    private class HistorySync(val repositoryId: Long, val peer: TLRPC.InputPeer, val richFrom: Int) {
+    private class HistorySync(val repositoryId: Long, val peer: TLGen_InputPeer, val richFrom: Int) {
         val entries = ArrayList<CatalogEntryEntity>()
         var richTop = richFrom
     }
@@ -151,21 +152,21 @@ class PluginCatalogController private constructor(private val account: Int) :
         resolvingFolder = true
         postUpdate(ALL_REPOSITORIES)
 
-        val req = TL_chatlists.TL_chatlists_checkChatlistInvite()
+        val req = TLMethod_chatlists_checkChatlistInvite()
         req.slug = TRUSTED_FOLDER_SLUG
         ConnectionsManager.getInstance(account).sendRequest(req) { response, error ->
             AndroidUtilities.runOnUIThread {
-                val peers: List<TLRPC.Peer>
-                val chats: ArrayList<TLRPC.Chat>
-                val users: ArrayList<TLRPC.User>
+                val peers: List<TLGen_Peer>
+                val chats: ArrayList<TLGen_Chat>
+                val users: ArrayList<TLGen_User>
                 when (response) {
-                    is TL_chatlists.TL_chatlists_chatlistInvite -> {
+                    is TLGen_chatlists_ChatlistInvite_chatlistInvite -> {
                         peers = response.peers
                         chats = response.chats
                         users = response.users
                     }
 
-                    is TL_chatlists.TL_chatlists_chatlistInviteAlready -> {
+                    is TLGen_chatlists_ChatlistInvite_chatlistInviteAlready -> {
                         peers = response.already_peers + response.missing_peers
                         chats = response.chats
                         users = response.users
@@ -217,7 +218,7 @@ class PluginCatalogController private constructor(private val account: Int) :
         }
     }
 
-    fun addRepository(chat: TLRPC.Chat, callback: ((Boolean) -> Unit)? = null) {
+    fun addRepository(chat: TLGen_Chat, callback: ((Boolean) -> Unit)? = null) {
         if (!ChatObject.isChannel(chat)) {
             callback?.invoke(false)
             return
@@ -475,8 +476,8 @@ class PluginCatalogController private constructor(private val account: Int) :
 
     private fun resolveInputPeer(
         repository: PluginRepositoryEntity,
-        cachedChat: TLRPC.Chat?,
-        callback: (TLRPC.InputPeer?) -> Unit,
+        cachedChat: TLGen_Chat?,
+        callback: (TLGen_InputPeer?) -> Unit,
     ) {
         val chat = messagesController.getChat(repository.repositoryId) ?: cachedChat?.also {
             messagesController.putChat(it, true)
@@ -497,10 +498,10 @@ class PluginCatalogController private constructor(private val account: Int) :
     }
 
     private fun loadDocumentsPage(sync: HistorySync, offsetId: Int, page: Int) {
-        val req = TLRPC.TL_messages_search()
+        val req = TLMethod_messages_search()
         req.peer = sync.peer
         req.q = ""
-        req.filter = TLRPC.TL_inputMessagesFilterDocument()
+        req.filter = TLGen_MessagesFilter_inputMessagesFilterDocument()
         req.offset_id = offsetId
         req.limit = PAGE_SIZE
         requestMessages(sync, req, { true }) { messages ->
@@ -514,7 +515,7 @@ class PluginCatalogController private constructor(private val account: Int) :
     }
 
     private fun loadRichPage(sync: HistorySync, offsetId: Int, page: Int) {
-        val req = TLRPC.TL_messages_getHistory()
+        val req = TLMethod_messages_getHistory()
         req.peer = sync.peer
         req.offset_id = offsetId
         req.min_id = sync.richFrom
@@ -543,20 +544,20 @@ class PluginCatalogController private constructor(private val account: Int) :
             finishSync(sync.repositoryId, sync.entries.distinctBy { it.entryId }, richTop = sync.richTop)
             return
         }
-        val req = TLRPC.TL_channels_getMessages()
+        val req = TLMethod_channels_getMessages()
         req.channel = MessagesController.getInputChannel(sync.peer)
-        req.id.addAll(ids.take(PAGE_SIZE))
+        req.id.addAll(ids.take(PAGE_SIZE).map(MessagesController::getInputMessage))
         requestMessages(sync, req, { true }) { loadMessages(sync, ids.drop(PAGE_SIZE)) }
     }
 
     private fun requestMessages(
         sync: HistorySync,
-        req: TLObject,
+        req: TLMethod<*>,
         filter: (TLRPC.Message) -> Boolean,
         next: (List<TLRPC.Message>) -> Unit,
     ) {
         ConnectionsManager.getInstance(account).sendRequest(req) { response, error ->
-            if (response !is TLRPC.messages_Messages) {
+            if (response !is TLGen_messages_Messages) {
                 FileLog.e("PluginCatalog: history request failed for ${sync.repositoryId}: ${error?.text}")
                 AndroidUtilities.runOnUIThread { finishSync(sync.repositoryId, null) }
                 return@sendRequest
@@ -796,7 +797,7 @@ class PluginCatalogController private constructor(private val account: Int) :
     private fun sendViews() {
         viewsScheduled = false
         for ((repositoryId, ids) in pendingViews) {
-            val req = TLRPC.TL_messages_getMessagesViews().apply {
+            val req = TLMethod_messages_getMessagesViews().apply {
                 peer = messagesController.getInputPeer(-repositoryId)
                 id = ids
                 increment = true

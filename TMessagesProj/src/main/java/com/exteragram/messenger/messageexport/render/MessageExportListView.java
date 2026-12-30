@@ -51,6 +51,7 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ChatActionCell;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.Cells.ChatMessageUnsupportedCell;
+import org.telegram.ui.Cells.Messages.ChatItemType;
 import org.telegram.ui.Cells.TextSelectionHelper;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.AnimatedEmojiSpan;
@@ -76,10 +77,6 @@ public final class MessageExportListView extends RecyclerListView {
 
         boolean onTouchEvent(MotionEvent e);
     }
-
-    private static final int VIEW_TYPE_MESSAGE = 0;
-    private static final int VIEW_TYPE_ACTION = 1;
-    private static final int VIEW_TYPE_UNSUPPORTED = 2;
 
     private static final class Item {
         final MessageObject message;
@@ -128,6 +125,9 @@ public final class MessageExportListView extends RecyclerListView {
     private long pressedAvatarPeer;
     private float avatarDownX;
     private float avatarDownY;
+    private View pressedActionCell;
+    private float actionDownX;
+    private float actionDownY;
 
     private static final class AvatarHit {
         final RectF rect = new RectF();
@@ -270,6 +270,7 @@ public final class MessageExportListView extends RecyclerListView {
         }
         touchLocked = locked;
         if (locked) {
+            pressedActionCell = null;
             stopScroll();
             long now = SystemClock.uptimeMillis();
             MotionEvent cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0, 0, 0);
@@ -283,7 +284,7 @@ public final class MessageExportListView extends RecyclerListView {
         if (touchLocked) {
             return true;
         }
-        if (interactive && checkAvatarTap(ev)) {
+        if (interactive && (checkAvatarTap(ev) || checkActionTap(ev))) {
             MotionEvent cancel = MotionEvent.obtain(ev);
             cancel.setAction(MotionEvent.ACTION_CANCEL);
             super.dispatchTouchEvent(cancel);
@@ -291,6 +292,45 @@ public final class MessageExportListView extends RecyclerListView {
             return true;
         }
         return super.dispatchTouchEvent(ev);
+    }
+
+    private boolean checkActionTap(MotionEvent e) {
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                pressedActionCell = null;
+                if (getScrollState() == SCROLL_STATE_IDLE && (itemAnimator == null || !itemAnimator.isRunning())) {
+                    View child = findChildViewUnder(e.getX(), e.getY());
+                    if (child instanceof ChatActionCell) {
+                        pressedActionCell = child;
+                        actionDownX = e.getX();
+                        actionDownY = e.getY();
+                    }
+                }
+                return false;
+            case MotionEvent.ACTION_MOVE:
+                if (pressedActionCell != null && Math.hypot(e.getX() - actionDownX, e.getY() - actionDownY) > AndroidUtilities.touchSlop) {
+                    pressedActionCell = null;
+                }
+                return false;
+            case MotionEvent.ACTION_UP:
+                View cell = pressedActionCell;
+                pressedActionCell = null;
+                if (cell != null && findChildViewUnder(e.getX(), e.getY()) == cell) {
+                    int position = getChildAdapterPosition(cell);
+                    Item item = itemAt(position);
+                    if (item != null && item.block.type == MessageExportDocument.BLOCK_DATE && dateClickListener != null) {
+                        dateClickListener.run(cell, item.message);
+                        return true;
+                    } else if (item != null && item.block.type == MessageExportDocument.BLOCK_ACTION && actionClickListener != null) {
+                        actionClickListener.run(cell, item.message);
+                        return true;
+                    }
+                }
+                return false;
+            default:
+                pressedActionCell = null;
+                return false;
+        }
     }
 
     private boolean checkAvatarTap(MotionEvent e) {
@@ -742,6 +782,9 @@ public final class MessageExportListView extends RecyclerListView {
     }
 
     private void prepareImage(ImageReceiver receiver) {
+        if (receiver == null) {
+            return;
+        }
         receiver.setLayerNum(Integer.MAX_VALUE);
         if (!interactive) {
             receiver.setUniqKeyPrefix("export_");
@@ -1259,26 +1302,21 @@ public final class MessageExportListView extends RecyclerListView {
         public int getItemViewType(int position) {
             Item item = itemAt(position);
             if (item == null || item.block.type == MessageExportDocument.BLOCK_MESSAGES) {
-                return VIEW_TYPE_MESSAGE;
+                return ChatItemType.MESSAGE.viewType();
             }
-            return item.message.isUnsupported() ? VIEW_TYPE_UNSUPPORTED : VIEW_TYPE_ACTION;
+            return item.message.isUnsupported() ? ChatItemType.UNSUPPORTED.viewType() : ChatItemType.actionCard(item.message).viewType();
         }
 
         @NonNull
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            if (viewType == VIEW_TYPE_ACTION) {
-                ChatActionCell actionCell = new ChatActionCell(parent.getContext(), false, provider) {
-                    @SuppressLint("ClickableViewAccessibility")
-                    @Override
-                    public boolean onTouchEvent(MotionEvent event) {
-                        return false;
-                    }
-                };
+            ChatItemType itemType = ChatItemType.of(viewType);
+            if (itemType.isAction()) {
+                ChatActionCell actionCell = ChatActionCell.create(parent.getContext(), itemType, false, provider);
                 prepareImage(actionCell.getPhotoImage());
                 return new Holder(actionCell);
             }
-            if (viewType == VIEW_TYPE_UNSUPPORTED) {
+            if (itemType == ChatItemType.UNSUPPORTED) {
                 return new Holder(new ChatMessageUnsupportedCell(parent.getContext(), provider) {
                     @SuppressLint("ClickableViewAccessibility")
                     @Override

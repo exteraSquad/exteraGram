@@ -32,7 +32,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.TranslateController;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.CubicBezierInterpolator;
@@ -56,7 +56,7 @@ public final class MessageMenuTranslation {
             return;
         }
         final int currentAccount = chat.getCurrentAccount();
-        final TLRPC.Chat currentChat = chat.getCurrentChat();
+        final TLGen_Chat currentChat = chat.getCurrentChat();
         final boolean translateEnabled = chat.getMessagesController().getTranslateController().isContextTranslateEnabled();
         final String toLang = TranslateAlert2.getToLanguage();
         final int[] messageIdToTranslate = new int[] { message.getId() };
@@ -71,9 +71,9 @@ public final class MessageMenuTranslation {
                 || owner != null && owner.fwd_from != null;
         final boolean translateTextOnly = menuTarget.isPoll() || menuTarget.isVoiceTranscriptionOpen()
                 || menuTarget.isSponsored() || menuTarget.scheduled || chat.getChatMode() == ChatActivity.MODE_QUICK_REPLIES;
-        final TLRPC.InputPeer inputPeer = translateTextOnly ? null : FeedMessageUtils.getInputPeerForMessageRequest(
+        final TLGen_InputPeer inputPeer = translateTextOnly ? null : FeedMessageUtils.getInputPeerForMessageRequest(
                 chat.getMessagesController(), chat.getDialogId(), chat.isFeedSearch(), message);
-        final TL_iv.RichMessage article = owner != null && menuTarget.type == MessageObject.TYPE_ARTICLE ? owner.rich_message : null;
+        final TLGen_RichMessage article = owner != null && menuTarget.type == MessageObject.TYPE_ARTICLE ? owner.rich_message : null;
         final TLRPC.Message languageOwner = resolveLanguageOwner(owner, groupedMessages, messageIdToTranslate[0]);
         final String originalLanguage = languageOwner == null ? null : languageOwner.originalLanguage;
         final boolean fallback = article == null && originalLanguage == null && !LanguageDetector.hasSupport();

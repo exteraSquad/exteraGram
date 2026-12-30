@@ -57,7 +57,6 @@ public final class RoundVideoUiHelper {
     }
 
     public static void applySessionSettings(@NonNull RoundVideoSession.Builder builder, boolean requestedFrontface) {
-        preloadCameraThumbs();
         VideoMessagesCamera camera = ExteraConfig.getVideoMessagesCamera();
         boolean frontface = camera == VideoMessagesCamera.ASK ? requestedFrontface : camera == VideoMessagesCamera.FRONT;
         builder.setInitialFacing(frontface ? RoundVideoSession.CameraFacing.FRONT : RoundVideoSession.CameraFacing.BACK)

@@ -47,6 +47,7 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ChatActionCell;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.Cells.ChatMessageTransitionParams;
+import org.telegram.ui.Cells.Messages.ChatItemType;
 import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.RecyclerListView;
@@ -60,8 +61,6 @@ import java.util.IdentityHashMap;
 @SuppressLint("ViewConstructor")
 public final class MessageStageView extends RecyclerListView {
 
-    private static final int VIEW_TYPE_MESSAGE = 0;
-    private static final int VIEW_TYPE_ACTION = 1;
     private static final int UNBOUNDED_MEASURE_HEIGHT = 1 << 20;
 
     private static final class VisiblePartState {
@@ -116,19 +115,6 @@ public final class MessageStageView extends RecyclerListView {
         public long getTopicId() {
             final ChatActionCell.ChatActionCellDelegate d = getWrapped();
             return d != null ? d.getTopicId() : 0;
-        }
-    }
-
-    @SuppressLint("ViewConstructor")
-    private static final class PreviewChatActionCell extends ChatActionCell {
-        PreviewChatActionCell(Context context, boolean canDrawInParent, Theme.ResourcesProvider resourcesProvider) {
-            super(context, canDrawInParent, resourcesProvider);
-        }
-
-        @SuppressLint("ClickableViewAccessibility")
-        @Override
-        public boolean onTouchEvent(MotionEvent event) {
-            return false;
         }
     }
 
@@ -1380,14 +1366,19 @@ public final class MessageStageView extends RecyclerListView {
 
         @Override
         public int getItemViewType(int position) {
-            return request.sourceView instanceof ChatActionCell ? VIEW_TYPE_ACTION : VIEW_TYPE_MESSAGE;
+            if (request.sourceView instanceof ChatActionCell) {
+                final MessageObject msg = itemAt(position);
+                return (msg != null ? ChatItemType.actionCard(msg) : ((ChatActionCell) request.sourceView).getItemType()).viewType();
+            }
+            return ChatItemType.MESSAGE.viewType();
         }
 
         @NonNull
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            if (viewType == VIEW_TYPE_ACTION) {
-                final ChatActionCell actionCell = new PreviewChatActionCell(getContext(), true, request.resourcesProvider);
+            final ChatItemType itemType = ChatItemType.of(viewType);
+            if (itemType.isAction()) {
+                final ChatActionCell actionCell = ChatActionCell.create(getContext(), itemType, true, request.resourcesProvider);
                 actionCell.setInvalidateColors(true);
                 final ChatActionCell.ChatActionCellDelegate srcDelegate = request.sourceView instanceof ChatActionCell
                         ? ((ChatActionCell) request.sourceView).getDelegate()
@@ -1419,8 +1410,6 @@ public final class MessageStageView extends RecyclerListView {
             if (holder.itemView instanceof ChatActionCell target && request.sourceView instanceof ChatActionCell src) {
                 target.isAllChats = src.isAllChats;
                 target.isSideMenued = src.isSideMenued;
-                target.isSideMenuEnabled = src.isSideMenuEnabled;
-                target.sideMenuAlpha = src.sideMenuAlpha;
                 target.sideMenuWidth = src.sideMenuWidth;
                 target.isForum = src.isForum;
                 target.isMonoForum = src.isMonoForum;

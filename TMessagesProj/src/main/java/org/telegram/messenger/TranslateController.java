@@ -38,8 +38,8 @@ import org.telegram.tgnet.OutputSerializedData;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.Vector;
-import org.telegram.tgnet.tl.TL_iv;
 import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Components.Bulletin;
 import org.telegram.ui.Components.BulletinFactory;
@@ -117,7 +117,15 @@ public class TranslateController extends BaseController {
     }
 
     public boolean isFeatureAvailable(long dialogId) {
-        return isChatTranslateEnabled() && TranslationProviders.isChatTranslationUnlocked(currentAccount, dialogId);
+        if (!isChatTranslateEnabled()) {
+            return false;
+        }
+        return hasDialogAccess(dialogId);
+    }
+
+    public boolean hasDialogAccess(long dialogId) {
+        if (TranslationProviders.isChatTranslationUnlocked(currentAccount, dialogId)) return true;
+        return newsDialogs.contains(dialogId) && getMessagesController().newsNeighborsTranslationAllowed();
     }
 
     private Boolean chatTranslateEnabled;
@@ -224,11 +232,11 @@ public class TranslateController extends BaseController {
         if (FeedTranslationHelper.isFeedDialog(dialogId)) {
             return false;
         }
-        TLRPC.ChatFull chatFull = getMessagesController().getChatFull(-dialogId);
+        TLGen_ChatFull chatFull = getMessagesController().getChatFull(-dialogId);
         if (chatFull != null) {
             return chatFull.translations_disabled;
         }
-        TLRPC.UserFull userFull = getMessagesController().getUserFull(dialogId);
+        TLGen_UserFull userFull = getMessagesController().getUserFull(dialogId);
         if (userFull != null) {
             return userFull.translations_disabled;
         }
@@ -242,7 +250,7 @@ public class TranslateController extends BaseController {
         if (!isDialogTranslatable(dialogId)) {
             return false;
         }
-        final TLRPC.Chat chat = getMessagesController().getChat(-dialogId);
+        final TLGen_Chat chat = getMessagesController().getChat(-dialogId);
         return chat != null && chat.autotranslation;
     }
 
@@ -286,10 +294,16 @@ public class TranslateController extends BaseController {
         }
     };
 
+    /** Channels opened from News translated, this session: translated without Premium too, their requests marked as News's. Any thread. */
+    private final Set<Long> newsDialogs = java.util.Collections.synchronizedSet(new HashSet<>());
+    /** the ref of messages.translateText and translateRichMessage for these channels, for statistics only */
+    private static final String NEWS_REF = "news";
+
     /**
      * A post News shows translated (from → to) is opened, or previewed, in its chat: its translation is kept for the
      * chat's copies of the message, and a channel with no translation choice of its own (never turned on or off, never
-     * hidden) is translated, as long as Translate Entire Chats is on (Premium) and the language isn't on Do Not Translate.
+     * hidden) is translated, as long as Translate Entire Chats is on and the language isn't on Do Not Translate. Premium's, or
+     * feed_translations_neighbors_nopremium's (then for this session: hasDialogAccess).
      */
     public void openedNewsTranslation(MessageObject post, String from, String to) {
         android.util.Log.d("NEWSTR", "opened " + (post == null ? null : post.getDialogId() + "_" + post.getId()) + " " + from + ">" + to + " text=" + (post != null && post.messageOwner.translatedText != null) + " tlang=" + (post == null ? null : post.messageOwner.translatedToLanguage) + " edit=" + (post == null ? 0 : post.messageOwner.edit_date));
@@ -306,8 +320,16 @@ public class TranslateController extends BaseController {
             newsTranslations.put(dialogId + "_" + m.id, t);
         }
         android.util.Log.d("NEWSTR", "premium=" + getUserConfig().isPremium() + " chatTr=" + isChatTranslateEnabled() + " avail=" + isFeatureAvailable(dialogId) + " hasSetting=" + translatingDialogs.indexOfKey(dialogId) + " hidden=" + isTranslateDialogHidden(dialogId) + " restricted=" + isLanguageRestricted(from) + " chatTo=" + getDialogTranslateTo(dialogId));
-        if (!TranslationProviders.isChatTranslationUnlocked(currentAccount) || !isChatTranslateEnabled() || !isFeatureAvailable(dialogId)) return;
-        if (translatingDialogs.indexOfKey(dialogId) >= 0 || isTranslateDialogHidden(dialogId) || isLanguageRestricted(from)) return;
+        if ((!TranslationProviders.isChatTranslationUnlocked(currentAccount) && !getMessagesController().newsNeighborsTranslationAllowed()) || !isChatTranslateEnabled()) return;
+        if (isTranslateDialogHidden(dialogId) || isLanguageRestricted(from)) return;
+        final boolean wasTranslating = isTranslatingDialog(dialogId);
+        newsDialogs.add(dialogId);
+        if (translatingDialogs.indexOfKey(dialogId) >= 0) {
+            if (!wasTranslating && isTranslatingDialog(dialogId)) {
+                NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.dialogTranslate, dialogId, true);
+            }
+            return;
+        }
         synchronized (this) {
             translatableDialogs.add(dialogId);
             detectedDialogLanguage.put(dialogId, from);
@@ -427,11 +449,11 @@ public class TranslateController extends BaseController {
         final boolean wasHidden = hideTranslateDialogs.contains(dialogId);
 
         boolean hidden = false;
-        TLRPC.ChatFull chatFull = getMessagesController().getChatFull(-dialogId);
+        TLGen_ChatFull chatFull = getMessagesController().getChatFull(-dialogId);
         if (chatFull != null) {
             hidden = chatFull.translations_disabled;
         } else {
-            TLRPC.UserFull userFull = getMessagesController().getUserFull(dialogId);
+            TLGen_UserFull userFull = getMessagesController().getUserFull(dialogId);
             if (userFull != null) {
                 hidden = userFull.translations_disabled;
             }
@@ -458,17 +480,17 @@ public class TranslateController extends BaseController {
 
     public void setHideTranslateDialog(long dialogId, boolean hide, boolean doNotNotify) {
         if (!FeedTranslationHelper.isFeedDialog(dialogId)) {
-            TLRPC.TL_messages_togglePeerTranslations req = new TLRPC.TL_messages_togglePeerTranslations();
+            TLMethod_messages_togglePeerTranslations req = new TLMethod_messages_togglePeerTranslations();
             req.peer = getMessagesController().getInputPeer(dialogId);
             req.disabled = hide;
             getConnectionsManager().sendRequest(req, null);
 
-            TLRPC.ChatFull chatFull = getMessagesController().getChatFull(-dialogId);
+            TLGen_ChatFull chatFull = getMessagesController().getChatFull(-dialogId);
             if (chatFull != null) {
                 chatFull.translations_disabled = hide;
                 getMessagesStorage().updateChatInfo(chatFull, true);
             }
-            TLRPC.UserFull userFull = getMessagesController().getUserFull(dialogId);
+            TLGen_UserFull userFull = getMessagesController().getUserFull(dialogId);
             if (userFull != null) {
                 userFull.translations_disabled = hide;
                 getMessagesStorage().updateUserInfo(userFull, true);
@@ -1036,6 +1058,7 @@ public class TranslateController extends BaseController {
         detectedDialogLanguage.clear();
         keptReplyMessageObjects.clear();
         hideTranslateDialogs.clear();
+        newsDialogs.clear();
         loadingTranslations.clear();
         loadingTranscriptionTranslations.clear();
         pendingFeedOnScreenChecks.clear();
@@ -1258,11 +1281,10 @@ public class TranslateController extends BaseController {
             return;
         }
 
-        final TLRPC.TL_messages_summarizeText req = new TLRPC.TL_messages_summarizeText();
+        final TLMethod_messages_summarizeText req = new TLMethod_messages_summarizeText();
         req.peer = MessagesController.getInstance(currentAccount).getInputPeer(message.getDialogId());
         req.id = message.getFeedRealId();
         if (language != null) {
-            req.flags |= TLObject.FLAG_0;
             req.to_lang = normalizeLanguage(language);
         }
         getConnectionsManager().sendRequestOnUIThread(req, (res, err) -> {
@@ -1497,7 +1519,7 @@ public class TranslateController extends BaseController {
                     return;
                 }*/
 
-                final TLRPC.TL_messages_translateText req = new TLRPC.TL_messages_translateText();
+                final TLMethod_messages_translateText req = new TLMethod_messages_translateText();
                 if (isTranscription) {
                     req.flags |= 2;
                     req.text.addAll(pendingTranslation1.messageTexts);
@@ -1506,6 +1528,7 @@ public class TranslateController extends BaseController {
                     req.peer = getMessagesController().getInputPeer(dialogId);
                     req.id = new ArrayList<>(pendingTranslation1.realMessageIds);
                 }
+                if (newsDialogs.contains(dialogId)) req.ref = NEWS_REF;
                 req.to_lang = normalizeLanguage(pendingTranslation1.language);
 
                 final int reqId = getConnectionsManager().sendRequestOnUIThread(req, (res, err) -> {
@@ -1523,8 +1546,8 @@ public class TranslateController extends BaseController {
                         releaseLoadingTranslations(dialogId, ids, loadingTranslations);
                         return;
                     }
-                    if (res instanceof TLRPC.TL_messages_translateResult) {
-                        ArrayList<TLRPC.TL_textWithEntities> translated = ((TLRPC.TL_messages_translateResult) res).result;
+                    if (res instanceof TLGen_messages_TranslatedText) {
+                        ArrayList<TLRPC.TL_textWithEntities> translated = ((TLGen_messages_TranslatedText) res).result;
                         final int count = Math.min(callbacks.size(), translated.size());
                         for (int i = 0; i < count; ++i) {
                             callbacks.get(i).run(isTranscription, ids.get(i), TranslateAlert2.preprocess(texts.get(i), translated.get(i)), toLanguage);
@@ -1757,11 +1780,6 @@ public class TranslateController extends BaseController {
 
                 final ArrayList<TLRPC.TL_textWithEntities> pollSources = collectPollSources(pendingTranslation1);
 
-                if (pendingTranslation1.provider != ExteraConfig.getTranslationProvider()) {
-                    releaseLoadingTranslations(dialogId, pendingTranslation1.messageIds, loadingTranslations);
-                    return;
-                }
-
                 if (TranslatorUtils.isAlternativeProvider()) {
                     ChatTranslationBridge.translateTexts(pendingTranslation1.stateDialogId, pollSources, normalizeLanguage(pendingTranslation1.language), translated -> {
                         if (translated != null) {
@@ -1776,9 +1794,10 @@ public class TranslateController extends BaseController {
                     return;
                 }
 
-                final TLRPC.TL_messages_translateText req = new TLRPC.TL_messages_translateText();
+                final TLMethod_messages_translateText req = new TLMethod_messages_translateText();
                 req.flags |= 2;
                 req.text = pollSources;
+                if (newsDialogs.contains(dialogId)) req.ref = NEWS_REF;
                 req.to_lang = normalizeLanguage(pendingTranslation1.language);
 
                 final int reqId = getConnectionsManager().sendRequestOnUIThread(req, (res, err) -> {
@@ -1792,8 +1811,8 @@ public class TranslateController extends BaseController {
                         releaseLoadingTranslations(dialogId, ids, loadingTranslations);
                         return;
                     }
-                    if (res instanceof TLRPC.TL_messages_translateResult) {
-                        applyPollTranslations(pendingTranslation1, ((TLRPC.TL_messages_translateResult) res).result);
+                    if (res instanceof TLGen_messages_TranslatedText) {
+                        applyPollTranslations(pendingTranslation1, ((TLGen_messages_TranslatedText) res).result);
                     } else if (err != null && "TO_LANG_INVALID".equals(err.text)) {
                         toggleTranslatingDialog(pendingTranslation1.stateDialogId, false);
                         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, getString(R.string.TranslationFailedAlert2));
@@ -1889,13 +1908,13 @@ public class TranslateController extends BaseController {
 
     private static class PendingRichTranslation extends BasePendingTranslation {
         ArrayList<Integer> realMessageIds = new ArrayList<>();
-        ArrayList<Utilities.Callback3<Integer, TL_iv.RichMessage, String>> callbacks = new ArrayList<>();
+        ArrayList<Utilities.Callback3<Integer, TLGen_RichMessage, String>> callbacks = new ArrayList<>();
     }
 
     private void pushRichMessageToTranslate(
         MessageObject message,
         String language,
-        Utilities.Callback3<Integer, TL_iv.RichMessage, String> callback,
+        Utilities.Callback3<Integer, TLGen_RichMessage, String> callback,
         long stateDialogId
     ) {
         if (message == null || message.messageOwner == null || message.getId() < 0 || callback == null) {
@@ -1968,15 +1987,16 @@ public class TranslateController extends BaseController {
                     return;
                 }
 
-                final TLRPC.TL_messages_translateRichMessage req = new TLRPC.TL_messages_translateRichMessage();
+                final TLMethod_messages_translateRichMessage req = new TLMethod_messages_translateRichMessage();
                 req.flags |= TLObject.FLAG_0;
                 req.peer = getMessagesController().getInputPeer(dialogId);
                 req.id = new ArrayList<>(pendingTranslation1.realMessageIds);
+                if (newsDialogs.contains(dialogId)) req.ref = NEWS_REF;
                 req.to_lang = normalizeLanguage(pendingTranslation1.language);
 
                 final int reqId = getConnectionsManager().sendRequestOnUIThread(req, (res, err) -> {
                     final ArrayList<Integer> ids;
-                    final ArrayList<Utilities.Callback3<Integer, TL_iv.RichMessage, String>> callbacks;
+                    final ArrayList<Utilities.Callback3<Integer, TLGen_RichMessage, String>> callbacks;
                     synchronized (TranslateController.this) {
                         ids = pendingTranslation1.messageIds;
                         callbacks = pendingTranslation1.callbacks;
@@ -1985,8 +2005,8 @@ public class TranslateController extends BaseController {
                         releaseLoadingTranslations(dialogId, ids, loadingTranslations);
                         return;
                     }
-                    if (res instanceof TLRPC.TL_messages_translatedRichMessage) {
-                        final ArrayList<TL_iv.RichMessage> translated = ((TLRPC.TL_messages_translatedRichMessage) res).result;
+                    if (res instanceof TLGen_messages_TranslatedRichMessage) {
+                        final ArrayList<TLGen_RichMessage> translated = ((TLGen_messages_TranslatedRichMessage) res).result;
                         final int count = Math.min(callbacks.size(), translated.size());
                         for (int i = 0; i < count; ++i) {
                             callbacks.get(i).run(ids.get(i), translated.get(i), pendingTranslation1.language);
@@ -2356,7 +2376,7 @@ public class TranslateController extends BaseController {
 
         translatingStories.add(key);
 
-        final TLRPC.TL_messages_translateText req = new TLRPC.TL_messages_translateText();
+        final TLMethod_messages_translateText req = new TLMethod_messages_translateText();
         req.flags |= 2;
         final TLRPC.TL_textWithEntities text = new TLRPC.TL_textWithEntities();
         text.text = storyItem.caption;
@@ -2364,8 +2384,8 @@ public class TranslateController extends BaseController {
         req.text.add(text);
         req.to_lang = normalizeLanguage(toLang);
         getConnectionsManager().sendRequest(req, (res, err) -> {
-            if (res instanceof TLRPC.TL_messages_translateResult) {
-                ArrayList<TLRPC.TL_textWithEntities> result = ((TLRPC.TL_messages_translateResult) res).result;
+            if (res instanceof TLGen_messages_TranslatedText) {
+                ArrayList<TLRPC.TL_textWithEntities> result = ((TLGen_messages_TranslatedText) res).result;
                 if (result.size() <= 0) {
                     AndroidUtilities.runOnUIThread(() -> {
                         storyItem.translatedLng = toLang;
@@ -2490,7 +2510,7 @@ public class TranslateController extends BaseController {
 
         translatingPhotos.add(key);
 
-        final TLRPC.TL_messages_translateText req = new TLRPC.TL_messages_translateText();
+        final TLMethod_messages_translateText req = new TLMethod_messages_translateText();
         req.flags |= 2;
         final TLRPC.TL_textWithEntities text = new TLRPC.TL_textWithEntities();
         text.text = messageObject.messageOwner.message;
@@ -2502,8 +2522,8 @@ public class TranslateController extends BaseController {
         req.to_lang = normalizeLanguage(toLang);
         final long start = System.currentTimeMillis();
         getConnectionsManager().sendRequest(req, (res, err) -> {
-            if (res instanceof TLRPC.TL_messages_translateResult) {
-                ArrayList<TLRPC.TL_textWithEntities> result = ((TLRPC.TL_messages_translateResult) res).result;
+            if (res instanceof TLGen_messages_TranslatedText) {
+                ArrayList<TLRPC.TL_textWithEntities> result = ((TLGen_messages_TranslatedText) res).result;
                 if (result.size() <= 0) {
                     AndroidUtilities.runOnUIThread(() -> {
                         messageObject.messageOwner.translatedToLanguage = TranslatorUtils.normalizeLanguageCode(toLang);
@@ -2637,7 +2657,7 @@ public class TranslateController extends BaseController {
         }
 
         public static PollText fromPoll(TLRPC.TL_messageMediaPoll mediaPoll) {
-            final TLRPC.Poll poll = mediaPoll.poll;
+            final TLGen_Poll poll = mediaPoll.poll;
             final PollText pollText = new PollText();
             pollText.question = poll.question;
             for (int i = 0; i < poll.answers.size(); ++i) {

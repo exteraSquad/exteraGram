@@ -48,6 +48,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ChatMessageCell;
+import org.telegram.ui.Cells.Messages.ChatItemType;
 
 import java.io.DataInputStream;
 import java.io.File;
@@ -416,7 +417,7 @@ final class MessageExportRunner {
     private ChatLayout layoutInChat(MessageExportCase c, MessageExportChatContext context, ArrayList<MessageObject> messages) {
         ChatLayout result = new ChatLayout();
         MessageObject message = messages.get(0);
-        if (c.content.isService() || message.contentType != 0) {
+        if (c.content.isService() || message.contentType != ChatItemType.MESSAGE) {
             return result;
         }
         ChatMessageCell cell = createChatCell(context, message);
@@ -870,7 +871,7 @@ final class MessageExportRunner {
         ChatMessageCell cell = null;
         try {
             ArrayList<MessageObject> messages = data.createMessages(c);
-            if (messages.size() != 1 || messages.get(0).contentType != 0) {
+            if (messages.size() != 1 || messages.get(0).contentType != ChatItemType.MESSAGE) {
                 return null;
             }
             cell = createChatCell(data.createContext(c), messages.get(0));

@@ -26,9 +26,8 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_feed;
+import org.telegram.tgnet.TLMethod;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Components.BulletinFactory;
 
@@ -62,7 +61,7 @@ public final class FeedRecommendations {
 
     public final int currentAccount;
 
-    private final ArrayList<TL_feed.InterestCategory> interests = new ArrayList<>();
+    private final ArrayList<TLGen_feed_InterestCategory> interests = new ArrayList<>();
     private final HashSet<Integer> selectedInterests = new HashSet<>();
     private final ArrayList<Utilities.Callback<Boolean>> interestsCallbacks = new ArrayList<>();
     private boolean interestsLoading;
@@ -78,7 +77,7 @@ public final class FeedRecommendations {
         return UserConfig.getInstance(currentAccount).isPremium() && MessagesController.getInstance(currentAccount).newsFeedAvailable();
     }
 
-    public ArrayList<TL_feed.InterestCategory> getInterests() {
+    public ArrayList<TLGen_feed_InterestCategory> getInterests() {
         return interests;
     }
 
@@ -94,11 +93,11 @@ public final class FeedRecommendations {
             return;
         }
         interestsLoading = true;
-        ConnectionsManager.getInstance(currentAccount).sendRequest(new TL_feed.TL_feed_getInterestCategories(), (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+        ConnectionsManager.getInstance(currentAccount).sendRequest(new TLMethod_feed_getInterestCategories(), (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             interestsLoading = false;
-            boolean loaded = response instanceof TL_feed.TL_interestCategories;
+            boolean loaded = response instanceof TLGen_feed_InterestCategories_interestCategories;
             if (loaded) {
-                TL_feed.TL_interestCategories result = (TL_feed.TL_interestCategories) response;
+                TLGen_feed_InterestCategories_interestCategories result = (TLGen_feed_InterestCategories_interestCategories) response;
                 interests.clear();
                 interests.addAll(result.categories);
                 selectedInterests.clear();
@@ -113,10 +112,10 @@ public final class FeedRecommendations {
     }
 
     public void saveInterests(Set<Integer> ids, Utilities.Callback<Boolean> onSaved) {
-        TL_feed.TL_feed_setInterestCategories req = new TL_feed.TL_feed_setInterestCategories();
+        TLMethod_feed_setInterestCategories req = new TLMethod_feed_setInterestCategories();
         req.category_ids.addAll(ids);
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-            boolean saved = response instanceof TLRPC.TL_boolTrue;
+            boolean saved = TLGen_Bool.boolTrue.is(response);
             if (saved) {
                 selectedInterests.clear();
                 selectedInterests.addAll(req.category_ids);
@@ -175,15 +174,15 @@ public final class FeedRecommendations {
         } else {
             realIds.add(postId);
         }
-        TLRPC.InputPeer peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
-        TLObject request;
+        TLGen_InputPeer peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
+        TLMethod<?> request;
         if (interesting) {
-            TL_feed.TL_feed_likePost req = new TL_feed.TL_feed_likePost();
+            TLMethod_feed_likePost req = new TLMethod_feed_likePost();
             req.peer = peer;
             req.msg_id = postId;
             request = req;
         } else {
-            TL_feed.TL_feed_dislikePost req = new TL_feed.TL_feed_dislikePost();
+            TLMethod_feed_dislikePost req = new TLMethod_feed_dislikePost();
             req.peer = peer;
             req.msg_id = postId;
             request = req;

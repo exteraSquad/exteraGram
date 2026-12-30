@@ -28,6 +28,8 @@ import androidx.core.content.ContextCompat;
 import com.exteragram.messenger.ExteraConfig;
 
 import org.telegram.messenger.R;
+import org.telegram.ui.ActionBar.ServiceFill;
+import org.telegram.ui.ActionBar.ServiceType;
 import org.telegram.ui.ActionBar.Theme;
 
 public final class MessageExportWatermark {
@@ -42,6 +44,7 @@ public final class MessageExportWatermark {
 
     private final Drawable mark;
     private final RectF pill = new RectF();
+    private final ServiceFill serviceFill = new ServiceFill(null);
     private int lastColor;
 
     public MessageExportWatermark(Context context) {
@@ -63,10 +66,11 @@ public final class MessageExportWatermark {
         }
         float left = (width - getPillWidth()) / 2f;
         float top = Math.round(contentBottom) + dp(TOP_GAP);
+        serviceFill.setResourcesProvider(provider);
+        serviceFill.setPosition(width, 0, left, top);
         if (provider != null && provider.hasGradientService()) {
             canvas.save();
             canvas.translate(left, top);
-            provider.applyServiceShaderMatrix(width, 0, left, top);
             drawPill(canvas, 0, 0, provider);
             canvas.restore();
             pill.offset(left, top);
@@ -76,6 +80,7 @@ public final class MessageExportWatermark {
     }
 
     public void drawPill(Canvas canvas, float left, float top, Theme.ResourcesProvider provider) {
+        serviceFill.setResourcesProvider(provider);
         int color = Theme.getColor(Theme.key_chat_serviceText, provider);
         if (color != lastColor) {
             lastColor = color;
@@ -83,7 +88,7 @@ public final class MessageExportWatermark {
         }
         int pillHeight = getPillHeight();
         pill.set(left, top, left + getPillWidth(), top + pillHeight);
-        canvas.drawRoundRect(pill, pillHeight / 2f, pillHeight / 2f, Theme.getThemePaint(Theme.key_paint_chatActionBackground, provider));
+        canvas.drawRoundRect(pill, pillHeight / 2f, pillHeight / 2f, serviceFill.getPaint(ServiceType.ACTION, 1f));
         int markWidth = getMarkWidth();
         int markHeight = dp(MARK_HEIGHT);
         int markLeft = Math.round(pill.left + dp(PILL_PADDING));

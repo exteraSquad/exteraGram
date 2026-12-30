@@ -17,6 +17,7 @@ package com.exteragram.messenger.plugins.hooks
 import org.telegram.messenger.SendMessagesHelper
 import org.telegram.tgnet.TLObject
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*
 
 interface PluginsHooks {
     fun hasEventHooks(): Boolean
@@ -25,9 +26,9 @@ interface PluginsHooks {
 
     fun executePostRequestHook(requestName: String, account: Int, response: TLObject?, error: TLRPC.TL_error?): PostRequestResult
 
-    fun executeUpdateHook(updateName: String, account: Int, update: TLRPC.Update?): TLRPC.Update?
+    fun executeUpdateHook(updateName: String, account: Int, update: TLGen_Update?): TLGen_Update?
 
-    fun executeUpdatesHook(containerName: String, account: Int, updates: TLRPC.Updates?): TLRPC.Updates?
+    fun executeUpdatesHook(containerName: String, account: Int, updates: TLGen_Updates?): TLGen_Updates?
 
     fun executeSendMessageHook(account: Int, params: SendMessagesHelper.SendMessageParams?): SendMessagesHelper.SendMessageParams?
 

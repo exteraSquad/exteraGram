@@ -97,6 +97,9 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
     private int bindRetries;
     private int textureViewSize;
     private float baseTranslationY;
+    private boolean hasAnchorBounds;
+    private float anchorCircleBottom;
+    private float anchorRowTop;
     private boolean animateNextConfiguration;
     private boolean switchingCamera;
     private float openAlpha;
@@ -334,14 +337,15 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
         }
     }
 
-    public void setCameraXZoomRatio(float zoom) {
+    public boolean setCameraXZoomRatio(float zoom) {
         if (!isRatioBackend()) {
-            return;
+            return false;
         }
         float sliderZoom = Utilities.clamp(zoom, getMaximumZoom(), getMinimumZoom());
         setZoom(sliderZoom);
         lensSwitcher.setZoom(sliderZoom);
         updateLensIndicator();
+        return true;
     }
 
     public float getCameraXResetZoom() {
@@ -596,6 +600,15 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
         }
     }
 
+    public void setAnchorBounds(float circleBottom, float rowTop) {
+        if (!hasAnchorBounds || anchorCircleBottom != circleBottom || anchorRowTop != rowTop) {
+            hasAnchorBounds = true;
+            anchorCircleBottom = circleBottom;
+            anchorRowTop = rowTop;
+            applyPosition();
+        }
+    }
+
     public void setBaseTranslationY(float translationY) {
         if (baseTranslationY != translationY) {
             baseTranslationY = translationY;
@@ -619,6 +632,15 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
     }
 
     private void applyPosition() {
+        if (hasAnchorBounds) {
+            float idealCenterY = anchorCircleBottom + AndroidUtilities.dp(60);
+            float centerY = anchorRowTop > 0f
+                    ? Math.min(idealCenterY, anchorRowTop - AndroidUtilities.dp(34))
+                    : idealCenterY;
+            float pillCenterInView = getMeasuredHeight() - AndroidUtilities.dp(40);
+            setTranslationY(baseTranslationY + centerY - pillCenterInView);
+            return;
+        }
         setTranslationY(baseTranslationY
                 + textureViewSize / 2.0f
                 + AndroidUtilities.dp(CIRCLE_GAP_DP + BAR_BLOCK_DP)

@@ -24,11 +24,11 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
+import org.telegram.tgnet.TLMethod;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.Vector;
-import org.telegram.tgnet.tl.TL_account;
-import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayDeque;
@@ -108,7 +108,7 @@ public class ExportApi {
         int splitIndexPlusOne;
         int offsetDate;
         int offsetId;
-        TLRPC.InputPeer offsetPeer = new TLRPC.TL_inputPeerEmpty();
+        TLGen_InputPeer offsetPeer = new TLGen_InputPeer_inputPeerEmpty();
     }
 
     private static class LeftChannelsProcess extends ChatsProcess {
@@ -165,7 +165,7 @@ public class ExportApi {
         Progress<DownloadProgress> fileProgress;
         Progress<ExportData.MessagesSlice> handleSlice;
         Runnable done;
-        Utilities.Callback<TLRPC.messages_Messages> requestDone;
+        Utilities.Callback<TLGen_messages_Messages> requestDone;
         int localSplitIndex;
         int largestIdPlusOne = 1;
         final ExportData.ParseMediaContext context = new ExportData.ParseMediaContext();
@@ -203,7 +203,7 @@ public class ExportApi {
     private final DispatchQueue queue;
     private final Listener listener;
     private final HashSet<Integer> requests = new HashSet<>();
-    private final ArrayList<TLRPC.TL_messageRange> splits = new ArrayList<>();
+    private final ArrayList<TLGen_MessageRange> splits = new ArrayList<>();
     private final HashMap<Long, ExportData.Document> resolvedCustomEmoji = new HashMap<>();
     private final LinkedHashSet<Long> unresolvedCustomEmoji = new LinkedHashSet<>();
     private final Map<String, String> fileCache = new LinkedHashMap<>(16, 0.75f, false) {
@@ -261,7 +261,7 @@ public class ExportApi {
         }
     }
 
-    private int send(TLObject request, int datacenterId, int connectionType, int flags, ResponseCallback done, FailCallback fail) {
+    private int send(TLMethod<?> request, int datacenterId, int connectionType, int flags, ResponseCallback done, FailCallback fail) {
         int[] token = new int[1];
         token[0] = ConnectionsManager.getInstance(account).sendRequest(request, (response, error) -> {
             if (response != null) {
@@ -297,22 +297,22 @@ public class ExportApi {
         return token[0];
     }
 
-    private int plainRequest(TLObject request, ResponseCallback done) {
+    private int plainRequest(TLMethod<?> request, ResponseCallback done) {
         return send(request, ConnectionsManager.DEFAULT_DATACENTER_ID, ConnectionsManager.ConnectionTypeGeneric, 0, done, null);
     }
 
-    private int mainRequest(TLObject request, ResponseCallback done) {
+    private int mainRequest(TLMethod<?> request, ResponseCallback done) {
         return mainRequest(request, done, null);
     }
 
-    private int mainRequest(TLObject request, ResponseCallback done, FailCallback fail) {
+    private int mainRequest(TLMethod<?> request, ResponseCallback done, FailCallback fail) {
         TakeoutRequests.TL_invokeWithTakeout wrapper = new TakeoutRequests.TL_invokeWithTakeout();
         wrapper.takeout_id = takeoutId != null ? takeoutId : 0;
         wrapper.query = request;
         return send(wrapper, ConnectionsManager.DEFAULT_DATACENTER_ID, ConnectionsManager.ConnectionTypeGeneric, 0, done, fail);
     }
 
-    private int splitRequest(int index, TLObject request, ResponseCallback done, FailCallback fail) {
+    private int splitRequest(int index, TLMethod<?> request, ResponseCallback done, FailCallback fail) {
         TakeoutRequests.TL_invokeWithMessagesRange wrapper = new TakeoutRequests.TL_invokeWithMessagesRange();
         wrapper.range = splits.get(index);
         wrapper.query = request;
@@ -320,7 +320,7 @@ public class ExportApi {
     }
 
     private int fileRequest(ExportData.FileLocation location, long offset) {
-        TLRPC.TL_upload_getFile request = new TLRPC.TL_upload_getFile();
+        TLMethod_upload_getFile request = new TLMethod_upload_getFile();
         request.location = location.data;
         request.offset = offset;
         request.limit = FILE_CHUNK_SIZE;
@@ -335,7 +335,7 @@ public class ExportApi {
             fileProcess.requestId = 0;
             String text = error.text != null ? error.text : "";
             if (text.equals("TAKEOUT_FILE_EMPTY") && otherDataProcess != null) {
-                filePartDone(0, new TLRPC.TL_upload_file());
+                filePartDone(0, new TLGen_upload_File_file());
             } else if (text.equals("LOCATION_INVALID") || text.equals("VERSION_INVALID") || text.equals("LOCATION_NOT_AVAILABLE")) {
                 filePartUnavailable();
             } else if (text.equals("TAKEOUT_FILE_TOO_BIG")) {
@@ -392,12 +392,12 @@ public class ExportApi {
         init.message_megagroups = settings.has(ExportSettings.PrivateGroups | ExportSettings.PublicGroups);
         init.message_channels = settings.has(ExportSettings.ChannelsMask);
 
-        TLRPC.TL_users_getUsers getUsers = new TLRPC.TL_users_getUsers();
-        getUsers.id.add(new TLRPC.TL_inputUserSelf());
+        TLMethod_users_getUsers getUsers = new TLMethod_users_getUsers();
+        getUsers.id.add(new TLGen_InputUser_inputUserSelf());
         plainRequest(getUsers, response -> {
             if (response instanceof Vector<?> vector) {
                 for (Object object : vector.objects) {
-                    if (object instanceof TLRPC.User user && user.self) {
+                    if (object instanceof TLGen_User user && user.self) {
                         selfId = user.id;
                         selfPeer = new ExportData.Peer(ExportParser.parseUser(user));
                         rememberPeer(selfPeer);
@@ -437,29 +437,29 @@ public class ExportApi {
         }
     }
 
-    private TLRPC.TL_photos_getUserPhotos userPhotosRequest(long maxId, int limit) {
-        TLRPC.TL_photos_getUserPhotos request = new TLRPC.TL_photos_getUserPhotos();
-        request.user_id = new TLRPC.TL_inputUserSelf();
+    private TLMethod_photos_getUserPhotos userPhotosRequest(long maxId, int limit) {
+        TLMethod_photos_getUserPhotos request = new TLMethod_photos_getUserPhotos();
+        request.user_id = new TLGen_InputUser_inputUserSelf();
         request.max_id = maxId;
         request.limit = limit;
         return request;
     }
 
-    private TL_stories.TL_stories_getStoriesArchive storiesRequest(int offsetId, int limit) {
-        TL_stories.TL_stories_getStoriesArchive request = new TL_stories.TL_stories_getStoriesArchive();
-        request.peer = new TLRPC.TL_inputPeerSelf();
+    private TLMethod_stories_getStoriesArchive storiesRequest(int offsetId, int limit) {
+        TLMethod_stories_getStoriesArchive request = new TLMethod_stories_getStoriesArchive();
+        request.peer = new TLGen_InputPeer_inputPeerSelf();
         request.offset_id = offsetId;
         request.limit = limit;
         return request;
     }
 
-    private static int photosCount(TLRPC.photos_Photos photos) {
-        return photos instanceof TLRPC.TL_photos_photosSlice ? photos.count : photos.photos.size();
+    private static int photosCount(TLGen_photos_Photos photos) {
+        return photos instanceof TLGen_photos_Photos_photosSlice ? photos.count : photos.photos.size();
     }
 
     private void requestUserpicsCount() {
         mainRequest(userPhotosRequest(0, 0), response -> {
-            if (!(response instanceof TLRPC.photos_Photos photos)) {
+            if (!(response instanceof TLGen_photos_Photos photos)) {
                 error("Unexpected userpics response.");
                 return;
             }
@@ -470,7 +470,7 @@ public class ExportApi {
 
     private void requestStoriesCount() {
         mainRequest(storiesRequest(0, 0), response -> {
-            if (!(response instanceof TL_stories.TL_stories_stories stories)) {
+            if (!(response instanceof TLGen_stories_Stories stories)) {
                 error("Unexpected stories response.");
                 return;
             }
@@ -479,9 +479,9 @@ public class ExportApi {
         });
     }
 
-    private TLRPC.TL_getSavedMusic savedMusicRequest(int offset, int limit) {
-        TLRPC.TL_getSavedMusic request = new TLRPC.TL_getSavedMusic();
-        request.id = new TLRPC.TL_inputUserSelf();
+    private TLMethod_users_getSavedMusic savedMusicRequest(int offset, int limit) {
+        TLMethod_users_getSavedMusic request = new TLMethod_users_getSavedMusic();
+        request.id = new TLGen_InputUser_inputUserSelf();
         request.offset = offset;
         request.limit = limit;
         return request;
@@ -489,7 +489,7 @@ public class ExportApi {
 
     private void requestProfileMusicCount() {
         mainRequest(savedMusicRequest(0, 0), response -> {
-            if (!(response instanceof TLRPC.TL_savedMusic music)) {
+            if (!(response instanceof TLGen_users_SavedMusic_savedMusic music)) {
                 error("Unexpected profile music response.");
                 return;
             }
@@ -503,13 +503,13 @@ public class ExportApi {
             splits.clear();
             if (response instanceof Vector<?> vector) {
                 for (Object object : vector.objects) {
-                    if (object instanceof TLRPC.TL_messageRange range) {
+                    if (object instanceof TLGen_MessageRange range) {
                         splits.add(range);
                     }
                 }
             }
             if (splits.isEmpty()) {
-                TLRPC.TL_messageRange range = new TLRPC.TL_messageRange();
+                TLGen_MessageRange range = new TLGen_MessageRange();
                 range.min_id = 1;
                 range.max_id = Integer.MAX_VALUE;
                 splits.add(range);
@@ -521,19 +521,19 @@ public class ExportApi {
 
     private void requestDialogsCount() {
         if (settings.onlySinglePeer()) {
-            startProcess.info.dialogsCount = settings.singlePeer instanceof TLRPC.TL_inputPeerChannel ? 1 : splits.size();
+            startProcess.info.dialogsCount = settings.singlePeer instanceof TLGen_InputPeer_inputPeerChannel ? 1 : splits.size();
             sendNextStartRequest();
             return;
         }
-        TLRPC.TL_messages_getDialogs request = new TLRPC.TL_messages_getDialogs();
-        request.offset_peer = new TLRPC.TL_inputPeerEmpty();
+        TLMethod_messages_getDialogs request = new TLMethod_messages_getDialogs();
+        request.offset_peer = new TLGen_InputPeer_inputPeerEmpty();
         request.limit = 1;
         splitRequest(startProcess.splitIndex, request, response -> {
-            if (!(response instanceof TLRPC.messages_Dialogs dialogs) || response instanceof TLRPC.TL_messages_dialogsNotModified) {
+            if (!(response instanceof TLGen_messages_Dialogs dialogs) || response instanceof TLGen_messages_Dialogs_dialogsNotModified) {
                 error("Unexpected dialogsNotModified received.");
                 return;
             }
-            startProcess.info.dialogsCount += dialogs instanceof TLRPC.TL_messages_dialogsSlice ? dialogs.count : dialogs.dialogs.size();
+            startProcess.info.dialogsCount += dialogs instanceof TLGen_messages_Dialogs_dialogsSlice ? dialogs.count : dialogs.dialogs.size();
             if (++startProcess.splitIndex >= splits.size()) {
                 sendNextStartRequest();
             } else {
@@ -554,13 +554,13 @@ public class ExportApi {
         TakeoutRequests.TL_channels_getLeftChannels request = new TakeoutRequests.TL_channels_getLeftChannels();
         request.offset = leftChannelsProcess.offset;
         mainRequest(request, response -> {
-            if (!(response instanceof TLRPC.messages_Chats chats)) {
+            if (!(response instanceof TLGen_messages_Chats chats)) {
                 error("Unexpected left channels response.");
                 return;
             }
             LeftChannelsProcess process = leftChannelsProcess;
             process.offset += chats.chats.size();
-            boolean slice = chats instanceof TLRPC.TL_messages_chatsSlice;
+            boolean slice = chats instanceof TLGen_messages_Chats_chatsSlice;
             process.fullCount = slice ? chats.count : chats.chats.size();
             process.finished = !slice || chats.chats.isEmpty();
             rememberPeers(null, chats.chats);
@@ -585,17 +585,17 @@ public class ExportApi {
             requestSinglePeerDialog();
             return;
         }
-        TLRPC.TL_messages_getDialogs request = new TLRPC.TL_messages_getDialogs();
+        TLMethod_messages_getDialogs request = new TLMethod_messages_getDialogs();
         request.offset_date = dialogsProcess.offsetDate;
         request.offset_id = dialogsProcess.offsetId;
         request.offset_peer = dialogsProcess.offsetPeer;
         request.limit = CHATS_SLICE_LIMIT;
         splitRequest(dialogsProcess.splitIndexPlusOne - 1, request, response -> {
-            if (!(response instanceof TLRPC.messages_Dialogs dialogs) || response instanceof TLRPC.TL_messages_dialogsNotModified) {
+            if (!(response instanceof TLGen_messages_Dialogs dialogs) || response instanceof TLGen_messages_Dialogs_dialogsNotModified) {
                 error("Unexpected dialogsNotModified received.");
                 return;
             }
-            boolean finished = !(dialogs instanceof TLRPC.TL_messages_dialogsSlice) || dialogs.dialogs.isEmpty();
+            boolean finished = !(dialogs instanceof TLGen_messages_Dialogs_dialogsSlice) || dialogs.dialogs.isEmpty();
             rememberPeers(dialogs.users, dialogs.chats);
             ExportData.DialogsInfo info = ExportParser.parseDialogsInfo(dialogs);
             dialogsProcess.processedCount += info.chats.size();
@@ -611,7 +611,7 @@ public class ExportApi {
             } else if (!useOnlyLastSplit() && --dialogsProcess.splitIndexPlusOne > 0) {
                 dialogsProcess.offsetId = 0;
                 dialogsProcess.offsetDate = 0;
-                dialogsProcess.offsetPeer = new TLRPC.TL_inputPeerEmpty();
+                dialogsProcess.offsetPeer = new TLGen_InputPeer_inputPeerEmpty();
             } else {
                 requestLeftChannelsIfNeeded();
                 return;
@@ -621,22 +621,22 @@ public class ExportApi {
     }
 
     private void requestSinglePeerDialog() {
-        TLRPC.InputPeer peer = settings.singlePeer;
-        if (peer instanceof TLRPC.TL_inputPeerUser || peer instanceof TLRPC.TL_inputPeerSelf) {
-            TLRPC.TL_users_getUsers request = new TLRPC.TL_users_getUsers();
-            if (peer instanceof TLRPC.TL_inputPeerUser) {
-                TLRPC.TL_inputUser user = new TLRPC.TL_inputUser();
+        TLGen_InputPeer peer = settings.singlePeer;
+        if (peer instanceof TLGen_InputPeer_inputPeerUser || peer instanceof TLGen_InputPeer_inputPeerSelf) {
+            TLMethod_users_getUsers request = new TLMethod_users_getUsers();
+            if (peer instanceof TLGen_InputPeer_inputPeerUser) {
+                TLGen_InputUser_inputUser user = new TLGen_InputUser_inputUser();
                 user.user_id = peer.user_id;
                 user.access_hash = peer.access_hash;
                 request.id.add(user);
             } else {
-                request.id.add(new TLRPC.TL_inputUserSelf());
+                request.id.add(new TLGen_InputUser_inputUserSelf());
             }
             mainRequest(request, response -> {
-                ArrayList<TLRPC.User> users = new ArrayList<>();
+                ArrayList<TLGen_User> users = new ArrayList<>();
                 if (response instanceof Vector<?> vector) {
                     for (Object object : vector.objects) {
-                        if (object instanceof TLRPC.User user) {
+                        if (object instanceof TLGen_User user) {
                             users.add(user);
                         }
                     }
@@ -644,23 +644,23 @@ public class ExportApi {
                 rememberPeers(users, null);
                 appendSinglePeerDialogs(singlePeerDialogsFromUsers(peer, users));
             });
-        } else if (peer instanceof TLRPC.TL_inputPeerChat) {
-            TLRPC.TL_messages_getChats request = new TLRPC.TL_messages_getChats();
+        } else if (peer instanceof TLGen_InputPeer_inputPeerChat) {
+            TLMethod_messages_getChats request = new TLMethod_messages_getChats();
             request.id.add(peer.chat_id);
             mainRequest(request, response -> {
-                if (response instanceof TLRPC.messages_Chats chats) {
+                if (response instanceof TLGen_messages_Chats chats) {
                     rememberPeers(null, chats.chats);
                 }
                 appendSinglePeerDialogs(singlePeerDialogsFromChats(peer.chat_id, response));
             });
-        } else if (peer instanceof TLRPC.TL_inputPeerChannel) {
-            TLRPC.TL_channels_getChannels request = new TLRPC.TL_channels_getChannels();
-            TLRPC.TL_inputChannel channel = new TLRPC.TL_inputChannel();
+        } else if (peer instanceof TLGen_InputPeer_inputPeerChannel) {
+            TLMethod_channels_getChannels request = new TLMethod_channels_getChannels();
+            TLGen_InputChannel_inputChannel channel = new TLGen_InputChannel_inputChannel();
             channel.channel_id = peer.channel_id;
             channel.access_hash = peer.access_hash;
             request.id.add(channel);
             mainRequest(request, response -> {
-                if (response instanceof TLRPC.messages_Chats chats) {
+                if (response instanceof TLGen_messages_Chats chats) {
                     rememberPeers(null, chats.chats);
                 }
                 appendSinglePeerDialogs(singlePeerDialogsFromChats(peer.channel_id, response));
@@ -670,10 +670,10 @@ public class ExportApi {
         }
     }
 
-    private static ExportData.DialogsInfo singlePeerDialogsFromUsers(TLRPC.InputPeer peer, List<TLRPC.User> users) {
+    private static ExportData.DialogsInfo singlePeerDialogsFromUsers(TLGen_InputPeer peer, List<TLGen_User> users) {
         ExportData.DialogsInfo result = new ExportData.DialogsInfo();
-        for (TLRPC.User user : users) {
-            boolean matches = peer instanceof TLRPC.TL_inputPeerSelf ? user.self : user.id == peer.user_id;
+        for (TLGen_User user : users) {
+            boolean matches = peer instanceof TLGen_InputPeer_inputPeerSelf ? user.self : user.id == peer.user_id;
             if (matches) {
                 result.chats.add(ExportParser.dialogInfoFromUser(ExportParser.parseUser(user)));
             }
@@ -683,8 +683,8 @@ public class ExportApi {
 
     private static ExportData.DialogsInfo singlePeerDialogsFromChats(long chatId, TLObject response) {
         ExportData.DialogsInfo result = new ExportData.DialogsInfo();
-        if (response instanceof TLRPC.messages_Chats chats) {
-            for (TLRPC.Chat chat : chats.chats) {
+        if (response instanceof TLGen_messages_Chats chats) {
+            for (TLGen_Chat chat : chats.chats) {
                 if (chat.id == chatId) {
                     result.chats.add(ExportParser.dialogInfoFromChat(ExportParser.parseChat(chat)));
                 }
@@ -719,19 +719,19 @@ public class ExportApi {
     }
 
     private int requestSinglePeerMigrated(ExportData.DialogInfo info) {
-        if (!(info.input instanceof TLRPC.TL_inputPeerChannel input)) {
+        if (!(info.input instanceof TLGen_InputPeer_inputPeerChannel input)) {
             return 0;
         }
-        TLRPC.TL_channels_getFullChannel request = new TLRPC.TL_channels_getFullChannel();
-        TLRPC.TL_inputChannel channel = new TLRPC.TL_inputChannel();
+        TLMethod_channels_getFullChannel request = new TLMethod_channels_getFullChannel();
+        TLGen_InputChannel_inputChannel channel = new TLGen_InputChannel_inputChannel();
         channel.channel_id = input.channel_id;
         channel.access_hash = input.access_hash;
         request.channel = channel;
         return mainRequest(request, response -> {
             ExportData.DialogsInfo migrated = new ExportData.DialogsInfo();
-            if (response instanceof TLRPC.TL_messages_chatFull full && full.full_chat != null && full.full_chat.migrated_from_chat_id != 0) {
+            if (response instanceof TLGen_messages_ChatFull full && full.full_chat != null && full.full_chat.migrated_from_chat_id != 0) {
                 rememberPeers(null, full.chats);
-                TLRPC.TL_messages_chats chats = new TLRPC.TL_messages_chats();
+                TLGen_messages_Chats_chats chats = new TLGen_messages_Chats_chats();
                 chats.chats = full.chats;
                 migrated = singlePeerDialogsFromChats(full.full_chat.migrated_from_chat_id, chats);
             }
@@ -803,10 +803,10 @@ public class ExportApi {
     }
 
     public void requestPersonalInfo(Utilities.Callback<ExportData.PersonalInfo> done) {
-        TLRPC.TL_users_getFullUser request = new TLRPC.TL_users_getFullUser();
-        request.id = new TLRPC.TL_inputUserSelf();
+        TLMethod_users_getFullUser request = new TLMethod_users_getFullUser();
+        request.id = new TLGen_InputUser_inputUserSelf();
         mainRequest(request, response -> {
-            if (!(response instanceof TLRPC.TL_users_userFull full) || full.users.isEmpty()) {
+            if (!(response instanceof TLGen_users_UserFull full) || full.users.isEmpty()) {
                 error("Unexpected personal info response.");
                 return;
             }
@@ -838,7 +838,7 @@ public class ExportApi {
         userpicsProcess.handleSlice = slice;
         userpicsProcess.finish = finish;
         mainRequest(userPhotosRequest(userpicsProcess.maxId, USERPICS_SLICE_LIMIT), response -> {
-            if (!(response instanceof TLRPC.photos_Photos photos)) {
+            if (!(response instanceof TLGen_photos_Photos photos)) {
                 error("Unexpected userpics response.");
                 return;
             }
@@ -849,8 +849,8 @@ public class ExportApi {
         });
     }
 
-    private void handleUserpicsSlice(TLRPC.photos_Photos photos) {
-        if (!(photos instanceof TLRPC.TL_photos_photosSlice)) {
+    private void handleUserpicsSlice(TLGen_photos_Photos photos) {
+        if (!(photos instanceof TLGen_photos_Photos_photosSlice)) {
             userpicsProcess.lastSlice = true;
         }
         ArrayList<ExportData.Photo> slice = ExportParser.parseUserpicsSlice(photos.photos, userpicsProcess.processed);
@@ -896,7 +896,7 @@ public class ExportApi {
             return;
         }
         mainRequest(userPhotosRequest(userpicsProcess.maxId, USERPICS_SLICE_LIMIT), response -> {
-            if (!(response instanceof TLRPC.photos_Photos photos)) {
+            if (!(response instanceof TLGen_photos_Photos photos)) {
                 error("Unexpected userpics response.");
                 return;
             }
@@ -911,7 +911,7 @@ public class ExportApi {
         storiesProcess.handleSlice = slice;
         storiesProcess.finish = finish;
         mainRequest(storiesRequest(storiesProcess.offsetId, STORIES_SLICE_LIMIT), response -> {
-            if (!(response instanceof TL_stories.TL_stories_stories stories)) {
+            if (!(response instanceof TLGen_stories_Stories stories)) {
                 error("Unexpected stories response.");
                 return;
             }
@@ -922,7 +922,7 @@ public class ExportApi {
         });
     }
 
-    private void handleStoriesSlice(TL_stories.TL_stories_stories stories) {
+    private void handleStoriesSlice(TLGen_stories_Stories stories) {
         ExportData.StoriesSlice slice = ExportParser.parseStoriesSlice(stories.stories, storiesProcess.processed);
         if (slice.lastId == 0) {
             storiesProcess.lastSlice = true;
@@ -976,7 +976,7 @@ public class ExportApi {
             return;
         }
         mainRequest(storiesRequest(storiesProcess.offsetId, STORIES_SLICE_LIMIT), response -> {
-            if (!(response instanceof TL_stories.TL_stories_stories stories)) {
+            if (!(response instanceof TLGen_stories_Stories stories)) {
                 error("Unexpected stories response.");
                 return;
             }
@@ -991,7 +991,7 @@ public class ExportApi {
         profileMusicProcess.handleSlice = slice;
         profileMusicProcess.finish = finish;
         mainRequest(savedMusicRequest(0, PROFILE_MUSIC_SLICE_LIMIT), response -> {
-            if (!profileMusicProcess.start.run(response instanceof TLRPC.TL_savedMusic music ? music.count : 0)) {
+            if (!profileMusicProcess.start.run(response instanceof TLGen_users_SavedMusic_savedMusic music ? music.count : 0)) {
                 return;
             }
             handleProfileMusicSlice(response);
@@ -1000,7 +1000,7 @@ public class ExportApi {
 
     private void handleProfileMusicSlice(TLObject response) {
         ArrayList<ExportData.Message> slice = new ArrayList<>();
-        if (response instanceof TLRPC.TL_savedMusic music) {
+        if (response instanceof TLGen_users_SavedMusic_savedMusic music) {
             if (music.documents.size() < PROFILE_MUSIC_SLICE_LIMIT) {
                 profileMusicProcess.lastSlice = true;
             }
@@ -1083,20 +1083,20 @@ public class ExportApi {
     }
 
     private void requestTopPeersSlice() {
-        TLRPC.TL_contacts_getTopPeers request = new TLRPC.TL_contacts_getTopPeers();
+        TLMethod_contacts_getTopPeers request = new TLMethod_contacts_getTopPeers();
         request.correspondents = true;
         request.bots_inline = true;
         request.phone_calls = true;
         request.offset = contactsProcess.topPeersOffset;
         request.limit = TOP_PEER_SLICE_LIMIT;
         mainRequest(request, response -> {
-            if (!(response instanceof TLRPC.contacts_TopPeers topPeers) || !ExportParser.appendTopPeers(contactsProcess.result, topPeers)) {
+            if (!(response instanceof TLGen_contacts_TopPeers topPeers) || !ExportParser.appendTopPeers(contactsProcess.result, topPeers)) {
                 error("Unexpected data in ApiWrap::requestTopPeersSlice.");
                 return;
             }
             boolean loaded = true;
-            if (topPeers instanceof TLRPC.TL_contacts_topPeers data) {
-                for (TLRPC.TL_topPeerCategoryPeers category : data.categories) {
+            if (topPeers instanceof TLGen_contacts_TopPeers_topPeers data) {
+                for (TLGen_TopPeerCategoryPeers category : data.categories) {
                     if (contactsProcess.topPeersOffset + category.peers.size() < category.count) {
                         loaded = false;
                         break;
@@ -1116,13 +1116,13 @@ public class ExportApi {
     }
 
     public void requestSessions(Utilities.Callback<ExportData.SessionsList> done) {
-        mainRequest(new TL_account.getAuthorizations(), response -> {
-            if (!(response instanceof TL_account.authorizations authorizations)) {
+        mainRequest(new TLMethod_account_getAuthorizations(), response -> {
+            if (!(response instanceof TLGen_account_Authorizations authorizations)) {
                 error("Unexpected sessions response.");
                 return;
             }
-            mainRequest(new TL_account.getWebAuthorizations(), webResponse -> {
-                TL_account.webAuthorizations web = webResponse instanceof TL_account.webAuthorizations w ? w : null;
+            mainRequest(new TLMethod_account_getWebAuthorizations(), webResponse -> {
+                TLGen_account_WebAuthorizations web = webResponse instanceof TLGen_account_WebAuthorizations w ? w : null;
                 done.run(ExportParser.parseSessionsList(authorizations, web));
             });
         });
@@ -1155,18 +1155,18 @@ public class ExportApi {
         chatProcess.fileProgress = progress;
         chatProcess.handleSlice = slice;
         chatProcess.done = done;
-        if (!(info.input instanceof TLRPC.TL_inputPeerChannel input)) {
+        if (!(info.input instanceof TLGen_InputPeer_inputPeerChannel input)) {
             error("Topic export requires a channel peer.");
             return;
         }
-        TLRPC.TL_channels_getMessages rootRequest = new TLRPC.TL_channels_getMessages();
-        TLRPC.TL_inputChannel channel = new TLRPC.TL_inputChannel();
+        TLMethod_channels_getMessages rootRequest = new TLMethod_channels_getMessages();
+        TLGen_InputChannel_inputChannel channel = new TLGen_InputChannel_inputChannel();
         channel.channel_id = input.channel_id;
         channel.access_hash = input.access_hash;
         rootRequest.channel = channel;
-        rootRequest.id.add(topicRootId);
+        rootRequest.id.add(MessagesController.getInputMessage(topicRootId));
         mainRequest(rootRequest, rootResponse -> {
-            ExportData.MessagesSlice root = rootResponse instanceof TLRPC.messages_Messages messages && !(rootResponse instanceof TLRPC.TL_messages_messagesNotModified)
+            ExportData.MessagesSlice root = rootResponse instanceof TLGen_messages_Messages messages && !(rootResponse instanceof TLGen_messages_Messages_messagesNotModified)
                     ? ExportParser.parseMessagesSlice(chatProcess.context, messages, info.relativePath)
                     : new ExportData.MessagesSlice();
             root.list.removeIf(message -> message.date == 0);
@@ -1203,26 +1203,26 @@ public class ExportApi {
     private void requestTopicMessagesSlice() {
         int offsetId = chatProcess.topicOffsetId == 0 ? 1 : chatProcess.topicOffsetId + 1;
         requestTopicReplies(offsetId, -MESSAGES_SLICE_LIMIT, MESSAGES_SLICE_LIMIT, result -> {
-            if (result instanceof TLRPC.TL_messages_messagesNotModified) {
+            if (result instanceof TLGen_messages_Messages_messagesNotModified) {
                 error("Unexpected messagesNotModified received.");
                 return;
             }
-            if (result instanceof TLRPC.TL_messages_messages) {
+            if (result instanceof TLGen_messages_Messages_messages) {
                 chatProcess.lastSlice = true;
             }
             startMessagesSlice(ExportParser.parseMessagesSlice(chatProcess.context, result, chatProcess.info.relativePath));
         });
     }
 
-    private void requestTopicReplies(int offsetId, int addOffset, int limit, Utilities.Callback<TLRPC.messages_Messages> done) {
-        TLRPC.TL_messages_getReplies request = new TLRPC.TL_messages_getReplies();
+    private void requestTopicReplies(int offsetId, int addOffset, int limit, Utilities.Callback<TLGen_messages_Messages> done) {
+        TLMethod_messages_getReplies request = new TLMethod_messages_getReplies();
         request.peer = chatProcess.info.input;
         request.msg_id = chatProcess.topicRootId;
         request.offset_id = offsetId;
         request.add_offset = addOffset;
         request.limit = limit;
         mainRequest(request, response -> {
-            if (!(response instanceof TLRPC.messages_Messages messages)) {
+            if (!(response instanceof TLGen_messages_Messages messages)) {
                 error("Unexpected messages response.");
                 return;
             }
@@ -1230,10 +1230,10 @@ public class ExportApi {
         });
     }
 
-    private static int messagesCount(TLRPC.messages_Messages messages) {
-        if (messages instanceof TLRPC.TL_messages_messagesNotModified) {
+    private static int messagesCount(TLGen_messages_Messages messages) {
+        if (messages instanceof TLGen_messages_Messages_messagesNotModified) {
             return -1;
-        } else if (messages instanceof TLRPC.TL_messages_messagesSlice || messages instanceof TLRPC.TL_messages_channelMessages) {
+        } else if (messages instanceof TLGen_messages_Messages_messagesSlice || messages instanceof TLGen_messages_Messages_channelMessages) {
             return messages.count;
         }
         return messages.messages.size();
@@ -1260,7 +1260,7 @@ public class ExportApi {
             return;
         }
         requestChatMessages(chatProcess.info.splits.get(localSplitIndex), 0, settings.singlePeerFrom - 1, 0, 1, result -> {
-            boolean hasOffset = (result instanceof TLRPC.TL_messages_messagesSlice || result instanceof TLRPC.TL_messages_channelMessages)
+            boolean hasOffset = (result instanceof TLGen_messages_Messages_messagesSlice || result instanceof TLGen_messages_Messages_channelMessages)
                     && (result.flags & 4) != 0;
             checkFirstMessageDate(localSplitIndex, hasOffset ? result.offset_id_offset : count);
         });
@@ -1293,52 +1293,52 @@ public class ExportApi {
         int offsetDate = chatProcess.largestIdPlusOne == 1 && settings.singlePeerFrom > 0 ? settings.singlePeerFrom - 1 : 0;
         requestChatMessages(chatProcess.info.splits.get(chatProcess.localSplitIndex), chatProcess.largestIdPlusOne, offsetDate,
                 -MESSAGES_SLICE_LIMIT, MESSAGES_SLICE_LIMIT, result -> {
-                    if (result instanceof TLRPC.TL_messages_messagesNotModified) {
+                    if (result instanceof TLGen_messages_Messages_messagesNotModified) {
                         error("Unexpected messagesNotModified received.");
                         return;
                     }
-                    if (result instanceof TLRPC.TL_messages_messages) {
+                    if (result instanceof TLGen_messages_Messages_messages) {
                         chatProcess.lastSlice = true;
                     }
                     startMessagesSlice(ExportParser.parseMessagesSlice(chatProcess.context, result, chatProcess.info.relativePath));
                 });
     }
 
-    private void requestChatMessages(int splitIndex, int offsetId, int offsetDate, int addOffset, int limit, Utilities.Callback<TLRPC.messages_Messages> done) {
+    private void requestChatMessages(int splitIndex, int offsetId, int offsetDate, int addOffset, int limit, Utilities.Callback<TLGen_messages_Messages> done) {
         chatProcess.requestDone = done;
         ResponseCallback doneHandler = response -> {
-            if (!(response instanceof TLRPC.messages_Messages messages)) {
+            if (!(response instanceof TLGen_messages_Messages messages)) {
                 error("Unexpected messages response.");
                 return;
             }
-            Utilities.Callback<TLRPC.messages_Messages> callback = chatProcess.requestDone;
+            Utilities.Callback<TLGen_messages_Messages> callback = chatProcess.requestDone;
             chatProcess.requestDone = null;
             callback.run(messages);
         };
         ExportData.DialogInfo info = chatProcess.info;
-        TLRPC.InputPeer realPeerInput = splitIndex >= 0 ? info.input : info.migratedFromInput;
+        TLGen_InputPeer realPeerInput = splitIndex >= 0 ? info.input : info.migratedFromInput;
         int realSplitIndex = splitIndex >= 0 ? splitIndex : splits.size() + splitIndex;
         if (info.onlyMyMessages) {
-            TLRPC.TL_messages_search request = new TLRPC.TL_messages_search();
+            TLMethod_messages_search request = new TLMethod_messages_search();
             request.peer = realPeerInput;
             request.q = "";
-            request.from_id = info.isMonoforum ? info.monoforumBroadcastInput : new TLRPC.TL_inputPeerSelf();
-            request.filter = new TLRPC.TL_inputMessagesFilterEmpty();
+            request.from_id = info.isMonoforum ? info.monoforumBroadcastInput : new TLGen_InputPeer_inputPeerSelf();
+            request.filter = new TLGen_MessagesFilter_inputMessagesFilterEmpty();
             request.offset_id = offsetId;
             request.add_offset = addOffset;
             request.limit = limit;
             splitRequest(realSplitIndex, request, doneHandler, null);
         } else {
-            TLRPC.TL_messages_getHistory request = new TLRPC.TL_messages_getHistory();
+            TLMethod_messages_getHistory request = new TLMethod_messages_getHistory();
             request.peer = realPeerInput;
             request.offset_id = offsetDate != 0 ? 0 : offsetId;
             request.offset_date = offsetDate;
             request.add_offset = addOffset;
             request.limit = limit;
             splitRequest(realSplitIndex, request, doneHandler, error -> {
-                if ("CHANNEL_PRIVATE".equals(error.text) && realPeerInput instanceof TLRPC.TL_inputPeerChannel && !chatProcess.info.onlyMyMessages) {
+                if ("CHANNEL_PRIVATE".equals(error.text) && realPeerInput instanceof TLGen_InputPeer_inputPeerChannel && !chatProcess.info.onlyMyMessages) {
                     chatProcess.info.onlyMyMessages = true;
-                    Utilities.Callback<TLRPC.messages_Messages> callback = chatProcess.requestDone;
+                    Utilities.Callback<TLGen_messages_Messages> callback = chatProcess.requestDone;
                     chatProcess.requestDone = null;
                     requestChatMessages(splitIndex, offsetId, offsetDate, addOffset, limit, callback);
                     return true;
@@ -1371,7 +1371,7 @@ public class ExportApi {
         }
     }
 
-    private void rememberPeers(List<TLRPC.User> users, List<TLRPC.Chat> chats) {
+    private void rememberPeers(List<TLGen_User> users, List<TLGen_Chat> chats) {
         rememberPeers(ExportParser.parsePeersLists(users, chats));
     }
 
@@ -1390,7 +1390,7 @@ public class ExportApi {
         }
         MessagesController controller = MessagesController.getInstance(account);
         if (peerId > 0) {
-            TLRPC.User user = controller.getUser(peerId);
+            TLGen_User user = controller.getUser(peerId);
             if (user != null && !user.deleted) {
                 ExportData.Peer parsed = new ExportData.Peer(ExportParser.parseUser(user));
                 if (!parsed.name().isEmpty()) {
@@ -1399,7 +1399,7 @@ public class ExportApi {
                 }
             }
         } else {
-            TLRPC.Chat chat = controller.getChat(-peerId);
+            TLGen_Chat chat = controller.getChat(-peerId);
             if (chat != null) {
                 ExportData.Peer parsed = new ExportData.Peer(ExportParser.parseChat(chat));
                 if (!parsed.name().isEmpty()) {
@@ -1410,7 +1410,7 @@ public class ExportApi {
         }
     }
 
-    private void fillActionPeers(Map<Long, ExportData.Peer> peers, TLRPC.MessageAction action) {
+    private void fillActionPeers(Map<Long, ExportData.Peer> peers, TLGen_MessageAction action) {
         if (action == null) {
             return;
         }
@@ -1422,29 +1422,29 @@ public class ExportApi {
         if (action.user_id != 0) {
             fillMissingPeer(peers, action.user_id);
         }
-        if (action.inviter_id != 0) {
-            fillMissingPeer(peers, action.inviter_id);
+        if (action instanceof TLGen_MessageAction_messageActionChatJoinedByLink joined && joined.inviter_id != 0) {
+            fillMissingPeer(peers, joined.inviter_id);
         }
-        if (action instanceof TLRPC.TL_messageActionGeoProximityReached reached) {
+        if (action instanceof TLGen_MessageAction_messageActionGeoProximityReached reached) {
             if (reached.from_id != null) {
                 fillMissingPeer(peers, MessageObject.getPeerId(reached.from_id));
             }
             if (reached.to_id != null) {
                 fillMissingPeer(peers, MessageObject.getPeerId(reached.to_id));
             }
-        } else if (action instanceof TLRPC.TL_messageActionRequestedPeer requested && requested.peers != null) {
-            for (TLRPC.Peer peer : requested.peers) {
+        } else if (action instanceof TLGen_MessageAction_messageActionRequestedPeer requested && requested.peers != null) {
+            for (TLGen_Peer peer : requested.peers) {
                 fillMissingPeer(peers, MessageObject.getPeerId(peer));
             }
-        } else if (action instanceof TLRPC.TL_messageActionPaymentRefunded refunded && refunded.peer != null) {
+        } else if (action instanceof TLGen_MessageAction_messageActionPaymentRefunded refunded && refunded.peer != null) {
             fillMissingPeer(peers, MessageObject.getPeerId(refunded.peer));
-        } else if (action instanceof TLRPC.TL_messageActionPrizeStars prize && prize.boost_peer != null) {
+        } else if (action instanceof TLGen_MessageAction_messageActionPrizeStars prize && prize.boost_peer != null) {
             fillMissingPeer(peers, MessageObject.getPeerId(prize.boost_peer));
-        } else if (action instanceof TLRPC.TL_messageActionNewCreatorPending pending) {
+        } else if (action instanceof TLGen_MessageAction_messageActionNewCreatorPending pending) {
             fillMissingPeer(peers, pending.new_creator_id);
-        } else if (action instanceof TLRPC.TL_messageActionChangeCreator change) {
+        } else if (action instanceof TLGen_MessageAction_messageActionChangeCreator change) {
             fillMissingPeer(peers, change.new_creator_id);
-        } else if (action instanceof TLRPC.TL_messageActionManagedBotCreated created) {
+        } else if (action instanceof TLGen_MessageAction_messageActionManagedBotCreated created) {
             fillMissingPeer(peers, created.bot_id);
         }
     }
@@ -1543,7 +1543,7 @@ public class ExportApi {
             }
             resolveCustomEmoji();
         };
-        TLRPC.TL_messages_getCustomEmojiDocuments request = new TLRPC.TL_messages_getCustomEmojiDocuments();
+        TLMethod_messages_getCustomEmojiDocuments request = new TLMethod_messages_getCustomEmojiDocuments();
         request.document_id = ids;
         mainRequest(request, response -> {
             if (response instanceof Vector<?> vector) {
@@ -1673,7 +1673,7 @@ public class ExportApi {
         }
         int splitIndex = chatProcess.info.splits.get(chatProcess.localSplitIndex);
         int split = splitIndex >= 0 ? splitIndex : splits.size() + splitIndex;
-        TLRPC.InputPeer peer = splitIndex >= 0 ? chatProcess.info.input : chatProcess.info.migratedFromInput;
+        TLGen_InputPeer peer = splitIndex >= 0 ? chatProcess.info.input : chatProcess.info.migratedFromInput;
         return new ExportData.FileOrigin(split, peer, message.id, 0, 0);
     }
 
@@ -1814,11 +1814,11 @@ public class ExportApi {
     }
 
     private void filePartDone(long offset, TLObject response) {
-        if (response instanceof TLRPC.TL_upload_fileCdnRedirect) {
+        if (response instanceof TLGen_upload_File_fileCdnRedirect) {
             error("Cdn redirect is not supported.");
             return;
         }
-        if (!(response instanceof TLRPC.TL_upload_file data)) {
+        if (!(response instanceof TLGen_upload_File_file data)) {
             error("Unexpected file part response.");
             return;
         }
@@ -1891,12 +1891,12 @@ public class ExportApi {
             return true;
         };
         if (origin.storyId() != 0) {
-            TL_stories.TL_stories_getStoriesByID request = new TL_stories.TL_stories_getStoriesByID();
-            request.peer = new TLRPC.TL_inputPeerSelf();
+            TLMethod_stories_getStoriesByID request = new TLMethod_stories_getStoriesByID();
+            request.peer = new TLGen_InputPeer_inputPeerSelf();
             request.id.add(origin.storyId());
             fileProcess.requestId = mainRequest(request, response -> {
                 fileProcess.requestId = 0;
-                ExportData.StoriesSlice stories = response instanceof TL_stories.TL_stories_stories result
+                ExportData.StoriesSlice stories = response instanceof TLGen_stories_Stories result
                         ? ExportParser.parseStoriesSlice(result.stories, 0)
                         : new ExportData.StoriesSlice();
                 for (ExportData.Story story : stories.list) {
@@ -1909,7 +1909,7 @@ public class ExportApi {
                 filePartUnavailable();
             }, unavailable);
         } else if (origin.customEmojiId() != 0) {
-            TLRPC.TL_messages_getCustomEmojiDocuments request = new TLRPC.TL_messages_getCustomEmojiDocuments();
+            TLMethod_messages_getCustomEmojiDocuments request = new TLMethod_messages_getCustomEmojiDocuments();
             request.document_id.add(origin.customEmojiId());
             String folder = chatProcess != null ? chatProcess.info.relativePath : "";
             fileProcess.requestId = mainRequest(request, response -> {
@@ -1933,7 +1933,7 @@ public class ExportApi {
         } else {
             ResponseCallback extract = response -> {
                 fileProcess.requestId = 0;
-                if (!(response instanceof TLRPC.messages_Messages messages) || response instanceof TLRPC.TL_messages_messagesNotModified) {
+                if (!(response instanceof TLGen_messages_Messages messages) || response instanceof TLGen_messages_Messages_messagesNotModified) {
                     error("Unexpected messagesNotModified received.");
                     return;
                 }
@@ -1949,26 +1949,26 @@ public class ExportApi {
                 }
                 filePartUnavailable();
             };
-            TLRPC.InputPeer peer = origin.peer();
-            if (peer instanceof TLRPC.TL_inputPeerChannel || peer instanceof TLRPC.TL_inputPeerChannelFromMessage) {
-                TLRPC.TL_channels_getMessages request = new TLRPC.TL_channels_getMessages();
-                if (peer instanceof TLRPC.TL_inputPeerChannel) {
-                    TLRPC.TL_inputChannel channel = new TLRPC.TL_inputChannel();
+            TLGen_InputPeer peer = origin.peer();
+            if (peer instanceof TLGen_InputPeer_inputPeerChannel || peer instanceof TLGen_InputPeer_inputPeerChannelFromMessage) {
+                TLMethod_channels_getMessages request = new TLMethod_channels_getMessages();
+                if (peer instanceof TLGen_InputPeer_inputPeerChannel) {
+                    TLGen_InputChannel_inputChannel channel = new TLGen_InputChannel_inputChannel();
                     channel.channel_id = peer.channel_id;
                     channel.access_hash = peer.access_hash;
                     request.channel = channel;
                 } else {
-                    TLRPC.TL_inputChannelFromMessage channel = new TLRPC.TL_inputChannelFromMessage();
+                    TLGen_InputChannel_inputChannelFromMessage channel = new TLGen_InputChannel_inputChannelFromMessage();
                     channel.peer = peer.peer;
                     channel.msg_id = peer.msg_id;
                     channel.channel_id = peer.channel_id;
                     request.channel = channel;
                 }
-                request.id.add(origin.messageId());
+                request.id.add(MessagesController.getInputMessage(origin.messageId()));
                 fileProcess.requestId = mainRequest(request, extract, unavailable);
             } else {
-                TLRPC.TL_messages_getMessages request = new TLRPC.TL_messages_getMessages();
-                request.id.add(origin.messageId());
+                TLMethod_messages_getMessages request = new TLMethod_messages_getMessages();
+                request.id.add(MessagesController.getInputMessage(origin.messageId()));
                 fileProcess.requestId = splitRequest(origin.split(), request, extract, unavailable);
             }
         }

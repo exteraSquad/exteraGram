@@ -28,6 +28,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.ChatActivity;
@@ -52,8 +53,8 @@ public final class MessageExportChatContext {
     private static final int FIT_STEPS = 6;
 
     public final int account;
-    public final TLRPC.Chat chat;
-    public final TLRPC.User user;
+    public final TLGen_Chat chat;
+    public final TLGen_User user;
     public final Theme.ResourcesProvider resourcesProvider;
 
     private final boolean isChat;
@@ -85,7 +86,7 @@ public final class MessageExportChatContext {
         }
     }
 
-    public MessageExportChatContext(int account, TLRPC.Chat chat, TLRPC.User user, Theme.ResourcesProvider resourcesProvider, boolean isThread, long topicId, boolean isTopic, boolean isSavedChat, long linkedChatId, boolean forumAsMessages) {
+    public MessageExportChatContext(int account, TLGen_Chat chat, TLGen_User user, Theme.ResourcesProvider resourcesProvider, boolean isThread, long topicId, boolean isTopic, boolean isSavedChat, long linkedChatId, boolean forumAsMessages) {
         this.account = account;
         this.chat = chat;
         this.user = user;

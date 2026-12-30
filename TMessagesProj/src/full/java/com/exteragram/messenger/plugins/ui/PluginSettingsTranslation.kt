@@ -24,6 +24,7 @@ import org.telegram.messenger.TranslateController
 import org.telegram.messenger.UserConfig
 import org.telegram.tgnet.ConnectionsManager
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*
 
 class PluginSettingsTranslation private constructor() {
 
@@ -188,7 +189,7 @@ class PluginSettingsTranslation private constructor() {
         retry: Boolean,
         done: () -> Unit
     ) {
-        val req = TLRPC.TL_messages_translateText().apply {
+        val req = TLMethod_messages_translateText().apply {
             flags = flags or 2
             for (index in chunk) {
                 text.add(TLRPC.TL_textWithEntities().apply { text = texts[index] })
@@ -197,7 +198,7 @@ class PluginSettingsTranslation private constructor() {
         }
         ConnectionsManager.getInstance(UserConfig.selectedAccount).sendRequest(req) { res, err ->
             AndroidUtilities.runOnUIThread {
-                if (res is TLRPC.TL_messages_translateResult) {
+                if (res is TLGen_messages_TranslatedText) {
                     val unresolved = ArrayList<Int>()
                     if (res.result.size == chunk.size) {
                         chunk.forEachIndexed { position, index ->

@@ -34,7 +34,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_feed;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ChatActivity;
 
 import java.util.ArrayList;
@@ -489,7 +489,7 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
         return isEligibleChannel(MessagesController.getInstance(currentAccount).getChat(-dialogId));
     }
 
-    static boolean isEligibleChannel(TLRPC.Chat chat) {
+    static boolean isEligibleChannel(TLGen_Chat chat) {
         return chat != null && ChatObject.isChannelAndNotMegaGroup(chat) && !ChatObject.isCommunity(chat) && !ChatObject.isNotInChat(chat);
     }
 
@@ -630,9 +630,9 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
     }
 
     private void applyReadStateFromDialogs() {
-        LongSparseArray<TLRPC.Dialog> dialogs = MessagesController.getInstance(currentAccount).dialogs_dict;
+        LongSparseArray<TLGen_Dialog> dialogs = MessagesController.getInstance(currentAccount).dialogs_dict;
         for (Long dialogId : store.getLoadedDialogIds()) {
-            TLRPC.Dialog dialog = dialogs.get(dialogId);
+            TLGen_Dialog dialog = dialogs.get(dialogId);
             if (dialog == null) {
                 continue;
             }
@@ -1038,24 +1038,24 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
     private void loadRecommendations(int guid, int loadIndex) {
         final int generation = sessionGeneration;
         final Timeline timeline = activeTimeline;
-        TL_feed.TL_feed_getForYou req = new TL_feed.TL_feed_getForYou();
+        TLMethod_feed_getForYou req = new TLMethod_feed_getForYou();
         req.limit = RECOMMENDATIONS_PAGE_SIZE;
         req.query = timeline.categoryId == RECOMMENDATIONS_SEARCH_TIMELINE ? recommendationsQuery : null;
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
-            TL_feed.ForYouFeed feed = response instanceof TL_feed.ForYouFeed ? (TL_feed.ForYouFeed) response : null;
+            TLGen_feed_ForYouFeed feed = response instanceof TLGen_feed_ForYouFeed ? (TLGen_feed_ForYouFeed) response : null;
             ArrayList<TLRPC.Message> ordered = new ArrayList<>();
             boolean askInterests = false;
             if (feed != null) {
-                for (TL_feed.FeedItem item : feed.items) {
-                    if (item instanceof TL_feed.TL_feedItemMessage) {
-                        addRecommendedMessage(ordered, ((TL_feed.TL_feedItemMessage) item).message);
-                    } else if (item instanceof TL_feed.TL_feedItemMessageGroup) {
-                        ArrayList<TLRPC.Message> group = new ArrayList<>(((TL_feed.TL_feedItemMessageGroup) item).messages);
+                for (TLGen_FeedItem item : feed.items) {
+                    if (item instanceof TLGen_FeedItem_feedItemMessage) {
+                        addRecommendedMessage(ordered, ((TLGen_FeedItem_feedItemMessage) item).message);
+                    } else if (item instanceof TLGen_FeedItem_feedItemMessageGroup) {
+                        ArrayList<TLRPC.Message> group = new ArrayList<>(((TLGen_FeedItem_feedItemMessageGroup) item).messages);
                         Collections.sort(group, (a, b) -> a == null || b == null ? 0 : Integer.compare(b.id, a.id));
                         for (TLRPC.Message message : group) {
                             addRecommendedMessage(ordered, message);
                         }
-                    } else if (item instanceof TL_feed.TL_feedItemInterestCategories) {
+                    } else if (item instanceof TLGen_FeedItem_feedItemInterestCategories) {
                         askInterests = true;
                     }
                 }
@@ -1205,13 +1205,13 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
         postFeedResults(guid, loadIndex, notifyObjects, loadType, hasMore, failed);
     }
 
-    private ArrayList<MessageObject> createMessageObjects(ArrayList<TLRPC.Message> loadedMessages, ArrayList<TLRPC.User> users, ArrayList<TLRPC.Chat> chats) {
-        HashMap<Long, TLRPC.User> usersDict = new HashMap<>();
-        HashMap<Long, TLRPC.Chat> chatsDict = new HashMap<>();
-        for (TLRPC.User user : users) {
+    private ArrayList<MessageObject> createMessageObjects(ArrayList<TLRPC.Message> loadedMessages, ArrayList<TLGen_User> users, ArrayList<TLGen_Chat> chats) {
+        HashMap<Long, TLGen_User> usersDict = new HashMap<>();
+        HashMap<Long, TLGen_Chat> chatsDict = new HashMap<>();
+        for (TLGen_User user : users) {
             usersDict.put(user.id, user);
         }
-        for (TLRPC.Chat chat : chats) {
+        for (TLGen_Chat chat : chats) {
             chatsDict.put(chat.id, chat);
         }
         ArrayList<MessageObject> messageObjects = new ArrayList<>(loadedMessages.size());
@@ -1252,13 +1252,13 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
     }
 
     public interface ChannelsCallback {
-        void onChannels(ArrayList<TLRPC.Chat> channels, int includedCount, boolean failed, FeedConfig.Snapshot config);
+        void onChannels(ArrayList<TLGen_Chat> channels, int includedCount, boolean failed, FeedConfig.Snapshot config);
     }
 
     private void pruneStaleExclusions(FeedConfig config, MessagesController messagesController) {
         HashSet<Long> stale = null;
         for (Long excludedId : config.getExcludedSnapshot()) {
-            TLRPC.Chat chat = messagesController.getChat(-excludedId);
+            TLGen_Chat chat = messagesController.getChat(-excludedId);
             if (chat != null && !isEligibleChannel(chat)) {
                 if (stale == null) {
                     stale = new HashSet<>();
@@ -1269,7 +1269,7 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
         HashSet<Long> staleInCategories = null;
         for (FeedConfig.Category category : config.getCategories()) {
             for (Long channelId : category.getChannels()) {
-                TLRPC.Chat chat = messagesController.getChat(-channelId);
+                TLGen_Chat chat = messagesController.getChat(-channelId);
                 if (chat != null && !isEligibleChannel(chat)) {
                     if (staleInCategories == null) {
                         staleInCategories = new HashSet<>();
@@ -1339,7 +1339,7 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
         }
     }
 
-    public ArrayList<MessageObject> updateViews(LongSparseArray<SparseIntArray> channelViews, LongSparseArray<SparseIntArray> channelForwards, LongSparseArray<SparseArray<TLRPC.MessageReplies>> channelReplies, boolean addingReplies) {
+    public ArrayList<MessageObject> updateViews(LongSparseArray<SparseIntArray> channelViews, LongSparseArray<SparseIntArray> channelForwards, LongSparseArray<SparseArray<TLGen_MessageReplies>> channelReplies, boolean addingReplies) {
         ArrayList<MessageObject> updated = new ArrayList<>();
         for (Timeline timeline : timelines.values()) {
             ArrayList<MessageObject> target = timeline == activeTimeline ? updated : null;
@@ -1382,23 +1382,23 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
         }
     }
 
-    private void updateReplies(LongSparseArray<SparseArray<TLRPC.MessageReplies>> channelReplies, boolean addingReplies, ArrayList<MessageObject> updated) {
+    private void updateReplies(LongSparseArray<SparseArray<TLGen_MessageReplies>> channelReplies, boolean addingReplies, ArrayList<MessageObject> updated) {
         if (channelReplies == null) {
             return;
         }
         for (int i = 0; i < channelReplies.size(); i++) {
             long dialogId = channelReplies.keyAt(i);
-            SparseArray<TLRPC.MessageReplies> values = channelReplies.valueAt(i);
+            SparseArray<TLGen_MessageReplies> values = channelReplies.valueAt(i);
             for (int j = 0; j < values.size(); j++) {
                 int realId = values.keyAt(j);
                 MessageObject msg = getMessage(dialogId, realId);
-                TLRPC.MessageReplies replies = values.valueAt(j);
+                TLGen_MessageReplies replies = values.valueAt(j);
                 if (msg == null || replies == null) {
                     continue;
                 }
                 if (addingReplies) {
                     if (msg.messageOwner.replies == null) {
-                        msg.messageOwner.replies = new TLRPC.TL_messageReplies();
+                        msg.messageOwner.replies = new TLGen_MessageReplies_messageReplies();
                     }
                     msg.messageOwner.replies.replies += replies.replies;
                     for (int k = 0; k < replies.recent_repliers.size(); k++) {

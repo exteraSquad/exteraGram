@@ -66,6 +66,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
     private boolean needDivider;
     private int valueAvailableWidth;
     public int offsetFromImage = 71;
+    private boolean valueImageAlignedToValue;
     public int heightDp = 50;
     public int imageLeft = 21;
     public int valueImageRight;
@@ -210,7 +211,10 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         } else {
             valueTextView.measure(MeasureSpec.makeMeasureSpec(width - dp(leftPadding), LocaleController.isRTL ? MeasureSpec.AT_MOST : MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
             valueSpoilersTextView.measure(MeasureSpec.makeMeasureSpec(width - dp(leftPadding), LocaleController.isRTL ? MeasureSpec.AT_MOST : MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
-            valueWidth = Math.max(valueTextView.width(), valueSpoilersTextView.getTextWidth());
+            valueWidth = Math.max(
+                valueTextView.getVisibility() == VISIBLE ? valueTextView.width() : 0,
+                valueSpoilersTextView.getVisibility() == VISIBLE ? valueSpoilersTextView.getTextWidth() : 0
+            );
             textView.measure(MeasureSpec.makeMeasureSpec(Math.max(0, width - dp(71 + leftPadding) - valueWidth), MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
             subtitleView.measure(MeasureSpec.makeMeasureSpec(width - dp(71 + leftPadding) - valueWidth, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
         }
@@ -314,7 +318,8 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
 
         if (valueImageView.getVisibility() == VISIBLE) {
             viewTop = (height - valueImageView.getMeasuredHeight()) / 2 + dp(1);
-            viewLeft = LocaleController.isRTL ? dp(valueImageRight) : width - valueImageView.getMeasuredWidth() - dp(valueImageRight);
+            final int valueImageInset = valueImageAlignedToValue ? dp(leftPadding - 6) : dp(valueImageRight);
+            viewLeft = LocaleController.isRTL ? valueImageInset : width - valueImageView.getMeasuredWidth() - valueImageInset;
             valueImageView.layout(viewLeft, viewTop, viewLeft + valueImageView.getMeasuredWidth(), viewTop + valueImageView.getMeasuredHeight());
         }
         if (checkBox.getVisibility() == VISIBLE) {
@@ -786,6 +791,14 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         setWillNotDraw(!needDivider);
         if (emojiDrawable != null) {
             emojiDrawable.set((Drawable) null, false);
+        }
+    }
+
+    /** The value image ends where a value text would, e.g. under the value of the row above in a section. */
+    public void setValueImageAlignedToValue(boolean value) {
+        if (valueImageAlignedToValue != value) {
+            valueImageAlignedToValue = value;
+            requestLayout();
         }
     }
 

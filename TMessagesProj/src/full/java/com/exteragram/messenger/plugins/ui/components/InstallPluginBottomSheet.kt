@@ -74,6 +74,7 @@ import org.telegram.messenger.Utilities
 import org.telegram.messenger.browser.Browser
 import org.telegram.messenger.utils.ViewOutlineProviderImpl
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*
 import org.telegram.ui.ActionBar.ActionBar
 import org.telegram.ui.ActionBar.AlertDialog
 import org.telegram.ui.ActionBar.BaseFragment
@@ -1367,7 +1368,7 @@ class InstallPluginBottomSheet(
             AnimatedEmojiDrawable.getDocumentFetcher(UserConfig.selectedAccount)
                 .fetchDocument(emojiId) { document -> showDocumentBulletin(document) }
         } else {
-            val inputStickerSet = TLRPC.TL_inputStickerSetShortName().apply {
+            val inputStickerSet = TLGen_InputStickerSet_inputStickerSetShortName().apply {
                 short_name = plugin.getPack()
             }
             MediaDataController.getInstance(UserConfig.selectedAccount)

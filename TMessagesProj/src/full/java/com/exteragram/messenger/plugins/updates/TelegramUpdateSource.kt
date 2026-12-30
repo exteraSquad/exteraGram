@@ -22,6 +22,7 @@ import org.telegram.messenger.FileLog
 import org.telegram.messenger.MessageObject
 import org.telegram.messenger.Utilities
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*
 import java.io.File
 
 internal object TelegramUpdateSource {
@@ -29,9 +30,9 @@ internal object TelegramUpdateSource {
     fun search(
         account: Int,
         query: String,
-        callback: (TLRPC.messages_Messages?, TLRPC.TL_error?) -> Unit,
+        callback: (TLGen_messages_Messages?, TLRPC.TL_error?) -> Unit,
     ) {
-        RemoteUtils.searchMessages(account, 50, query, TLRPC.TL_inputMessagesFilterDocument(), { result, error ->
+        RemoteUtils.searchMessages(account, 50, query, TLGen_MessagesFilter_inputMessagesFilterDocument(), { result, error ->
             AndroidUtilities.runOnUIThread { callback(result, error) }
         }, 3000)
     }

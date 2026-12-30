@@ -45,6 +45,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedTextView;
 import org.telegram.ui.Components.AvatarDrawable;
@@ -118,7 +119,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     private FloatingToolbarItem toolbarItem;
 
     private TabAnimation tabAnimation;
-    private TLRPC.TL_attachMenuBot tabAnimationBot;
+    private TLGen_AttachMenuBot tabAnimationBot;
 
     private final TextPaint defaultTextPaint;
 
@@ -442,7 +443,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
         if (tabAnimationBot !=  null) {
             boolean animatedIcon = true;
-            TLRPC.TL_attachMenuBotIcon icon = MediaDataController.getAnimatedAttachMenuBotIcon(tabAnimationBot, isSelected);
+            TLGen_AttachMenuBotIcon icon = MediaDataController.getAnimatedAttachMenuBotIcon(tabAnimationBot, isSelected);
             if (icon == null) {
                 icon = MediaDataController.getStaticAttachMenuBotIcon(tabAnimationBot);
                 animatedIcon = false;
@@ -650,7 +651,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         tab.textView.setText(LocaleController.getString(stringRes));
         tab.imageView.setVisibility(GONE);
 
-        TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
+        TLGen_User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
         AvatarDrawable avatarDrawable = new AvatarDrawable(user);
 
         BackupImageView backupImageView = new BackupImageView(context);
@@ -697,7 +698,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     }
 
     public void updateUserAvatar(int currentAccount) {
-        TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
+        TLGen_User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
         AvatarDrawable avatarDrawable = new AvatarDrawable(user);
         backupImageView.setForUserOrChat(user, avatarDrawable);
     }
@@ -949,7 +950,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     private AvatarDrawable avatarDrawable;
 
-    public void setAttachBot(TLRPC.User user, TLRPC.TL_attachMenuBot bot, int currentAccount) {
+    public void setAttachBot(TLGen_User user, TLGen_AttachMenuBot bot, int currentAccount) {
         if (user == null || bot == null) {
             return;
         }
@@ -968,7 +969,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         invalidate();
     }
 
-    public void setAttachBotUser(TLRPC.User user, int currentAccount) {
+    public void setAttachBotUser(TLGen_User user, int currentAccount) {
         if (user == null) {
             return;
         }

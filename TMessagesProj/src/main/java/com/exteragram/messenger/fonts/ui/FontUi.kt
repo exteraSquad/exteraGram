@@ -38,6 +38,7 @@ import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.R
 import org.telegram.messenger.Utilities
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.Cells.TextCell
 import org.telegram.ui.Components.Bulletin
@@ -174,7 +175,7 @@ internal object FontUi {
 
                     override fun sendFileWithCaption(): Boolean = true
 
-                    override fun onSend(dids: LongSparseArray<TLRPC.Dialog>?, count: Int, topic: TLRPC.TL_forumTopic?, showToast: Boolean) {
+                    override fun onSend(dids: LongSparseArray<TLGen_Dialog>?, count: Int, topic: TLRPC.TL_forumTopic?, showToast: Boolean) {
                         if (showToast) fragment.showSentBulletin(dids, R.string.FontSentToSavedMessages, R.string.FontSentToUser, R.string.FontSentToChats, top = false)
                     }
                 })

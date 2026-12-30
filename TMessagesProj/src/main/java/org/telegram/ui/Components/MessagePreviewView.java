@@ -62,6 +62,7 @@ import org.telegram.messenger.RichQuote;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 import org.telegram.ui.ActionBar.Theme;
@@ -80,8 +81,8 @@ import java.util.HashSet;
 
 public class MessagePreviewView extends FrameLayout {
 
-    TLRPC.Peer sendAsPeer;
-    public void setSendAsPeer(TLRPC.Peer defPeer) {
+    TLGen_Peer sendAsPeer;
+    public void setSendAsPeer(TLGen_Peer defPeer) {
         sendAsPeer = defPeer;
         for (int i = 0; i < viewPager.viewPages.length; ++i) {
             if (viewPager.viewPages[i] != null && ((Page) viewPager.viewPages[i]).currentTab == TAB_FORWARD) {
@@ -1572,7 +1573,7 @@ public class MessagePreviewView extends FrameLayout {
         }
 
         private void updateLinkHighlight(ChatMessageCell cell) {
-            if (currentTab == TAB_LINK && !messagePreviewParams.singleLink && messagePreviewParams.currentLink != null && !(messagePreviewParams.webpage == null || messagePreviewParams.webpage instanceof TLRPC.TL_webPagePending)) {
+            if (currentTab == TAB_LINK && !messagePreviewParams.singleLink && messagePreviewParams.currentLink != null && !(messagePreviewParams.webpage == null || messagePreviewParams.webpage instanceof TLGen_WebPage_webPagePending)) {
                 cell.setHighlightedSpan(messagePreviewParams.currentLink);
             } else {
                 cell.setHighlightedSpan(null);
@@ -1670,7 +1671,7 @@ public class MessagePreviewView extends FrameLayout {
                         if (currentTab != TAB_LINK || type != ChatActivity.PROGRESS_LINK || messagePreviewParams.singleLink) {
                             return false;
                         }
-                        return messagePreviewParams.webpage == null || messagePreviewParams.webpage instanceof TLRPC.TL_webPagePending;
+                        return messagePreviewParams.webpage == null || messagePreviewParams.webpage instanceof TLGen_WebPage_webPagePending;
                     }
                 });
                 return new RecyclerListView.Holder(cell);
@@ -1846,8 +1847,8 @@ public class MessagePreviewView extends FrameLayout {
     ViewPagerFixed viewPager;
 
     ValueAnimator offsetsAnimator;
-    TLRPC.User currentUser;
-    TLRPC.Chat currentChat;
+    TLGen_User currentUser;
+    TLGen_Chat currentChat;
     boolean showing;
     boolean isLandscapeMode;
     private final int currentAccount;
@@ -1867,7 +1868,7 @@ public class MessagePreviewView extends FrameLayout {
     private final BlurredBackgroundDrawableViewFactory iBlur3Factory;
 
     @SuppressLint("ClickableViewAccessibility")
-    public MessagePreviewView(@NonNull Context context, ChatActivity chatActivity, BlurredBackgroundDrawableViewFactory iBlur3Factory, MessagePreviewParams params, TLRPC.User user, TLRPC.Chat chat, int currentAccount, ResourcesDelegate resourcesProvider, int startTab, boolean showOutdatedQuote)  {
+    public MessagePreviewView(@NonNull Context context, ChatActivity chatActivity, BlurredBackgroundDrawableViewFactory iBlur3Factory, MessagePreviewParams params, TLGen_User user, TLGen_Chat chat, int currentAccount, ResourcesDelegate resourcesProvider, int startTab, boolean showOutdatedQuote)  {
         super(context);
         this.showOutdatedQuote = showOutdatedQuote;
         this.chatActivity = chatActivity;

@@ -22,7 +22,7 @@ import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.ChatObject
 import org.telegram.messenger.LocaleController
 import org.telegram.messenger.R
-import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*
 import org.telegram.ui.ActionBar.AlertDialog
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.Components.BulletinFactory
@@ -112,7 +112,7 @@ object PluginRepositoryLinks {
         }
     }
 
-    private fun showAddAlert(fragment: BaseFragment, controller: PluginCatalogController, chat: TLRPC.Chat) {
+    private fun showAddAlert(fragment: BaseFragment, controller: PluginCatalogController, chat: TLGen_Chat) {
         val activity = fragment.parentActivity ?: return
         val dialog = AlertDialog.Builder(activity, fragment.resourceProvider)
             .setTitle(LocaleController.getString(R.string.PluginCatalogAddRepository))

@@ -40,6 +40,7 @@ import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.R
 import org.telegram.tgnet.TLRPC
 import org.telegram.tgnet.tl.TL_stars
+import org.telegram.tlgen.*
 import org.telegram.ui.ActionBar.ActionBar
 import org.telegram.ui.ActionBar.ActionBarMenuItem
 import org.telegram.ui.ActionBar.AlertDialog
@@ -71,7 +72,7 @@ class FeedCategoryEditActivity(
         private const val MENU_DELETE = 5
         private const val BUTTON_AREA_DP = 12f + 48f + 12f
 
-        private val BY_TITLE = Comparator<TLRPC.Chat> { c1, c2 ->
+        private val BY_TITLE = Comparator<TLGen_Chat> { c1, c2 ->
             val t1 = c1.title?.lowercase() ?: ""
             val t2 = c2.title?.lowercase() ?: ""
             t1.compareTo(t2)
@@ -100,7 +101,7 @@ class FeedCategoryEditActivity(
     private val initialCategory: FeedConfig.Category? = FeedConfig.getInstance(currentAccount).getCategory(categoryId)
     private var emojiId: Long = initialCategory?.emojiId ?: 0L
     private val selectedChannels = HashSet<Long>(initialCategory?.channels ?: emptySet())
-    private val channels = ArrayList<TLRPC.Chat>()
+    private val channels = ArrayList<TLGen_Chat>()
     private var channelsLoaded = false
     private var query: String? = null
     private var searching = false
@@ -311,7 +312,7 @@ class FeedCategoryEditActivity(
                 channels.add(messagesController.getChat(chat.id) ?: chat)
             }
             val initialChannels = initialCategory?.channels ?: emptySet()
-            channels.sortWith(compareByDescending<TLRPC.Chat> { initialChannels.contains(-it.id) }.then(BY_TITLE))
+            channels.sortWith(compareByDescending<TLGen_Chat> { initialChannels.contains(-it.id) }.then(BY_TITLE))
             channelsLoaded = true
             listView.adapter?.update(true)
         }
@@ -353,7 +354,7 @@ class FeedCategoryEditActivity(
     }
 
     override fun onClick(item: UItem, view: View, position: Int, x: Float, y: Float) {
-        val chat = item.`object` as? TLRPC.Chat
+        val chat = item.`object` as? TLGen_Chat
         if (chat != null) {
             toggleBooleanSettingAndRefresh(item) { checked ->
                 if (checked) selectedChannels.add(-chat.id) else selectedChannels.remove(-chat.id)

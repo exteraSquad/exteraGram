@@ -21,7 +21,7 @@ import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.UserConfig;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -114,10 +114,10 @@ public class FeedChannelRegistry implements NotificationCenter.NotificationCente
 
     private void rebuild(boolean notify) {
         MessagesController messagesController = MessagesController.getInstance(currentAccount);
-        LongSparseArray<TLRPC.Dialog> dialogs = messagesController.dialogs_dict;
+        LongSparseArray<TLGen_Dialog> dialogs = messagesController.dialogs_dict;
         HashSet<Long> current = new HashSet<>();
         for (int i = 0; i < dialogs.size(); i++) {
-            TLRPC.Dialog dialog = dialogs.valueAt(i);
+            TLGen_Dialog dialog = dialogs.valueAt(i);
             if (dialog == null || !DialogObject.isChatDialog(dialog.id)) {
                 continue;
             }

@@ -20,6 +20,7 @@ import android.util.SparseIntArray;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MediaDataController;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.EmojiThemes;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.ChatThemeBottomSheet;
@@ -134,7 +135,7 @@ public final class MessageExportAppearance {
         if (index >= theme.items.size()) {
             return false;
         }
-        TLRPC.WallPaper wallpaper = theme.getWallpaper(index);
+        TLGen_WallPaper wallpaper = theme.getWallpaper(index);
         return wallpaper == null || wallpaper.pattern || wallpaper.document == null;
     }
 

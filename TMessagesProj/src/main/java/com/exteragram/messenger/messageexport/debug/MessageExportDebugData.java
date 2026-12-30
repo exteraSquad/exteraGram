@@ -27,6 +27,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_iv;
 import org.telegram.tgnet.tl.TL_keyboard;
+import org.telegram.tlgen.*;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -83,7 +84,7 @@ final class MessageExportDebugData {
             putChannel(SUPERGROUP + shift, "Supergroup" + suffix, true, null);
             putChannel(PUBLIC + shift, "Public" + suffix, true, "exportpublic");
             putChannel(CHANNEL + shift, "Channel" + suffix, false, null);
-            TLRPC.TL_channel signed = putChannel(CHANNEL_SIGNED + shift, "Signed" + suffix, false, null);
+            TLGen_Chat_channel signed = putChannel(CHANNEL_SIGNED + shift, "Signed" + suffix, false, null);
             signed.signatures = signed.signature_profiles = true;
             putChannel(CHANNEL_PUBLIC + shift, "Public channel" + suffix, false, "exportchannel").has_link = true;
             putChannel(DISCUSSION + shift, "Discussion" + suffix, true, null).has_link = true;
@@ -93,12 +94,12 @@ final class MessageExportDebugData {
     }
 
     private void putGifted() {
-        TLRPC.TL_user user = new TLRPC.TL_user();
+        TLGen_User_user user = new TLGen_User_user();
         user.id = GIFTED;
         user.access_hash = 1;
         user.first_name = "Коллекционер";
         user.flags |= 1 | 2;
-        user.status = new TLRPC.TL_userStatusRecently();
+        user.status = new TLGen_UserStatus_userStatusRecently();
         TLRPC.TL_peerColorCollectible color = new TLRPC.TL_peerColorCollectible();
         color.collectible_id = 1;
         color.gift_emoji_id = GIFT_EMOJI;
@@ -116,13 +117,13 @@ final class MessageExportDebugData {
         if (userConfig.isClientActivated()) {
             return;
         }
-        final TLRPC.TL_user user = new TLRPC.TL_user();
+        final TLGen_User_user user = new TLGen_User_user();
         user.id = SELF;
         user.access_hash = 1;
         user.first_name = "Debug";
         user.last_name = "Self";
         user.flags |= 1 | 2 | 4;
-        user.status = new TLRPC.TL_userStatusOnline();
+        user.status = new TLGen_UserStatus_userStatusOnline();
         user.status.expires = Integer.MAX_VALUE;
         userConfig.setCurrentUser(user);
     }
@@ -135,19 +136,19 @@ final class MessageExportDebugData {
     }
 
     private void putUser(long id, String firstName, String lastName, boolean bot) {
-        TLRPC.TL_user user = new TLRPC.TL_user();
+        TLGen_User_user user = new TLGen_User_user();
         user.id = id;
         user.access_hash = 1;
         user.first_name = firstName;
         user.last_name = lastName;
         user.bot = bot;
         user.flags |= 1 | 2 | (lastName != null ? 4 : 0);
-        user.status = new TLRPC.TL_userStatusRecently();
+        user.status = new TLGen_UserStatus_userStatusRecently();
         MessagesController.getInstance(account).putUser(user, false);
     }
 
     private void putGroup(long id, String title) {
-        TLRPC.TL_chat chat = new TLRPC.TL_chat();
+        TLGen_Chat_chat chat = new TLGen_Chat_chat();
         chat.id = id;
         chat.title = title;
         chat.photo = new TLRPC.TL_chatPhotoEmpty();
@@ -155,8 +156,8 @@ final class MessageExportDebugData {
         MessagesController.getInstance(account).putChat(chat, false);
     }
 
-    private TLRPC.TL_channel putChannel(long id, String title, boolean megagroup, String username) {
-        TLRPC.TL_channel chat = new TLRPC.TL_channel();
+    private TLGen_Chat_channel putChannel(long id, String title, boolean megagroup, String username) {
+        TLGen_Chat_channel chat = new TLGen_Chat_channel();
         chat.id = id;
         chat.access_hash = 1;
         chat.title = title;
@@ -200,8 +201,8 @@ final class MessageExportDebugData {
     MessageExportChatContext createContext(MessageExportCase c) {
         MessagesController controller = MessagesController.getInstance(account);
         long chatId = chatId(c);
-        TLRPC.Chat chat = chatId != 0 ? controller.getChat(chatId) : null;
-        TLRPC.User user = chat == null ? controller.getUser(userId(c)) : null;
+        TLGen_Chat chat = chatId != 0 ? controller.getChat(chatId) : null;
+        TLGen_User user = chat == null ? controller.getUser(userId(c)) : null;
         if (user == null && chat == null) {
             user = UserConfig.getInstance(account).getCurrentUser();
             if (user != null) {
@@ -256,7 +257,7 @@ final class MessageExportDebugData {
         message.media = new TLRPC.TL_messageMediaEmpty();
         message.flags |= 256;
         if (c.place == MessageExportCase.Place.GROUP_IN || c.place == MessageExportCase.Place.GROUP_OUT) {
-            message.peer_id = new TLRPC.TL_peerChat();
+            message.peer_id = new TLGen_Peer_peerChat();
             message.peer_id.chat_id = chatId;
         } else {
             message.peer_id = chatId != 0 ? channelPeer(chatId) : userPeer(userId(c));
@@ -302,20 +303,20 @@ final class MessageExportDebugData {
         return message;
     }
 
-    private static TLRPC.Peer userPeer(long id) {
-        TLRPC.TL_peerUser peer = new TLRPC.TL_peerUser();
+    private static TLGen_Peer userPeer(long id) {
+        TLGen_Peer_peerUser peer = new TLGen_Peer_peerUser();
         peer.user_id = id;
         return peer;
     }
 
-    private static TLRPC.Peer channelPeer(long id) {
-        TLRPC.TL_peerChannel peer = new TLRPC.TL_peerChannel();
+    private static TLGen_Peer channelPeer(long id) {
+        TLGen_Peer_peerChannel peer = new TLGen_Peer_peerChannel();
         peer.channel_id = id;
         return peer;
     }
 
-    private static TLRPC.MessageFwdHeader forward(TLRPC.Peer from, String name) {
-        TLRPC.TL_messageFwdHeader header = new TLRPC.TL_messageFwdHeader();
+    private static TLGen_MessageFwdHeader forward(TLGen_Peer from, String name) {
+        TLGen_MessageFwdHeader_messageFwdHeader header = new TLGen_MessageFwdHeader_messageFwdHeader();
         header.from_id = from;
         header.from_name = name;
         header.date = DATE - 3600;
@@ -325,9 +326,9 @@ final class MessageExportDebugData {
 
     private static void fillService(TLRPC.Message message, MessageExportCase c) {
         if (c.content == MessageExportCase.Content.SERVICE_PIN) {
-            message.action = new TLRPC.TL_messageActionPinMessage();
+            message.action = new TLGen_MessageAction_messageActionPinMessage();
         } else {
-            message.action = new TLRPC.TL_messageActionChatEditTitle();
+            message.action = new TLGen_MessageAction_messageActionChatEditTitle();
             message.action.title = "Очень длинное новое название, которое не помещается в одну строку служебного сообщения";
         }
     }
@@ -385,7 +386,7 @@ final class MessageExportDebugData {
         if (c.reactions == 0) {
             return;
         }
-        message.reactions = new TLRPC.TL_messageReactions();
+        message.reactions = new TLGen_MessageReactions_messageReactions();
         for (int i = 0; i < c.reactions; i++) {
             TLRPC.TL_reactionCount count = new TLRPC.TL_reactionCount();
             TLRPC.TL_reactionEmoji emoji = new TLRPC.TL_reactionEmoji();
@@ -431,7 +432,7 @@ final class MessageExportDebugData {
         if (!c.comments || c.place != MessageExportCase.Place.CHANNEL_PUBLIC) {
             return;
         }
-        message.replies = new TLRPC.TL_messageReplies();
+        message.replies = new TLGen_MessageReplies_messageReplies();
         message.replies.comments = true;
         message.replies.replies = 123;
         message.replies.channel_id = DISCUSSION + shift(c);
@@ -490,10 +491,9 @@ final class MessageExportDebugData {
             case TEXT_RTL -> message.message = RTL;
             case TEXT_FACT_CHECK -> {
                 message.message = words(random, 10);
-                message.factcheck = new TLRPC.TL_factCheck();
+                message.factcheck = new TLGen_FactCheck();
                 message.factcheck.country = "US";
                 message.factcheck.text = textWithEntities(words(random, 20));
-                message.factcheck.flags |= 2;
                 message.flags2 |= 8;
             }
             case TEXT_PAID -> {
@@ -503,7 +503,7 @@ final class MessageExportDebugData {
             }
             case TEXT_SUGGESTED -> {
                 message.message = words(random, 10);
-                message.suggested_post = new TLRPC.SuggestedPost();
+                message.suggested_post = new TLGen_SuggestedPost();
                 message.flags2 |= 128;
             }
             case EMOJI_ONE -> message.message = "🔥";
@@ -542,10 +542,10 @@ final class MessageExportDebugData {
             case POLL, POLL_LONG, QUIZ -> poll(message, c, random);
             case TODO -> {
                 TLRPC.TL_messageMediaToDo media = new TLRPC.TL_messageMediaToDo();
-                media.todo = new TLRPC.TodoList();
+                media.todo = new TLGen_TodoList();
                 media.todo.title = textWithEntities(words(random, 6));
                 for (int i = 0; i < 5; i++) {
-                    TLRPC.TodoItem item = new TLRPC.TodoItem();
+                    TLGen_TodoItem item = new TLGen_TodoItem();
                     item.id = i + 1;
                     item.title = textWithEntities(words(random, 1 + random.nextInt(14)));
                     media.todo.list.add(item);
@@ -563,7 +563,7 @@ final class MessageExportDebugData {
             }
             case GAME -> {
                 TLRPC.TL_messageMediaGame game = new TLRPC.TL_messageMediaGame();
-                game.game = new TLRPC.TL_game();
+                game.game = new TLGen_Game();
                 game.game.short_name = "game";
                 game.game.title = words(random, 3);
                 game.game.description = words(random, 14);
@@ -590,7 +590,7 @@ final class MessageExportDebugData {
                 setMedia(message, results);
             }
             case ARTICLE -> {
-                message.rich_message = new TL_iv.RichMessage();
+                message.rich_message = new TLGen_RichMessage();
                 TL_iv.pageBlockHeading1 heading = new TL_iv.pageBlockHeading1();
                 heading.text = plain(words(random, 5));
                 message.rich_message.blocks.add(heading);
@@ -681,7 +681,7 @@ final class MessageExportDebugData {
         String url = "https://t.me/boost/examplechannel";
         message.message = words(random, 1 + random.nextInt(14)) + " " + url;
         addEntity(message, new TLRPC.TL_messageEntityUrl(), message.message.length() - url.length(), url.length());
-        TLRPC.TL_webPage page = new TLRPC.TL_webPage();
+        TLGen_WebPage_webPage page = new TLGen_WebPage_webPage();
         page.id = nextId;
         page.url = url;
         page.display_url = "t.me";
@@ -828,7 +828,7 @@ final class MessageExportDebugData {
     private void sticker(TLRPC.Message message) {
         TLRPC.TL_documentAttributeSticker sticker = new TLRPC.TL_documentAttributeSticker();
         sticker.alt = "🔥";
-        sticker.stickerset = new TLRPC.TL_inputStickerSetEmpty();
+        sticker.stickerset = new TLGen_InputStickerSet_inputStickerSetEmpty();
         TLRPC.TL_documentAttributeImageSize size = new TLRPC.TL_documentAttributeImageSize();
         size.w = size.h = 512;
         document(message, "image/webp", 20_000, sticker, size);
@@ -847,7 +847,7 @@ final class MessageExportDebugData {
         } else {
             media = new TLRPC.TL_messageMediaGeo();
         }
-        media.geo = new TLRPC.TL_geoPoint();
+        media.geo = new TLGen_GeoPoint_geoPoint();
         media.geo.lat = 51.5;
         media.geo._long = -0.12;
         setMedia(message, media);
@@ -856,13 +856,13 @@ final class MessageExportDebugData {
     private void poll(TLRPC.Message message, MessageExportCase c, Random random) {
         boolean large = c.content == MessageExportCase.Content.POLL_LONG;
         TLRPC.TL_messageMediaPoll media = new TLRPC.TL_messageMediaPoll();
-        media.poll = new TLRPC.TL_poll();
+        media.poll = new TLGen_Poll_poll();
         media.poll.id = 1 + message.id;
         media.poll.question = textWithEntities(words(random, large ? 25 : 5));
         media.poll.quiz = c.content == MessageExportCase.Content.QUIZ;
         media.poll.closed = media.poll.quiz;
         media.poll.multiple_choice = large;
-        media.results = new TLRPC.TL_pollResults();
+        media.results = new TLGen_PollResults_pollResults();
         media.results.total_voters = 120;
         media.results.flags |= 4;
         for (int i = 0; i < (large ? 10 : 3); i++) {
@@ -871,7 +871,7 @@ final class MessageExportDebugData {
             answer.option = new byte[]{(byte) i};
             media.poll.answers.add(answer);
             if (media.poll.closed) {
-                TLRPC.TL_pollAnswerVoters voters = new TLRPC.TL_pollAnswerVoters();
+                TLGen_PollAnswerVoters_pollAnswerVoters voters = new TLGen_PollAnswerVoters_pollAnswerVoters();
                 voters.option = answer.option;
                 voters.voters = 40;
                 voters.correct = i == 0;

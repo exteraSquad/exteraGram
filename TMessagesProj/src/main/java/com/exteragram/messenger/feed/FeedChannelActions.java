@@ -20,7 +20,7 @@ import android.view.Gravity;
 import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.ChatActivity;
@@ -36,11 +36,11 @@ public final class FeedChannelActions {
     private FeedChannelActions() {
     }
 
-    public static boolean canLeave(TLRPC.Chat chat) {
+    public static boolean canLeave(TLGen_Chat chat) {
         return chat != null && !chat.creator && !ChatObject.isNotInChat(chat);
     }
 
-    public static void showAvatarMenu(ChatActivity fragment, ChatMessageCell cell, TLRPC.Chat chat,
+    public static void showAvatarMenu(ChatActivity fragment, ChatMessageCell cell, TLGen_Chat chat,
                                       Runnable openChannel, Runnable onFeedChanged,
                                       Consumer<ArrayList<Integer>> onDeletedRows) {
         if (fragment == null || cell == null || chat == null) {
@@ -68,12 +68,12 @@ public final class FeedChannelActions {
                 .show();
     }
 
-    private static void joinChannel(BaseFragment fragment, TLRPC.Chat chat) {
+    private static void joinChannel(BaseFragment fragment, TLGen_Chat chat) {
         fragment.getMessagesController().addUserToChat(chat.id, fragment.getUserConfig().getCurrentUser(), 0, null, fragment, () ->
                 BulletinFactory.of(fragment).createSimpleBulletin(R.raw.contact_check, LocaleController.formatString(R.string.YouJoinedChannel, chat.title)).show());
     }
 
-    public static void leaveChannel(BaseFragment fragment, TLRPC.Chat chat,
+    public static void leaveChannel(BaseFragment fragment, TLGen_Chat chat,
                                     Runnable onFeedChanged,
                                     Consumer<ArrayList<Integer>> onDeletedRows) {
         if (fragment == null || chat == null || fragment.getParentActivity() == null) {

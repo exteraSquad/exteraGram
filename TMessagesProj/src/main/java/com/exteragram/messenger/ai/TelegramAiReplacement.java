@@ -24,8 +24,7 @@ import com.exteragram.messenger.ai.network.GenerationCallback;
 
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_aicompose;
-import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 
 import java.net.HttpURLConnection;
 
@@ -65,29 +64,29 @@ public final class TelegramAiReplacement {
     }
 
     public static Runnable compose(
-            TLRPC.TL_messages_composeMessageWithAI req,
-            @Nullable TL_aicompose.AiComposeTone selectedTone,
+            TLMethod_messages_composeMessageWithAI req,
+            @Nullable TLGen_AiComposeTone selectedTone,
             @Nullable String fromLang,
-            Utilities.Callback<TLRPC.TL_composedMessageWithAI> onResult,
+            Utilities.Callback<TLGen_messages_ComposedMessageWithAI> onResult,
             Utilities.Callback2<Integer, String> onError
     ) {
         return run(buildComposeTask(req.proofread, req.emojify, req.translate_to_lang, req.tone, selectedTone, fromLang), RESULT_RULES, req.text.text, text -> {
-            TLRPC.TL_composedMessageWithAI res = new TLRPC.TL_composedMessageWithAI();
+            TLGen_messages_ComposedMessageWithAI res = new TLGen_messages_ComposedMessageWithAI();
             res.result_text = text;
             onResult.run(res);
         }, onError);
     }
 
-    public static boolean canComposeRich(@Nullable TL_iv.RichMessage message) {
+    public static boolean canComposeRich(@Nullable TLGen_RichMessage message) {
         return RichMarkdown.toMarkdown(message) != null;
     }
 
     public static Runnable composeRich(
-            TLRPC.TL_messages_composeRichMessageWithAI req,
-            TL_iv.RichMessage source,
-            @Nullable TL_aicompose.AiComposeTone selectedTone,
+            TLMethod_messages_composeRichMessageWithAI req,
+            TLGen_RichMessage source,
+            @Nullable TLGen_AiComposeTone selectedTone,
             @Nullable String fromLang,
-            Utilities.Callback<TLRPC.TL_composedRichMessageWithAI> onResult,
+            Utilities.Callback<TLGen_messages_ComposedRichMessageWithAI> onResult,
             Utilities.Callback2<Integer, String> onError
     ) {
         String task = buildComposeTask(req.proofread, req.emojify, req.translate_to_lang, req.tone, selectedTone, fromLang);
@@ -96,19 +95,19 @@ public final class TelegramAiReplacement {
 
     public static Runnable generateRich(
             String prompt,
-            Utilities.Callback<TLRPC.TL_composedRichMessageWithAI> onResult,
+            Utilities.Callback<TLGen_messages_ComposedRichMessageWithAI> onResult,
             Utilities.Callback2<Integer, String> onError
     ) {
         return run("", GENERATE_RULES, prompt, text -> deliverRich(text.text, false, onResult, onError), onError);
     }
 
-    private static void deliverRich(String markdown, boolean rtl, Utilities.Callback<TLRPC.TL_composedRichMessageWithAI> onResult, Utilities.Callback2<Integer, String> onError) {
-        TL_iv.RichMessage message = RichMarkdown.fromMarkdown(markdown, rtl);
+    private static void deliverRich(String markdown, boolean rtl, Utilities.Callback<TLGen_messages_ComposedRichMessageWithAI> onResult, Utilities.Callback2<Integer, String> onError) {
+        TLGen_RichMessage message = RichMarkdown.fromMarkdown(markdown, rtl);
         if (message == null) {
             onError.run(HttpURLConnection.HTTP_NO_CONTENT, null);
             return;
         }
-        TLRPC.TL_composedRichMessageWithAI res = new TLRPC.TL_composedRichMessageWithAI();
+        TLGen_messages_ComposedRichMessageWithAI res = new TLGen_messages_ComposedRichMessageWithAI();
         res.result = message;
         onResult.run(res);
     }
@@ -164,7 +163,7 @@ public final class TelegramAiReplacement {
         return () -> client.stopRequest(requestId);
     }
 
-    private static String buildComposeTask(boolean proofread, boolean emojify, @Nullable String translateToLang, @Nullable TL_aicompose.InputAiComposeTone tone, @Nullable TL_aicompose.AiComposeTone selectedTone, @Nullable String fromLang) {
+    private static String buildComposeTask(boolean proofread, boolean emojify, @Nullable String translateToLang, @Nullable TLGen_InputAiComposeTone tone, @Nullable TLGen_AiComposeTone selectedTone, @Nullable String fromLang) {
         StringBuilder instruction = new StringBuilder();
         String style = styleOf(tone, selectedTone);
         if (translateToLang != null) {
@@ -194,15 +193,15 @@ public final class TelegramAiReplacement {
     }
 
     @Nullable
-    private static String styleOf(@Nullable TL_aicompose.InputAiComposeTone tone, @Nullable TL_aicompose.AiComposeTone selectedTone) {
-        if (tone instanceof TL_aicompose.inputAiComposeToneSingleUse singleUse) {
+    private static String styleOf(@Nullable TLGen_InputAiComposeTone tone, @Nullable TLGen_AiComposeTone selectedTone) {
+        if (tone instanceof TLGen_InputAiComposeTone_inputAiComposeToneSingleUse singleUse) {
             return TextUtils.isEmpty(singleUse.custom_prompt) ? null : "following this style: " + singleUse.custom_prompt;
         }
-        if (tone instanceof TL_aicompose.inputAiComposeToneDefault defaultTone) {
-            String title = selectedTone instanceof TL_aicompose.TL_aiComposeToneDefault selected && TextUtils.equals(selected.tone, defaultTone.tone) ? selected.title : null;
+        if (tone instanceof TLGen_InputAiComposeTone_inputAiComposeToneDefault defaultTone) {
+            String title = selectedTone instanceof TLGen_AiComposeTone_aiComposeToneDefault selected && TextUtils.equals(selected.tone, defaultTone.tone) ? selected.title : null;
             return describeDefaultTone(defaultTone.tone, title);
         }
-        if ((tone instanceof TL_aicompose.inputAiComposeToneID || tone instanceof TL_aicompose.inputAiComposeToneSlug) && selectedTone instanceof TL_aicompose.TL_aiComposeTone custom) {
+        if ((tone instanceof TLGen_InputAiComposeTone_inputAiComposeToneID || tone instanceof TLGen_InputAiComposeTone_inputAiComposeToneSlug) && selectedTone instanceof TLGen_AiComposeTone_aiComposeTone custom) {
             if (!TextUtils.isEmpty(custom.prompt)) {
                 return "following this style: " + custom.prompt;
             }

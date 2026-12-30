@@ -34,6 +34,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stats;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Business.BusinessLinksActivity;
@@ -974,7 +975,7 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                 if (item.transparent) {
                     frameLayout2.setBackgroundColor(0);
                 } else {
-                    frameLayout2.setBackgroundColor(getThemedColor(dialog ? Theme.key_dialogBackground : Theme.key_windowBackgroundWhite));
+                    frameLayout2.setBackgroundColor(getThemedColor(getBackgroundKey()));
                 }
                 if (frameLayout2.getChildCount() != (item.view == null ? 0 : 1) || frameLayout2.getChildAt(0) != item.view) {
                     frameLayout2.removeAllViews();
@@ -1072,7 +1073,7 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                 break;
             case VIEW_TYPE_RADIO_USER:
                 StoryPrivacyBottomSheet.UserCell userCell1 = (StoryPrivacyBottomSheet.UserCell) holder.itemView;
-                final boolean animated = userCell1.dialogId == (item.object instanceof TLRPC.User ? ((TLRPC.User) item.object).id : (item.object instanceof TLRPC.Chat ? -((TLRPC.Chat) item.object).id : 0));
+                final boolean animated = userCell1.dialogId == (item.object instanceof TLGen_User ? ((TLGen_User) item.object).id : (item.object instanceof TLGen_Chat ? -((TLGen_Chat) item.object).id : 0));
                 userCell1.setIsSendAs(false, true);
                 userCell1.set(item.object);
                 userCell1.checkBox.setVisibility(View.GONE);
@@ -1115,25 +1116,25 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                 ProfileSearchCell profileCell = (ProfileSearchCell) holder.itemView;
                 Object object = item.object;
                 CharSequence s = "";
-                if (item.accent && object instanceof TLRPC.User && ((TLRPC.User) object).bot_active_users != 0) { // show bot mau
-                    TLRPC.User user = (TLRPC.User) object;
+                if (item.accent && object instanceof TLGen_User && ((TLGen_User) object).bot_active_users != 0) { // show bot mau
+                    TLGen_User user = (TLGen_User) object;
                     if (user.bot_active_users != 0) {
                         s = LocaleController.formatPluralStringSpaced("BotUsers", user.bot_active_users);
                     }
                 } else if (item.withUsername) {
                     String username = null;
-                    if (object instanceof TLRPC.User) {
-                        username = UserObject.getPublicUsername((TLRPC.User) object);
-                    } else if (object instanceof TLRPC.Chat) {
-                        username = ChatObject.getPublicUsername((TLRPC.Chat) object);
+                    if (object instanceof TLGen_User) {
+                        username = UserObject.getPublicUsername((TLGen_User) object);
+                    } else if (object instanceof TLGen_Chat) {
+                        username = ChatObject.getPublicUsername((TLGen_Chat) object);
                     }
                     if (username != null) {
                         s += "@" + username;
                     }
                 }
                 String title = "";
-                if (object instanceof TLRPC.Chat) {
-                    TLRPC.Chat chat = (TLRPC.Chat) object;
+                if (object instanceof TLGen_Chat) {
+                    TLGen_Chat chat = (TLGen_Chat) object;
                     if (chat.participants_count != 0) {
                         String membersString;
                         if (ChatObject.isChannel(chat) && !chat.megagroup) {
@@ -1150,8 +1151,8 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                         }
                     }
                     title = chat.title;
-                } else if (object instanceof TLRPC.User) {
-                    TLRPC.User user = (TLRPC.User) object;
+                } else if (object instanceof TLGen_User) {
+                    TLGen_User user = (TLGen_User) object;
                     // add status text
                     title = UserObject.getUserName(user);
                 }

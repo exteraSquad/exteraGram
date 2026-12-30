@@ -137,13 +137,17 @@ public final class MessageExportBackground {
         return drawable instanceof MotionBackgroundDrawable ? ((MotionBackgroundDrawable) drawable).getIntensity() : 0;
     }
 
-    void mapServiceShader(Matrix target, Bitmap source, int width, int period) {
+    void mapServiceShader(Matrix target, int sourceWidth, int sourceHeight, float width, float period) {
+        if (sourceWidth <= 0 || sourceHeight <= 0 || width <= 0 || period <= 0) {
+            target.reset();
+            return;
+        }
         if (drawable instanceof MotionBackgroundDrawable) {
-            target.setScale(width / (float) source.getWidth(), period / (float) source.getHeight());
+            target.setScale(width / sourceWidth, period / sourceHeight);
         } else {
-            float scale = Math.max(width / (float) source.getWidth(), period / (float) source.getHeight());
+            float scale = Math.max(width / sourceWidth, period / sourceHeight);
             target.setScale(scale, scale);
-            target.postTranslate((width - source.getWidth() * scale) / 2f, (period - source.getHeight() * scale) / 2f);
+            target.postTranslate((width - sourceWidth * scale) / 2f, (period - sourceHeight * scale) / 2f);
         }
     }
 

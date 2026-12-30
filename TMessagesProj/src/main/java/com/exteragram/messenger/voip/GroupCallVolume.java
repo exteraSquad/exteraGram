@@ -24,7 +24,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.voip.NativeInstance;
 import org.telegram.messenger.voip.VoIPService;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 public final class GroupCallVolume {
     public final boolean localOnly;
@@ -37,7 +37,7 @@ public final class GroupCallVolume {
         this.localOnly = localOnly;
     }
 
-    public static boolean hasAudioSource(TLRPC.GroupCallParticipant participant) {
+    public static boolean hasAudioSource(TLGen_GroupCallParticipant participant) {
         return participant.source != 0 || participant.presentation != null && participant.presentation.audio_source != 0;
     }
 
@@ -55,10 +55,10 @@ public final class GroupCallVolume {
 
     public boolean blocksEdit(TLObject object, Boolean mute, Integer volume) {
         return localOnly && (mute != null || volume != null)
-                && !(object instanceof TLRPC.User && UserObject.isUserSelf((TLRPC.User) object));
+                && !(object instanceof TLGen_User && UserObject.isUserSelf((TLGen_User) object));
     }
 
-    public boolean canAdjust(VoIPService service, TLRPC.GroupCallParticipant participant, long peerId) {
+    public boolean canAdjust(VoIPService service, TLGen_GroupCallParticipant participant, long peerId) {
         return this == service.getGroupCallVolume() && participant != null && peerId != 0 && peerId != service.getSelfId()
                 && !participant.self && !participant.muted_by_you && (!participant.muted || participant.can_self_unmute);
     }
@@ -67,11 +67,11 @@ public final class GroupCallVolume {
         return isMuted(peerId) || volumes.get(peerId) != null || pendingRestores.get(peerId) != null;
     }
 
-    private static int serverVolume(TLRPC.GroupCallParticipant participant) {
+    private static int serverVolume(TLGen_GroupCallParticipant participant) {
         return participant.muted_by_you ? 0 : ChatObject.getParticipantVolume(participant);
     }
 
-    public void onVolumeApplied(TLRPC.GroupCallParticipant participant, int volume) {
+    public void onVolumeApplied(TLGen_GroupCallParticipant participant, int volume) {
         pendingRestores.remove(MessageObject.getPeerId(participant.peer));
         if (!localOnly) {
             return;
@@ -80,7 +80,7 @@ public final class GroupCallVolume {
         rememberSources(participant, server, volume != server);
     }
 
-    private void rememberSources(TLRPC.GroupCallParticipant participant, int server, boolean changed) {
+    private void rememberSources(TLGen_GroupCallParticipant participant, int server, boolean changed) {
         rememberSource(participant.source, server, changed);
         if (participant.presentation != null) {
             rememberSource(participant.presentation.audio_source, server, changed);
@@ -128,7 +128,7 @@ public final class GroupCallVolume {
         return applyParticipant(service, service.groupCall.participants.get(peerId), peerId);
     }
 
-    public boolean applyParticipant(VoIPService service, TLRPC.GroupCallParticipant participant, long peerId) {
+    public boolean applyParticipant(VoIPService service, TLGen_GroupCallParticipant participant, long peerId) {
         if (participant == null || participant.self || !hasAudioSource(participant)) {
             return false;
         }
@@ -142,12 +142,12 @@ public final class GroupCallVolume {
         return false;
     }
 
-    public void previewVolume(VoIPService service, TLRPC.GroupCallParticipant participant, int volume) {
+    public void previewVolume(VoIPService service, TLGen_GroupCallParticipant participant, int volume) {
         service.setParticipantVolume(participant, volume);
         pendingRestores.put(MessageObject.getPeerId(participant.peer), true);
     }
 
-    public void setVolume(VoIPService service, TLRPC.GroupCallParticipant participant, int volume) {
+    public void setVolume(VoIPService service, TLGen_GroupCallParticipant participant, int volume) {
         long peerId = MessageObject.getPeerId(participant.peer);
         if (volume == 0) {
             muted.put(peerId, true);
@@ -158,7 +158,7 @@ public final class GroupCallVolume {
         apply(service, participant);
     }
 
-    public void toggleMuteOrReset(VoIPService service, TLRPC.GroupCallParticipant participant, boolean reset) {
+    public void toggleMuteOrReset(VoIPService service, TLGen_GroupCallParticipant participant, boolean reset) {
         long peerId = MessageObject.getPeerId(participant.peer);
         if (reset || isMuted(peerId)) {
             muted.remove(peerId);
@@ -171,7 +171,7 @@ public final class GroupCallVolume {
         apply(service, participant);
     }
 
-    private void apply(VoIPService service, TLRPC.GroupCallParticipant participant) {
+    private void apply(VoIPService service, TLGen_GroupCallParticipant participant) {
         service.setParticipantVolume(participant, service.getPlaybackVolume(participant));
         NotificationCenter.getInstance(service.getAccount()).postNotificationName(
                 NotificationCenter.groupCallUpdated, service.groupCall.chatId, service.groupCall.call.id, false);

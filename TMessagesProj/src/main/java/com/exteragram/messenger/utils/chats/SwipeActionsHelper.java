@@ -18,7 +18,6 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
 
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -35,7 +34,6 @@ import android.view.View;
 
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
-import androidx.core.graphics.ColorUtils;
 import androidx.core.math.MathUtils;
 import androidx.dynamicanimation.animation.FloatValueHolder;
 import androidx.dynamicanimation.animation.SpringAnimation;
@@ -50,7 +48,9 @@ import org.telegram.messenger.Emoji;
 import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.MediaDataController;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
+import org.telegram.ui.ActionBar.ServiceFill;
+import org.telegram.ui.ActionBar.ServiceType;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.CubicBezierInterpolator;
@@ -74,6 +74,7 @@ public class SwipeActionsHelper {
 
     private final View parent;
     private final Theme.ResourcesProvider resourcesProvider;
+    private final ServiceFill serviceFill;
 
     private final List<SwipeAction> actions = new ArrayList<>();
     private final SparseArray<Drawable> icons = new SparseArray<>();
@@ -81,16 +82,11 @@ public class SwipeActionsHelper {
     private final SparseArray<Float> iconFits = new SparseArray<>();
 
     private final Paint outlinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint outlineDarkenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
     private final RectF rect = new RectF();
 
     private ColorFilter iconFilter;
     private int iconFilterColor;
-
-    private Paint framePaint;
-    private boolean frameGradient;
-    private boolean frameDark;
 
     private Drawable reactionDrawable;
     private AnimatedEmojiDrawable animatedReaction;
@@ -150,12 +146,10 @@ public class SwipeActionsHelper {
     public SwipeActionsHelper(View parent, Theme.ResourcesProvider resourcesProvider) {
         this.parent = parent;
         this.resourcesProvider = resourcesProvider;
+        this.serviceFill = new ServiceFill(resourcesProvider);
         outlinePaint.setStyle(Paint.Style.STROKE);
         outlinePaint.setStrokeCap(Paint.Cap.ROUND);
         outlinePaint.setStrokeWidth(dp(2));
-        outlineDarkenPaint.setStyle(Paint.Style.STROKE);
-        outlineDarkenPaint.setStrokeCap(Paint.Cap.ROUND);
-        outlineDarkenPaint.setStrokeWidth(dp(2));
     }
 
     private void invalidate() {
@@ -173,7 +167,7 @@ public class SwipeActionsHelper {
             reactionDrawable = animatedReaction;
             return;
         }
-        final TLRPC.TL_availableReaction available = emojicon != null
+        final TLGen_AvailableReaction available = emojicon != null
                 ? MediaDataController.getInstance(account).getReactionsMap().get(emojicon)
                 : null;
         if (available != null && available.center_icon != null) {
@@ -355,26 +349,7 @@ public class SwipeActionsHelper {
         if (direction == 0) {
             direction = chooseDirection(centerY);
         }
-        final Paint backgroundPaint = Theme.getThemePaint(Theme.key_paint_chatActionBackground, resourcesProvider);
-        final Paint darkenPaint = Theme.chat_actionBackgroundGradientDarkenPaint;
-        if (outlinePaint.getColor() != backgroundPaint.getColor()) {
-            outlinePaint.setColor(backgroundPaint.getColor());
-        }
-        if (outlineDarkenPaint.getColor() != darkenPaint.getColor()) {
-            outlineDarkenPaint.setColor(darkenPaint.getColor());
-        }
-        if (outlinePaint.getShader() != backgroundPaint.getShader()) {
-            outlinePaint.setShader(backgroundPaint.getShader());
-        }
-        if (outlineDarkenPaint.getShader() != darkenPaint.getShader()) {
-            outlineDarkenPaint.setShader(darkenPaint.getShader());
-        }
 
-        framePaint = backgroundPaint;
-        frameGradient = resourcesProvider != null && resourcesProvider.hasGradientService();
-        frameDark = ColorUtils.calculateLuminance(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider)) <= .5f;
-
-        final int wasDarkenColor = outlineDarkenPaint.getColor();
         final float fillProgress = fill.getValue() / SPRING;
         if (fillProgress > 1) {
             beyondMax = true;
@@ -409,6 +384,7 @@ public class SwipeActionsHelper {
 
         final float iconProgress = visibility.getValue() / SPRING;
         final float width = parent.getMeasuredWidth();
+        serviceFill.setPosition(width, AndroidUtilities.displaySize.y, 0, parent.getY());
         final float x = Math.max(width + translationX * (out ? .5f : 1f),
                 Math.min((bubbleRight + width) / 2f, width));
         final float scale = beyondMax ? fillProgress : iconProgress;
@@ -430,9 +406,6 @@ public class SwipeActionsHelper {
             }
         }
         drawBubble(canvas, x, centerY + (slot - carriage) * step, scale, clearScale, iconProgress, progress, Math.abs(slot - carriage), 1f, slot, true);
-
-        outlineDarkenPaint.setColor(wasDarkenColor);
-        darkenPaint.setColor(wasDarkenColor);
     }
 
     @SuppressWarnings("deprecation")
@@ -450,49 +423,19 @@ public class SwipeActionsHelper {
             return;
         }
 
-        final Paint backgroundPaint = framePaint;
-        final Paint darkenPaint = Theme.chat_actionBackgroundGradientDarkenPaint;
-        final boolean gradient = frameGradient;
-        final boolean dark = frameDark;
         final float radius = dp(BUBBLE);
 
         if (current && progress > 0 && fill.getValue() == 0) {
             final float inset = outlinePaint.getStrokeWidth() / 2f;
             setRect(x, y, radius * scale - inset);
-            applyServiceShaderMatrix();
-            int wasAlpha = outlinePaint.getAlpha();
-            outlinePaint.setAlpha((int) (wasAlpha * iconProgress));
+            serviceFill.applyRaw(ServiceType.ACTION, outlinePaint, iconProgress);
             canvas.drawArc(rect, -90, 360 * progress, false, outlinePaint);
-            outlinePaint.setAlpha(wasAlpha);
-            if (gradient) {
-                wasAlpha = outlineDarkenPaint.getAlpha();
-                if (dark) {
-                    outlineDarkenPaint.setColor(Color.WHITE);
-                }
-                outlineDarkenPaint.setAlpha((int) (wasAlpha * iconProgress));
-                canvas.drawArc(rect, -90, 360 * progress, false, outlineDarkenPaint);
-            }
         }
 
         setRect(x, y, radius * scale);
-        applyServiceShaderMatrix();
         path.rewind();
         path.addRoundRect(rect, radius * scale, radius * scale, Path.Direction.CW);
-
-        int wasAlpha = backgroundPaint.getAlpha();
-        backgroundPaint.setAlpha((int) (iconProgress * .6f * progress * wasAlpha));
-        canvas.drawPath(path, backgroundPaint);
-        backgroundPaint.setAlpha(wasAlpha);
-
-        if (gradient) {
-            wasAlpha = darkenPaint.getAlpha();
-            if (dark) {
-                darkenPaint.setColor(Color.WHITE);
-            }
-            darkenPaint.setAlpha((int) (iconProgress * .6f * progress * wasAlpha));
-            canvas.drawPath(path, darkenPaint);
-            darkenPaint.setAlpha(wasAlpha);
-        }
+        canvas.drawPath(path, serviceFill.getPaint(ServiceType.ACTION, iconProgress * .6f * progress));
 
         if (clearScale != 0f) {
             setRect(x, y, radius * clearScale);
@@ -503,24 +446,9 @@ public class SwipeActionsHelper {
         }
 
         setRect(x, y, radius * scale);
-        applyServiceShaderMatrix();
         path.rewind();
         path.addRoundRect(rect, radius * scale, radius * scale, Path.Direction.CW);
-
-        wasAlpha = backgroundPaint.getAlpha();
-        backgroundPaint.setAlpha((int) (iconProgress * .4f * wasAlpha));
-        canvas.drawPath(path, backgroundPaint);
-        backgroundPaint.setAlpha(wasAlpha);
-
-        if (gradient) {
-            wasAlpha = darkenPaint.getAlpha();
-            if (dark) {
-                darkenPaint.setColor(Color.WHITE);
-            }
-            darkenPaint.setAlpha((int) (iconProgress * .4f * wasAlpha));
-            canvas.drawPath(path, darkenPaint);
-            darkenPaint.setAlpha(wasAlpha);
-        }
+        canvas.drawPath(path, serviceFill.getPaint(ServiceType.ACTION, iconProgress * .4f));
 
         if (clearScale != 0f) {
             canvas.restore();
@@ -533,23 +461,10 @@ public class SwipeActionsHelper {
             final float strokeWidth = (1f - ringProgress) * wasWidth;
             if (strokeWidth != 0f) {
                 setRect(x, y, radius * outScale - strokeWidth);
-                applyServiceShaderMatrix();
-                wasAlpha = outlinePaint.getAlpha();
-                outlinePaint.setAlpha((int) (wasAlpha * iconProgress));
+                serviceFill.applyRaw(ServiceType.ACTION, outlinePaint, iconProgress);
                 outlinePaint.setStrokeWidth(strokeWidth);
                 canvas.drawRoundRect(rect, radius * outScale, radius * outScale, outlinePaint);
                 outlinePaint.setStrokeWidth(wasWidth);
-                outlinePaint.setAlpha(wasAlpha);
-                if (gradient) {
-                    wasAlpha = outlineDarkenPaint.getAlpha();
-                    if (dark) {
-                        outlineDarkenPaint.setColor(Color.WHITE);
-                    }
-                    outlineDarkenPaint.setAlpha((int) (wasAlpha * iconProgress));
-                    outlineDarkenPaint.setStrokeWidth(strokeWidth);
-                    canvas.drawRoundRect(rect, radius * outScale, radius * outScale, outlineDarkenPaint);
-                    outlineDarkenPaint.setStrokeWidth(wasWidth);
-                }
             }
         }
 
@@ -592,16 +507,6 @@ public class SwipeActionsHelper {
 
     private void setRect(float x, float y, float radius) {
         rect.set(x - radius, y - radius, x + radius, y + radius);
-    }
-
-    private void applyServiceShaderMatrix() {
-        final int width = parent.getMeasuredWidth();
-        final float top = parent.getY() + rect.top;
-        if (resourcesProvider != null) {
-            resourcesProvider.applyServiceShaderMatrix(width, AndroidUtilities.displaySize.y, 0, top);
-        } else {
-            Theme.applyServiceShaderMatrix(width, AndroidUtilities.displaySize.y, 0, top);
-        }
     }
 
     private ColorFilter getIconFilter() {

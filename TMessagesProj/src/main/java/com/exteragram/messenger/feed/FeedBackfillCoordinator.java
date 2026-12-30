@@ -17,7 +17,7 @@ package com.exteragram.messenger.feed;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.MessagesController;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -97,8 +97,8 @@ final class FeedBackfillCoordinator {
             return;
         }
         long dialogId = 0;
-        if (args[1] instanceof TLRPC.TL_messages_getHistory) {
-            TLRPC.InputPeer peer = ((TLRPC.TL_messages_getHistory) args[1]).peer;
+        if (args[1] instanceof TLMethod_messages_getHistory) {
+            TLGen_InputPeer peer = ((TLMethod_messages_getHistory) args[1]).peer;
             if (peer != null) {
                 dialogId = peer.channel_id != 0 ? -peer.channel_id : -peer.chat_id;
             }

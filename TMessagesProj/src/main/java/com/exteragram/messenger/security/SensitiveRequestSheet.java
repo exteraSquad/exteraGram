@@ -60,7 +60,7 @@ import org.telegram.ui.Components.TableView;
 import org.telegram.ui.Stars.StarsIntroActivity;
 import org.telegram.ui.Stars.StarsController;
 import org.telegram.tgnet.tl.TL_stars;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -411,7 +411,7 @@ public class SensitiveRequestSheet extends BottomSheet {
         for (int i = 0; i + 1 < details.length; i += 2) {
             addDetailRow(tableView, (int) details[i], details[i + 1], texts);
         }
-        if (constructor == TL_stars.TL_payments_sendStarsForm.constructor || constructor == TLRPC.TL_payments_sendPaymentForm.constructor) {
+        if (constructor == TLMethod_payments_sendStarsForm.constructor || constructor == TLMethod_payments_sendPaymentForm.constructor) {
             boolean hasForm = false;
             for (int i = 0; i + 1 < details.length; i += 2) {
                 hasForm |= details[i] == DETAIL_FORM;

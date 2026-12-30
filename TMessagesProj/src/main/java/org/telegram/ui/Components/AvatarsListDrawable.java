@@ -22,7 +22,7 @@ import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.MessagesController;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 
 import java.util.ArrayList;
@@ -56,7 +56,7 @@ public class AvatarsListDrawable extends Drawable {
         this.avatarStroke = avatarStroke;
     }
 
-    public void set(List<TLRPC.Peer> peers, boolean animated) {
+    public void set(List<TLGen_Peer> peers, boolean animated) {
         if (peers == null || peers.isEmpty()) {
             animator.clear(animated);
             return;
@@ -67,7 +67,7 @@ public class AvatarsListDrawable extends Drawable {
         }
 
         final ArrayList<AvatarItem> list = new ArrayList<>(peers.size());
-        for (TLRPC.Peer peer : peers) {
+        for (TLGen_Peer peer : peers) {
             final long dialogId = DialogObject.getPeerDialogId(peer);
             AvatarItem item = find(dialogId);
             if (item == null) {

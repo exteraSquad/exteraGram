@@ -29,6 +29,7 @@ import org.telegram.messenger.R
 import org.telegram.messenger.SendMessagesHelper
 import org.telegram.tgnet.TLObject
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.Components.BulletinFactory
 import org.telegram.ui.LaunchActivity
@@ -117,9 +118,9 @@ class PluginsController private constructor() : PluginsHooks {
         error: TLRPC.TL_error?,
     ): PluginsHooks.PostRequestResult = PluginsHooks.PostRequestResult(response, error)
 
-    override fun executeUpdateHook(updateName: String, account: Int, update: TLRPC.Update?): TLRPC.Update? = update
+    override fun executeUpdateHook(updateName: String, account: Int, update: TLGen_Update?): TLGen_Update? = update
 
-    override fun executeUpdatesHook(containerName: String, account: Int, updates: TLRPC.Updates?): TLRPC.Updates? = updates
+    override fun executeUpdatesHook(containerName: String, account: Int, updates: TLGen_Updates?): TLGen_Updates? = updates
 
     override fun executeSendMessageHook(
         account: Int,
@@ -144,9 +145,9 @@ class PluginsController private constructor() : PluginsHooks {
 
         fun executeOnAppEvent(eventType: String)
 
-        fun executeUpdateHook(updateName: String, account: Int, update: TLRPC.Update?, pluginId: String): HookResult<TLRPC.Update>
+        fun executeUpdateHook(updateName: String, account: Int, update: TLGen_Update?, pluginId: String): HookResult<TLGen_Update>
 
-        fun executeUpdatesHook(containerName: String, account: Int, updates: TLRPC.Updates?, pluginId: String): HookResult<TLRPC.Updates>
+        fun executeUpdatesHook(containerName: String, account: Int, updates: TLGen_Updates?, pluginId: String): HookResult<TLGen_Updates>
 
         fun executeSendMessageHook(
             account: Int,

@@ -38,6 +38,7 @@ import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.R
 import org.telegram.messenger.SavedMessagesController
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*
 import org.telegram.ui.ActionBar.ActionBar
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem
 import org.telegram.ui.ActionBar.AlertDialog
@@ -495,14 +496,14 @@ abstract class BasePreferencesActivity : BaseFragment() {
         @StringRes chatsRes: Int = R.string.SettingLinkToChats,
     ) {
         showDialog(object : ShareAlert(context, null, link, false, link, false, resourceProvider) {
-            override fun onSend(dialogIds: LongSparseArray<TLRPC.Dialog>?, count: Int, topic: TLRPC.TL_forumTopic?, showToast: Boolean) {
+            override fun onSend(dialogIds: LongSparseArray<TLGen_Dialog>?, count: Int, topic: TLRPC.TL_forumTopic?, showToast: Boolean) {
                 if (showToast) showSentBulletin(dialogIds, savedMessagesRes, userRes, chatsRes)
             }
         })
     }
 
     fun showSentBulletin(
-        dialogIds: LongSparseArray<TLRPC.Dialog>?,
+        dialogIds: LongSparseArray<TLGen_Dialog>?,
         @StringRes savedMessagesRes: Int,
         @StringRes userRes: Int,
         @StringRes chatsRes: Int,

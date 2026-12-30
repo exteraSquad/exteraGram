@@ -94,6 +94,7 @@ import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_phone;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.DarkAlertDialog;
@@ -157,8 +158,8 @@ public class VoIPFragment implements
 
     Activity activity;
 
-    TLRPC.User currentUser;
-    TLRPC.User callingUser;
+    TLGen_User currentUser;
+    TLGen_User callingUser;
 
     private VoIpSwitchLayout bottomSpeakerBtn;
     private VoIpSwitchLayout bottomVideoBtn;
@@ -3071,7 +3072,7 @@ public class VoIPFragment implements
         }
 
         for (Emoji.EmojiSpan span : spans) {
-            final TLRPC.InputStickerSet inputStickerSet = new TLRPC.TL_inputStickerSetShortName();
+            final TLGen_InputStickerSet inputStickerSet = new TLGen_InputStickerSet_inputStickerSetShortName();
             inputStickerSet.short_name = "StaticEmoji"; // "RestrictedEmoji";
             final TLRPC.TL_messages_stickerSet set = MediaDataController.getInstance(currentAccount).getStickerSet(inputStickerSet, 0, false, true, loaded -> updateKeyView(true));
             if (set == null) return null;
@@ -3157,7 +3158,7 @@ public class VoIPFragment implements
             avatarsDrawable.setStepFactor(0.58f);
         }
 
-        public void set(int currentAccount, long dialogId, ArrayList<TLRPC.GroupCallParticipant> participants, int totalCount) {
+        public void set(int currentAccount, long dialogId, ArrayList<TLGen_GroupCallParticipant> participants, int totalCount) {
             if (participants == null && totalCount <= 0) {
                 setVisibility(View.GONE);
                 return;
@@ -3167,7 +3168,7 @@ public class VoIPFragment implements
             final int count = Math.min(3, participants == null ? 0 : participants.size());
             avatarsDrawable.setCount(count);
             for (int i = 0; i < count; ++i) {
-                final TLRPC.GroupCallParticipant participant = participants.get(i);
+                final TLGen_GroupCallParticipant participant = participants.get(i);
                 final long did = DialogObject.getPeerDialogId(participant.peer);
                 final TLObject obj = MessagesController.getInstance(currentAccount).getUserOrChat(did);
                 avatarsDrawable.setObject(i, currentAccount, obj);

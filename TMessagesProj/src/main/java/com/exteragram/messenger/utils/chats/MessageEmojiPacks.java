@@ -17,6 +17,7 @@ package com.exteragram.messenger.utils.chats;
 import org.telegram.messenger.MessageObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_keyboard;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 
 import java.util.ArrayList;
@@ -26,12 +27,12 @@ public final class MessageEmojiPacks {
     private MessageEmojiPacks() {
     }
 
-    public static ArrayList<TLRPC.InputStickerSet> collect(int currentAccount, MessageObject message) {
-        final ArrayList<TLRPC.InputStickerSet> sets = new ArrayList<>();
+    public static ArrayList<TLGen_InputStickerSet> collect(int currentAccount, MessageObject message) {
+        final ArrayList<TLGen_InputStickerSet> sets = new ArrayList<>();
         if (message == null || message.messageOwner == null) {
             return sets;
         }
-        final TLRPC.TL_messageReactions reactions = message.messageOwner.reactions;
+        final TLGen_MessageReactions reactions = message.messageOwner.reactions;
         if (reactions != null) {
             for (TLRPC.ReactionCount count : reactions.results) {
                 if (count.reaction instanceof TLRPC.TL_reactionCustomEmoji) {
@@ -51,17 +52,17 @@ public final class MessageEmojiPacks {
         return sets;
     }
 
-    public static void addAll(ArrayList<TLRPC.InputStickerSet> target, ArrayList<TLRPC.InputStickerSet> sets) {
-        for (TLRPC.InputStickerSet set : sets) {
+    public static void addAll(ArrayList<TLGen_InputStickerSet> target, ArrayList<TLGen_InputStickerSet> sets) {
+        for (TLGen_InputStickerSet set : sets) {
             add(target, set);
         }
     }
 
-    private static void add(ArrayList<TLRPC.InputStickerSet> target, TLRPC.InputStickerSet set) {
+    private static void add(ArrayList<TLGen_InputStickerSet> target, TLGen_InputStickerSet set) {
         if (set == null) {
             return;
         }
-        for (TLRPC.InputStickerSet existing : target) {
+        for (TLGen_InputStickerSet existing : target) {
             if (existing.id == set.id) {
                 return;
             }

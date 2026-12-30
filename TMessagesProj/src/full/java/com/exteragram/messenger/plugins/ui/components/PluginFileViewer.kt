@@ -25,7 +25,7 @@ import org.telegram.messenger.UserConfig
 import org.telegram.messenger.Utilities
 import org.telegram.tgnet.TLObject
 import org.telegram.tgnet.TLRPC
-import org.telegram.tgnet.tl.TL_iv
+import org.telegram.tlgen.*
 import org.telegram.ui.ActionBar.AlertDialog
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.Components.BulletinFactory
@@ -160,13 +160,13 @@ object PluginFileViewer {
     private fun createMessageObject(file: File, fileName: String): MessageObject {
         val fileText = file.readText(Charsets.UTF_8)
 
-        val page = TL_iv.TL_page().apply {
+        val page = TLGen_Page_page().apply {
             local = file
             url = fileName
         }
         MarkdownUtils.appendPreformattedBlocks(page.blocks, fileText, "python", MAX_BLOCK_LENGTH)
 
-        val webPage = TLRPC.TL_webPage().apply {
+        val webPage = TLGen_WebPage_webPage().apply {
             id = file.absolutePath.hashCode().toLong()
             url = fileName
             display_url = fileName
@@ -181,10 +181,10 @@ object PluginFileViewer {
             date = (System.currentTimeMillis() / 1000L).toInt()
             this.message = fileName
             out = true
-            peer_id = TLRPC.TL_peerUser().apply {
+            peer_id = TLGen_Peer_peerUser().apply {
                 user_id = userId
             }
-            from_id = TLRPC.TL_peerUser().apply {
+            from_id = TLGen_Peer_peerUser().apply {
                 user_id = userId
             }
             media = TLRPC.TL_messageMediaWebPage().apply {

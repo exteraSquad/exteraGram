@@ -67,6 +67,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.Forum.ForumUtilities;
 
@@ -147,7 +148,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         this.dialogId = dialogId;
         this.resourcesProvider = resourcesProvider;
         this.delegate = delegate;
-        final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+        final TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
         this.mono = ChatObject.isMonoForum(chat);
         this.saved = dialogId == UserConfig.getInstance(currentAccount).getClientUserId();
         setWillNotDraw(false);
@@ -189,8 +190,8 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
             subtitle = LocaleController.formatPluralString("Chats", count);
         } else if (mono) {
             // a channel's direct messages: the channel itself
-            final TLRPC.Chat channel = chat != null ? controller.getChat(chat.linked_monoforum_id) : null;
-            final TLRPC.Chat shown = channel != null ? channel : chat;
+            final TLGen_Chat channel = chat != null ? controller.getChat(chat.linked_monoforum_id) : null;
+            final TLGen_Chat shown = channel != null ? channel : chat;
             if (shown != null) {
                 avatarDrawable.setInfo(currentAccount, shown);
                 avatarView.setForUserOrChat(shown, avatarDrawable);
@@ -201,11 +202,11 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
             avatarDrawable.setInfo(currentAccount, chat);
             avatarView.setForUserOrChat(chat, avatarDrawable);
             title = chat.title;
-            final TLRPC.ChatFull chatFull = controller.getChatFull(chat.id);
+            final TLGen_ChatFull chatFull = controller.getChatFull(chat.id);
             final int members = chatFull != null && chatFull.participants_count > 0 ? chatFull.participants_count : chat.participants_count;
             subtitle = members > 0 ? LocaleController.formatPluralStringComma("Members", members) : getString(R.string.Topics);
         } else {
-            final TLRPC.User user = controller.getUser(dialogId);
+            final TLGen_User user = controller.getUser(dialogId);
             if (user != null) {
                 avatarDrawable.setInfo(currentAccount, user);
                 avatarView.setForUserOrChat(user, avatarDrawable);
@@ -343,15 +344,9 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
             if (delegate != null) {
                 delegate.onTopicSelected(item.getId());
             }
-            // an opened result ends the search and the icon's filter: the full list is back next time
-            final boolean filtered = isFiltered();
-            chosenIcon = 0;
-            chosenClosed = null;
+            // an opened result ends the search, the chosen tags stay: the same filtered list is back next time
             if (searchField.length() > 0) {
                 searchField.setText("");
-            } else if (filtered) {
-                scheduleServerSearch(false);
-                update();
             }
             searchField.clearFocus();
             close();
@@ -441,7 +436,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         updateFades();
 
         // new topic: a glass island over the bottom of the list
-        final TLRPC.User user = dialogId > 0 ? MessagesController.getInstance(currentAccount).getUser(dialogId) : null;
+        final TLGen_User user = dialogId > 0 ? MessagesController.getInstance(currentAccount).getUser(dialogId) : null;
         final boolean canCreateTopic = !mono && !saved && (chat != null && ChatObject.canCreateTopic(chat) || UserObject.isBotForumWithEditableTopics(user));
         if (canCreateTopic) {
 
@@ -573,7 +568,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         if (savedDialogId >= 0) {
             return UserObject.getUserName(controller.getUser(savedDialogId));
         }
-        final TLRPC.Chat chat = controller.getChat(-savedDialogId);
+        final TLGen_Chat chat = controller.getChat(-savedDialogId);
         return chat != null ? chat.title : "";
     }
 
@@ -1158,8 +1153,8 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
             return title == null ? "" : title.toString();
         }
         final TLObject peer = getItemPeer(item);
-        if (peer instanceof TLRPC.User) return UserObject.getUserName((TLRPC.User) peer);
-        if (peer instanceof TLRPC.Chat) return ((TLRPC.Chat) peer).title;
+        if (peer instanceof TLGen_User) return UserObject.getUserName((TLGen_User) peer);
+        if (peer instanceof TLGen_Chat) return ((TLGen_Chat) peer).title;
         return item.topic != null && item.topic.title != null ? item.topic.title : "";
     }
 
@@ -1201,17 +1196,31 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         serverSearchReqId = MessagesController.getInstance(currentAccount).getTopicsController().searchTopics(-dialogId, q, icon, closed, serverOffset, 50, (topics, next, count) -> {
             serverSearchReqId = 0;
             if (!q.equals(query) || icon != chosenIcon || !java.util.Objects.equals(closed, chosenClosed)) return;
-            serverResults.addAll(topics);
+            // the end is a page with nothing new, not the count: a filtered search's count can be short of its matches
+            boolean added = false;
+            for (TLRPC.TL_forumTopic topic : topics) {
+                boolean known = false;
+                for (TLRPC.TL_forumTopic result : serverResults) {
+                    if (result.id == topic.id) {
+                        known = true;
+                        break;
+                    }
+                }
+                if (!known) {
+                    serverResults.add(topic);
+                    added = true;
+                }
+            }
             serverOffset = next;
-            serverEnd = next == null || serverResults.size() >= count;
+            serverEnd = next == null || !added;
             update();
         });
     }
 
     private String getItemUsername(Item item) {
         final TLObject peer = getItemPeer(item);
-        if (peer instanceof TLRPC.User) return UserObject.getPublicUsername((TLRPC.User) peer);
-        if (peer instanceof TLRPC.Chat) return ChatObject.getPublicUsername((TLRPC.Chat) peer);
+        if (peer instanceof TLGen_User) return UserObject.getPublicUsername((TLGen_User) peer);
+        if (peer instanceof TLGen_Chat) return ChatObject.getPublicUsername((TLGen_Chat) peer);
         return null;
     }
 
@@ -1358,10 +1367,10 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
             final long fromId = MessageObject.getFromChatId(message);
             String name = null;
             if (fromId > 0) {
-                final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(fromId);
+                final TLGen_User user = MessagesController.getInstance(currentAccount).getUser(fromId);
                 if (user != null) name = UserObject.getFirstName(user);
             } else if (fromId < 0 && fromId != dialogId) {
-                final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-fromId);
+                final TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-fromId);
                 if (chat != null) name = chat.title;
             }
             if (!TextUtils.isEmpty(name)) {
@@ -1439,7 +1448,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
                 } else {
                     final TLObject peer = d.dialogId > 0 ? controller.getUser(d.dialogId) : controller.getChat(-d.dialogId);
                     avatarDrawable.setInfo(currentAccount, peer);
-                    iconView.setRoundRadius(ExteraConfig.getAvatarCorners(20, false, peer instanceof TLRPC.Chat && ChatObject.isForum((TLRPC.Chat) peer)));
+                    iconView.setRoundRadius(ExteraConfig.getAvatarCorners(20, false, peer instanceof TLGen_Chat && ChatObject.isForum((TLGen_Chat) peer)));
                     iconView.setForUserOrChat(peer, avatarDrawable);
                 }
             } else if (topic == null) {
@@ -1457,7 +1466,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
                 }
                 final ArrayList<MessageObject> last = controller.dialogMessage.get(dialogId);
                 top = last != null && !last.isEmpty() ? last.get(0).messageOwner : null;
-                final TLRPC.Dialog dialog = controller.dialogs_dict.get(dialogId);
+                final TLGen_Dialog dialog = controller.dialogs_dict.get(dialogId);
                 if (dialog != null) unread = dialog.unread_count;
                 muted = controller.isDialogMuted(dialogId, 0);
                 pinned = false;
@@ -1472,10 +1481,10 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
                     final TLObject peer = peerId > 0 ? controller.getUser(peerId) : controller.getChat(-peerId);
                     final AvatarDrawable avatarDrawable = new AvatarDrawable();
                     avatarDrawable.setInfo(currentAccount, peer);
-                    iconView.setRoundRadius(ExteraConfig.getAvatarCorners(20, false, peer instanceof TLRPC.Chat && ChatObject.isForum((TLRPC.Chat) peer)));
+                    iconView.setRoundRadius(ExteraConfig.getAvatarCorners(20, false, peer instanceof TLGen_Chat && ChatObject.isForum((TLGen_Chat) peer)));
                     iconView.setForUserOrChat(peer, avatarDrawable);
-                    if (peer instanceof TLRPC.User) title = UserObject.getUserName((TLRPC.User) peer);
-                    else if (peer instanceof TLRPC.Chat) title = ((TLRPC.Chat) peer).title;
+                    if (peer instanceof TLGen_User) title = UserObject.getUserName((TLGen_User) peer);
+                    else if (peer instanceof TLGen_Chat) title = ((TLGen_Chat) peer).title;
                 } else if (topic.id == 1) {
                     iconView.setImageResource(R.drawable.msg_filled_general);
                     iconView.setColorFilter(new PorterDuffColorFilter(gray, PorterDuff.Mode.SRC_IN));

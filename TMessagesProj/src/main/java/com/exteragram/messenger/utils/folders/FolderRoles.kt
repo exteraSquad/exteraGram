@@ -25,7 +25,7 @@ import org.telegram.messenger.MessagesController
 import org.telegram.messenger.MessagesStorage
 import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.UserConfig
-import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*
 import androidx.core.content.edit
 import java.util.concurrent.atomic.AtomicReferenceArray
 
@@ -49,7 +49,7 @@ class FolderRoles private constructor(private val account: Int) {
 
     fun hasAny(): Boolean = snapshot.modes.isNotEmpty()
 
-    fun allows(filterId: Int, chat: TLRPC.Chat): Boolean = when (getMode(filterId)) {
+    fun allows(filterId: Int, chat: TLGen_Chat): Boolean = when (getMode(filterId)) {
         MODE_OWNER -> chat.creator
         MODE_ADMIN -> ChatObject.hasAdminRights(chat)
         else -> true

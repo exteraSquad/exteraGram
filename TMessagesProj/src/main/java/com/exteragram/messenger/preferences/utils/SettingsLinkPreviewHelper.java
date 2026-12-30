@@ -46,6 +46,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.Components.ColoredImageSpan;
@@ -84,7 +85,7 @@ public final class SettingsLinkPreviewHelper {
     }
 
     @Nullable
-    public static PreviewData resolve(@Nullable MessageObject messageObject, @Nullable TLRPC.WebPage webpage) {
+    public static PreviewData resolve(@Nullable MessageObject messageObject, @Nullable TLGen_WebPage webpage) {
         Uri uri = extractUri(messageObject, webpage);
         if (uri == null) {
             return null;
@@ -106,7 +107,7 @@ public final class SettingsLinkPreviewHelper {
             return;
         }
         TLRPC.MessageMedia media = MessageObject.getMedia(messageObject.messageOwner);
-        TLRPC.WebPage webpage = media != null ? media.webpage : null;
+        TLGen_WebPage webpage = media != null ? media.webpage : null;
         Uri uri = extractUri(messageObject, webpage);
         if (uri == null) {
             return;
@@ -362,7 +363,7 @@ public final class SettingsLinkPreviewHelper {
     }
 
     @Nullable
-    private static Uri extractUri(@Nullable MessageObject messageObject, @Nullable TLRPC.WebPage webpage) {
+    private static Uri extractUri(@Nullable MessageObject messageObject, @Nullable TLGen_WebPage webpage) {
         if (webpage == null || TextUtils.isEmpty(webpage.url) || !containsIgnoreCase(webpage.url, SettingsRegistry.deeplinkPrefix)) {
             return null;
         }

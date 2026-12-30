@@ -28,6 +28,7 @@ import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -78,7 +79,7 @@ public class RemoteUtils {
     private static volatile long lastFailedFetchTime;
 
     private static final Object messagesRequestLock = new Object();
-    private static ArrayList<Utilities.Callback2<TLRPC.messages_Messages, TLRPC.TL_error>> pendingMessagesCallbacks;
+    private static ArrayList<Utilities.Callback2<TLGen_messages_Messages, TLRPC.TL_error>> pendingMessagesCallbacks;
     private static Runnable messagesTimeoutRunnable;
     private static int messagesRequestGeneration;
 
@@ -225,7 +226,7 @@ public class RemoteUtils {
         }
     }
 
-    public static void getMessages(Utilities.Callback2<TLRPC.messages_Messages, TLRPC.TL_error> callback) {
+    public static void getMessages(Utilities.Callback2<TLGen_messages_Messages, TLRPC.TL_error> callback) {
         final int generation;
         synchronized (messagesRequestLock) {
             if (pendingMessagesCallbacks != null) {
@@ -254,7 +255,7 @@ public class RemoteUtils {
 
         int account = UserConfig.selectedAccount;
         AccountInstance accountInstance = AccountInstance.getInstance(account);
-        TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
+        TLMethod_messages_getHistory req = new TLMethod_messages_getHistory();
         req.offset_id = 0;
         req.limit = 100;
 
@@ -264,7 +265,7 @@ public class RemoteUtils {
                     deliverMessagesResult(generation, null, error);
                     return;
                 }
-                deliverMessagesResult(generation, (TLRPC.messages_Messages) resp, null);
+                deliverMessagesResult(generation, (TLGen_messages_Messages) resp, null);
             });
         };
 
@@ -281,8 +282,8 @@ public class RemoteUtils {
         }));
     }
 
-    private static void deliverMessagesResult(int generation, TLRPC.messages_Messages res, TLRPC.TL_error error) {
-        ArrayList<Utilities.Callback2<TLRPC.messages_Messages, TLRPC.TL_error>> callbacks;
+    private static void deliverMessagesResult(int generation, TLGen_messages_Messages res, TLRPC.TL_error error) {
+        ArrayList<Utilities.Callback2<TLGen_messages_Messages, TLRPC.TL_error>> callbacks;
         Runnable timeoutRunnable;
         synchronized (messagesRequestLock) {
             if (generation != messagesRequestGeneration || pendingMessagesCallbacks == null) {
@@ -296,27 +297,27 @@ public class RemoteUtils {
         if (timeoutRunnable != null) {
             AndroidUtilities.cancelRunOnUIThread(timeoutRunnable);
         }
-        for (Utilities.Callback2<TLRPC.messages_Messages, TLRPC.TL_error> cb : callbacks) {
+        for (Utilities.Callback2<TLGen_messages_Messages, TLRPC.TL_error> cb : callbacks) {
             cb.run(res, error);
         }
     }
 
-    public static void searchMessages(String query, TLRPC.MessagesFilter filter, Utilities.Callback2<TLRPC.messages_Messages, TLRPC.TL_error> callback, int timeout) {
+    public static void searchMessages(String query, TLGen_MessagesFilter filter, Utilities.Callback2<TLGen_messages_Messages, TLRPC.TL_error> callback, int timeout) {
         searchMessages(50, query, filter, callback, timeout);
     }
 
-    public static void searchMessages(String query, Utilities.Callback2<TLRPC.messages_Messages, TLRPC.TL_error> callback, int timeout) {
-        searchMessages(50, query, new TLRPC.TL_inputMessagesFilterEmpty(), callback, timeout);
+    public static void searchMessages(String query, Utilities.Callback2<TLGen_messages_Messages, TLRPC.TL_error> callback, int timeout) {
+        searchMessages(50, query, new TLGen_MessagesFilter_inputMessagesFilterEmpty(), callback, timeout);
     }
 
-    public static void searchMessages(int limit, String query, TLRPC.MessagesFilter filter, Utilities.Callback2<TLRPC.messages_Messages, TLRPC.TL_error> callback, int timeout) {
+    public static void searchMessages(int limit, String query, TLGen_MessagesFilter filter, Utilities.Callback2<TLGen_messages_Messages, TLRPC.TL_error> callback, int timeout) {
         searchMessages(UserConfig.selectedAccount, limit, query, filter, callback, timeout);
     }
 
-    public static void searchMessages(int account, int limit, String query, TLRPC.MessagesFilter filter, Utilities.Callback2<TLRPC.messages_Messages, TLRPC.TL_error> callback, int timeout) {
+    public static void searchMessages(int account, int limit, String query, TLGen_MessagesFilter filter, Utilities.Callback2<TLGen_messages_Messages, TLRPC.TL_error> callback, int timeout) {
         AccountInstance accountInstance = AccountInstance.getInstance(account);
 
-        TLRPC.TL_messages_search req = new TLRPC.TL_messages_search();
+        TLMethod_messages_search req = new TLMethod_messages_search();
         req.q = query;
         req.offset_id = 0;
         req.limit = limit;
@@ -350,7 +351,7 @@ public class RemoteUtils {
                     callback.run(null, error);
                     return;
                 }
-                TLRPC.messages_Messages res = (TLRPC.messages_Messages) resp;
+                TLGen_messages_Messages res = (TLGen_messages_Messages) resp;
                 callback.run(res, null);
             }));
         };

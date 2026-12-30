@@ -45,6 +45,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.RichMessageLayout;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.MediaActionDrawable;
 
 import java.util.ArrayList;
@@ -81,15 +82,15 @@ class ChatMessageAccessibilityNodeProvider extends AccessibilityNodeProvider {
     private Rect rect = new Rect();
 
     private class ProfileSpan extends ClickableSpan {
-        private final TLRPC.User user;
-        private final TLRPC.Chat chat;
+        private final TLGen_User user;
+        private final TLGen_Chat chat;
 
-        public ProfileSpan(TLRPC.User user) {
+        public ProfileSpan(TLGen_User user) {
             this.user = user;
             this.chat = null;
         }
 
-        public ProfileSpan(TLRPC.Chat chat) {
+        public ProfileSpan(TLGen_Chat chat) {
             this.user = null;
             this.chat = chat;
         }
@@ -106,7 +107,7 @@ class ChatMessageAccessibilityNodeProvider extends AccessibilityNodeProvider {
         }
     }
 
-    private TLRPC.User getProfileUser() {
+    private TLGen_User getProfileUser() {
         if (!cell.isWidePostsProfileHeaderCell()) {
             return null;
         }
@@ -116,11 +117,11 @@ class ChatMessageAccessibilityNodeProvider extends AccessibilityNodeProvider {
         if (!cell.widePostsEmbeddedProfileAvatar) {
             return cell.currentUser;
         }
-        TLRPC.User profileUser = cell.getWidePostsProfileUser();
+        TLGen_User profileUser = cell.getWidePostsProfileUser();
         return profileUser != null || cell.hasWidePostsProfilePeer() ? profileUser : cell.currentUser;
     }
 
-    private TLRPC.Chat getProfileChat() {
+    private TLGen_Chat getProfileChat() {
         if (!cell.isWidePostsProfileHeaderCell()) {
             return null;
         }
@@ -130,7 +131,7 @@ class ChatMessageAccessibilityNodeProvider extends AccessibilityNodeProvider {
         if (!cell.widePostsEmbeddedProfileAvatar) {
             return null;
         }
-        TLRPC.Chat profileChat = cell.getWidePostsProfileChat();
+        TLGen_Chat profileChat = cell.getWidePostsProfileChat();
         return profileChat != null || cell.hasWidePostsProfilePeer() ? profileChat : cell.currentChat;
     }
 
@@ -171,8 +172,8 @@ class ChatMessageAccessibilityNodeProvider extends AccessibilityNodeProvider {
             final long fileSize = cell.currentMessageObject != null ? cell.currentMessageObject.loadedFileSize : 0;
             if (cell.accessibilityText == null || cell.accessibilityTextUnread != unread || cell.accessibilityTextContentUnread != contentUnread || cell.accessibilityTextFileSize != fileSize) {
                 SpannableStringBuilder sb = new SpannableStringBuilder();
-                TLRPC.User profileUser = getProfileUser();
-                TLRPC.Chat profileChat = getProfileChat();
+                TLGen_User profileUser = getProfileUser();
+                TLGen_Chat profileChat = getProfileChat();
                 if (cell.isChat
                         && (profileUser != null || profileChat != null)
                         && (!cell.currentMessageObject.isOut() || cell.feedDisplayChannel != null)) {
@@ -357,9 +358,9 @@ class ChatMessageAccessibilityNodeProvider extends AccessibilityNodeProvider {
                             boolean isMe = false;
                             String userName = "";
                             if (cell.currentMessageObject.messageOwner.reactions.recent_reactions != null && cell.currentMessageObject.messageOwner.reactions.recent_reactions.size() == 1) {
-                                TLRPC.MessagePeerReaction recentReaction = cell.currentMessageObject.messageOwner.reactions.recent_reactions.get(0);
+                                TLGen_MessagePeerReaction recentReaction = cell.currentMessageObject.messageOwner.reactions.recent_reactions.get(0);
                                 if (recentReaction != null) {
-                                    TLRPC.User user = MessagesController.getInstance(cell.currentAccount).getUser(MessageObject.getPeerId(recentReaction.peer_id));
+                                    TLGen_User user = MessagesController.getInstance(cell.currentAccount).getUser(MessageObject.getPeerId(recentReaction.peer_id));
                                     isMe = UserObject.isUserSelf(user);
                                     if (user != null) {
                                         userName = UserObject.getFirstName(user);
@@ -581,8 +582,8 @@ class ChatMessageAccessibilityNodeProvider extends AccessibilityNodeProvider {
             info.setParent(cell);
             info.setPackageName(cell.getContext().getPackageName());
             if (virtualViewId == PROFILE) {
-                TLRPC.User profileUser = getProfileUser();
-                TLRPC.Chat profileChat = getProfileChat();
+                TLGen_User profileUser = getProfileUser();
+                TLGen_Chat profileChat = getProfileChat();
                 if (profileUser == null && profileChat == null) {
                     return null;
                 }
@@ -986,8 +987,8 @@ class ChatMessageAccessibilityNodeProvider extends AccessibilityNodeProvider {
             } else if (action == AccessibilityNodeInfo.ACTION_CLICK) {
                 if (virtualViewId == PROFILE) {
                     if (cell.delegate != null) {
-                        TLRPC.User profileUser = getProfileUser();
-                        TLRPC.Chat profileChat = getProfileChat();
+                        TLGen_User profileUser = getProfileUser();
+                        TLGen_Chat profileChat = getProfileChat();
                         if (profileUser != null) {
                             cell.delegate.didPressUserAvatar(cell, profileUser, 0, 0, false);
                         } else if (profileChat != null) {

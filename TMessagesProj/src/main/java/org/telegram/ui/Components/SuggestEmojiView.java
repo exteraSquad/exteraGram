@@ -43,6 +43,7 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -149,7 +150,7 @@ public class SuggestEmojiView extends FrameLayout implements NotificationCenter.
                     if (!UserConfig.getInstance(UserConfig.selectedAccount).isPremium()) {
                         return null;
                     }
-                    TLRPC.User user = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
+                    TLGen_User user = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
                     if (user == null) {
                         return null;
                     }
@@ -171,7 +172,7 @@ public class SuggestEmojiView extends FrameLayout implements NotificationCenter.
                         }
                         emojiStatus = status;
                     }
-                    final TLRPC.User user = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
+                    final TLGen_User user = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
                     final TLRPC.EmojiStatus previousEmojiStatus = user == null ? new TLRPC.TL_emojiStatusEmpty() : user.emoji_status;
                     MessagesController.getInstance(currentAccount).updateEmojiStatus(emojiStatus);
 
@@ -237,7 +238,7 @@ public class SuggestEmojiView extends FrameLayout implements NotificationCenter.
                 }
 
                 @Override
-                public void openSet(TLRPC.InputStickerSet set, boolean clearsInputField) {}
+                public void openSet(TLGen_InputStickerSet set, boolean clearsInputField) {}
 
                 @Override
                 public boolean needShowEmojiSet(TLRPC.Document document) {
@@ -246,11 +247,11 @@ public class SuggestEmojiView extends FrameLayout implements NotificationCenter.
 
                 @Override
                 public void showEmojiSet(TLRPC.Document document) {
-                    TLRPC.InputStickerSet inputStickerSet = MessageObject.getInputStickerSet(document);
+                    TLGen_InputStickerSet inputStickerSet = MessageObject.getInputStickerSet(document);
                     if (inputStickerSet == null) {
                         return;
                     }
-                    ArrayList<TLRPC.InputStickerSet> inputStickerSets = new ArrayList<>(1);
+                    ArrayList<TLGen_InputStickerSet> inputStickerSets = new ArrayList<>(1);
                     inputStickerSets.add(inputStickerSet);
                     final BaseFragment fragment = enterView == null ? null : enterView.getParentFragment();
                     EmojiPacksAlert alert = new EmojiPacksAlert(fragment, getContext(), resourcesProvider, inputStickerSets);

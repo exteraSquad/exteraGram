@@ -25,7 +25,7 @@ import com.exteragram.messenger.export.output.OutputFile;
 import com.exteragram.messenger.export.output.Result;
 
 import org.telegram.messenger.AndroidUtilities;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -462,7 +462,7 @@ public class HtmlWriter extends AbstractWriter {
         block.append(file.pushDiv("page_body list_page"));
         block.append(file.pushAbout(ExportEnvironment.ABOUT_SESSIONS, false));
         block.append(file.pushDiv("entry_list"));
-        for (TLRPC.TL_authorization session : data.list) {
+        for (TLGen_Authorization session : data.list) {
             String appName = session.app_name == null || session.app_name.isEmpty() ? "Unknown" : session.app_name;
             String region = session.region != null ? session.region : "";
             String country = session.country != null ? session.country : "";

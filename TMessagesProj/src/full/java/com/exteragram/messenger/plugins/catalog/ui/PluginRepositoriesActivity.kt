@@ -35,7 +35,7 @@ import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.R
 import org.telegram.messenger.browser.Browser
-import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*
 import org.telegram.ui.ActionBar.AlertDialog
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.ChatActivity
@@ -348,7 +348,7 @@ class PluginRepositoriesActivity : BasePreferencesActivity(), NotificationCenter
         }
     }
 
-    private fun addRepository(chat: TLRPC.Chat) {
+    private fun addRepository(chat: TLGen_Chat) {
         controller.addRepository(chat) { added ->
             if (fragmentView == null) {
                 return@addRepository

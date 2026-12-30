@@ -22,7 +22,7 @@ import org.telegram.PhoneFormat.PhoneFormat;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.ItemOptions;
 
@@ -45,7 +45,7 @@ public final class PhoneCountryInfo {
     private PhoneCountryInfo() {
     }
 
-    public static void addTo(ItemOptions options, String phone, TLRPC.UserFull userFull, Theme.ResourcesProvider resourcesProvider) {
+    public static void addTo(ItemOptions options, String phone, TLGen_UserFull userFull, Theme.ResourcesProvider resourcesProvider) {
         final String exactIso = userFull != null && userFull.settings != null ? userFull.settings.phone_country : null;
         final String country = get(phone, exactIso);
         if (country == null) {

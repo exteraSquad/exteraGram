@@ -14,6 +14,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.BulletinFactory;
@@ -31,7 +32,7 @@ public final class FeedPostComments {
 
     public static Request open(BaseFragment fragment, MessageObject post, Runnable onDone) {
         final int account = fragment.getCurrentAccount();
-        final TLRPC.Chat chat = MessagesController.getInstance(account).getChat(-post.getDialogId());
+        final TLGen_Chat chat = MessagesController.getInstance(account).getChat(-post.getDialogId());
         if (chat == null) {
             onDone.run();
             return null;
@@ -39,7 +40,7 @@ public final class FeedPostComments {
         final ConnectionsManager connections = ConnectionsManager.getInstance(account);
         final boolean[] cancelled = new boolean[1];
         final int[] requestId = new int[1];
-        final TLRPC.TL_messages_getDiscussionMessage req = new TLRPC.TL_messages_getDiscussionMessage();
+        final TLMethod_messages_getDiscussionMessage req = new TLMethod_messages_getDiscussionMessage();
         req.peer = MessagesController.getInputPeer(chat);
         req.msg_id = post.getId();
         final int maxReadId = post.messageOwner.replies != null ? post.messageOwner.replies.read_max_id : -1;
@@ -47,7 +48,7 @@ public final class FeedPostComments {
             if (cancelled[0]) {
                 return;
             }
-            final TLRPC.TL_messages_discussionMessage res = response instanceof TLRPC.TL_messages_discussionMessage ? (TLRPC.TL_messages_discussionMessage) response : null;
+            final TLGen_messages_DiscussionMessage res = response instanceof TLGen_messages_DiscussionMessage ? (TLGen_messages_DiscussionMessage) response : null;
             TLRPC.Message root = null;
             if (res != null) {
                 MessagesController.getInstance(account).putUsers(res.users, false);
@@ -63,7 +64,7 @@ public final class FeedPostComments {
                 present(fragment, post, chat, req.msg_id, res, null, maxReadId, onDone);
                 return;
             }
-            final TLRPC.TL_messages_getReplies getReplies = new TLRPC.TL_messages_getReplies();
+            final TLMethod_messages_getReplies getReplies = new TLMethod_messages_getReplies();
             getReplies.peer = MessagesController.getInstance(account).getInputPeer(root.peer_id);
             getReplies.msg_id = root.id;
             getReplies.limit = 30;
@@ -73,7 +74,7 @@ public final class FeedPostComments {
                 if (cancelled[0]) {
                     return;
                 }
-                present(fragment, post, chat, req.msg_id, res, response2 instanceof TLRPC.messages_Messages ? (TLRPC.messages_Messages) response2 : null, maxReadId, onDone);
+                present(fragment, post, chat, req.msg_id, res, response2 instanceof TLGen_messages_Messages ? (TLGen_messages_Messages) response2 : null, maxReadId, onDone);
             }));
         }));
         return () -> {
@@ -82,7 +83,7 @@ public final class FeedPostComments {
         };
     }
 
-    private static void present(BaseFragment fragment, MessageObject post, TLRPC.Chat chat, int postId, TLRPC.TL_messages_discussionMessage res, TLRPC.messages_Messages history, int maxReadId, Runnable onDone) {
+    private static void present(BaseFragment fragment, MessageObject post, TLGen_Chat chat, int postId, TLGen_messages_DiscussionMessage res, TLGen_messages_Messages history, int maxReadId, Runnable onDone) {
         final int account = fragment.getCurrentAccount();
         if (fragment.getParentActivity() == null) {
             onDone.run();
@@ -155,7 +156,7 @@ public final class FeedPostComments {
         final int firstUnreadId = firstUnread;
         final int guid = chatActivity.getClassGuid();
         final int lastThreadId = messages.get(messages.size() - 1).getId();
-        final TLRPC.messages_Messages loaded = history;
+        final TLGen_messages_Messages loaded = history;
         final NotificationCenter center = NotificationCenter.getInstance(account);
         final NotificationCenter.NotificationCenterDelegate observer = new NotificationCenter.NotificationCenterDelegate() {
             @Override

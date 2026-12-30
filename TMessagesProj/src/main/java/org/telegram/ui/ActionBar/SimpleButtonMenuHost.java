@@ -47,6 +47,37 @@ public class SimpleButtonMenuHost implements MenuOverlayHost {
     }
 
     private boolean menuDown;
+    @Nullable
+    private RectF startRect;
+    private int shiftX, shiftY;
+
+    /** How far the open menu moves from its place at the button, in px; not while a menu of this host is shown. */
+    public void setMenuShift(int x, int y) {
+        if (!shown) {
+            shiftX = x;
+            shiftY = y;
+        }
+    }
+
+    @Override
+    public int getMenuShiftX() {
+        return shiftX;
+    }
+
+    @Override
+    public int getMenuShiftY() {
+        return shiftY;
+    }
+
+    /**
+     * Where the menu's glass starts, in the button's coordinates (a circle on the value of a wide row); null for the
+     * whole button. Not while a menu of this host is shown.
+     */
+    public void setStartRect(@Nullable RectF rect) {
+        if (!shown) {
+            startRect = rect;
+        }
+    }
 
     /** Whether the next menu grows down out of the button wherever it is (rising over it only to stay on the screen); not while a menu of this host is shown. */
     public void setMenuDown(boolean down) {
@@ -102,7 +133,11 @@ public class SimpleButtonMenuHost implements MenuOverlayHost {
             out.set(cx - half, cy - half, cx + half, cy + half);
             return false;
         }
-        out.set(0, 0, button.getWidth(), button.getHeight());
+        if (startRect != null) {
+            out.set(startRect);
+        } else {
+            out.set(0, 0, button.getWidth(), button.getHeight());
+        }
         return true;
     }
 
@@ -118,9 +153,15 @@ public class SimpleButtonMenuHost implements MenuOverlayHost {
             return;
         }
         this.shown = shown;
-        // the overlay draws the button inside the growing menu
         if (shown) {
             hidesButton = item == null;
+        }
+        onShown(button, shown);
+    }
+
+    /** The overlay draws the button inside the growing menu. */
+    protected void onShown(@NonNull View button, boolean shown) {
+        if (shown) {
             if (hidesButton) {
                 buttonVisibility = button.getVisibility();
                 button.setVisibility(View.INVISIBLE);

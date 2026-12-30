@@ -36,6 +36,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.SharedMediaLayout;
 import org.telegram.ui.Components.Text;
 
@@ -230,7 +231,7 @@ public final class ProfileUiHelper {
         public final int personalIndex;
         private final int[] historyPositions;
 
-        public static ProfilePhotoList create(TLRPC.User user, TLRPC.UserFull info, ArrayList<TLRPC.Photo> history) {
+        public static ProfilePhotoList create(TLGen_User user, TLGen_UserFull info, ArrayList<TLRPC.Photo> history) {
             if (user == null || user.self || info == null || !usable(info.fallback_photo)) {
                 return null;
             }

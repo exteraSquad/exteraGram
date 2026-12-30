@@ -21,7 +21,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.MessagesController;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.SessionCell;
 import org.telegram.ui.Components.AvatarDrawable;
@@ -109,12 +109,12 @@ public class AvatarSpan extends ReplacementSpan {
         }
     }
 
-    public void setChat(TLRPC.Chat chat) {
+    public void setChat(TLGen_Chat chat) {
         avatarDrawable.setInfo(currentAccount, chat);
         imageReceiver.setForUserOrChat(chat, avatarDrawable);
     }
 
-    public void setUser(TLRPC.User user) {
+    public void setUser(TLGen_User user) {
         avatarDrawable.setInfo(currentAccount, user);
         imageReceiver.setForUserOrChat(user, avatarDrawable);
     }

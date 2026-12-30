@@ -44,7 +44,7 @@ import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.R
 import org.telegram.messenger.Utilities
-import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
@@ -68,7 +68,7 @@ import java.util.Calendar
 import java.util.function.BooleanSupplier
 
 class ExportActivity @JvmOverloads constructor(
-    private val peer: TLRPC.InputPeer? = null,
+    private val peer: TLGen_InputPeer? = null,
     private val topicId: Int = 0,
     private val topicTitle: String? = null,
 ) : BasePreferencesActivity(), NotificationCenter.NotificationCenterDelegate {
@@ -731,7 +731,7 @@ class ExportActivity @JvmOverloads constructor(
 
         @JvmStatic
         @JvmOverloads
-        fun open(fragment: BaseFragment, peer: TLRPC.InputPeer? = null, topicId: Int = 0, topicTitle: String? = null) {
+        fun open(fragment: BaseFragment, peer: TLGen_InputPeer? = null, topicId: Int = 0, topicTitle: String? = null) {
             if (ExportUiHelper.hasVisibleState(fragment.currentAccount)) {
                 ExportProgressSheet.show(fragment, fragment.currentAccount)
             } else {

@@ -23,6 +23,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.RichMessageLayout;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Cells.TextSelectionHelper;
 import org.telegram.ui.Components.TextStyleSpan;
 import org.telegram.ui.Components.spoilers.SpoilerEffect;
@@ -182,7 +183,7 @@ final class HiddenText {
 
     private void refreshSpoilers(MessageObject message, boolean caption) {
         if (!isRich(message) && !caption && message.messageText != null) {
-            TLRPC.User fromUser = message.isFromUser() ? MessagesController.getInstance(message.currentAccount).getUser(message.messageOwner.from_id.user_id) : null;
+            TLGen_User fromUser = message.isFromUser() ? MessagesController.getInstance(message.currentAccount).getUser(message.messageOwner.from_id.user_id) : null;
             message.generateLayout(fromUser);
         }
         message.forceUpdate = true;
@@ -244,7 +245,7 @@ final class HiddenText {
             boolean textChanged = applyPlain(message, false, force);
             changed = applyPlain(message, true, force) | textChanged;
             if (textChanged && message.messageText != null) {
-                TLRPC.User fromUser = message.isFromUser() ? MessagesController.getInstance(message.currentAccount).getUser(message.messageOwner.from_id.user_id) : null;
+                TLGen_User fromUser = message.isFromUser() ? MessagesController.getInstance(message.currentAccount).getUser(message.messageOwner.from_id.user_id) : null;
                 message.generateLayout(fromUser);
             }
         }

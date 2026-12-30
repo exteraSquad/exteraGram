@@ -35,6 +35,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.spoilers.SpoilersTextView;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -54,12 +55,12 @@ public class BlockingUpdateView extends FrameLayout implements NotificationCente
 
     private AnimatorSet progressAnimation;
 
-    private final TLRPC.TL_help_appUpdate appUpdate;
+    private final TLGen_help_AppUpdate_appUpdate appUpdate;
     private String fileName;
     private int accountNum;
     private int pressCount;
 
-    public BlockingUpdateView(final Context context, TLRPC.TL_help_appUpdate update) {
+    public BlockingUpdateView(final Context context, TLGen_help_AppUpdate_appUpdate update) {
         super(context);
         this.appUpdate = update;
 

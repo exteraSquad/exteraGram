@@ -33,6 +33,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.EmojiThemes;
+import org.telegram.ui.Cells.Messages.ChatItemType;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.BulletinFactory;
 
@@ -112,7 +113,7 @@ public final class MessageExport {
             return false;
         }
         if (owner instanceof TLRPC.TL_messageService) {
-            return message.contentType == 0 || message.contentType == 1;
+            return message.contentType == ChatItemType.MESSAGE || message.contentType.isAction();
         }
         if (!(owner instanceof TLRPC.TL_message)) {
             return false;

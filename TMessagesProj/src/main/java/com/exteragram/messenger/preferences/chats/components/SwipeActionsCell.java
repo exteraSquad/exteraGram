@@ -44,6 +44,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.Components.BackgroundGradientDrawable;
@@ -88,11 +89,11 @@ public class SwipeActionsCell extends FrameLayout implements CustomPreferenceCel
         message.date = (int) (System.currentTimeMillis() / 1000) - 60 * 60;
         message.dialog_id = 1;
         message.flags = 259;
-        message.from_id = new TLRPC.TL_peerUser();
+        message.from_id = new TLGen_Peer_peerUser();
         message.from_id.user_id = UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId();
         message.id = 1;
         message.out = false;
-        message.peer_id = new TLRPC.TL_peerUser();
+        message.peer_id = new TLGen_Peer_peerUser();
         message.peer_id.user_id = 0;
 
         final TLRPC.TL_message replied = new TLRPC.TL_message();
@@ -100,12 +101,12 @@ public class SwipeActionsCell extends FrameLayout implements CustomPreferenceCel
         replied.date = message.date;
         replied.dialog_id = 1;
         replied.flags = 259;
-        replied.from_id = new TLRPC.TL_peerUser();
+        replied.from_id = new TLGen_Peer_peerUser();
         replied.from_id.user_id = message.from_id.user_id;
         replied.id = 2;
         replied.media = new TLRPC.TL_messageMediaEmpty();
         replied.out = true;
-        replied.peer_id = new TLRPC.TL_peerUser();
+        replied.peer_id = new TLGen_Peer_peerUser();
         replied.peer_id.user_id = 1;
 
         message.reply_to = new TLRPC.TL_messageReplyHeader();

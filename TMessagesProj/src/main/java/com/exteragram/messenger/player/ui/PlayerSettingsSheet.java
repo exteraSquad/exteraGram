@@ -44,6 +44,7 @@ import org.telegram.messenger.BotWebViewVibrationEffect;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.ActionBar.ServiceBackground;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.TextCheckCell;
 import org.telegram.ui.Components.BottomSheetWithRecyclerListView;
@@ -557,12 +558,8 @@ public class PlayerSettingsSheet extends BottomSheetWithRecyclerListView {
         }
 
         @Override
-        public void applyServiceShaderMatrix(int w, int h, float translationX, float translationY) {
-            if (current != null) {
-                current.applyServiceShaderMatrix(w, h, translationX, translationY);
-            } else {
-                Theme.applyServiceShaderMatrix(w, h, translationX, translationY);
-            }
+        public ServiceBackground getServiceBackground() {
+            return current != null ? current.getServiceBackground() : Theme.getServiceBackground();
         }
 
         @Override

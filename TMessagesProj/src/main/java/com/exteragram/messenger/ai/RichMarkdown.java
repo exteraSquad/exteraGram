@@ -20,6 +20,7 @@ import androidx.annotation.Nullable;
 
 import org.telegram.messenger.FileLog;
 import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.MarkdownParser;
 
 import java.util.ArrayList;
@@ -30,7 +31,7 @@ public final class RichMarkdown {
     }
 
     @Nullable
-    public static String toMarkdown(@Nullable TL_iv.RichMessage message) {
+    public static String toMarkdown(@Nullable TLGen_RichMessage message) {
         if (message == null || message.blocks.isEmpty() || message.photos != null && !message.photos.isEmpty()) {
             return null;
         }
@@ -42,11 +43,11 @@ public final class RichMarkdown {
     }
 
     @Nullable
-    public static TL_iv.RichMessage fromMarkdown(@Nullable String source, boolean rtl) {
+    public static TLGen_RichMessage fromMarkdown(@Nullable String source, boolean rtl) {
         if (TextUtils.isEmpty(source)) {
             return null;
         }
-        TL_iv.RichMessage message = new TL_iv.RichMessage();
+        TLGen_RichMessage message = new TLGen_RichMessage();
         message.rtl = rtl;
         try {
             MarkdownParser.parse(source, message.blocks);
@@ -97,12 +98,12 @@ public final class RichMarkdown {
                     out.append('\n');
                 }
                 out.append(indent).append("- ");
-                TL_iv.PageListItem item = list.items.get(i);
-                if (item instanceof TL_iv.TL_pageListItemText text) {
+                TLGen_PageListItem item = list.items.get(i);
+                if (item instanceof TLGen_PageListItem_pageListItemText text) {
                     if (!appendText(text.text, out)) {
                         return false;
                     }
-                } else if (item instanceof TL_iv.TL_pageListItemBlocks nested) {
+                } else if (item instanceof TLGen_PageListItem_pageListItemBlocks nested) {
                     if (!appendNested(nested.blocks, out, indent + "  ")) {
                         return false;
                     }
@@ -118,12 +119,12 @@ public final class RichMarkdown {
                 }
                 String marker = (i + 1) + ". ";
                 out.append(indent).append(marker);
-                TL_iv.PageListOrderedItem item = list.items.get(i);
-                if (item instanceof TL_iv.TL_pageListOrderedItemText text) {
+                TLGen_PageListOrderedItem item = list.items.get(i);
+                if (item instanceof TLGen_PageListOrderedItem_pageListOrderedItemText text) {
                     if (!appendText(text.text, out)) {
                         return false;
                     }
-                } else if (item instanceof TL_iv.TL_pageListOrderedItemBlocks nested) {
+                } else if (item instanceof TLGen_PageListOrderedItem_pageListOrderedItemBlocks nested) {
                     if (!appendNested(nested.blocks, out, indent + "   ")) {
                         return false;
                     }

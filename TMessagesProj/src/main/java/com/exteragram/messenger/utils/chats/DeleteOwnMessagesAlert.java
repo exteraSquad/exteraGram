@@ -25,6 +25,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
@@ -44,7 +45,7 @@ public final class DeleteOwnMessagesAlert {
     private DeleteOwnMessagesAlert() {
     }
 
-    public static void show(BaseFragment fragment, TLRPC.Chat chat, long topicId, int before) {
+    public static void show(BaseFragment fragment, TLGen_Chat chat, long topicId, int before) {
         if (fragment.getParentActivity() == null || chat == null) {
             return;
         }
@@ -70,7 +71,7 @@ public final class DeleteOwnMessagesAlert {
         dialog.redPositive();
     }
 
-    private static void collect(BaseFragment fragment, TLRPC.Chat chat, long topicId, int before) {
+    private static void collect(BaseFragment fragment, TLGen_Chat chat, long topicId, int before) {
         final int account = fragment.getCurrentAccount();
         if (before == 0 && topicId == 0 && ChatObject.isChannel(chat) && ChatObject.canUserDoAdminAction(chat, ChatObject.ACTION_DELETE_MESSAGES)) {
             showUndo(fragment, getString(R.string.DeleteMyMessagesDone), () -> MessagesController.getInstance(account).deleteUserChannelHistory(chat, UserConfig.getInstance(account).getCurrentUser(), null, 0));
@@ -102,12 +103,12 @@ public final class DeleteOwnMessagesAlert {
         });
     }
 
-    private static void loadPage(int account, TLRPC.InputPeer peer, int topicId, int before, int offsetId, ArrayList<Integer> ids, AtomicBoolean cancelled, Utilities.Callback<TLRPC.TL_error> done) {
-        final TLRPC.TL_messages_search req = new TLRPC.TL_messages_search();
+    private static void loadPage(int account, TLGen_InputPeer peer, int topicId, int before, int offsetId, ArrayList<Integer> ids, AtomicBoolean cancelled, Utilities.Callback<TLRPC.TL_error> done) {
+        final TLMethod_messages_search req = new TLMethod_messages_search();
         req.peer = peer;
         req.q = "";
-        req.from_id = new TLRPC.TL_inputPeerSelf();
-        req.filter = new TLRPC.TL_inputMessagesFilterEmpty();
+        req.from_id = new TLGen_InputPeer_inputPeerSelf();
+        req.filter = new TLGen_MessagesFilter_inputMessagesFilterEmpty();
         req.max_date = before;
         req.offset_id = offsetId;
         req.limit = PAGE_SIZE;
@@ -119,13 +120,13 @@ public final class DeleteOwnMessagesAlert {
             if (cancelled.get()) {
                 return;
             }
-            if (!(response instanceof TLRPC.messages_Messages)) {
+            if (!(response instanceof TLGen_messages_Messages)) {
                 final TLRPC.TL_error failure = error != null ? error : new TLRPC.TL_error();
                 AndroidUtilities.runOnUIThread(() -> done.run(failure));
                 return;
             }
             int nextOffsetId = Integer.MAX_VALUE;
-            for (TLRPC.Message message : ((TLRPC.messages_Messages) response).messages) {
+            for (TLRPC.Message message : ((TLGen_messages_Messages) response).messages) {
                 nextOffsetId = Math.min(nextOffsetId, message.id);
                 if (message.out && !(message instanceof TLRPC.TL_messageService)) {
                     ids.add(message.id);

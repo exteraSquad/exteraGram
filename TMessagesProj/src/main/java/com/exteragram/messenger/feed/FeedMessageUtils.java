@@ -24,6 +24,8 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
+import org.telegram.ui.Cells.Messages.ChatItemType;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.BulletinFactory;
 
@@ -39,7 +41,7 @@ public final class FeedMessageUtils {
         return row != null && !row.isDateObject && row.type != MessageObject.TYPE_LOADING && !row.isSponsored();
     }
 
-    public static TLRPC.Chat resolveDisplayChannel(MessageObject messageObject) {
+    public static TLGen_Chat resolveDisplayChannel(MessageObject messageObject) {
         if (messageObject == null
                 || messageObject.messageOwner == null
                 || messageObject.searchType != ChatActivity.SEARCH_FEED
@@ -52,21 +54,21 @@ public final class FeedMessageUtils {
                 || messageObject.messageOwner.peer_id.channel_id == 0) {
             return null;
         }
-        TLRPC.Chat channel = MessagesController.getInstance(messageObject.currentAccount)
+        TLGen_Chat channel = MessagesController.getInstance(messageObject.currentAccount)
                 .getChat(messageObject.messageOwner.peer_id.channel_id);
         return ChatObject.isChannelAndNotMegaGroup(channel) ? channel : null;
     }
 
     public static boolean hasProfileSignature(MessageObject messageObject) {
-        TLRPC.Chat channel = resolveDisplayChannel(messageObject);
+        TLGen_Chat channel = resolveDisplayChannel(messageObject);
         return channel != null && channel.signature_profiles;
     }
 
     public static boolean shouldMergePosts(
             MessageObject upper,
-            TLRPC.Chat upperChannel,
+            TLGen_Chat upperChannel,
             MessageObject lower,
-            TLRPC.Chat lowerChannel
+            TLGen_Chat lowerChannel
     ) {
         return upperChannel != null
                 && lowerChannel != null
@@ -86,7 +88,7 @@ public final class FeedMessageUtils {
         dateMsg.id = 0;
         MessageObject dateObj = new MessageObject(currentAccount, dateMsg, false, false);
         dateObj.type = MessageObject.TYPE_LOADING;
-        dateObj.contentType = 2;
+        dateObj.contentType = ChatItemType.UNREAD;
         dateObj.stableId = stableId;
         return dateObj;
     }
@@ -104,13 +106,13 @@ public final class FeedMessageUtils {
         dateMsg.date = (int) (calendar.getTimeInMillis() / 1000);
         MessageObject dateObj = new MessageObject(currentAccount, dateMsg, false, false);
         dateObj.type = MessageObject.TYPE_DATE;
-        dateObj.contentType = 1;
+        dateObj.contentType = ChatItemType.ACTION;
         dateObj.isDateObject = true;
         dateObj.stableId = stableId;
         return dateObj;
     }
 
-    public static TLRPC.InputPeer getInputPeerForMessageRequest(MessagesController messagesController, long dialogId, boolean feedSearch, MessageObject messageObject) {
+    public static TLGen_InputPeer getInputPeerForMessageRequest(MessagesController messagesController, long dialogId, boolean feedSearch, MessageObject messageObject) {
         return messagesController.getInputPeer(feedSearch && messageObject != null ? messageObject.getDialogId() : dialogId);
     }
 
@@ -231,16 +233,16 @@ public final class FeedMessageUtils {
         if (fragment == null || messageObject == null) {
             return;
         }
-        TLRPC.Chat channel = fragment.getMessagesController().getChat(-messageObject.getDialogId());
+        TLGen_Chat channel = fragment.getMessagesController().getChat(-messageObject.getDialogId());
         if (!ChatObject.isChannel(channel)) {
             return;
         }
-        TLRPC.TL_channels_exportMessageLink req = new TLRPC.TL_channels_exportMessageLink();
+        TLMethod_channels_exportMessageLink req = new TLMethod_channels_exportMessageLink();
         req.id = messageObject.getRealId();
         req.channel = MessagesController.getInputChannel(channel);
         fragment.getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-            if (response instanceof TLRPC.TL_exportedMessageLink) {
-                String link = ((TLRPC.TL_exportedMessageLink) response).link;
+            if (response instanceof TLGen_ExportedMessageLink) {
+                String link = ((TLGen_ExportedMessageLink) response).link;
                 if (AndroidUtilities.addToClipboard(link) && BulletinFactory.canShowBulletin(fragment)) {
                     BulletinFactory.of(fragment).createCopyLinkBulletin(link.contains("/c/")).show();
                 }

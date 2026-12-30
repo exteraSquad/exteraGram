@@ -36,10 +36,10 @@ import org.telegram.messenger.UserConfig
 import org.telegram.messenger.UserObject
 import org.telegram.messenger.browser.Browser
 import org.telegram.tgnet.TLObject
-import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.ActionBar.Theme
-import org.telegram.ui.Cells.BaseCell
+import org.telegram.ui.Cells.RippleDrawableSafe
 import org.telegram.ui.Cells.TextCell
 import org.telegram.ui.Components.ScaleStateListAnimator
 import org.telegram.ui.DialogsActivity
@@ -109,7 +109,7 @@ object UIUtil {
         }
 
         val updateRipple: (Float) -> Unit = { aFloat ->
-            (view.background as? BaseCell.RippleDrawableSafe)?.let { b ->
+            (view.background as? RippleDrawableSafe)?.let { b ->
                 (b.mask as? Theme.RippleRadMaskDrawable)?.let { m ->
                     val widthDp = view.width / AndroidUtilities.density
                     val heightDp = view.height / AndroidUtilities.density
@@ -348,18 +348,18 @@ class SearchQuickAction private constructor(private val query: String, private v
                 } ?: return false
                 val allowed = when (dialogsType) {
                     DialogsActivity.DIALOGS_TYPE_BOT_REQUEST_PEER -> filterDialogIds?.contains(dialogId) == true
-                    DialogsActivity.DIALOGS_TYPE_USERS_ONLY -> peer is TLRPC.User && peer.id != UserConfig.getInstance(account).clientUserId
-                    DialogsActivity.DIALOGS_TYPE_IMPORT_HISTORY_USERS -> peer is TLRPC.User
-                    DialogsActivity.DIALOGS_TYPE_ADD_USERS_TO -> peer is TLRPC.Chat
-                    DialogsActivity.DIALOGS_TYPE_CHANNELS_ONLY -> peer is TLRPC.Chat && ChatObject.isChannelAndNotMegaGroup(peer)
+                    DialogsActivity.DIALOGS_TYPE_USERS_ONLY -> peer is TLGen_User && peer.id != UserConfig.getInstance(account).clientUserId
+                    DialogsActivity.DIALOGS_TYPE_IMPORT_HISTORY_USERS -> peer is TLGen_User
+                    DialogsActivity.DIALOGS_TYPE_ADD_USERS_TO -> peer is TLGen_Chat
+                    DialogsActivity.DIALOGS_TYPE_CHANNELS_ONLY -> peer is TLGen_Chat && ChatObject.isChannelAndNotMegaGroup(peer)
                     DialogsActivity.DIALOGS_TYPE_GROUPS_ONLY,
-                    DialogsActivity.DIALOGS_TYPE_IMPORT_HISTORY_GROUPS -> peer is TLRPC.Chat && !ChatObject.isChannelAndNotMegaGroup(peer)
+                    DialogsActivity.DIALOGS_TYPE_IMPORT_HISTORY_GROUPS -> peer is TLGen_Chat && !ChatObject.isChannelAndNotMegaGroup(peer)
                     else -> true
                 }
                 if (!allowed) return false
                 val name = when (peer) {
-                    is TLRPC.User -> UserObject.getUserName(peer)
-                    is TLRPC.Chat -> {
+                    is TLGen_User -> UserObject.getUserName(peer)
+                    is TLGen_Chat -> {
                         if (peer.migrated_to != null || ChatObject.isKickedFromChat(peer)) return false
                         if (peer.left && !(ChatObject.isChannel(peer) && ChatObject.isPublic(peer))) return false
                         peer.title.orEmpty()

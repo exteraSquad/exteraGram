@@ -23,6 +23,7 @@ import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.RequestDelegate;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.Reactions.ReactionsLayoutInBubble;
 
 import java.util.ArrayList;
@@ -43,7 +44,7 @@ public final class ChatSearchLocalFilter {
     private boolean active;
     private boolean localSender;
     private long senderId;
-    private TLRPC.MessagesFilter typeFilter;
+    private TLGen_MessagesFilter typeFilter;
     private final int[] rawOffsetId = new int[2];
     private final boolean[] rawEndReached = new boolean[2];
     private final int[] discarded = new int[2];
@@ -53,18 +54,18 @@ public final class ChatSearchLocalFilter {
         final int sourceIndex;
         final boolean localSender;
         final long senderId;
-        final TLRPC.MessagesFilter typeFilter;
+        final TLGen_MessagesFilter typeFilter;
         final RequestDelegate delegate;
         final int flags;
         final ArrayList<TLRPC.Message> messages = new ArrayList<>();
-        final ArrayList<TLRPC.User> users = new ArrayList<>();
-        final ArrayList<TLRPC.Chat> chats = new ArrayList<>();
+        final ArrayList<TLGen_User> users = new ArrayList<>();
+        final ArrayList<TLGen_Chat> chats = new ArrayList<>();
         int requests;
         int offsetId;
         int discarded;
         boolean endReached;
 
-        Scan(int token, int sourceIndex, boolean localSender, long senderId, TLRPC.MessagesFilter typeFilter, RequestDelegate delegate, int flags) {
+        Scan(int token, int sourceIndex, boolean localSender, long senderId, TLGen_MessagesFilter typeFilter, RequestDelegate delegate, int flags) {
             this.token = token;
             this.sourceIndex = sourceIndex;
             this.localSender = localSender;
@@ -79,7 +80,7 @@ public final class ChatSearchLocalFilter {
         this.currentAccount = currentAccount;
     }
 
-    public boolean prepare(String query, long dialogId, long replyMessageId, TLRPC.User user, TLRPC.Chat chat, ReactionsLayoutInBubble.VisibleReaction reaction, TLRPC.MessagesFilter filter, Runnable onReady) {
+    public boolean prepare(String query, long dialogId, long replyMessageId, TLGen_User user, TLGen_Chat chat, ReactionsLayoutInBubble.VisibleReaction reaction, TLGen_MessagesFilter filter, Runnable onReady) {
         rawOffsetId[0] = rawOffsetId[1] = 0;
         rawEndReached[0] = rawEndReached[1] = false;
         discarded[0] = discarded[1] = 0;
@@ -94,8 +95,8 @@ public final class ChatSearchLocalFilter {
             return false;
         }
         final MessagesController messagesController = MessagesController.getInstance(currentAccount);
-        final TLRPC.InputPeer peer = messagesController.getInputPeer(dialogId);
-        final TLRPC.InputPeer fromPeer = user != null ? MessagesController.getInputPeer(user) : MessagesController.getInputPeer(chat);
+        final TLGen_InputPeer peer = messagesController.getInputPeer(dialogId);
+        final TLGen_InputPeer fromPeer = user != null ? MessagesController.getInputPeer(user) : MessagesController.getInputPeer(chat);
         if (peer == null || fromPeer == null) {
             reset();
             return false;
@@ -107,11 +108,11 @@ public final class ChatSearchLocalFilter {
         typeFilter = filter;
         final int requestToken = ++token;
 
-        final TLRPC.TL_messages_search typeRequest = createCountRequest(peer, query, dialogId, replyMessageId, reaction);
+        final TLMethod_messages_search typeRequest = createCountRequest(peer, query, dialogId, replyMessageId, reaction);
         typeRequest.filter = filter;
-        final TLRPC.TL_messages_search senderRequest = createCountRequest(peer, query, dialogId, replyMessageId, reaction);
+        final TLMethod_messages_search senderRequest = createCountRequest(peer, query, dialogId, replyMessageId, reaction);
         senderRequest.from_id = fromPeer;
-        senderRequest.filter = new TLRPC.TL_inputMessagesFilterEmpty();
+        senderRequest.filter = new TLGen_MessagesFilter_inputMessagesFilterEmpty();
 
         final int[] counts = {-1, -1};
         final ConnectionsManager connectionsManager = ConnectionsManager.getInstance(currentAccount);
@@ -120,7 +121,7 @@ public final class ChatSearchLocalFilter {
         return true;
     }
 
-    public void applyTo(TLRPC.TL_messages_search req, boolean page) {
+    public void applyTo(TLMethod_messages_search req, boolean page) {
         if (!active) {
             return;
         }
@@ -128,14 +129,14 @@ public final class ChatSearchLocalFilter {
             req.from_id = null;
             req.flags &= ~1;
         } else {
-            req.filter = new TLRPC.TL_inputMessagesFilterEmpty();
+            req.filter = new TLGen_MessagesFilter_inputMessagesFilterEmpty();
         }
         if (page) {
             req.limit = PAGE_LIMIT;
         }
     }
 
-    public int sendRequest(int sourceIndex, TLRPC.TL_messages_search req, RequestDelegate delegate, int flags) {
+    public int sendRequest(int sourceIndex, TLMethod_messages_search req, RequestDelegate delegate, int flags) {
         final ConnectionsManager connectionsManager = ConnectionsManager.getInstance(currentAccount);
         if (!active) {
             return connectionsManager.sendRequest(req, delegate, flags);
@@ -172,8 +173,8 @@ public final class ChatSearchLocalFilter {
         active = false;
     }
 
-    private TLRPC.TL_messages_search createCountRequest(TLRPC.InputPeer peer, String query, long dialogId, long replyMessageId, ReactionsLayoutInBubble.VisibleReaction reaction) {
-        final TLRPC.TL_messages_search req = new TLRPC.TL_messages_search();
+    private TLMethod_messages_search createCountRequest(TLGen_InputPeer peer, String query, long dialogId, long replyMessageId, ReactionsLayoutInBubble.VisibleReaction reaction) {
+        final TLMethod_messages_search req = new TLMethod_messages_search();
         req.peer = peer;
         req.q = query;
         req.limit = 1;
@@ -198,7 +199,7 @@ public final class ChatSearchLocalFilter {
         if (requestToken != token) {
             return;
         }
-        counts[index] = response instanceof TLRPC.messages_Messages res ? getCount(res) : Integer.MAX_VALUE;
+        counts[index] = response instanceof TLGen_messages_Messages res ? getCount(res) : Integer.MAX_VALUE;
         if (counts[0] < 0 || counts[1] < 0) {
             return;
         }
@@ -208,18 +209,18 @@ public final class ChatSearchLocalFilter {
         onReady.run();
     }
 
-    private int sendPage(Scan scan, TLRPC.TL_messages_search req) {
+    private int sendPage(Scan scan, TLMethod_messages_search req) {
         scan.requests++;
         final int requestId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> onPage(scan, req, response, error), scan.flags);
         scanRequestId = requestId;
         return requestId;
     }
 
-    private void onPage(Scan scan, TLRPC.TL_messages_search req, TLObject response, TLRPC.TL_error error) {
+    private void onPage(Scan scan, TLMethod_messages_search req, TLObject response, TLRPC.TL_error error) {
         if (scan.token != token) {
             return;
         }
-        if (!(response instanceof TLRPC.messages_Messages res)) {
+        if (!(response instanceof TLGen_messages_Messages res)) {
             final int floodWait = error != null && error.text != null && error.text.startsWith("FLOOD_WAIT_") ? Utilities.parseInt(error.text) : 0;
             if (floodWait > 0 && floodWait <= MAX_FLOOD_WAIT_SECONDS) {
                 Utilities.stageQueue.postRunnable(() -> {
@@ -251,7 +252,7 @@ public final class ChatSearchLocalFilter {
         scan.endReached = processed == available && res.messages.size() < req.limit;
         final int found = scan.messages.size();
         if (!scan.endReached && (found == 0 || found < MIN_MATCHES && scan.requests < MAX_REQUESTS)) {
-            final TLRPC.TL_messages_search next = copy(req);
+            final TLMethod_messages_search next = copy(req);
             next.offset_id = scan.offsetId;
             Utilities.stageQueue.postRunnable(() -> {
                 if (scan.token == token) {
@@ -264,7 +265,7 @@ public final class ChatSearchLocalFilter {
         rawOffsetId[scan.sourceIndex] = scan.offsetId;
         rawEndReached[scan.sourceIndex] = scan.endReached;
         discarded[scan.sourceIndex] += scan.discarded;
-        final TLRPC.TL_messages_messagesSlice result = new TLRPC.TL_messages_messagesSlice();
+        final TLGen_messages_Messages_messagesSlice result = new TLGen_messages_Messages_messagesSlice();
         result.messages = scan.messages;
         result.users = scan.users;
         result.chats = scan.chats;
@@ -272,12 +273,12 @@ public final class ChatSearchLocalFilter {
         scan.delegate.run(result, null);
     }
 
-    private static int getCount(TLRPC.messages_Messages res) {
-        return res instanceof TLRPC.TL_messages_messagesSlice || res instanceof TLRPC.TL_messages_channelMessages ? res.count : res.messages.size();
+    private static int getCount(TLGen_messages_Messages res) {
+        return res instanceof TLGen_messages_Messages_messagesSlice || res instanceof TLGen_messages_Messages_channelMessages ? res.count : res.messages.size();
     }
 
-    private static TLRPC.TL_messages_search copy(TLRPC.TL_messages_search req) {
-        final TLRPC.TL_messages_search copy = new TLRPC.TL_messages_search();
+    private static TLMethod_messages_search copy(TLMethod_messages_search req) {
+        final TLMethod_messages_search copy = new TLMethod_messages_search();
         copy.flags = req.flags;
         copy.peer = req.peer;
         copy.q = req.q;
@@ -297,32 +298,32 @@ public final class ChatSearchLocalFilter {
         return copy;
     }
 
-    private static boolean matchesType(TLRPC.Message message, TLRPC.MessagesFilter filter) {
+    private static boolean matchesType(TLRPC.Message message, TLGen_MessagesFilter filter) {
         final TLRPC.MessageMedia media = MessageObject.getMedia(message);
         final TLRPC.Document document = media != null ? media.document : null;
-        if (filter instanceof TLRPC.TL_inputMessagesFilterPhotos) {
+        if (filter instanceof TLGen_MessagesFilter_inputMessagesFilterPhotos) {
             return media instanceof TLRPC.TL_messageMediaPhoto;
-        } else if (filter instanceof TLRPC.TL_inputMessagesFilterVideo) {
+        } else if (filter instanceof TLGen_MessagesFilter_inputMessagesFilterVideo) {
             return MessageObject.isVideoDocument(document);
-        } else if (filter instanceof TLRPC.TL_inputMessagesFilterDocument) {
+        } else if (filter instanceof TLGen_MessagesFilter_inputMessagesFilterDocument) {
             return document != null && !MessageObject.isVideoDocument(document) && !MessageObject.isRoundVideoDocument(document) && !MessageObject.isVoiceDocument(document) && !MessageObject.isMusicDocument(document) && !MessageObject.isGifDocument(document) && !MessageObject.isStickerDocument(document) && !MessageObject.isAnimatedStickerDocument(document, true);
-        } else if (filter instanceof TLRPC.TL_inputMessagesFilterUrl) {
+        } else if (filter instanceof TLGen_MessagesFilter_inputMessagesFilterUrl) {
             return media instanceof TLRPC.TL_messageMediaWebPage || hasUrlEntity(message);
-        } else if (filter instanceof TLRPC.TL_inputMessagesFilterMusic) {
+        } else if (filter instanceof TLGen_MessagesFilter_inputMessagesFilterMusic) {
             return MessageObject.isMusicDocument(document);
-        } else if (filter instanceof TLRPC.TL_inputMessagesFilterVoice) {
+        } else if (filter instanceof TLGen_MessagesFilter_inputMessagesFilterVoice) {
             return MessageObject.isVoiceDocument(document);
-        } else if (filter instanceof TLRPC.TL_inputMessagesFilterRoundVideo) {
+        } else if (filter instanceof TLGen_MessagesFilter_inputMessagesFilterRoundVideo) {
             return MessageObject.isRoundVideoDocument(document);
-        } else if (filter instanceof TLRPC.TL_inputMessagesFilterGif) {
+        } else if (filter instanceof TLGen_MessagesFilter_inputMessagesFilterGif) {
             return MessageObject.isGifDocument(document);
-        } else if (filter instanceof TLRPC.TL_inputMessagesFilterPoll) {
+        } else if (filter instanceof TLGen_MessagesFilter_inputMessagesFilterPoll) {
             return media instanceof TLRPC.TL_messageMediaPoll;
-        } else if (filter instanceof TLRPC.TL_inputMessagesFilterGeo) {
+        } else if (filter instanceof TLGen_MessagesFilter_inputMessagesFilterGeo) {
             return MessageObject.isLocationMessage(message);
-        } else if (filter instanceof TLRPC.TL_inputMessagesFilterPinned) {
+        } else if (filter instanceof TLGen_MessagesFilter_inputMessagesFilterPinned) {
             return message.pinned;
-        } else if (filter instanceof TLRPC.TL_inputMessagesFilterMyMentions) {
+        } else if (filter instanceof TLGen_MessagesFilter_inputMessagesFilterMyMentions) {
             return message.mentioned;
         }
         return true;

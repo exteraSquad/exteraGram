@@ -462,9 +462,8 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     /** The side padding of the title's pill, see {@link #setTitleClickListener}. */
     private static final int TITLE_PILL_PADDING = 18;
 
-    // the text with its arrows, not the view: a title view takes the width it may have, its text is centered in it
-    // (the start of a centered SimpleTextView's content, an arrow before the text included, already counts the view's
-    // own x in the title layout)
+    // the text with its arrows (the start of a centered SimpleTextView's content, an arrow before the text included,
+    // already counts the view's own x in the title layout)
     private float getTitlePillLeft() {
         return getTitlePillLeft(titleLayout.titleViews[0]);
     }
@@ -821,16 +820,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         return extraHeight;
     }
 
-    private int titleMinSideInset;
-
-    /** The centered title keeps this far from both edges, e.g. clear of a custom child at the right (a balance). */
-    public void setTitleMinSideInset(int value) {
-        if (titleMinSideInset != value) {
-            titleMinSideInset = value;
-            requestLayout();
-        }
-    }
-
     /** The status bar's height of the bar's own window (a sheet's), -1 for the app's. */
     private int statusBarInset = -1;
 
@@ -851,25 +840,22 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         final boolean hasBack = hasBackButton();
         final boolean centered = ExteraConfig.getCenterTitle();
         float menuWidth = 0f;
-        float itemCount = 0f;
         if (menu != null && menu.getVisibility() != GONE) {
             final int targetItemCount = centered ? menu.getTargetItemsCount() : 0;
-            itemCount = centered && menu.usesAnimatedSlots() ? menu.getAnimatedItemsCount() : targetItemCount;
+            final float itemCount = centered && menu.usesAnimatedSlots() ? menu.getAnimatedItemsCount() : targetItemCount;
             menuWidth = itemCount != targetItemCount ? menu.getPillWidth() : menu.getTargetPillWidth();
         }
-        final int titleRight = Math.max((int) (menuWidth + getDoneButtonSpace(true)) + side + dp(12), titleMinSideInset);
+        final int titleRight = Math.max((int) (menuWidth + getDoneButtonSpace(true)) + side + dp(12), sideChildrenInsets[1]);
         if (centered) {
-            final int titleLeft = side + dp(hasBack ? 58 : 12);
-            final int titleSide = Math.max(titleLeft, titleRight);
-            final float freeSpace = Utilities.clamp01(itemCount - 2f);
+            final int titleLeft = Math.max(side + dp(hasBack ? 58 : 12), sideChildrenInsets[0]);
+            titleLayout.setInsets(titleLeft, titleRight, true, inPlace);
+        } else {
             titleLayout.setInsets(
-                Math.round(lerp((float) titleSide, titleLeft, freeSpace)),
-                Math.round(lerp((float) titleSide, titleRight, freeSpace)),
-                true,
+                Math.max(side + dp(hasBack ? 46 + GlassUiHelper.TITLE_START_GAP_DP : GlassUiHelper.TITLE_START_NO_BACK_DP), sideChildrenInsets[0]),
+                titleRight,
+                false,
                 inPlace
             );
-        } else {
-            titleLayout.setInsets(side + dp(hasBack ? 46 + GlassUiHelper.TITLE_START_GAP_DP : GlassUiHelper.TITLE_START_NO_BACK_DP), titleRight, false, inPlace);
         }
     }
 
@@ -883,6 +869,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         final int buttonTop = rowTop + (rowHeight - dp(46)) / 2;
         setMargins(backButton, side, buttonTop, 0);
 
+        measureSideChildren(width, height);
         updateTitleInsets(false);
         setMargins(titleLayout, 0, rowTop, 0);
         titleLayout.getLayoutParams().height = rowHeight;
@@ -920,6 +907,28 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         }
 
         super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
+    }
+
+    /** How far the title keeps from the left and the right edge to stay clear of the custom children there. */
+    private final int[] sideChildrenInsets = new int[2];
+
+    /**
+     * Measures the custom children at a side of the row (a balance, an avatar) into {@link #sideChildrenInsets}, each side
+     * on its own: the title stays centered while it fits and moves away from the wider side only when it has to; a
+     * full-width child is a different row, not a side.
+     */
+    private void measureSideChildren(int width, int height) {
+        sideChildrenInsets[0] = sideChildrenInsets[1] = 0;
+        for (int i = 0, N = getChildCount(); i < N; i++) {
+            final View child = getChildAt(i);
+            if (isOwnChild(child) || child.getVisibility() == GONE) continue;
+            final LayoutParams lp = (LayoutParams) child.getLayoutParams();
+            final int horizontal = Gravity.getAbsoluteGravity(lp.gravity, getLayoutDirection()) & Gravity.HORIZONTAL_GRAVITY_MASK;
+            if (lp.width == LayoutParams.MATCH_PARENT || horizontal != Gravity.LEFT && horizontal != Gravity.RIGHT) continue;
+            measureChildWithMargins(child, MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), 0, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY), 0);
+            final int side = horizontal == Gravity.LEFT ? 0 : 1;
+            sideChildrenInsets[side] = Math.max(sideChildrenInsets[side], lp.leftMargin + child.getMeasuredWidth() + lp.rightMargin + dp(6));
+        }
     }
 
     private boolean isOwnChild(View child) {
@@ -2337,7 +2346,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             if (!centered) {
                 return leftInset;
             }
-            return leftInset + (width - leftInset - rightInset - view.getMeasuredWidth()) / 2;
+            return centeredLeft(width, view.getMeasuredWidth());
         }
 
         void createTitleView(int i) {
@@ -2370,6 +2379,8 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             titleViews[0].setTranslationY(0);
             titleViews[0].setText(value);
             titleViews[0].setVisibility(TextUtils.isEmpty(value) ? INVISIBLE : VISIBLE);
+            // a laid out text view keeps its width for a new text (shortened to it): measured again to the new one
+            requestLayout();
         }
 
         void setTitleAnimated(CharSequence value, boolean fromBottom, long duration, Interpolator interpolator) {
@@ -2491,15 +2502,14 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             final int available = Math.max(0, width - leftInset - rightInset);
             for (SimpleTextView view : titleViews) {
                 if (view != null && view.getVisibility() != GONE) {
-                    view.measure(MeasureSpec.makeMeasureSpec(available, MeasureSpec.AT_MOST),
-                        MeasureSpec.makeMeasureSpec(dp(24) + view.getPaddingTop() + view.getPaddingBottom(), MeasureSpec.AT_MOST));
+                    measureToText(view, available, dp(24) + view.getPaddingTop() + view.getPaddingBottom());
                 }
             }
             if (hasSubtitle()) {
-                subtitleView.measure(MeasureSpec.makeMeasureSpec(available, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.AT_MOST));
+                measureToText(subtitleView, available, dp(20));
             }
             if (subtitleOutView != null && subtitleOutView.getVisibility() != GONE) {
-                subtitleOutView.measure(MeasureSpec.makeMeasureSpec(available, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.AT_MOST));
+                measureToText(subtitleOutView, available, dp(20));
             }
             for (int i = 0, N = getChildCount(); i < N; i++) {
                 final View child = getChildAt(i);
@@ -2508,6 +2518,27 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
                 }
             }
             setMeasuredDimension(width, height);
+        }
+
+        /**
+         * A text view as wide as its text with its arrows, at most {@code available} (then it ends with "…"): a view that
+         * took the whole width between the insets would center its text there, not in the bar.
+         */
+        private void measureToText(SimpleTextView view, int available, int maxHeight) {
+            final int heightSpec = MeasureSpec.makeMeasureSpec(maxHeight, MeasureSpec.AT_MOST);
+            // its text or arrow may have changed since (a laid out view takes them in its old width, shortened): the
+            // view's measure cache would give that width back for a spec it has seen
+            view.forceLayout();
+            view.measure(MeasureSpec.makeMeasureSpec(available, MeasureSpec.AT_MOST), heightSpec);
+            final int fit = Math.min(available, view.getPaddingLeft() + view.getTextWidth() + view.getSideDrawablesSize() + view.getPaddingRight());
+            if (fit != view.getMeasuredWidth()) {
+                view.measure(MeasureSpec.makeMeasureSpec(fit, MeasureSpec.EXACTLY), heightSpec);
+            }
+        }
+
+        /** Centered in the bar while it fits; else shifted away from the wider side; only then shortened. */
+        private int centeredLeft(int width, int viewWidth) {
+            return Math.max(leftInset, Math.min((width - viewWidth) / 2, width - rightInset - viewWidth));
         }
 
         @Override
