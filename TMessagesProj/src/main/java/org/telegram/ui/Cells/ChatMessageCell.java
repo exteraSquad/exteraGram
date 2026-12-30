@@ -27782,7 +27782,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
     /** Compact mode of the message's dialog, of the chat's provider before a message is set. */
     public boolean isCompactMode() {
-        return currentMessageObject != null ? currentMessageObject.isCompactMode() : Theme.isCompactMode(resourcesProvider);
+        return Theme.isCompactMode(resourcesProvider) && (currentMessageObject == null || currentMessageObject.isCompactMode());
     }
 
     private boolean isCompactIn() {

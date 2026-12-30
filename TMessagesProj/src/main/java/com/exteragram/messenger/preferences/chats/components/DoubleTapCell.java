@@ -58,8 +58,8 @@ public class DoubleTapCell extends LinearLayout implements CustomPreferenceCell 
     private final int[] cachedIconColor = new int[2];
     private final boolean[] iconColorApplied = new boolean[2];
     private final MessageDrawable[] messages = new MessageDrawable[]{
-            new MessageDrawable(MessageDrawable.TYPE_TEXT, false, false),
-            new MessageDrawable(MessageDrawable.TYPE_TEXT, true, false)
+            new MessageDrawable(MessageDrawable.TYPE_TEXT, false, false, BubblePreviewMessageCell.BUBBLE_FLAG_PROVIDER),
+            new MessageDrawable(MessageDrawable.TYPE_TEXT, true, false, BubblePreviewMessageCell.BUBBLE_FLAG_PROVIDER)
     };
     private final ValueAnimator[] animator = new ValueAnimator[2];
     private final ValueAnimator[] circleAnimator = new ValueAnimator[2];

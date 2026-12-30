@@ -114,13 +114,13 @@ public class SwipeActionsCell extends FrameLayout implements CustomPreferenceCel
         message.reply_to.reply_to_msg_id = replied.id;
         message.flags |= 8;
 
-        final MessageObject messageObject = new MessageObject(UserConfig.selectedAccount, message, true, false);
-        messageObject.replyMessageObject = new MessageObject(UserConfig.selectedAccount, replied, true, false);
+        final MessageObject messageObject = BubblePreviewMessageCell.createMessageObject(UserConfig.selectedAccount, message);
+        messageObject.replyMessageObject = BubblePreviewMessageCell.createMessageObject(UserConfig.selectedAccount, replied);
         messageObject.customReplyName = LocaleController.getString(R.string.FromYou);
-        messageObject.resetLayout();
         messageObject.eventId = 1;
 
-        messageCell = new ChatMessageCell(context, UserConfig.selectedAccount);
+        final BubblePreviewMessageCell.BubbleResourcesProvider bubbleResourcesProvider = new BubblePreviewMessageCell.BubbleResourcesProvider(context, null, true);
+        messageCell = new BubblePreviewMessageCell(context, UserConfig.selectedAccount, bubbleResourcesProvider);
         messageCell.isChat = false;
         messageCell.setFullyDraw(true);
         messageCell.setMessageObject(messageObject, null, false, false, false);

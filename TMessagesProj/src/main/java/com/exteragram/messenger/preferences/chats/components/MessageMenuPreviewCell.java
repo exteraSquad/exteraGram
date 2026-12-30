@@ -66,7 +66,6 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
-import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
@@ -215,6 +214,7 @@ public class MessageMenuPreviewCell extends FrameLayout implements CustomPrefere
     private final INavigationLayout parentLayout;
     @Nullable
     private final Theme.ResourcesProvider resourcesProvider;
+    private final BubblePreviewMessageCell.BubbleResourcesProvider bubbleResourcesProvider;
 
     private final BackdropSceneView backdropScene;
     private final View scrimOverlayView;
@@ -329,6 +329,7 @@ public class MessageMenuPreviewCell extends FrameLayout implements CustomPrefere
         this.currentAccount = parentFragment.getCurrentAccount();
         this.parentLayout = parentLayout;
         this.resourcesProvider = resourcesProvider;
+        this.bubbleResourcesProvider = new BubblePreviewMessageCell.BubbleResourcesProvider(context, resourcesProvider, false);
         this.elevatedProgress = ExteraConfig.getElevatedMessageMenu() ? 1f : 0f;
         this.elevatedAnimStart = this.elevatedProgress;
         this.elevatedAnimTarget = this.elevatedProgress;
@@ -455,7 +456,7 @@ public class MessageMenuPreviewCell extends FrameLayout implements CustomPrefere
     }
 
     private ChatMessageCell createPreviewMessageCell(Context context, MessageObject messageObject) {
-        final ChatMessageCell cell = new ChatMessageCell(context, currentAccount, false, null, resourcesProvider) {
+        final ChatMessageCell cell = new BubblePreviewMessageCell(context, currentAccount, bubbleResourcesProvider) {
             @Override
             public boolean dispatchTouchEvent(MotionEvent ev) {
                 return false;
@@ -484,9 +485,7 @@ public class MessageMenuPreviewCell extends FrameLayout implements CustomPrefere
         message.from_id.user_id = out ? UserConfig.getInstance(currentAccount).getClientUserId() : 2;
         message.peer_id = new TLGen_Peer_peerUser();
         message.peer_id.user_id = out ? 2 : 1;
-        final MessageObject object = new MessageObject(currentAccount, message, true, false);
-        object.resetLayout();
-        return object;
+        return BubblePreviewMessageCell.createMessageObject(currentAccount, message);
     }
 
     private List<ActionRow.ActionItem> createActionRowItems() {
@@ -1361,9 +1360,6 @@ public class MessageMenuPreviewCell extends FrameLayout implements CustomPrefere
     }
 
     private int resolveSurfaceBackgroundColor() {
-        if (SharedConfig.compactMode) {
-            return Theme.getColor(Theme.key_chat_compact_background, resourcesProvider);
-        }
         final int pageBg = Theme.getColor(Theme.key_windowBackgroundGray, resourcesProvider);
         final int cardBg = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
         final Drawable cached = Theme.getCachedWallpaperNonBlocking();
@@ -1378,9 +1374,6 @@ public class MessageMenuPreviewCell extends FrameLayout implements CustomPrefere
 
     @Nullable
     private Drawable resolveWallpaperDrawable() {
-        if (SharedConfig.compactMode) {
-            return null;
-        }
         final Drawable cached = Theme.getCachedWallpaperNonBlocking();
         if (cached == null || cached instanceof ColorDrawable) {
             return null;
@@ -1849,6 +1842,7 @@ public class MessageMenuPreviewCell extends FrameLayout implements CustomPrefere
         if (released) {
             return;
         }
+        bubbleResourcesProvider.invalidate();
         shadowDrawable = Theme.getThemedDrawableByKey(getContext(), R.drawable.greydivider_bottom, Theme.key_windowBackgroundGrayShadow, resourcesProvider);
         for (int i = 0; i < backgroundCells.length; i++) {
             backgroundMessages[i].forceUpdate = true;
