@@ -73,6 +73,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.Cells.ChatMessageTransitionParams;
+import org.telegram.ui.Components.Bulletin;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.PopupSwipeBackLayout;
@@ -126,7 +127,17 @@ public final class ElevatedMessageMenuDialog extends Dialog {
     private final GradientClip reactionsGradientClip = new GradientClip();
     private final RectF stackFadeRect = new RectF();
     private final RectF reactionsFadeRect = new RectF();
+    private static final class BulletinOverlayEntry {
+        View view;
+        float dx;
+        float dy;
+        final RectF rect = new RectF();
+    }
+
     private final RectF sideOverlayRect = new RectF();
+    private final RectF bulletinOverlayRect = new RectF();
+    private final ArrayList<BulletinOverlayEntry> bulletinOverlays = new ArrayList<>(2);
+    private int bulletinOverlayCount;
     private final Paint sideControlsOverlayPaint = new Paint();
     private final Runnable reflowRunnable = this::reflowIfActive;
     private final Runnable firstFrameFallback = this::onFirstFrameFallback;
@@ -174,6 +185,7 @@ public final class ElevatedMessageMenuDialog extends Dialog {
     private float swipeBackProgress;
     private float customEmojiEnterProgress;
     private boolean wasDrawingListEdge;
+    private boolean wasDrawingBulletinOverlay;
     private float lastListCutTop = Float.NaN;
     private float lastListCutBottom = Float.NaN;
     private float lastListTranslateY = Float.NaN;
@@ -885,6 +897,10 @@ public final class ElevatedMessageMenuDialog extends Dialog {
         if (trackingReturnSource) {
             trackReturnSource();
         }
+        if (!cleanedUp && windowView.getVisibility() == View.VISIBLE
+                && (wasDrawingBulletinOverlay || (dismissing && hasVisibleBulletin()))) {
+            stageHost.invalidate();
+        }
         if (!trackingLiveSource && !trackingReturnSource) {
             clearSourcePreDrawTracking();
         }
@@ -935,7 +951,25 @@ public final class ElevatedMessageMenuDialog extends Dialog {
         }
     }
 
+    private boolean hasSourceShiftedHorizontally() {
+        if (!windowView.isAttachedToWindow() || !request.chatListView.isAttachedToWindow()) {
+            return true;
+        }
+        windowView.getLocationOnScreen(locTmp1);
+        request.chatListView.getLocationOnScreen(locTmp2);
+        return Math.abs((locTmp2[0] - locTmp1[0]) - layoutInput.listX) > dp(2);
+    }
+
     private void trackReturnSource() {
+        if (!request.chatListView.isShown() || hasSourceShiftedHorizontally()) {
+            animator.cancel();
+            clearPendingReturnDismiss();
+            finishForeground();
+            clearSourcePreDrawTracking();
+            windowView.setVisibility(View.INVISIBLE);
+            AndroidUtilities.runOnUIThread(this::dismissImmediate);
+            return;
+        }
         final float previousY = originStageY;
         final float previousTop = originClipTop;
         final float previousBottom = originClipBottom;
@@ -1564,7 +1598,8 @@ public final class ElevatedMessageMenuDialog extends Dialog {
     }
 
     private float computeReactionsDeltaY(float spatial) {
-        final int pushOff = Math.max(0, stackViewport.getScrollY() - layoutResult.stageMaxHeight);
+        final int stageVisualHeight = layoutResult.stageMaxHeight + layoutResult.stageExtraTop + layoutResult.stageExtraBottom;
+        final int pushOff = Math.max(0, stackViewport.getScrollY() - stageVisualHeight);
         if (dismissingWithAlpha || !originAvailable) {
             return -pushOff;
         }
@@ -1846,10 +1881,32 @@ public final class ElevatedMessageMenuDialog extends Dialog {
         windowView.onFirstFrameCommitted();
     }
 
-    private boolean computeVisibleSideControlsBounds(
-            @NonNull View sideControlsView,
-            float sideDx,
-            float sideDy,
+    private static boolean isVisibleBulletinLayer(@NonNull View child) {
+        return child instanceof Bulletin.ParentLayout
+                && child.getVisibility() == View.VISIBLE
+                && child.getAlpha() > 0.001f
+                && child.getWidth() > 0
+                && child.getHeight() > 0;
+    }
+
+    private boolean hasVisibleBulletin() {
+        final ViewGroup container = request.bulletinContainer;
+        if (container == null || !container.isAttachedToWindow()) {
+            return false;
+        }
+        for (int i = 0, count = container.getChildCount(); i < count; i++) {
+            if (isVisibleBulletinLayer(container.getChildAt(i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean computeVisibleOverlayBounds(
+            @NonNull View overlayView,
+            float dx,
+            float dy,
+            int pad,
             float stageTop,
             float stageBottom,
             float clipTop,
@@ -1859,21 +1916,20 @@ public final class ElevatedMessageMenuDialog extends Dialog {
         if (clipBottom <= clipTop) {
             return false;
         }
-        final int pad = dp(6);
         float minL = Float.MAX_VALUE;
         float minT = Float.MAX_VALUE;
         float maxR = -Float.MAX_VALUE;
         float maxB = -Float.MAX_VALUE;
-        if (sideControlsView instanceof ViewGroup group) {
+        if (overlayView instanceof ViewGroup group) {
             for (int i = 0, count = group.getChildCount(); i < count; i++) {
                 final View btn = group.getChildAt(i);
                 if (btn.getVisibility() != View.VISIBLE || btn.getAlpha() <= 0.001f || btn.getWidth() <= 0 || btn.getHeight() <= 0) {
                     continue;
                 }
-                final float l = sideDx + btn.getX() - pad;
-                final float t = sideDy + btn.getY() - pad;
-                final float r = sideDx + btn.getX() + btn.getWidth() + pad;
-                final float b = sideDy + btn.getY() + btn.getHeight() + pad;
+                final float l = dx + btn.getX() - pad;
+                final float t = dy + btn.getY() - pad;
+                final float r = dx + btn.getX() + btn.getWidth() + pad;
+                final float b = dy + btn.getY() + btn.getHeight() + pad;
                 if (b <= stageTop || t >= stageBottom || b <= clipTop || t >= clipBottom) {
                     continue;
                 }
@@ -1883,10 +1939,10 @@ public final class ElevatedMessageMenuDialog extends Dialog {
                 maxB = Math.max(maxB, b);
             }
         } else {
-            minL = sideDx;
-            minT = sideDy;
-            maxR = sideDx + sideControlsView.getWidth();
-            maxB = sideDy + sideControlsView.getHeight();
+            minL = dx;
+            minT = dy;
+            maxR = dx + overlayView.getWidth();
+            maxB = dy + overlayView.getHeight();
         }
         if (minL >= maxR || minT >= maxB) {
             return false;
@@ -2161,6 +2217,7 @@ public final class ElevatedMessageMenuDialog extends Dialog {
             float bottom = stageVisualBottom;
             final ChatActivityFadeView fadeView = request.fadeView;
             final View sideControlsView = request.sideControlsView;
+            final ViewGroup bulletinContainer = request.bulletinContainer;
             final float fadeAlpha = 1f - animator.getEffectsProgress();
             float fadeDx = 0f;
             float fadeDy = 0f;
@@ -2168,40 +2225,87 @@ public final class ElevatedMessageMenuDialog extends Dialog {
             float sideDx = 0f;
             float sideDy = 0f;
             boolean sideControlsOverlay = false;
+            bulletinOverlayCount = 0;
+            float layerTop = Math.max(top, vpTop);
+            float layerBottom = Math.min(bottom, vpBottom);
             if (stage) {
                 computeStageClipBounds(stageClipTmp);
                 final int offsetY = vpTop - stackViewport.getTop();
                 top = stageClipTmp[0] + offsetY;
                 bottom = stageClipTmp[1] + offsetY;
-                if (!dismissingWithAlpha && originAvailable && fadeAlpha > 0.001f && bottom > top) {
-                    final boolean canFade = fadeView != null && fadeView.getVisibility() == VISIBLE && fadeView.isAttachedToWindow();
-                    final boolean canSide = sideControlsView != null && sideControlsView.getVisibility() == VISIBLE
+                layerTop = Math.max(top, vpTop);
+                layerBottom = Math.min(bottom, vpBottom);
+                if (fadeAlpha > 0.001f && layerBottom > layerTop) {
+                    final boolean allowChatOverlays = !dismissingWithAlpha && originAvailable;
+                    final boolean canFade = allowChatOverlays && fadeView != null && fadeView.getVisibility() == VISIBLE && fadeView.isAttachedToWindow();
+                    final boolean canSide = allowChatOverlays && sideControlsView != null && sideControlsView.getVisibility() == VISIBLE
                             && sideControlsView.getAlpha() > 0.001f && sideControlsView.isAttachedToWindow();
+                    int hostScreenX = 0;
+                    int hostScreenY = 0;
+                    boolean hasHostLoc = false;
                     if (canFade || canSide) {
                         getLocationOnScreen(locTmp1);
+                        hostScreenX = locTmp1[0];
+                        hostScreenY = locTmp1[1];
+                        hasHostLoc = true;
                     }
                     if (canFade) {
                         fadeView.getLocationOnScreen(locTmp2);
-                        fadeDx = locTmp2[0] - locTmp1[0];
-                        fadeDy = locTmp2[1] - locTmp1[1];
+                        fadeDx = locTmp2[0] - hostScreenX;
+                        fadeDy = locTmp2[1] - hostScreenY;
                         edgeFade = fadeView.intersectsEdgeFade(top - fadeDy, bottom - fadeDy);
                     }
                     if (canSide) {
                         sideControlsView.getLocationOnScreen(locTmp2);
-                        sideDx = locTmp2[0] - locTmp1[0];
-                        sideDy = locTmp2[1] - locTmp1[1];
-                        sideControlsOverlay = computeVisibleSideControlsBounds(
-                                sideControlsView, sideDx, sideDy,
+                        sideDx = locTmp2[0] - hostScreenX;
+                        sideDy = locTmp2[1] - hostScreenY;
+                        sideControlsOverlay = computeVisibleOverlayBounds(
+                                sideControlsView, sideDx, sideDy, dp(6),
                                 stageVisualTop, stageVisualBottom,
-                                Math.max(top, vpTop), Math.min(bottom, vpBottom),
+                                layerTop, layerBottom,
                                 sideOverlayRect
                         );
                     }
+                    if (bulletinContainer != null && bulletinContainer.isAttachedToWindow()) {
+                        for (int i = 0, count = bulletinContainer.getChildCount(); i < count; i++) {
+                            final View overlayChild = bulletinContainer.getChildAt(i);
+                            if (!isVisibleBulletinLayer(overlayChild)) {
+                                continue;
+                            }
+                            if (!hasHostLoc) {
+                                getLocationOnScreen(locTmp1);
+                                hostScreenX = locTmp1[0];
+                                hostScreenY = locTmp1[1];
+                                hasHostLoc = true;
+                            }
+                            overlayChild.getLocationOnScreen(locTmp2);
+                            final float bDx = locTmp2[0] - hostScreenX;
+                            final float bDy = locTmp2[1] - hostScreenY;
+                            if (computeVisibleOverlayBounds(
+                                    overlayChild, bDx, bDy, dp(12),
+                                    stageVisualTop, stageVisualBottom,
+                                    layerTop, layerBottom,
+                                    bulletinOverlayRect
+                            )) {
+                                final BulletinOverlayEntry entry;
+                                if (bulletinOverlayCount < bulletinOverlays.size()) {
+                                    entry = bulletinOverlays.get(bulletinOverlayCount);
+                                } else {
+                                    entry = new BulletinOverlayEntry();
+                                    bulletinOverlays.add(entry);
+                                }
+                                entry.view = overlayChild;
+                                entry.dx = bDx;
+                                entry.dy = bDy;
+                                entry.rect.set(bulletinOverlayRect);
+                                bulletinOverlayCount++;
+                            }
+                        }
+                    }
                 }
+                wasDrawingBulletinOverlay = bulletinOverlayCount > 0;
             }
-            final float layerTop = Math.max(top, vpTop);
-            final float layerBottom = Math.min(bottom, vpBottom);
-            final boolean needLayer = (edgeFade || sideControlsOverlay || stackFade) && layerBottom > layerTop;
+            final boolean needLayer = (edgeFade || sideControlsOverlay || bulletinOverlayCount > 0 || stackFade) && layerBottom > layerTop;
             final int save = needLayer ? canvas.saveLayer(0f, layerTop, getWidth(), layerBottom, null) : canvas.save();
             if (stage) {
                 canvas.clipRect(0f, top, getWidth(), bottom);
@@ -2223,6 +2327,27 @@ public final class ElevatedMessageMenuDialog extends Dialog {
                 canvas.translate(sideDx, sideDy);
                 sideControlsView.draw(canvas);
                 canvas.restoreToCount(scSave);
+            }
+            if (needLayer && bulletinOverlayCount > 0) {
+                for (int i = 0; i < bulletinOverlayCount; i++) {
+                    final BulletinOverlayEntry entry = bulletinOverlays.get(i);
+                    sideControlsOverlayPaint.setAlpha(Math.round(0xFF * fadeAlpha * entry.view.getAlpha()));
+                    final int bSave = canvas.saveLayer(
+                            entry.rect.left, entry.rect.top,
+                            entry.rect.right, entry.rect.bottom,
+                            sideControlsOverlayPaint
+                    );
+                    canvas.translate(entry.dx, entry.dy);
+                    entry.view.draw(canvas);
+                    canvas.restoreToCount(bSave);
+                    entry.view = null;
+                }
+                bulletinOverlayCount = 0;
+            } else if (bulletinOverlayCount > 0) {
+                for (int i = 0; i < bulletinOverlayCount; i++) {
+                    bulletinOverlays.get(i).view = null;
+                }
+                bulletinOverlayCount = 0;
             }
             if (needLayer && topAlpha > 0.001f) {
                 stackFadeRect.set(0f, vpTop, getWidth(), vpTop + topFadeH);
@@ -2246,8 +2371,9 @@ public final class ElevatedMessageMenuDialog extends Dialog {
 
         @Override
         protected boolean drawChild(@NonNull Canvas canvas, View child, long drawingTime) {
-            if (child == reactionsView && layoutResult.stackScrollRange > layoutResult.stageMaxHeight) {
-                final int pushOff = Math.max(0, stackViewport.getScrollY() - layoutResult.stageMaxHeight);
+            final int stageVisualHeight = layoutResult.stageMaxHeight + layoutResult.stageExtraTop + layoutResult.stageExtraBottom;
+            if (child == reactionsView && layoutResult.stackScrollRange > stageVisualHeight) {
+                final int pushOff = Math.max(0, stackViewport.getScrollY() - stageVisualHeight);
                 if (pushOff > 0) {
                     final float topEdge = -systemInsets.top;
                     final float scaleY = child.getScaleY();

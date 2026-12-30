@@ -20,7 +20,6 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
-import android.graphics.Paint;
 import android.graphics.RectF;
 import android.util.SparseArray;
 import android.util.SparseIntArray;
@@ -36,14 +35,13 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.exteragram.messenger.messagemenu.MessageMenuController;
 import com.exteragram.messenger.messagemenu.MessageMenuRequest;
+import com.exteragram.messenger.messagemenu.appearance.CompactMessageCardHelper;
 import com.exteragram.messenger.utils.ui.GroupedMessageDecoration;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.MessageObject;
-import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.Utilities;
-import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ChatActionCell;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.Cells.ChatMessageTransitionParams;
@@ -125,7 +123,10 @@ public final class MessageStageView extends RecyclerListView {
     private final SparseIntArray naturalChildTops = new SparseIntArray();
     private final ArrayList<PreviewChatMessageCell> previewCells = new ArrayList<>();
     private final IdentityHashMap<View, VisiblePartState> lastVisiblePartState = new IdentityHashMap<>();
-    private final Paint compactGroupScrimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final CompactMessageCardHelper compactCardHelper = new CompactMessageCardHelper();
+    private final RectF compactContentTmp = new RectF();
+    private final RectF compactCardTmp = new RectF();
+    private final RectF compactGroupContentTmp = new RectF();
     private final GridLayoutManagerFixed layoutManager;
     private final GradientClip gradientClip = new GradientClip();
     private final AnimatedFloat topFade = new AnimatedFloat(this, 0, 280, CubicBezierInterpolator.EASE_OUT_QUINT);
@@ -324,6 +325,7 @@ public final class MessageStageView extends RecyclerListView {
 
     private void detachLiveCell() {
         if (attachedLiveCell != null) {
+            attachedLiveCell.setCompactScrimProgress(0f);
             attachedLiveCell.setInvalidateListener(null);
             attachedLiveCell = null;
         }
@@ -335,7 +337,7 @@ public final class MessageStageView extends RecyclerListView {
         }
         detachLiveCell();
         liveMode = false;
-        setClipChildren(true);
+        setClipChildren(layoutManager.canScrollVertically());
         if (onLiveFallback != null) {
             onLiveFallback.run();
         }
@@ -493,6 +495,105 @@ public final class MessageStageView extends RecyclerListView {
             switchToFallbackCopy();
         }
         layoutManager.setCanScrollVertically(enabled);
+        setClipChildren(enabled);
+    }
+
+    private static boolean isCompactIncomingCell(@Nullable ChatMessageCell cell) {
+        return cell != null
+                && cell.isCompactMode()
+                && cell.getMessageObject() != null
+                && !cell.getMessageObject().isOutOwner();
+    }
+
+    private int computeCompactCellBounds(
+            @NonNull ChatMessageCell cell,
+            float offsetX,
+            float offsetY,
+            int stageW,
+            int stageH,
+            boolean clampVertical,
+            @NonNull RectF out
+    ) {
+        out.setEmpty();
+        if (!isCompactIncomingCell(cell)) {
+            return 0;
+        }
+        final int kind = compactCardHelper.computeMenuBounds(cell, compactContentTmp);
+        if (kind == 0) {
+            return 0;
+        }
+        compactContentTmp.offset(offsetX, offsetY);
+        if (kind == 1) {
+            out.set(
+                    Math.max(0f, compactContentTmp.left),
+                    compactContentTmp.top,
+                    Math.min(stageW, compactContentTmp.right),
+                    compactContentTmp.bottom
+            );
+            return out.isEmpty() ? 0 : 1;
+        }
+        return CompactMessageCardHelper.computeCardBounds(compactContentTmp, stageW, stageH, clampVertical, out) ? 2 : 0;
+    }
+
+    private void drawCompactCellCard(
+            @NonNull Canvas canvas,
+            @NonNull ChatMessageCell cell,
+            float offsetX,
+            float offsetY,
+            int stageW,
+            int stageH
+    ) {
+        if (!isCompactIncomingCell(cell)) {
+            cell.setCompactScrimProgress(0f);
+            return;
+        }
+        final boolean drawCard = compactScrimAlpha > 0f
+                && computeCompactCellBounds(cell, offsetX, offsetY, stageW, stageH, isScrollable(), compactCardTmp) == 2;
+        cell.setCompactScrimProgress(drawCard && CompactMessageCardHelper.liftsSurface(request.resourcesProvider) ? compactScrimAlpha : 0f);
+        if (drawCard) {
+            compactCardTmp.offset(-offsetX, -offsetY);
+            compactCardHelper.drawCard(canvas, compactCardTmp, request.resourcesProvider, compactScrimAlpha);
+        }
+    }
+
+    private int computeCompactGroupBounds(int stageW, int stageH, boolean clampVertical, @NonNull RectF out) {
+        out.setEmpty();
+        if (!hasGroup || request.groupedMessages == null) {
+            return 0;
+        }
+        compactGroupContentTmp.setEmpty();
+        boolean needsCard = false;
+        for (int i = 0, count = getChildCount(); i < count; i++) {
+            final View child = getChildAt(i);
+            if (!(child instanceof ChatMessageCell cell)
+                    || cell.getCurrentMessagesGroup() != request.groupedMessages
+                    || cell.getCurrentPosition() == null
+                    || !isCompactIncomingCell(cell)) {
+                continue;
+            }
+            final int kind = compactCardHelper.computeMenuBounds(cell, compactContentTmp);
+            if (kind == 0) {
+                continue;
+            }
+            if (kind == 2) {
+                needsCard = true;
+            }
+            compactContentTmp.offset(cell.getX(), cell.getY());
+            compactGroupContentTmp.union(compactContentTmp);
+        }
+        if (compactGroupContentTmp.isEmpty()) {
+            return 0;
+        }
+        if (!needsCard) {
+            out.set(
+                    Math.max(0f, compactGroupContentTmp.left),
+                    compactGroupContentTmp.top,
+                    Math.min(stageW, compactGroupContentTmp.right),
+                    compactGroupContentTmp.bottom
+            );
+            return out.isEmpty() ? 0 : 1;
+        }
+        return CompactMessageCardHelper.computeCardBounds(compactGroupContentTmp, stageW, stageH, clampVertical, out) ? 2 : 0;
     }
 
     private boolean isScrollable() {
@@ -705,6 +806,10 @@ public final class MessageStageView extends RecyclerListView {
             final int w = getWidth() > 0 ? getWidth() : cell.getWidth();
             final int liveH = Math.max(1, getLiveVisualHeight(cell));
             final int h = Math.max(getHeight(), liveH);
+            if (computeCompactCellBounds(cell, 0f, 0f, w, h, false, compactCardTmp) != 0) {
+                out.set(compactCardTmp);
+                return;
+            }
             final float cl;
             final float cr;
             final float ct;
@@ -746,6 +851,17 @@ public final class MessageStageView extends RecyclerListView {
         final int count = getChildCount();
         if (count == 0) {
             return;
+        }
+        if (hasGroup && request.groupedMessages != null) {
+            if (computeCompactGroupBounds(getWidth(), getHeight(), false, compactCardTmp) != 0) {
+                out.set(compactCardTmp);
+                return;
+            }
+        } else if (count == 1 && getChildAt(0) instanceof ChatMessageCell cell) {
+            if (computeCompactCellBounds(cell, cell.getX(), cell.getY(), getWidth(), getHeight(), false, compactCardTmp) != 0) {
+                out.set(compactCardTmp);
+                return;
+            }
         }
         float left = Float.MAX_VALUE;
         float top = Float.MAX_VALUE;
@@ -969,13 +1085,11 @@ public final class MessageStageView extends RecyclerListView {
         int top = Integer.MAX_VALUE;
         int right = Integer.MIN_VALUE;
         int bottom = Integer.MIN_VALUE;
-        int compactTop = Integer.MAX_VALUE;
-        int compactBottom = Integer.MIN_VALUE;
-        float compactRight = 0f;
         boolean pinnedTop = false;
         boolean pinnedBottom = false;
         ChatMessageCell anchorCell = null;
 
+        final float groupScrimProgress = CompactMessageCardHelper.liftsSurface(request.resourcesProvider) ? compactScrimAlpha : 0f;
         for (int i = 0, count = getChildCount(); i < count; i++) {
             final View child = getChildAt(i);
             if (!(child instanceof ChatMessageCell cell)) {
@@ -987,6 +1101,11 @@ public final class MessageStageView extends RecyclerListView {
             }
             if (anchorCell == null) {
                 anchorCell = cell;
+            }
+            if (isCompactIncomingCell(cell)) {
+                cell.setCompactScrimProgress(groupScrimProgress);
+            } else {
+                cell.setCompactScrimProgress(0f);
             }
             if ((pos.flags & MessageObject.POSITION_FLAG_TOP) != 0) {
                 pinnedTop = cell.isPinnedTop();
@@ -1010,35 +1129,13 @@ public final class MessageStageView extends RecyclerListView {
             if (ct < top) top = ct;
             if (cr > right) right = cr;
             if (cb > bottom) bottom = cb;
-
-            final int cellCompactTop = cellY + cell.getPaddingTop();
-            final int cellCompactBottom = cellY + cell.getMeasuredHeight();
-            if (cellCompactTop < compactTop) compactTop = cellCompactTop;
-            if (cellCompactBottom > compactBottom) compactBottom = cellCompactBottom;
-            final ImageReceiver photo = cell.getPhotoImage();
-            if (photo != null && photo.getVisible()) {
-                compactRight = Math.max(compactRight, cell.getX() + photo.getImageX2());
-            }
-            compactRight = Math.max(compactRight, cr);
         }
 
         if (anchorCell != null && left < right && top < bottom) {
-            if (anchorCell.isCompactMode()
-                    && anchorCell.getMessageObject() != null
-                    && !anchorCell.getMessageObject().isOutOwner()
+            if (isCompactIncomingCell(anchorCell)
                     && compactScrimAlpha > 0f
-                    && compactTop < compactBottom) {
-                final float pad = dp(8);
-                AndroidUtilities.rectTmp.set(
-                        pad,
-                        compactTop + dp(2),
-                        Math.min(compactRight + pad, getWidth() - pad),
-                        compactBottom - dp(2)
-                );
-                compactGroupScrimPaint.setColor(Theme.getColor(Theme.key_chat_compact_background, request.resourcesProvider));
-                compactGroupScrimPaint.setAlpha(Math.round(compactGroupScrimPaint.getAlpha() * compactScrimAlpha));
-                final float radius = dp(SharedConfig.bubbleRadius);
-                canvas.drawRoundRect(AndroidUtilities.rectTmp, radius, radius, compactGroupScrimPaint);
+                    && computeCompactGroupBounds(getWidth(), getHeight(), isScrollable(), compactCardTmp) == 2) {
+                compactCardHelper.drawCard(canvas, compactCardTmp, request.resourcesProvider, compactScrimAlpha);
             }
             final float x = anchorCell.getNonAnimationTranslationX(true);
             int gradientTopOffset = 0;
@@ -1189,7 +1286,7 @@ public final class MessageStageView extends RecyclerListView {
                 cell.drawBackgroundInternal(canvas, true);
                 canvas.restore();
             }
-            cell.drawCompactScrimBackground(canvas, compactScrimAlpha);
+            drawCompactCellCard(canvas, cell, cell.getX(), cell.getY(), getWidth(), getHeight());
             canvas.restore();
         }
 
@@ -1232,7 +1329,7 @@ public final class MessageStageView extends RecyclerListView {
                 cell.drawBackgroundInternal(canvas, true);
                 canvas.restore();
             }
-            cell.drawCompactScrimBackground(canvas, compactScrimAlpha);
+            drawCompactCellCard(canvas, cell, 0f, 0f, getWidth() > 0 ? getWidth() : cell.getWidth(), Math.max(getHeight(), cellH));
             cell.draw(canvas);
             if (cell.getTransitionParams().animateBackgroundBoundsInner) {
                 final float alpha = cell.shouldDrawAlphaLayer() ? cell.getAlpha() : 1f;

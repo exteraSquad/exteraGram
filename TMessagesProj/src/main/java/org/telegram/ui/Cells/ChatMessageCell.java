@@ -115,6 +115,7 @@ import com.exteragram.messenger.utils.chats.ChatUtils;
 import com.exteragram.messenger.ExteraFileHandler;
 import com.exteragram.messenger.utils.text.LocaleUtils;
 import com.exteragram.messenger.utils.chats.WidePosts;
+import com.exteragram.messenger.messagemenu.appearance.CompactMessageCardHelper;
 import com.exteragram.messenger.utils.ui.ChatMessageCellUiHelper;
 
 import org.telegram.PhoneFormat.PhoneFormat;
@@ -4916,6 +4917,15 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         namesOffset = namesOffsetBeforeForwardAndReply + compactHeaderHeight;
     }
 
+    private float getCompactHeaderTop() {
+        if (compactHeaderBelowName) {
+            return dp(drawPinnedTop ? 9 : 10) + compactHeaderBelowNameTop;
+        }
+        return dp(drawPinnedTop ? 9 : 10) + getCompactHeaderTextShrink() * .6f
+                - (isCompactFollowUpHeader() ? dp(COMPACT_FOLLOW_UP_HEADER_LIFT) : AndroidUtilities.dpf2(-.5f) + (hasCompactAvatarColumn() ? dp(1) : 0))
+                - dp(COMPACT_REPLY_RISE);
+    }
+
     // drawn inside drawNamesLayout, which already applies the cell alpha
     private void drawCompactHeader(Canvas canvas) {
         compactCurvePending = false;
@@ -4926,11 +4936,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         compactHeaderBoldPaint.setColor(color);
         compactHeaderTextPaint.setColor(color);
         final float x = getCompactLeft();
-        // the smaller reply text keeps its bottom where the regular size had it, so the gap to the name stays
-        float y = dp(drawPinnedTop ? 9 : 10) + getCompactHeaderTextShrink() * .6f - (isCompactFollowUpHeader() ? dp(COMPACT_FOLLOW_UP_HEADER_LIFT) : AndroidUtilities.dpf2(-.5f) + (hasCompactAvatarColumn() ? dp(1) : 0)) - dp(COMPACT_REPLY_RISE);
-        if (compactHeaderBelowName) {
-            y = dp(drawPinnedTop ? 9 : 10) + compactHeaderBelowNameTop;
-        }
+        float y = getCompactHeaderTop();
         if (drawCompactForward) {
             drawCompactHeaderRow(canvas, compactForwardRow, x, y, color);
             y += dp(COMPACT_HEADER_ROW + COMPACT_HEADER_ROW_GAP);
@@ -7544,6 +7550,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 currentMessageObject.richLayout.detach(this);
             }
             currentMessageObject = messageObject;
+            compactScrimProgress = 0f;
+            if (compactCommentRow != null) {
+                compactCommentRow.bounds.setEmpty();
+            }
             forwardsCountUiHelper.bind(messageObject);
             applyMonoSpansResourcesProvider(messageObject.messageText);
             applyMonoSpansResourcesProvider(messageObject.caption);
@@ -15606,55 +15616,66 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         }
     }
 
+    private final int[] reactionPosTmp = new int[2];
+
     void updateReactionLayoutPosition() {
-        if (!currentMessageObject.shouldDrawReactions()) {
-            return;
+        if (computeReactionLayoutPosition(reactionPosTmp)) {
+            reactionsLayoutInBubble.x = reactionPosTmp[0];
+            reactionsLayoutInBubble.y = reactionPosTmp[1];
         }
-        if (!reactionsLayoutInBubble.isEmpty && (currentPosition == null || ((currentPosition.flags & MessageObject.POSITION_FLAG_BOTTOM) != 0 && (currentPosition.flags & MessageObject.POSITION_FLAG_LEFT) != 0)) && !reactionsLayoutInBubble.isSmall) {
+    }
+
+    private boolean computeReactionLayoutPosition(int[] outXY) {
+        if (currentMessageObject == null || !currentMessageObject.shouldDrawReactions() || reactionsLayoutInBubble.isEmpty) {
+            return false;
+        }
+        if ((currentPosition == null || ((currentPosition.flags & MessageObject.POSITION_FLAG_BOTTOM) != 0 && (currentPosition.flags & MessageObject.POSITION_FLAG_LEFT) != 0)) && !reactionsLayoutInBubble.isSmall) {
+            int rx;
+            int ry;
             if (currentMessageObject.type == MessageObject.TYPE_EMOJIS || currentMessageObject.isAnimatedEmoji() || currentMessageObject.isAnyKindOfSticker()) {
                 if (currentMessageObject.isOutOwner()) {
-                    reactionsLayoutInBubble.x = getMeasuredWidth() - reactionsLayoutInBubble.width - dp(16);//AndroidUtilities.displaySize.x - maxWidth - dp(17);
+                    rx = getMeasuredWidth() - reactionsLayoutInBubble.width - dp(16);
                 } else {
-                    reactionsLayoutInBubble.x = getCurrentBackgroundLeft();
+                    rx = getCurrentBackgroundLeft();
                 }
             } else {
                 if (currentMessageObject.isOutOwner()) {
-                    reactionsLayoutInBubble.x = getCurrentBackgroundLeft() + dp(11);
+                    rx = getCurrentBackgroundLeft() + dp(11);
                 } else {
                     if (isRoundVideo) {
-                        reactionsLayoutInBubble.x = getCurrentBackgroundLeft() + dp(11) + (int) dp(AndroidUtilities.lerp(0, !drawPinnedBottom ? 6 : 0, getVideoTranscriptionProgress()));
-                        reactionsLayoutInBubble.x -= (int) ((1f - getVideoTranscriptionProgress()) * dp(9));
+                        rx = getCurrentBackgroundLeft() + dp(11) + (int) dp(AndroidUtilities.lerp(0, !drawPinnedBottom ? 6 : 0, getVideoTranscriptionProgress()));
+                        rx -= (int) ((1f - getVideoTranscriptionProgress()) * dp(9));
                     } else {
-                        reactionsLayoutInBubble.x = getCurrentBackgroundLeft() + dp(!mediaBackground && drawPinnedBottom ? 11 : 17);
+                        rx = getCurrentBackgroundLeft() + dp(!mediaBackground && drawPinnedBottom ? 11 : 17);
                         if (mediaBackground) {
-                            reactionsLayoutInBubble.x -= dp(9);
+                            rx -= dp(9);
                         }
                     }
                 }
             }
             if (isCompactLayout()) {
-                // compact: reactions start at the same 12dp edge as the text
-                reactionsLayoutInBubble.x = (int) (getCompactLeft() - (isCompactAlbum() ? compactAlbumCellLeft : currentMessagesGroup != null && currentPosition != null ? getLeft() : 0));
+                rx = (int) (getCompactLeft() - (isCompactAlbum() ? compactAlbumCellLeft : currentMessagesGroup != null && currentPosition != null ? getLeft() : 0));
             }
             if (!currentMessageObject.isOutOwner() && currentPosition != null && !isCompactLayout()) {
-                reactionsLayoutInBubble.x -= dp(64 - (needDrawAvatarOutside() ? 48 : getCompactAvatarColumnDp())) * sideMenuAlpha;
+                rx -= dp(64 - (needDrawAvatarOutside() ? 48 : getCompactAvatarColumnDp())) * sideMenuAlpha;
             }
-            reactionsLayoutInBubble.y = getBackgroundDrawableBottom() - dp(10 - getCompactReactionsTrimDp()) - reactionsLayoutInBubble.height;
-            reactionsLayoutInBubble.y -= (drawCommentButton ? (isCompactLayout() ? getCommentButtonHeight() : dp(currentMessageObject.type == MessageObject.TYPE_PAID_MEDIA && hasCaptionLayout() ? 28 : 43)) : 0);
+            ry = getBackgroundDrawableBottom() - dp(10 - getCompactReactionsTrimDp()) - reactionsLayoutInBubble.height;
+            ry -= (drawCommentButton ? (isCompactLayout() ? getCommentButtonHeight() : dp(currentMessageObject.type == MessageObject.TYPE_PAID_MEDIA && hasCaptionLayout() ? 28 : 43)) : 0);
             if (hasNewLineForTime && !(drawForwardedName && hasLinkPreview && documentAttachType == DOCUMENT_ATTACH_TYPE_AUDIO)) {
-                reactionsLayoutInBubble.y -= dp(16);
+                ry -= dp(16);
             }
-            // A widget's caption has its own row in totalHeight above the reactions (measured as a text message's,
-            // without the media path's positionOffsetY): no caption shift for them.
             if (currentMessageObject.type != MessageObject.TYPE_FILE && !isWidgetMessage() && (captionLayout != null && !isGroupCaptionAbove() && ((currentMessageObject.type != MessageObject.TYPE_VOICE && currentMessageObject.type != MessageObject.TYPE_POLL && (currentMessageObject.type == MessageObject.TYPE_MUSIC || !(currentMessageObject.isOut() && drawForwardedName && !drawPhotoImage))) || (currentPosition != null && currentMessagesGroup != null) || currentMessageObject.type == MessageObject.TYPE_PAID_MEDIA))) {
-                reactionsLayoutInBubble.y -= dp(14);
+                ry -= dp(14);
             }
-            reactionsLayoutInBubble.y += reactionsLayoutInBubble.positionOffsetY;
+            ry += reactionsLayoutInBubble.positionOffsetY;
             if (isCompactIn() && !reactionsLayoutInBubble.isSmall) {
-                reactionsLayoutInBubble.y -= dp(COMPACT_REACTIONS_BOTTOM_GAP);
+                ry -= dp(COMPACT_REACTIONS_BOTTOM_GAP);
             }
+            outXY[0] = rx;
+            outXY[1] = ry;
+            return true;
         }
-        if (reactionsLayoutInBubble.isSmall && !reactionsLayoutInBubble.isEmpty) {
+        if (reactionsLayoutInBubble.isSmall && timeLayout != null) {
             int timeYOffset;
             if (shouldDrawTimeOnMedia()) {
                 timeYOffset = -(drawCommentButton ? (isCompactLayout() ? getCommentButtonHeight() : dp(41.3f)) : 0);
@@ -15668,10 +15689,13 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     timeYOffset = -(drawCommentButton ? (isCompactLayout() ? getCommentButtonHeight() : dp(43)) : 0);
                 }
             }
-            reactionsLayoutInBubble.y = (int) (isCompactTimeInName() ? getCompactNameTimeY() : shouldDrawTimeOnMedia() ? getPhotoBottom() + additionalTimeOffsetY - dp(7.3f) - timeLayout.getHeight() : layoutHeight - dp(pinnedBottom || pinnedTop ? 7.5f : 6.5f) - timeLayout.getHeight() + timeYOffset);
-            reactionsLayoutInBubble.y += timeLayout.getHeight() / 2f - dp(7);
-            reactionsLayoutInBubble.x = (int) timeX;
+            int ry = (int) (isCompactTimeInName() ? getCompactNameTimeY() : shouldDrawTimeOnMedia() ? getPhotoBottom() + additionalTimeOffsetY - dp(7.3f) - timeLayout.getHeight() : layoutHeight - dp(pinnedBottom || pinnedTop ? 7.5f : 6.5f) - timeLayout.getHeight() + timeYOffset);
+            ry += timeLayout.getHeight() / 2f - dp(7);
+            outXY[0] = (int) timeX;
+            outXY[1] = ry;
+            return true;
         }
+        return false;
     }
 
     /** The widget hears of its time's band and corner (docs/sdk-v1.md §5.12) when the bubble's layout changes them. */
@@ -20262,6 +20286,19 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         return Math.max(0, left);
     }
 
+    private int getBotButtonsRight() {
+        int buttonMostRight = 0;
+        if (botButtons != null && !botButtons.isEmpty()) {
+            final int widthForButtons = getWidthForButtons();
+            final int addX = ChatMessageBotButtons.getButtonsLeft(this, widthForButtons);
+            for (int i = 0; i < botButtons.size(); ++i) {
+                BotButton btn = botButtons.get(i);
+                buttonMostRight = Math.max(buttonMostRight, addX + Math.round((btn.x + btn.width) * widthForButtons));
+            }
+        }
+        return buttonMostRight;
+    }
+
     @Override
     public int getBoundsRight() {
         boolean isIn = currentMessageObject != null && !currentMessageObject.isOutOwner();
@@ -20269,17 +20306,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 ? !isWidePostsSponsored() && (drawSideButton != 0 || drawSummarizeButton)
                 : checkNeedDrawShareButton(currentMessageObject) || drawSummarizeButton;
         int shareButtonWidth = isIn && (hasSideAction || useTranscribeButton) ? dp(48) : 0;
-        int right = getBackgroundDrawableRight() + shareButtonWidth;
-        if (botButtons != null && !botButtons.isEmpty()) {
-            int buttonMostRight = 0;
-            final int widthForButtons = getWidthForButtons();
-            final int addX = ChatMessageBotButtons.getButtonsLeft(this, widthForButtons);
-            for (int i = 0; i < botButtons.size(); ++i) {
-                BotButton btn = botButtons.get(i);
-                buttonMostRight = Math.max(buttonMostRight, addX + Math.round((btn.x + btn.width) * widthForButtons));
-            }
-            right = Math.max(right, buttonMostRight);
-        }
+        int right = Math.max(getBackgroundDrawableRight() + shareButtonWidth, getBotButtonsRight());
         if (starsPriceText != null) {
             right = Math.max(right, (int) (getParentWidth() + starsPriceText.getWidth() + dp(18)) / 2);
         }
@@ -23603,29 +23630,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     private StaticLayout compactCommentLayout;
     private String compactCommentText;
 
-    // compact mode: comments are a single muted line at the bottom, like the reply row
-    private void drawCompactCommentRow(Canvas canvas) {
-        if (!drawCommentButton || timeLayout == null || currentPosition != null && !((currentPosition.flags & MessageObject.POSITION_FLAG_LEFT) != 0 && currentPosition.minX == 0 && currentPosition.maxX == 0)) {
-            commentButtonRect.setEmpty();
-            return;
-        }
-        if (compactCommentRow == null) {
-            compactCommentRow = new CompactHeaderRow(false);
-        }
-        updateCompactHeaderPaints();
-        final int count = getRepliesCount();
-        final String text = isRepliesChat ? getString(R.string.ViewInChat) : count == 0 ? getString(R.string.LeaveAComment) : formatPluralString("CommentsCount", count);
-        if (compactCommentLayout == null || !text.equals(compactCommentText)) {
-            compactCommentText = text;
-            compactCommentLayout = makeCompactHeaderLine(text, compactForwardTextPaint, getCompactContentWidth());
-        }
-        // comments are a call to action: accent colored, unlike the muted reply row
-        final int color = getThemedColor(Theme.key_chat_inPreviewInstantText);
-        final int textColor = compactForwardTextPaint.getColor();
-        compactForwardTextPaint.setColor(color);
-        final int size = dp(COMPACT_HEADER_ROW);
-
-        float x = getCompactLeft() - (isCompactAlbum() ? compactAlbumCellLeft : 0);
+    private float getCompactCommentRowY(int size) {
         float y = layoutHeight + transitionParams.deltaBottom - dp(COMPACT_COMMENT_BOTTOM_PADDING) - size;
         if (!reactionsLayoutInBubble.isEmpty && !reactionsLayoutInBubble.isSmall) {
             y -= dp(COMPACT_COMMENT_REACTIONS_LIFT);
@@ -23636,6 +23641,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 y -= getTranslationY();
             }
         }
+        return y;
+    }
+
+    private int countCompactCommentAvatars() {
         int avatars = 0;
         if (commentAvatarImages != null) {
             for (int a = 0; a < commentAvatarImages.length; a++) {
@@ -23644,9 +23653,49 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 }
             }
         }
+        return avatars;
+    }
+
+    private float measureCompactCommentRowWidth(int size, int avatars) {
+        updateCompactHeaderPaints();
+        final int count = getRepliesCount();
+        final String text = isRepliesChat ? getString(R.string.ViewInChat) : count == 0 ? getString(R.string.LeaveAComment) : formatPluralString("CommentsCount", count);
+        if (compactCommentLayout == null || !text.equals(compactCommentText)) {
+            compactCommentText = text;
+            compactCommentLayout = makeCompactHeaderLine(text, compactForwardTextPaint, getCompactContentWidth());
+        }
+        final float avatarsWidth = avatars == 0 ? 0 : size + dp(11) * (avatars - 1) + dp(COMPACT_HEADER_AVATAR_GAP);
+        return size + dp(COMPACT_HEADER_ICON_GAP) + avatarsWidth + (compactCommentLayout != null ? getCompactHeaderLineWidth(compactCommentLayout) : 0) - dp(COMPACT_COMMENT_ARROW_INSET) + size;
+    }
+
+    private boolean hasUnreadCommentsDot() {
+        final TLGen_MessageReplies replies = currentMessagesGroup != null && !currentMessagesGroup.messages.isEmpty()
+                ? (currentMessagesGroup.messages.get(0).hasReplies() ? currentMessagesGroup.messages.get(0).messageOwner.replies : null)
+                : (currentMessageObject != null && currentMessageObject.hasReplies() ? currentMessageObject.messageOwner.replies : null);
+        return replies != null && replies.read_max_id != 0 && replies.read_max_id < replies.max_id;
+    }
+
+    // compact mode: comments are a single muted line at the bottom, like the reply row
+    private void drawCompactCommentRow(Canvas canvas) {
+        if (!drawCommentButton || timeLayout == null || currentPosition != null && !((currentPosition.flags & MessageObject.POSITION_FLAG_LEFT) != 0 && currentPosition.minX == 0 && currentPosition.maxX == 0)) {
+            commentButtonRect.setEmpty();
+            return;
+        }
+        if (compactCommentRow == null) {
+            compactCommentRow = new CompactHeaderRow(false);
+        }
+        final int size = dp(COMPACT_HEADER_ROW);
+        final int avatars = countCompactCommentAvatars();
         final int avatarStep = dp(11);
         final float avatarsWidth = avatars == 0 ? 0 : size + avatarStep * (avatars - 1) + dp(COMPACT_HEADER_AVATAR_GAP);
-        final float width = size + dp(COMPACT_HEADER_ICON_GAP) + avatarsWidth + (compactCommentLayout != null ? getCompactHeaderLineWidth(compactCommentLayout) : 0) - dp(COMPACT_COMMENT_ARROW_INSET) + size;
+        final float width = measureCompactCommentRowWidth(size, avatars);
+        // comments are a call to action: accent colored, unlike the muted reply row
+        final int color = getThemedColor(Theme.key_chat_inPreviewInstantText);
+        final int textColor = compactForwardTextPaint.getColor();
+        compactForwardTextPaint.setColor(color);
+
+        final float x = getCompactLeft() - (isCompactAlbum() ? compactAlbumCellLeft : 0);
+        final float y = getCompactCommentRowY(size);
         final CompactHeaderRow row = compactCommentRow;
         row.bounds.set(x, y, x + width, y + size);
         commentButtonRect.set((int) (x - dp(6)), (int) (y - dp(4)), (int) (x + width + dp(6)), (int) (y + size + dp(4)));
@@ -23715,8 +23764,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         arrow.setColorFilter(null);
         arrow.setAlpha(255);
         cx += size - dp(COMPACT_COMMENT_ARROW_INSET);
-        final TLGen_MessageReplies replies = currentMessagesGroup != null && !currentMessagesGroup.messages.isEmpty() ? (currentMessagesGroup.messages.get(0).hasReplies() ? currentMessagesGroup.messages.get(0).messageOwner.replies : null) : (currentMessageObject.hasReplies() ? currentMessageObject.messageOwner.replies : null);
-        if (replies != null && replies.read_max_id != 0 && replies.read_max_id < replies.max_id) {
+        if (hasUnreadCommentsDot()) {
             Theme.chat_docBackPaint.setColor(getThemedColor(Theme.key_chat_inInstant));
             canvas.drawCircle(cx + dp(8), y + size / 2f, dp(2.5f), Theme.chat_docBackPaint);
         }
@@ -27543,6 +27591,92 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         // follows the dim, so the row fades with the menu instead of popping
         compactScrimPaint.setAlpha((int) (compactScrimPaint.getAlpha() * alpha));
         canvas.drawRect(AndroidUtilities.rectTmp, compactScrimPaint);
+    }
+
+    public void setCompactScrimProgress(float alpha) {
+        compactScrimProgress = isCompactLayout() ? Math.max(0f, alpha) : 0f;
+    }
+
+    public boolean fillCompactMenuMetrics(@NonNull CompactMessageCardHelper.CellMetrics out) {
+        out.reset();
+        if (!isCompactLayout() || currentMessageObject == null || getMeasuredWidth() <= 0 || getMeasuredHeight() <= 0) {
+            return false;
+        }
+        final int compactLeft = getCompactLeft();
+        final float compactRight = getCompactTextRight();
+        final boolean headerTile = currentPosition == null || (currentPosition.minX == 0 && currentPosition.minY == 0);
+        out.compactLeft = compactLeft;
+        out.compactRight = compactRight;
+        out.compactContentWidth = getCompactContentWidth();
+        out.groupOffsetX = isCompactAlbum() ? compactAlbumCellLeft : (currentMessagesGroup != null && currentPosition != null ? getLeft() : 0f);
+
+        if (headerTile && (drawCompactForward || drawCompactReply)) {
+            float hy = getCompactHeaderTop();
+            final int rowSize = dp(COMPACT_HEADER_ROW);
+            if (drawCompactForward && compactForwardRow != null) {
+                out.headerBounds.union(compactLeft, hy, Math.min(compactRight, compactLeft + compactForwardRow.width), hy + rowSize);
+                hy += dp(COMPACT_HEADER_ROW + COMPACT_HEADER_ROW_GAP);
+            }
+            if (drawCompactReply && compactReplyRow != null) {
+                final boolean curve = isCompactReplyCurve(compactReplyRow);
+                final float ry = curve ? hy - dp(1) : hy;
+                final float rl = curve ? compactLeft - dp(COMPACT_HEADER_ICON_INSET) : compactLeft;
+                final float rr = Math.min(compactRight, rl + compactReplyRow.width - (curve ? rowSize + dp(COMPACT_HEADER_ICON_GAP) : 0));
+                final float rb = ry + rowSize + (compactReplyRow.text2 != null && compactReplyRow.text != null ? getQuoteSecondLineHeight(compactReplyRow.text) : 0);
+                out.headerBounds.union(rl, ry, rr, rb);
+            }
+        }
+        if (headerTile && (isCompactNameShown() || drawNameLayout) && nameLayout != null) {
+            final float nameTop = dp(drawPinnedTop ? 9 : 10) + getCompactHeaderAboveNameHeight() - getCompactNameLift() + transitionParams.deltaTop;
+            out.headerBounds.union(compactLeft, nameTop, Math.min(compactRight, getCompactNameTimeX() - dp(COMPACT_NAME_TIME_GAP) - getCompactPaidShift()), nameTop + nameLayout.getHeight());
+            if (hasCompactAvatarColumn() && isCompactNameShown()) {
+                final float avatarSize = dp(MessageObject.COMPACT_AVATAR_SIZE);
+                final float avatarLeft = compactLeft - getCompactAvatarColumnWidth();
+                final float avatarTop = nameTop + getCompactNameLift() + nameLayout.getHeight() / 2f - dp(COMPACT_AVATAR_RISE);
+                out.headerBounds.union(avatarLeft, avatarTop, avatarLeft + avatarSize, avatarTop + avatarSize);
+            }
+        }
+
+        out.hasRichExtras = hasGamePreview || hasInvoicePreview || hasLinkPreview || hasFactCheck()
+                || drawSummaryReply || drawPkPass || hasPsaHint || !botButtons.isEmpty()
+                || currentMessageObject.isSponsored() || currentMessageObject.isGiveawayOrGiveawayResults();
+        out.hasBotButtons = !botButtons.isEmpty();
+        out.nonPureRight = Math.max(getBackgroundDrawableRight() + getCompactSideButtonColumn(), getBotButtonsRight());
+
+        if (!reactionsLayoutInBubble.isEmpty && reactionsVisible && hasReactionsToDraw()
+                && (currentPosition == null || ((currentPosition.flags & MessageObject.POSITION_FLAG_BOTTOM) != 0 && (currentPosition.flags & MessageObject.POSITION_FLAG_LEFT) != 0))
+                && computeReactionLayoutPosition(reactionPosTmp)) {
+            final float rh = reactionsLayoutInBubble.totalHeight > 0 ? reactionsLayoutInBubble.totalHeight : reactionsLayoutInBubble.height;
+            out.reactionsBounds.set(reactionPosTmp[0], reactionPosTmp[1], reactionPosTmp[0] + reactionsLayoutInBubble.width, reactionPosTmp[1] + rh);
+        }
+
+        if (drawCommentButton && timeLayout != null && (currentPosition == null
+                || ((currentPosition.flags & MessageObject.POSITION_FLAG_LEFT) != 0 && currentPosition.minX == 0 && currentPosition.maxX == 0))) {
+            final int size = dp(COMPACT_HEADER_ROW);
+            final float cx = compactLeft - (isCompactAlbum() ? compactAlbumCellLeft : 0f);
+            final float cy = getCompactCommentRowY(size);
+            final float width = measureCompactCommentRowWidth(size, countCompactCommentAvatars()) + (hasUnreadCommentsDot() ? dp(10.5f) : 0f);
+            out.commentBounds.set(cx, cy, Math.min(compactRight, cx + width), cy + size);
+        }
+
+        out.isRunFollowUp = isCompactRunFollowUp();
+        if (timeLayout != null && timeWidth > 0 && !out.isRunFollowUp) {
+            final boolean timeInName = isCompactTimeInName();
+            out.timeAfterText = !timeInName && isCompactTimeAfterText();
+            out.hasNewLineForTime = hasNewLineForTime;
+            out.hasEffect = effectId != 0;
+            if (timeInName) {
+                out.timeX = getCompactNameTimeX() + (effectId != 0 ? dp(18) : 0);
+                out.timeY = getCompactNameTimeY();
+            } else if (out.timeAfterText) {
+                out.timeX = getCompactAfterTextTimeX();
+                out.timeY = getCompactAfterTextTimeY();
+            } else {
+                out.timeX = timeX;
+                out.timeY = getTimeY() + (drawPinnedBottom && !shouldDrawTimeOnMedia() ? dp(2) : 0);
+            }
+        }
+        return true;
     }
 
     boolean isCompactLayout() {

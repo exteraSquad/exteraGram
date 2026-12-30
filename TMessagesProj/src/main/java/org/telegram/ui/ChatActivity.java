@@ -3783,12 +3783,21 @@ public class ChatActivity extends BaseFragment implements
     @Override
     public void onBeginSlide() {
         super.onBeginSlide();
+        messageMenuController.dismissImmediate();
 
         if (interactiveKeyboardDismissHelper != null && interactiveKeyboardDismissHelper.isActive()) {
             interactiveKeyboardDismissHelper.cancel();
         }
         if (selectionReactionsOverlay != null && selectionReactionsOverlay.isVisible()) {
             selectionReactionsOverlay.setHiddenByScroll(true);
+        }
+    }
+
+    @Override
+    public void prepareFragmentToSlide(boolean topFragment, boolean beginSlide) {
+        super.prepareFragmentToSlide(topFragment, beginSlide);
+        if (topFragment && beginSlide) {
+            messageMenuController.dismissImmediate();
         }
     }
 
@@ -31229,7 +31238,7 @@ public class ChatActivity extends BaseFragment implements
                 openAnimationStartTime = SystemClock.elapsedRealtime();
             }
         } else {
-            messageMenuController.close(false);
+            messageMenuController.dismissImmediate();
             if (UserObject.isUserSelf(currentUser)) {
                 alowedNotifications = new int[]{
                         NotificationCenter.dialogsNeedReload, NotificationCenter.closeChats, NotificationCenter.botKeyboardDidLoad,
@@ -36608,7 +36617,7 @@ public class ChatActivity extends BaseFragment implements
                 final MessageMenuRequest.Host menuHost = createMenuHost(menuTarget, menuTargetGroup);
                 final MessageMenuRequest request = new MessageMenuRequest(
                         menuHost, translation, v, message, groupedMessages, chatListView, sharedResources, themeDelegate,
-                        chatActivityFadeView, sideControlsButtonsLayout, y, longpress, popupLayout, optionsView,
+                        chatActivityFadeView, sideControlsButtonsLayout, getBulletinLayoutContainer(), y, longpress, popupLayout, optionsView,
                         isReactionsAvailableFinal ? reactionsLayout : null, actionRow, elevatedExtraBottomViews
                 );
                 messageMenuController.show(this, request);

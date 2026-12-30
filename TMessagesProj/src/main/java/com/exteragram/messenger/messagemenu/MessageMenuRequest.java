@@ -16,6 +16,7 @@ package com.exteragram.messenger.messagemenu;
 
 import android.graphics.Bitmap;
 import android.view.View;
+import android.view.ViewGroup;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -62,6 +63,7 @@ public final class MessageMenuRequest {
     @Nullable public final Theme.ResourcesProvider resourcesProvider;
     @Nullable public final ChatActivityFadeView fadeView;
     @Nullable public final View sideControlsView;
+    @Nullable public final ViewGroup bulletinContainer;
     public final int currentAccount;
     public final float touchY;
     public final boolean longPress;
@@ -87,6 +89,7 @@ public final class MessageMenuRequest {
             @Nullable Theme.ResourcesProvider resourcesProvider,
             @Nullable ChatActivityFadeView fadeView,
             @Nullable View sideControlsView,
+            @Nullable ViewGroup bulletinContainer,
             float touchY,
             boolean longPress,
             @NonNull ActionBarPopupWindow.ActionBarPopupWindowLayout popupLayout,
@@ -105,6 +108,7 @@ public final class MessageMenuRequest {
         this.resourcesProvider = resourcesProvider;
         this.fadeView = fadeView;
         this.sideControlsView = sideControlsView;
+        this.bulletinContainer = bulletinContainer;
         this.currentAccount = messageObject.currentAccount;
         this.touchY = touchY;
         this.longPress = longPress;

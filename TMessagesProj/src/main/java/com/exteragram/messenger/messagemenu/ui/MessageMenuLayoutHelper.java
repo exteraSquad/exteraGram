@@ -68,6 +68,8 @@ final class MessageMenuLayoutHelper {
         public int stageX;
         public int stageWidth;
         public int stageMaxHeight;
+        public int stageExtraTop;
+        public int stageExtraBottom;
         public float stageY;
         public int initialStageScrollY;
         public int stackScrollRange;
@@ -126,10 +128,14 @@ final class MessageMenuLayoutHelper {
         out.stageX = in.listX;
         out.stageWidth = Math.max(1, in.listWidth);
         out.sideBySide = false;
+        out.stageExtraTop = 0;
+        out.stageExtraBottom = 0;
         out.stackScrollRange = 0;
         out.menuMaxWidth = 0;
 
         final boolean hasBubble = !in.bubbleBoundsInStage.isEmpty();
+        final int stageExtraTop = hasBubble ? Math.max(0, (int) Math.ceil(-in.bubbleBoundsInStage.top)) : 0;
+        final int stageExtraBottom = hasBubble ? Math.max(0, (int) Math.ceil(in.bubbleBoundsInStage.bottom - in.messageNaturalHeight)) : 0;
         final float bLeft = in.listX + (hasBubble ? in.bubbleBoundsInStage.left : 0f);
         final float bRight = in.listX + (hasBubble ? in.bubbleBoundsInStage.right : out.stageWidth);
         final float bCenter = (bLeft + bRight) * 0.5f;
@@ -153,16 +159,29 @@ final class MessageMenuLayoutHelper {
             if (placeLeft || placeRight) {
                 out.sideBySide = true;
                 final int reactionsH = out.showReactions ? reactionsBlockH : 0;
-                out.stageMaxHeight = Math.min(in.messageNaturalHeight, availH - reactionsH);
-                final float minStageY = safeTop + reactionsH;
-                final float maxStageY = safeBottom - out.stageMaxHeight;
+                final int stageExtras = stageExtraTop + stageExtraBottom;
+                final boolean fitsWithExtras = in.messageNaturalHeight + stageExtras <= availH - reactionsH;
+                if (fitsWithExtras) {
+                    out.stageMaxHeight = in.messageNaturalHeight;
+                    out.stageExtraTop = stageExtraTop;
+                    out.stageExtraBottom = stageExtraBottom;
+                } else {
+                    final int capped = availH - reactionsH - stageExtras;
+                    out.stageMaxHeight = capped > 0
+                            ? Math.min(in.messageNaturalHeight, capped)
+                            : Math.min(in.messageNaturalHeight, Math.max(0, availH - reactionsH));
+                    out.stageExtraTop = 0;
+                    out.stageExtraBottom = 0;
+                }
+                final float minStageY = safeTop + reactionsH + out.stageExtraTop;
+                final float maxStageY = Math.max(minStageY, safeBottom - out.stageMaxHeight - out.stageExtraBottom);
                 out.stageY = Utilities.clamp(in.originStageY, maxStageY, minStageY);
                 out.menuMaxHeight = Math.min(in.menuNaturalHeight, availH);
                 out.menuMaxWidth = Math.max(1, (int) Math.floor((placeLeft ? leftRoom : rightRoom) - sideGap) + in.menuPaddingLeft + in.menuPaddingRight);
-                out.menuY = Utilities.clamp(out.stageY - menuVisualOffsetTop, Math.max(safeTop, safeBottom - out.menuMaxHeight), safeTop);
+                out.menuY = Utilities.clamp(out.stageY - out.stageExtraTop - menuVisualOffsetTop, Math.max(safeTop, safeBottom - out.menuMaxHeight), safeTop);
                 out.swipeBackRight = placeLeft;
                 recomputeMenuHorizontal(in, out);
-                out.reactionsY = Math.max(safeTop, out.stageY - gap - in.reactionsHeight);
+                out.reactionsY = Math.max(safeTop, out.stageY - out.stageExtraTop - gap - in.reactionsHeight);
                 finishStageMeta(in, out);
                 return;
             }
@@ -172,16 +191,18 @@ final class MessageMenuLayoutHelper {
         out.showReactions = reactionsBlockH > 0 && reactionsBlockH + menuGap + minControlsH <= availH;
         final int reactionsH = out.showReactions ? reactionsBlockH : 0;
         out.stageMaxHeight = in.messageNaturalHeight;
+        out.stageExtraTop = stageExtraTop;
+        out.stageExtraBottom = stageExtraBottom;
         final int maxMenuH = Math.max(0, availH - reactionsH - menuGap);
         out.menuMaxHeight = Math.min(in.menuNaturalHeight, maxMenuH);
-        out.stackScrollRange = Math.max(0, reactionsH + out.stageMaxHeight + menuGap + out.menuMaxHeight - availH);
+        out.stackScrollRange = Math.max(0, reactionsH + stageExtraTop + out.stageMaxHeight + stageExtraBottom + menuGap + out.menuMaxHeight - availH);
 
-        final float minStageY = safeTop + reactionsH;
-        final float maxStageY = Math.max(minStageY, safeBottom - out.stageMaxHeight - menuGap - out.menuMaxHeight);
+        final float minStageY = safeTop + reactionsH + stageExtraTop;
+        final float maxStageY = Math.max(minStageY, safeBottom - out.stageMaxHeight - stageExtraBottom - menuGap - out.menuMaxHeight);
         out.stageY = Utilities.clamp(in.originStageY, maxStageY, minStageY);
 
-        out.reactionsY = Math.max(safeTop, out.stageY - gap - in.reactionsHeight);
-        out.menuY = out.stageY + out.stageMaxHeight + menuGap;
+        out.reactionsY = Math.max(safeTop, out.stageY - stageExtraTop - gap - in.reactionsHeight);
+        out.menuY = out.stageY + out.stageMaxHeight + stageExtraBottom + menuGap;
 
         recomputeMenuHorizontal(in, out);
 
@@ -268,7 +289,7 @@ final class MessageMenuLayoutHelper {
         if (!in.bubbleBoundsInStage.isEmpty()) {
             out.bubblePivotX = in.isCentered ? in.bubbleBoundsInStage.centerX()
                     : in.isOut ? in.bubbleBoundsInStage.right : in.bubbleBoundsInStage.left;
-            out.bubblePivotY = Math.min(out.stageMaxHeight, in.bubbleBoundsInStage.centerY());
+            out.bubblePivotY = Utilities.clamp(in.bubbleBoundsInStage.centerY(), out.stageMaxHeight, 0f);
         } else {
             out.bubblePivotX = out.stageWidth * 0.5f;
             out.bubblePivotY = out.stageMaxHeight * 0.5f;

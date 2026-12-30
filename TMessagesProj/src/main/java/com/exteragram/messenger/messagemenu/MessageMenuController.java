@@ -232,7 +232,7 @@ public final class MessageMenuController {
     }
 
     public boolean onBackPressed(boolean invoked) {
-        if (!hasAnyWindow()) {
+        if (!isShowing()) {
             return false;
         }
         if (invoked) {
