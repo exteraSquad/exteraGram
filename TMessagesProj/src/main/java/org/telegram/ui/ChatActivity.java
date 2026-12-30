@@ -48673,6 +48673,18 @@ public class ChatActivity extends BaseFragment implements
             if (act == null || act.parentLayout == null || act.parentThemeDelegate != null) {
                 return;
             }
+            if (!ExteraConfig.getCustomThemes()) {
+                final boolean previewDayNight = chatTheme == null && newWallpaper == null
+                        && this.chatTheme == null && this.wallpaper == null
+                        && forceDark != null && this.isDark != forceDark
+                        && act.parentLayout.getLastFragment() instanceof ThemePreviewActivity;
+                if (!previewDayNight) {
+                    if (forceDark != null) {
+                        this.isDark = forceDark;
+                    }
+                    return;
+                }
+            }
             final EmojiThemes prevTheme = this.chatTheme;
             boolean newIsDark = forceDark != null ? forceDark : this.isDark;//Theme.getActiveTheme().isDark();
             ThemeKey newEmoticon = chatTheme != null ? chatTheme.getThemeKey() : null;

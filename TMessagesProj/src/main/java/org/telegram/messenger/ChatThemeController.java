@@ -320,6 +320,9 @@ public class ChatThemeController extends BaseController {
     }
 
     public EmojiThemes getDialogTheme(long dialogId) {
+        if (!ExteraConfig.getCustomThemes()) {
+            return null;
+        }
         ThemeKey themeKey = dialogEmoticonsMap.get(dialogId);
         if (themeKey == null) {
             themeKey = ThemeKey.fromSavedString(getEmojiSharedPreferences().getString("chatTheme_" + currentAccount + "_" + dialogId, null));

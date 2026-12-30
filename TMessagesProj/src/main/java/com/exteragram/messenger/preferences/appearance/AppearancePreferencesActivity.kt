@@ -319,7 +319,10 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
             AppearanceItem.NEW_PROFILE_ACTIONS_STYLE, AppearanceItem.NEW_PLAYER_STYLE,
             AppearanceItem.NEW_ATTACH_TOOLBAR_STYLE, AppearanceItem.NEW_SETTINGS_STYLE -> md3Styles.onClick(item)
             AppearanceItem.GOOEY_AVATAR_ANIMATION -> toggleBooleanSettingAndRefresh(item) { gooeyAvatarAnimation = it }
-            AppearanceItem.CUSTOM_THEMES -> toggleBooleanSettingAndRefresh(item) { customThemes = it }
+            AppearanceItem.CUSTOM_THEMES -> {
+                toggleBooleanSettingAndRefresh(item) { customThemes = it }
+                parentLayout.rebuildFragments(0)
+            }
             AppearanceItem.FORCE_SNOW -> {
                 toggleBooleanSettingAndRefresh(item) { forceSnow = it }
                 chatListPreviewCell?.invalidate()
