@@ -1,33 +1,26 @@
 package org.telegram.ui.Components;
 
+import static org.telegram.messenger.AndroidUtilities.dp;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.os.SystemClock;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
-import android.view.View;
+import android.widget.LinearLayout;
 
 import androidx.core.graphics.ColorUtils;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.Utilities;
 import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
 import org.telegram.utils.roundvideo.RoundVideoShapes;
 
-/**
- * The shapes island: closed, a 52 dp glass circle with the
- * chosen shape's outline (lines 1.66); a tap opens it to the left into a 184 dp capsule with the four shapes (40 dp
- * each, inset 6), the chosen one filled blue, the others outlines coming out from behind it (spring 0.38 s, bounce
- * 0.2). A tap on a shape chooses it; the island closes 3 s after a choice, 4 s without one, or on a tap elsewhere.
- * The view itself is as wide as the open island; it draws its glass at the current width from its right edge.
- */
-public class VideoMessageShapeIsland extends View {
+public class VideoMessageShapeIsland extends LinearLayout {
 
     public interface Listener {
         void onShapeSelected(int shape);
-
-        void onOpenChanged(float openWidthPx, boolean open);
     }
 
     public static final int CLOSED_DP = 44, OPEN_DP = 160;
@@ -35,17 +28,17 @@ public class VideoMessageShapeIsland extends View {
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
+    private final AnimatedFloat openProgress = new AnimatedFloat(this, 280, CubicBezierInterpolator.EASE_OUT_QUINT);
     private BlurredBackgroundDrawable glass;
     private Listener listener;
-    private int selected;
-    private boolean open;
-    private float openK, openV;
-    private long lastMs;
+    private int selected, closedWidth;
+    private boolean shapesEnabled, open;
     private int idle = 0xFF404040, accent = 0xFF2C9BF0;
     private final Runnable closeRunnable = () -> setOpen(false);
 
     public VideoMessageShapeIsland(Context context) {
         super(context);
+        setLayoutDirection(LAYOUT_DIRECTION_LTR);
         stroke.setStyle(Paint.Style.STROKE);
         stroke.setStrokeWidth(AndroidUtilities.dpf2(1.6f));
         stroke.setStrokeJoin(Paint.Join.ROUND);
@@ -65,6 +58,13 @@ public class VideoMessageShapeIsland extends View {
         this.listener = listener;
     }
 
+    public void setShapesEnabled(boolean enabled) {
+        shapesEnabled = enabled;
+        setOpen(false);
+        openProgress.force(false);
+        requestLayout();
+    }
+
     public void setSelected(int shape) {
         selected = shape;
         invalidate();
@@ -79,99 +79,106 @@ public class VideoMessageShapeIsland extends View {
     }
 
     public void setOpen(boolean open) {
-        if (this.open == open) return;
+        if (this.open == open || open && !shapesEnabled) return;
         this.open = open;
         removeCallbacks(closeRunnable);
         if (open) postDelayed(closeRunnable, 4000);
-        lastMs = 0;
+        setImportantForAccessibility(open ? IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS : IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         invalidate();
-        if (listener != null) listener.onOpenChanged(AndroidUtilities.dp(OPEN_DP), open);
-    }
-
-    /** The island's current width (the row makes room for it). */
-    public float currentWidth() {
-        return AndroidUtilities.dp(CLOSED_DP) + (AndroidUtilities.dp(OPEN_DP) - AndroidUtilities.dp(CLOSED_DP)) * openK;
     }
 
     @Override
-    protected void onDraw(Canvas canvas) {
-        final long now = SystemClock.uptimeMillis();
-        final float dt = lastMs == 0 ? 1f / 60f : Math.min(0.033f, (now - lastMs) / 1000f);
-        lastMs = now;
-        // spring 0.38 s, bounce 0.2 (damping 0.8)
-        final float w0 = (float) (2 * Math.PI / 0.38f), target = open ? 1f : 0f;
-        openV += (w0 * w0 * (target - openK) - 2f * 0.8f * w0 * openV) * dt;
-        openK += openV * dt;
-        final boolean moving = Math.abs(openK - target) > 0.001f || Math.abs(openV) > 0.01f;
-        if (!moving) {
-            openK = target;
-            openV = 0;
-        }
-        final float h = AndroidUtilities.dp(CLOSED_DP), inset = AndroidUtilities.dp(3);
-        final float width = currentWidth();
-        final float right = getWidth() - inset, left = right - width + inset * 0f;
-        final float top = (getHeight() - h) / 2f;
+    protected void onDetachedFromWindow() {
+        setOpen(false);
+        super.onDetachedFromWindow();
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+        if (!shapesEnabled) return;
+        final int padding = getPaddingLeft() + getPaddingRight();
+        closedWidth = getMeasuredWidth() - padding + dp(CLOSED_DP);
+        setMeasuredDimension(resolveSize(Math.max(closedWidth, dp(OPEN_DP)) + padding, widthMeasureSpec), getMeasuredHeight());
+    }
+
+    @Override
+    protected void dispatchDraw(Canvas canvas) {
+        final float progress = openProgress.set(open);
+        final int left = getPaddingLeft(), top = getPaddingTop();
+        final int h = dp(CLOSED_DP);
+        final float width = shapesEnabled ? AndroidUtilities.lerp((float) closedWidth, dp(OPEN_DP), progress)
+                : getWidth() - left - getPaddingRight();
         if (glass != null) {
             glass.setRadius(h / 2f);
-            glass.setBounds((int) (right - width), (int) top, (int) right, (int) (top + h));
+            glass.setBounds(left, top, left + Math.round(width), top + h);
             glass.draw(canvas);
         }
+        if (progress == 0f) {
+            super.dispatchDraw(canvas);
+        } else if (progress < 0.5f) {
+            canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), Math.round(255 * (1f - 2f * progress)));
+            super.dispatchDraw(canvas);
+            canvas.restore();
+        }
+        if (!shapesEnabled) return;
         final float cy = top + h / 2f;
-        final float slot = AndroidUtilities.dp(34), pad = AndroidUtilities.dp(5);
-        // the shapes: the chosen one at the right end when closed; open, all four from the left, each 40 dp + room
         final float glyphR = AndroidUtilities.dpf2(8.7f);
+        final float slot = (float) dp(OPEN_DP) / RoundVideoShapes.COUNT;
         for (int pass = 0; pass < 2; pass++) {
             for (int i = 0; i < RoundVideoShapes.COUNT; i++) {
                 final boolean isSel = i == selected;
-                if ((pass == 1) != isSel) continue; // the chosen one on top
-                final float openX = right - width + pad + slot / 2f + (width - pad * 2 - slot) * (RoundVideoShapes.COUNT == 1 ? 0 : (float) i / (RoundVideoShapes.COUNT - 1));
-                final float closedX = right - h / 2f;
-                final float x = closedX + (openX - closedX) * openK;
-                final float alpha = isSel ? 1f : Math.max(0f, Math.min(1f, openK * 1.4f - 0.2f));
+                if ((pass == 1) != isSel) continue;
+                final float alpha = isSel ? 1f : Math.max(0f, 2f * progress - 1f);
                 if (alpha <= 0) continue;
+                final float x = left + AndroidUtilities.lerp(closedWidth - h / 2f, (i + 0.5f) * slot, progress);
                 RoundVideoShapes.outline(path, RoundVideoShapes.profile(i), x, cy, i == RoundVideoShapes.HEXAGON ? glyphR * 0.9f : glyphR);
-                if (isSel && openK > 0.02f) {
+                if (isSel && progress > 0) {
                     fill.setColor(accent);
-                    fill.setAlpha((int) (255 * openK));
+                    fill.setAlpha(Math.round(255 * progress));
                     canvas.drawPath(path, fill);
                 }
-                stroke.setColor(isSel ? ColorUtils.blendARGB(idle, accent, openK) : idle);
-                stroke.setAlpha((int) (255 * alpha));
+                stroke.setColor(isSel ? ColorUtils.blendARGB(idle, accent, progress) : idle);
+                stroke.setAlpha(Math.round(255 * alpha));
                 canvas.drawPath(path, stroke);
             }
         }
-        if (moving) invalidate();
+    }
+
+    @Override
+    public boolean onInterceptTouchEvent(MotionEvent event) {
+        return open || openProgress.getValue() > 0.5f || super.onInterceptTouchEvent(event);
     }
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
-        final float h = AndroidUtilities.dp(CLOSED_DP);
-        final float right = getWidth() - AndroidUtilities.dp(3), width = currentWidth();
-        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-            return event.getX() >= right - width - AndroidUtilities.dp(4);
-        }
-        if (event.getActionMasked() == MotionEvent.ACTION_UP) {
-            if (!open) {
-                setOpen(true);
-            } else {
-                final float pad = AndroidUtilities.dp(5), slot = AndroidUtilities.dp(34);
-                final float rel = (event.getX() - (right - width + pad)) / Math.max(1f, width - pad * 2);
-                final int i = Math.max(0, Math.min(RoundVideoShapes.COUNT - 1, Math.round(rel * (RoundVideoShapes.COUNT - 1))));
-                if (i != selected) {
-                    selected = i;
-                    if (listener != null) listener.onShapeSelected(i);
-                    try {
-                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                    } catch (Exception ignore) {
-                    }
-                    removeCallbacks(closeRunnable);
-                    postDelayed(closeRunnable, 2800);
+        if (!shapesEnabled) return false;
+        final float x = event.getX() - getPaddingLeft();
+        final boolean inside = x >= (open ? 0 : closedWidth - dp(CLOSED_DP)) && x < (open ? dp(OPEN_DP) : closedWidth)
+                && event.getY() >= 0 && event.getY() < getHeight();
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                if (!inside) return false;
+                removeCallbacks(closeRunnable);
+                break;
+            case MotionEvent.ACTION_UP:
+                if (!inside) {
+                    setOpen(false);
+                } else if (!open) {
+                    setOpen(true);
                 } else {
+                    final int i = Utilities.clamp((int) (x * RoundVideoShapes.COUNT / dp(OPEN_DP)), RoundVideoShapes.COUNT - 1, 0);
+                    if (i != selected) {
+                        selected = i;
+                        if (listener != null) listener.onShapeSelected(i);
+                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    }
                     setOpen(false);
                 }
-            }
-            invalidate();
-            return true;
+                break;
+            case MotionEvent.ACTION_CANCEL:
+                setOpen(false);
+                break;
         }
         return true;
     }

@@ -3,6 +3,7 @@ package org.telegram.utils.recorder.round;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Matrix;
+import android.graphics.SurfaceTexture;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
@@ -1376,6 +1377,10 @@ public final class RoundVideoSession {
         final RoundVideoTimeline timeline = previewTimeline();
         previewComposed = timeline != null;
         if (previewComposed) {
+            final SurfaceTexture texture = previewView.getSurfaceTexture();
+            if (texture != null && previewView.getWidth() > 0 && previewView.getHeight() > 0) {
+                texture.setDefaultBufferSize(previewView.getWidth(), previewView.getHeight());
+            }
             player.setVideoEffects(Collections.singletonList(new RoundVideoEffect(timeline, 0, false)));
         }
         player.setMediaItem(MediaItem.fromUri(Uri.fromFile(previewFile)));

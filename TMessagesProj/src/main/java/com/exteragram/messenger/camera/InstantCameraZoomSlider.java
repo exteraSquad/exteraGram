@@ -633,9 +633,9 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
 
     private void applyPosition() {
         if (hasAnchorBounds) {
-            float idealCenterY = anchorCircleBottom + AndroidUtilities.dp(60);
+            float idealCenterY = anchorCircleBottom + AndroidUtilities.dp(62);
             float centerY = anchorRowTop > 0f
-                    ? Math.min(idealCenterY, anchorRowTop - AndroidUtilities.dp(34))
+                    ? Math.min(idealCenterY, anchorRowTop - AndroidUtilities.dp(38))
                     : idealCenterY;
             float pillCenterInView = getMeasuredHeight() - AndroidUtilities.dp(40);
             setTranslationY(baseTranslationY + centerY - pillCenterInView);

@@ -28,7 +28,6 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -41,7 +40,6 @@ import android.view.MotionEvent;
 import android.view.TextureView;
 import android.view.VelocityTracker;
 import android.view.View;
-import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
 import android.view.Window;
 import android.view.WindowManager;
@@ -104,8 +102,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private final int currentAccount = UserConfig.selectedAccount;
     private final int recordingGuid;
     private final boolean secretChat;
-    /** Only the circle and one camera, no display metadata: a secret chat, or the server hasn't enabled them. Read once per recording. */
-    private boolean plainRound;
+    private boolean dualAllowed;
     private final View parentView;
     private final CameraContainer cameraContainer;
     private final RoundVideoProgressView progressView;
@@ -113,6 +110,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private final TextureView textureView;
     private final BackupImageView textureOverlayView;
     private final LinearLayout buttonsLayout;
+    private final VideoMessageShapeIsland buttonsPill;
     private final FlashViews.ImageViewInvertable switchCameraButton;
     private final FlashViews.ImageViewInvertable flashButton;
     private final ImageView muteImageView;
@@ -193,13 +191,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         this.resourcesProvider = resourcesProvider;
         recordingGuid = delegate.getClassGuid();
         secretChat = delegate.isSecretChat();
-        updatePlainRound();
         parentView = delegate.getFragmentView();
         setWillNotDraw(false);
 
-        // the front light: a flat warm white behind the circle and the controls
         frontLight = new View(context);
-        frontLight.setBackgroundColor(0xFFFFF9ED);
+        frontLight.setBackgroundColor(RoundVideoUiHelper.getFrontFlashColor());
         frontLight.setAlpha(0f);
         ChatActivityEnterView.vmIslandFlashK = 0f;
         addView(frontLight, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL));
@@ -322,22 +318,24 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         genieView.mouthShift = () -> !Float.isNaN(closeMouthShift) ? closeMouthShift : delegate != null ? delegate.getRecordButtonSlide() : 0f;
         addView(genieView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL));
 
-        buttonsLayout = new LinearLayout(context) {
-            @Override
-            public void setAlpha(float alpha) {
-                super.setAlpha(alpha);
-                if (shapeIsland != null) shapeIsland.setAlpha(alpha * lockGateK); // the shapes island is in the row
-            }
-        };
+        buttonsLayout = new LinearLayout(context);
         buttonsLayout.setOrientation(LinearLayout.HORIZONTAL);
-        // no shared pill: each button is its own glass island (+3 dp for the glass's shadow), in a row on the stop's
-        // centre line: flash, then flip
         buttonsLayout.setClipChildren(false);
         buttonsLayout.setClipToPadding(false);
         addView(buttonsLayout, LayoutHelper.createFrame(
                 LayoutHelper.WRAP_CONTENT,
                 ISLAND + 6,
                 Gravity.LEFT | Gravity.TOP
+        ));
+
+        buttonsPill = new VideoMessageShapeIsland(context);
+        buttonsPill.setOrientation(LinearLayout.HORIZONTAL);
+        buttonsPill.setPadding(dp(3), dp(3), dp(3), dp(3));
+        buttonsPill.setClipChildren(false);
+        buttonsPill.setClipToPadding(false);
+        buttonsLayout.addView(buttonsPill, LayoutHelper.createLinear(
+                LayoutHelper.WRAP_CONTENT,
+                ISLAND + 6
         ));
 
         switchCameraButton = new FlashViews.ImageViewInvertable(context);
@@ -350,22 +348,18 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         flashButton = new FlashViews.ImageViewInvertable(context);
         flashButton.setScaleType(ImageView.ScaleType.CENTER);
         flashButton.setOnClickListener(view -> toggleFlash());
-        // the flash's level: a long press stretches the island into a slider
         flashButton.setOnLongClickListener(v -> startFlashLevel());
         flashButton.setOnTouchListener((v, e) -> handleFlashLevelTouch(e));
-        final int island = ISLAND + 6;
-        buttonsLayout.addView(flashButton, LayoutHelper.createLinear(island, island));
-        buttonsLayout.addView(switchCameraButton, LayoutHelper.createLinear(island, island, ROW_GAP - 6, 0, 0, 0));
+        buttonsPill.addView(flashButton, LayoutHelper.createLinear(ISLAND, ISLAND));
+        buttonsPill.addView(switchCameraButton, LayoutHelper.createLinear(ISLAND, ISLAND));
         ScaleStateListAnimator.apply(flashButton, .08f, 1.4f);
         ScaleStateListAnimator.apply(switchCameraButton, .08f, 1.4f);
-        // dual: the other camera as a circle in the corner; dimmed and inert until both cameras run
         dualIcon = new VideoMessageDualIcon();
         dualIcon.setIslandRadius(dp(ISLAND / 2f));
         if (resourcesProvider != null && resourcesProvider.isDark()) dualIcon.setColors(0xFFD0D0D0, 0xFF2C9BF0);
         dualButton = new ImageView(context) {
             @Override
             public boolean hasOverlappingRendering() {
-                // dimmed while disabled for the whole recording: alpha on each draw instead of an offscreen pass a frame
                 return isEnabled();
             }
         };
@@ -374,32 +368,15 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         dualButton.setContentDescription("Dual camera");
         setDualEnabled(false, false);
         dualButton.setOnClickListener(v -> toggleDual());
-        buttonsLayout.addView(dualButton, LayoutHelper.createLinear(island, island, ROW_GAP - 6, 0, 0, 0));
+        buttonsPill.addView(dualButton, LayoutHelper.createLinear(ISLAND, ISLAND));
         ScaleStateListAnimator.apply(dualButton, .08f, 1.4f);
-        // shapes: an island before the stop, opening to the left into the shapes
-        shapeIsland = new VideoMessageShapeIsland(context);
-        if (resourcesProvider != null && resourcesProvider.isDark()) shapeIsland.setColors(0xFFD0D0D0, 0xFFF2F2F2);
-        currentShape = MessagesController.getGlobalMainSettings().getInt("vm_last_shape", 0);
-        shapeIsland.setSelected(currentShape);
-        shapeIsland.setListener(new VideoMessageShapeIsland.Listener() {
-            @Override
-            public void onShapeSelected(int shape) {
-                currentShape = shape;
-                if (session != null) session.setDisplayShape(shape);
-                MessagesController.getGlobalMainSettings().edit().putInt("vm_last_shape", shape).apply();
-                startShapeMorph();
-            }
-
-            @Override
-            public void onOpenChanged(float openWidthPx, boolean open) {
-                // the islands on its left make room (the flash partly off the edge), on the island's own spring
-                final float shift = open ? -(openWidthPx - dp(VideoMessageShapeIsland.CLOSED_DP)) : 0f;
-                buttonsLayout.animate().translationXBy(0).cancel();
-                buttonsLayout.animate().translationX(rowBaseX + shift).setDuration(380)
-                        .setInterpolator(CubicBezierInterpolator.EASE_OUT_BACK).start();
-            }
+        if (resourcesProvider != null && resourcesProvider.isDark()) buttonsPill.setColors(0xFFD0D0D0, 0xFFF2F2F2);
+        buttonsPill.setListener(shape -> {
+            currentShape = shape;
+            if (session != null) session.setDisplayShape(shape);
+            MessagesController.getGlobalMainSettings().edit().putInt("vm_last_shape", shape).apply();
+            startShapeMorph();
         });
-        addView(shapeIsland, LayoutHelper.createFrame(VideoMessageShapeIsland.OPEN_DP + 6, ISLAND + 6, Gravity.LEFT | Gravity.TOP));
 
         flipGlyph = new VideoMessageGlyph(VideoMessageGlyph.FLIP);
         flipGlyph.setFrameDriven(true);
@@ -450,7 +427,6 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             BlurredBackgroundDrawableViewFactory factory,
             BlurredBackgroundColorProvider colorProvider
     ) {
-        // one glass island per button: a mostly opaque fixed surface, a light rim and a hairline
         final boolean dark = resourcesProvider != null && resourcesProvider.isDark();
         final BlurredBackgroundColorProvider base = colorProvider;
         colorProvider = new BlurredBackgroundColorProvider() {
@@ -463,15 +439,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             @Override public int getOutlineColor() { return dark ? 0x24FFFFFF : 0x17000000; }
             @Override public float getOutlineWidth() { return Math.max(1f, AndroidUtilities.dpf2(.5f)); }
         };
-        shapeGlass = factory.create(shapeIsland, colorProvider);
-        shapeGlass.setPadding(0);
-        shapeIsland.setGlass(shapeGlass);
-        for (View button : new View[]{flashButton, switchCameraButton, dualButton}) {
-            BlurredBackgroundDrawable island = factory.create(button, colorProvider);
-            island.setPadding(dp(3));
-            island.setRadius(dp(ISLAND / 2f));
-            button.setBackground(island);
-        }
+        buttonsPillGlass = factory.create(buttonsPill, colorProvider);
+        buttonsPillGlass.setPadding(0);
+        buttonsPill.setGlass(buttonsPillGlass);
         zoomSliderGlass = factory.create(zoomSlider, colorProvider);
         zoomSlider.setBlurBackground(zoomSliderGlass);
     }
@@ -563,7 +533,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             upload.release(!sent);
             upload = null;
         }
-        setScreenFlashEnabled(false);
+        resetFrontLightImmediate();
         MediaController.getInstance().requestRecordAudioFocus(false);
         startHeavyOperations();
     }
@@ -686,7 +656,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         lastVisibleDurationMs = 0L;
         progressView.setProgress(0f);
         showInitialPlaceholder();
-        updatePlainRound();
+        final boolean shapesEnabled = !secretChat && delegate.getRecordControlsAnchor(anchorLoc);
+        dualAllowed = !secretChat && MessagesController.getInstance(currentAccount).config.roundVideoEffectsEnabled.get();
         upload = new TelegramRoundVideoUpload(currentAccount, secretChat);
         activeOutputResolution = SharedSettings.roundVideoOutputResolution.get();
         RoundVideoSession.Builder builder = new RoundVideoSession.Builder(getContext(), textureView)
@@ -699,7 +670,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 .setFrameRate(SharedSettings.roundVideoFrameRate.get())
                 .setCompositionEnabled(SharedSettings.roundVideoComposition.get())
                 .setAppendOnlyOutput(secretChat)
-                .setDisplayMetadataEnabled(!plainRound)
+                .setDisplayMetadataEnabled(shapesEnabled || dualAllowed)
                 .setListener(sessionListener)
                 .setOutputListener(upload)
                 .setScreenFlashController(this::setScreenFlashEnabled);
@@ -718,17 +689,12 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         zoomRatioShown = 1f;
         zoomDial.setShown(false);
         zoomDial.setRatio(1f);
-        if (plainRound) {
-            currentShape = RoundVideoShapes.CIRCLE;
-        }
+        currentShape = shapesEnabled
+                ? MessagesController.getGlobalMainSettings().getInt("vm_last_shape", RoundVideoShapes.CIRCLE)
+                : RoundVideoShapes.CIRCLE;
         session.setDisplayShape(currentShape);
-        shapeIsland.setVisibility(plainRound ? GONE : VISIBLE);
-        shapeIsland.setOpen(false);
-        shapeIsland.setSelected(currentShape);
-        shapeIsland.animate().cancel();
-        shapeIsland.setAlpha(1f);
-        shapeIsland.setScaleX(1f);
-        shapeIsland.setScaleY(1f);
+        buttonsPill.setShapesEnabled(shapesEnabled);
+        buttonsPill.setSelected(currentShape);
         shapeMorphByView = false;
         shapeClipUntil = 0;
         if (currentShape != 0) {
@@ -748,10 +714,17 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         placeRow();
         rowShown = true;
         sentHidden = false;
-        for (int i = 0; i < buttonsLayout.getChildCount(); i++) {
-            View child = buttonsLayout.getChildAt(i);
+        resetFrontLightImmediate();
+        buttonsPill.animate().cancel();
+        buttonsPill.setAlpha(1f);
+        buttonsPill.setScaleX(1f);
+        buttonsPill.setScaleY(1f);
+        buttonsPill.setTranslationX(0f);
+        buttonsPill.setTranslationY(0f);
+        for (int i = 0; i < buttonsPill.getChildCount(); i++) {
+            View child = buttonsPill.getChildAt(i);
             child.animate().cancel();
-            child.setAlpha(1f);
+            child.setAlpha(child == dualButton && !dualButton.isEnabled() ? DUAL_DISABLED_ALPHA : 1f);
             child.setScaleX(1f);
             child.setScaleY(1f);
             child.setTranslationX(0f);
@@ -905,14 +878,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         rowShown = false;
         zoomDial.setShown(false);
         buttonsLayout.animate().cancel();
-        for (int i = 0; i < buttonsLayout.getChildCount(); i++) {
-            final View child = buttonsLayout.getChildAt(i);
-            child.animate().cancel();
-            child.animate().alpha(0f).setStartDelay(0).setDuration(120L).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
-        }
-        shapeIsland.setOpen(false);
-        shapeIsland.animate().cancel();
-        shapeIsland.animate().alpha(0f).setStartDelay(0).setDuration(120L).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+        buttonsPill.animate().cancel();
+        buttonsPill.animate().alpha(0f).setStartDelay(0).setDuration(120L).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+        buttonsPill.setOpen(false);
         ObjectAnimator fade = ObjectAnimator.ofFloat(buttonsLayout, View.ALPHA, 0f);
         fade.setDuration(120L);
         fade.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
@@ -1026,17 +994,12 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent event) {
-        // the open shapes island closes on a touch anywhere else; off the controls that touch does nothing more
-        if (event.getActionMasked() == MotionEvent.ACTION_DOWN && shapeIsland.isOpen()) {
-            shapeIsland.getHitRect(shapeHit);
-            final float x = event.getX() - (shapeIsland.getParent() == this ? 0 : ((View) shapeIsland.getParent()).getLeft());
-            final float y = event.getY() - (shapeIsland.getParent() == this ? 0 : ((View) shapeIsland.getParent()).getTop());
-            if (!shapeHit.contains((int) x, (int) y)) {
-                shapeIsland.setOpen(false);
-                if (!hitsChild(buttonsLayout, event.getX(), event.getY())) {
-                    shapeCloseGesture = true;
-                    return true;
-                }
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN && buttonsPill.isOpen()) {
+            buttonsLayout.getHitRect(shapeHit);
+            shapeHit.right = shapeHit.left + buttonsPill.getPaddingLeft() + dp(VideoMessageShapeIsland.OPEN_DP) + buttonsPill.getPaddingRight();
+            if (!shapeHit.contains((int) event.getX(), (int) event.getY())) {
+                buttonsPill.setOpen(false);
+                shapeCloseGesture = true;
             }
         }
         if (shapeCloseGesture) {
@@ -1048,18 +1011,6 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     }
 
     private final Rect shapeHit = new Rect();
-
-    private static boolean hitsChild(ViewGroup g, float x, float y) {
-        if (g == null || g.getVisibility() != VISIBLE || g.getAlpha() <= 0.01f) return false;
-        final float gx = x - g.getLeft() - g.getTranslationX(), gy = y - g.getTop() - g.getTranslationY();
-        for (int i = 0; i < g.getChildCount(); i++) {
-            final View c = g.getChildAt(i);
-            if (c.getVisibility() != VISIBLE || c.getAlpha() <= 0.01f) continue;
-            if (gx >= c.getLeft() + c.getTranslationX() && gx < c.getRight() + c.getTranslationX()
-                    && gy >= c.getTop() + c.getTranslationY() && gy < c.getBottom() + c.getTranslationY()) return true;
-        }
-        return false;
-    }
 
     /** A drag anywhere off the circle and the controls turns the dial (the hand off the frame); a tap there still does
      *  nothing. */
@@ -1076,7 +1027,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
-        setScreenFlashEnabled(false);
+        resetFrontLightImmediate();
     }
 
     @Override
@@ -1116,12 +1067,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             rowTop = lockCy - anchorLoc[1] - dp(ISLAND) / 2;
             columnLeft = lockCx - anchorLoc[0] - dp(ISLAND) / 2;
         }
-        int roomBottom = controlsTop - dp(16);
+        final boolean hasZoomSlider = ExteraConfig.getZoomSlider();
+        int roomBottom = controlsTop - dp(hasZoomSlider ? 36 : 16);
         int newSize = Math.max(dp(160), Math.min(dp(370), Math.min(width - dp(32), roomBottom - roomTop)));
         int top = Math.min(Math.max(roomTop, (int) (height * 0.4f) - newSize / 2), Math.max(roomTop, roomBottom - newSize));
-        if (anchored) {
-            // short of room (the keyboard is up): a circle narrow enough to clear the stop's column may reach down to
-            // the islands' row, centred between the top and the row
+        if (anchored && !hasZoomSlider) {
             final int rowRoomBottom = rowTop - dp(16);
             final int narrowSize = Math.min(Math.min(dp(370), width - dp(32)), Math.min(2 * (columnLeft - dp(16)) - width, rowRoomBottom - roomTop));
             if (narrowSize > newSize) {
@@ -1236,28 +1186,19 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
 
     private static final float DUAL_DISABLED_ALPHA = 0.45f;
 
-    private float islandAlpha(View child) {
-        return child == dualButton && !dualButton.isEnabled() ? DUAL_DISABLED_ALPHA : 1f;
-    }
-
     private void setDualEnabled(boolean enabled, boolean animated) {
-        dualButton.setVisibility(plainRound || isDualRuledOut() ? GONE : VISIBLE);
+        dualButton.setVisibility(!dualAllowed || isDualRuledOut() ? GONE : VISIBLE);
         dualButton.setEnabled(enabled);
         dualButton.setClickable(enabled);
         dualButton.animate().cancel();
-        final boolean shown = rowShown && lockGateK > 0f;
-        final float to = (enabled ? 1f : DUAL_DISABLED_ALPHA) * (shown ? 1f : 0f), sc = shown ? 1f : 0.6f;
+        final float to = enabled ? 1f : DUAL_DISABLED_ALPHA;
         if (animated) {
-            dualButton.animate().alpha(to).scaleX(sc).scaleY(sc).setStartDelay(0).setDuration(220).setInterpolator(CubicBezierInterpolator.EASE_OUT).start();
+            dualButton.animate().alpha(to).scaleX(1f).scaleY(1f).setStartDelay(0).setDuration(220).setInterpolator(CubicBezierInterpolator.EASE_OUT).start();
         } else {
             dualButton.setAlpha(to);
-            dualButton.setScaleX(sc);
-            dualButton.setScaleY(sc);
+            dualButton.setScaleX(1f);
+            dualButton.setScaleY(1f);
         }
-    }
-
-    private void updatePlainRound() {
-        plainRound = secretChat || !MessagesController.getInstance(currentAccount).config.roundVideoEffectsEnabled.get();
     }
 
     /** A dimmed island says "not now"; where both cameras cannot be had at all there is no island. */
@@ -1267,7 +1208,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
 
     private void updateDualAvailability() {
         if (dualButton == null || session == null) return;
-        final boolean available = !plainRound && session.isDualPipAvailable();
+        final boolean available = dualAllowed && session.isDualPipAvailable();
         if (available == dualButton.isEnabled()) {
             if (!available && dualButton.getVisibility() == VISIBLE && isDualRuledOut()) setDualEnabled(false, false);
             return;
@@ -1625,8 +1566,6 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
 
     // shapes: each radius is its own spring from where it is, with its speed: a new shape mid-morph carries on with
     // the inertia, each shape slightly overshoots itself and settles
-    private VideoMessageShapeIsland shapeIsland;
-    private float rowBaseX;
     private int currentShape;
     private final float[] shapeR = new float[RoundVideoShapes.SAMPLES];
     private final float[] shapeV = new float[RoundVideoShapes.SAMPLES];
@@ -1958,7 +1897,6 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                     cameraContainer.animate().cancel();
                     cameraContainer.setAlpha(0f);
                     buttonsLayout.animate().alpha(0f).setDuration(160L).start();
-                    shapeIsland.animate().alpha(0f).setStartDelay(0).setDuration(160L).start();
                     ObjectAnimator.ofFloat(zoomSlider, InstantCameraZoomSlider.OPEN_ALPHA, 0f).setDuration(160L).start();
                     muteImageView.setAlpha(0f);
                     return true;
@@ -2006,15 +1944,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         visibilityAnimator.start();
         if (open) {
             setTranslationX(0f);
-            // the islands: a short cascade from the stop's side, each growing out of its own centre
-            for (int i = 0; i < buttonsLayout.getChildCount(); i++) {
-                View child = buttonsLayout.getChildAt(i);
-                child.setScaleX(0.7f);
-                child.setScaleY(0.7f);
-                child.animate().scaleX(1f).scaleY(1f)
-                        .setStartDelay(120L + 50L * (buttonsLayout.getChildCount() - 1 - i))
-                        .setDuration(360L).setInterpolator(CubicBezierInterpolator.EASE_OUT_BACK).start();
-            }
+            buttonsPill.setScaleX(0.8f);
+            buttonsPill.setScaleY(0.8f);
+            buttonsPill.animate().scaleX(1f).scaleY(1f)
+                    .setStartDelay(120L)
+                    .setDuration(340L).setInterpolator(CubicBezierInterpolator.EASE_OUT_BACK).start();
             resetArcFade();
             progressView.setArcReveal(0f);
             if (arcRevealAnimator != null) arcRevealAnimator.cancel();
@@ -2093,23 +2027,17 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             final ArrayList<Bitmap> keyframes = session.getPreviewKeyframes(Math.max(1L, getCurrentDurationMs()));
             if (!keyframes.isEmpty()) delegate.setRecordPlaceholderKeyframes(keyframes);
         }
-        // nothing is deleted on stop: the islands fade where they are
         final float to = show ? lockGateK : 0f;
-        for (int i = 0; i < buttonsLayout.getChildCount(); i++) {
-            View child = buttonsLayout.getChildAt(i);
-            child.animate().cancel();
-            child.setTranslationX(0f);
-            child.setTranslationY(0f);
+        buttonsPill.animate().cancel();
+        buttonsPill.setTranslationX(0f);
+        buttonsPill.setTranslationY(0f);
+        for (int i = 0; i < buttonsPill.getChildCount(); i++) {
+            View child = buttonsPill.getChildAt(i);
             if (child instanceof ImageView) ((ImageView) child).setImageAlpha(255);
-            child.animate().alpha(to * islandAlpha(child)).scaleX(show ? 1f : 0.6f).scaleY(show ? 1f : 0.6f).setStartDelay(0)
-                    .setDuration(show ? 320L : 200L).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
         }
-        if (shapeIsland.getVisibility() == VISIBLE) {
-            shapeIsland.setOpen(false);
-            shapeIsland.animate().cancel();
-            shapeIsland.animate().alpha(show ? buttonsLayout.getAlpha() * lockGateK : 0f).scaleX(show ? 1f : 0.6f).scaleY(show ? 1f : 0.6f).setStartDelay(0)
-                    .setDuration(show ? 320L : 200L).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
-        }
+        buttonsPill.animate().alpha(to).scaleX(show ? 1f : 0.6f).scaleY(show ? 1f : 0.6f).setStartDelay(0)
+                .setDuration(show ? 320L : 200L).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+        buttonsPill.setOpen(false);
     }
 
     /** The row stays hidden while the button is held (nothing in it can be pressed then) and comes in once the
@@ -2122,68 +2050,30 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         if (lockGateK == to) return;
         lockGateK = to;
         if (!rowShown) return;
-        final int n = buttonsLayout.getChildCount();
-        for (int i = 0; i < n; i++) {
-            View child = buttonsLayout.getChildAt(i);
-            child.animate().cancel();
-            if (!animated) {
-                child.setAlpha(to * islandAlpha(child));
-                child.setScaleX(on ? 1f : 0.6f);
-                child.setScaleY(on ? 1f : 0.6f);
-                continue;
-            }
+        buttonsPill.animate().cancel();
+        if (!animated) {
+            buttonsPill.setAlpha(to);
+            buttonsPill.setScaleX(on ? 1f : 0.6f);
+            buttonsPill.setScaleY(on ? 1f : 0.6f);
+        } else {
             if (on) {
-                child.setScaleX(0.8f);
-                child.setScaleY(0.8f);
+                buttonsPill.setScaleX(0.8f);
+                buttonsPill.setScaleY(0.8f);
             }
-            child.animate().alpha(to * islandAlpha(child)).scaleX(on ? 1f : 0.6f).scaleY(on ? 1f : 0.6f)
-                    .setStartDelay(on ? 72L + 22L * (n - 1 - i) : 0)
+            buttonsPill.animate().alpha(to).scaleX(on ? 1f : 0.6f).scaleY(on ? 1f : 0.6f)
+                    .setStartDelay(on ? 72L : 0)
                     .setDuration(on ? 240L : 160L).setInterpolator(on ? LOCK_CASCADE_CURVE : CubicBezierInterpolator.EASE_OUT_QUINT).start();
-        }
-        if (shapeIsland.getVisibility() == VISIBLE) {
-            shapeIsland.animate().cancel();
-            if (animated) {
-                shapeIsland.animate().alpha(buttonsLayout.getAlpha() * to).setStartDelay(on ? 50L : 0).setDuration(on ? 240L : 160L)
-                        .setInterpolator(on ? CubicBezierInterpolator.EASE_OUT : CubicBezierInterpolator.EASE_OUT_QUINT).start();
-            } else {
-                shapeIsland.setAlpha(buttonsLayout.getAlpha() * to);
-            }
         }
     }
 
-    /** The row of islands sits on the stop's (lock's) centre line, from the composer's left edge. */
     private void placeRow() {
-        if (!delegate.getRecordControlsAnchor(anchorLoc)) {
-            buttonsLayout.setTranslationX(dp(16) - dp(3));
+        buttonsLayout.setTranslationX(dp(16) - dp(3));
+        if (delegate.getRecordControlsAnchor(anchorLoc)) {
+            final int lockCy = anchorLoc[1];
+            getLocationInWindow(anchorLoc);
+            buttonsLayout.setTranslationY(lockCy - anchorLoc[1] - dp(ISLAND / 2f + 3));
+        } else {
             buttonsLayout.setTranslationY(getMeasuredHeight() - getPaddingBottom() - dp(ISLAND + 3 + 40));
-            shapeIsland.setVisibility(GONE);
-            updateZoomSliderBounds();
-            return;
-        }
-        final int lockCx = anchorLoc[0], lockCy = anchorLoc[1];
-        getLocationInWindow(anchorLoc);
-        final int y = lockCy - anchorLoc[1] - dp(ISLAND / 2f + 3);
-        final int rowLeft = dp(16);
-        rowBaseX = rowLeft - dp(3);
-        buttonsLayout.setTranslationX(rowBaseX + (shapeIsland.isOpen() ? -(dp(VideoMessageShapeIsland.OPEN_DP) - dp(VideoMessageShapeIsland.CLOSED_DP)) : 0));
-        buttonsLayout.setTranslationY(y);
-        // equal gaps along the row up to the stop: the islands spread out when there are fewer of them
-        final int lockLeft = lockCx - anchorLoc[0] - dp(ISLAND / 2f);
-        int n = 0;
-        for (int i = 0; i < buttonsLayout.getChildCount(); i++) {
-            if (buttonsLayout.getChildAt(i).getVisibility() != GONE) n++;
-        }
-        final int gap = Math.max(dp(12), (lockLeft - rowLeft - (n + 1) * dp(ISLAND)) / Math.max(1, n + 1));
-        // the shapes island's closed circle right before the stop, the view reaching left for the open one
-        shapeIsland.setTranslationX(lockLeft - gap - shapeIsland.getLayoutParams().width + dp(3));
-        shapeIsland.setTranslationY(buttonsLayout.getTranslationY());
-        for (int i = 1; i < buttonsLayout.getChildCount(); i++) {
-            final View child = buttonsLayout.getChildAt(i);
-            final LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) child.getLayoutParams();
-            if (lp.leftMargin != gap - dp(6)) {
-                lp.leftMargin = gap - dp(6);
-                child.setLayoutParams(lp);
-            }
         }
         updateZoomSliderBounds();
     }
@@ -2575,28 +2465,22 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         }
     }
 
-    // Flash: on, the island's glass turns yellow in step with its press bounce and the bolt turns dark; a long press
-    // stretches the island up into a 160 dp capsule whose glass fills with light up to the level: the finger moves the
-    // level from where it took it (no jump), with a tick every tenth; the screen light follows at once. Let go: the
-    // light drains back and the island settles. The level is remembered.
     private float flashTintK;
     private ValueAnimator flashTintAnimator;
-    private GradientDrawable flashTint;
+    private boolean flashForegroundSet;
     private View flashLevelView;
     private boolean flashLevelActive;
-    private float flashLevel = MessagesController.getGlobalMainSettings().getFloat("vm_flash_level", 1f);
-    private float flashLevelStretchK, flashLevelDownY, flashLevelDownLevel;
+    private boolean flashLevelMoved;
+    private float flashLevel = RoundVideoUiHelper.getFrontFlashLevel();
+    private float flashLevelStretchK, flashLevelDownY, flashLevelDragStartY, flashLevelDownLevel;
     private int flashLevelLastTick = -1;
 
     private final Paint flashTintPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     private void animateFlashTint(boolean on) {
-        if (flashTint == null) {
-            flashTint = new GradientDrawable();
-            flashTint.setShape(GradientDrawable.OVAL);
-            flashTint.setColor(0xE6FFD60A);
-            // the yellow glass, then the bolt over it in dark (the foreground covers the image)
-            if (Build.VERSION.SDK_INT >= 23) flashButton.setForeground(new Drawable() {
+        if (!flashForegroundSet) {
+            flashForegroundSet = true;
+            flashButton.setForeground(new Drawable() {
                 private final PorterDuffColorFilter boltFilter = new PorterDuffColorFilter(0xFF2A2A2A, PorterDuff.Mode.SRC_IN);
                 private final Rect oldBounds = new Rect();
 
@@ -2604,10 +2488,10 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 public void draw(@NonNull Canvas canvas) {
                     if (flashTintK <= 0.001f) return;
                     flashTintPaint.setColor(0xE6FFD60A);
-                    final float dayLight = resourcesProvider != null && resourcesProvider.isDark() ? 0f : frontLight.getAlpha(); // Day on the front light: the islands' one light glass
+                    final float dayLight = resourcesProvider != null && resourcesProvider.isDark() ? 0f : frontLight.getAlpha();
                     flashTintPaint.setAlpha((int) (0xE6 * flashTintK * (1f - dayLight)));
                     canvas.drawCircle(flashButton.getWidth() / 2f, flashButton.getHeight() / 2f,
-                            Math.min(flashButton.getWidth(), flashButton.getHeight()) / 2f - AndroidUtilities.dpf2(3) + AndroidUtilities.dpf2(.5f), flashTintPaint);
+                            Math.min(flashButton.getWidth(), flashButton.getHeight()) / 2f - AndroidUtilities.dpf2(2), flashTintPaint);
                     final Drawable icon = flashButton.getDrawable();
                     if (icon == null) return;
                     final int iw = icon.getIntrinsicWidth(), ih = icon.getIntrinsicHeight();
@@ -2630,9 +2514,6 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         flashTintAnimator = ValueAnimator.ofFloat(flashTintK, on ? 1f : 0f);
         flashTintAnimator.addUpdateListener(a -> {
             flashTintK = (float) a.getAnimatedValue();
-            final int inset = dp(3);
-            flashTint.setBounds(inset, inset, flashButton.getWidth() - inset, flashButton.getHeight() - inset);
-            flashTint.setAlpha((int) (255 * flashTintK));
             flashButton.invalidate();
         });
         flashTintAnimator.setDuration(220);
@@ -2642,10 +2523,17 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
 
     private boolean startFlashLevel() {
         if (session == null || stateInfo == null || !stateInfo.canControlCamera() || capabilities == null
-                || capabilities.getFlashType() == RoundVideoSession.FlashType.NONE) return false;
-        if (!stateInfo.isFlashEnabled()) toggleFlash(); // off: the long press turns it on
-        shapeIsland.setOpen(false);
+                || capabilities.getFlashType() != RoundVideoSession.FlashType.SCREEN) return false;
+        flashLevel = RoundVideoUiHelper.getFrontFlashLevel();
+        if (!stateInfo.isFlashEnabled()) {
+            toggleFlash();
+            if (stateInfo == null || !stateInfo.isFlashEnabled()) return false;
+        }
+        buttonsPill.setOpen(false);
         flashLevelActive = true;
+        flashLevelMoved = false;
+        flashLevelDownLevel = flashLevel;
+        flashLevelDragStartY = flashLevelDownY;
         flashLevelLastTick = Math.round(flashLevel * 10);
         try {
             flashButton.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
@@ -2655,37 +2543,46 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
                 private final Paint glass = new Paint(Paint.ANTI_ALIAS_FLAG);
                 private final RectF r = new RectF();
+                private final Rect oldIconBounds = new Rect();
                 private final Path clip = new Path(), level = new Path();
+                private final PorterDuffColorFilter boltFilter = new PorterDuffColorFilter(0xFF2A2A2A, PorterDuff.Mode.SRC_IN);
 
                 @Override
                 protected void onDraw(@NonNull Canvas canvas) {
                     if (flashLevelStretchK <= 0.001f) return;
-                    flashButton.getLocationInWindow(pourLoc);
-                    final int bx = pourLoc[0], by = pourLoc[1];
+                    buttonsPill.getLocationInWindow(pourLoc);
+                    final int px = pourLoc[0], py = pourLoc[1];
                     getLocationInWindow(pourLoc);
-                    final float cx = bx - pourLoc[0] + flashButton.getWidth() / 2f;
-                    final float bottom = by - pourLoc[1] + flashButton.getHeight() - dp(3);
+                    final float cx = px - pourLoc[0] + flashButton.getLeft() + flashButton.getWidth() / 2f;
+                    final float bottom = py - pourLoc[1] + flashButton.getBottom();
                     final float w = dp(ISLAND);
                     final float h = w + (dp(160) - w) * flashLevelStretchK;
                     r.set(cx - w / 2f, bottom - h, cx + w / 2f, bottom);
-                    glass.setColor(0xF2F2F2F0);
+                    final boolean dark = resourcesProvider != null && resourcesProvider.isDark();
+                    glass.setColor(dark ? 0xEB3B4049 : 0xEBE2E5EB);
                     glass.setShadowLayer(dp(8), 0, dp(2), 0x29000000);
                     canvas.drawRoundRect(r, w / 2f, w / 2f, glass);
                     clip.rewind();
                     clip.addRoundRect(r, w / 2f, w / 2f, Path.Direction.CW);
+                    final float frac = Utilities.clamp((flashLevel - 0.1f) / 0.9f, 1f, 0f);
+                    final float fillHeight = w + (r.height() - w) * frac;
                     level.rewind();
-                    level.addRect(r.left - 1, r.bottom - r.height() * flashLevel, r.right + 1, r.bottom + 1, Path.Direction.CW);
+                    level.addRect(r.left - 1, r.bottom - fillHeight, r.right + 1, r.bottom + 1, Path.Direction.CW);
                     clip.op(level, Path.Op.INTERSECT);
-                    // white up top, a touch warmer low down
-                    fill.setShader(new LinearGradient(0, r.top, 0, r.bottom, 0xF5FFFFF7, 0xF5FFF2C7, Shader.TileMode.CLAMP));
+                    fill.setColor(0xFFFFD60A);
                     canvas.drawPath(clip, fill);
                     final Drawable icon = flashButton.getDrawable();
                     if (icon != null) {
                         final int iw = icon.getIntrinsicWidth(), ih = icon.getIntrinsicHeight();
+                        oldIconBounds.set(icon.getBounds());
+                        icon.setBounds(0, 0, iw, ih);
+                        icon.setColorFilter(boltFilter);
                         canvas.save();
                         canvas.translate(cx - iw / 2f, bottom - w / 2f - ih / 2f);
                         icon.draw(canvas);
                         canvas.restore();
+                        icon.setColorFilter(flashButton.getColorFilter());
+                        icon.setBounds(oldIconBounds);
                     }
                 }
             };
@@ -2713,13 +2610,26 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private boolean handleFlashLevelTouch(MotionEvent e) {
         if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
             flashLevelDownY = e.getRawY();
-            flashLevelDownLevel = flashLevel;
-            return false; // the click / long click run as usual
+            flashLevelMoved = false;
+            return false;
         }
         if (!flashLevelActive) return false;
         if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
-            // the finger moves the level from where it took it (no jump to the finger)
-            final float lv = Utilities.clamp(flashLevelDownLevel + (flashLevelDownY - e.getRawY()) / dp(160 - ISLAND / 2f), 1f, 0.1f);
+            if (!flashLevelMoved) {
+                if (Math.abs(e.getRawY() - flashLevelDownY) < dp(8)) {
+                    return true;
+                }
+                flashLevelMoved = true;
+                flashLevelDragStartY = e.getRawY();
+                flashLevelDownLevel = flashLevel;
+            }
+            final float delta = (flashLevelDragStartY - e.getRawY()) / dp(160 - ISLAND);
+            final float unclamped = flashLevelDownLevel + 0.9f * delta;
+            final float lv = Utilities.clamp(unclamped, 1f, 0.1f);
+            if (unclamped != lv) {
+                flashLevelDownLevel = lv;
+                flashLevelDragStartY = e.getRawY();
+            }
             flashLevel = lv;
             final int tickNow = Math.round(lv * 10);
             if (tickNow != flashLevelLastTick) {
@@ -2728,13 +2638,14 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                     flashButton.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                 } catch (Exception ignore) {}
             }
-            applyScreenBrightness(lv);
+            applyFrontLightState();
             if (flashLevelView != null) flashLevelView.invalidate();
             return true;
         }
         if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) {
             flashLevelActive = false;
-            MessagesController.getGlobalMainSettings().edit().putFloat("vm_flash_level", flashLevel).apply();
+            flashLevelMoved = false;
+            RoundVideoUiHelper.setFrontFlashLevel(flashLevel);
             animateFlashStretch(0f);
             return true;
         }
@@ -2742,47 +2653,106 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     }
 
     private final View frontLight;
-    private BlurredBackgroundDrawable shapeGlass;
+    private BlurredBackgroundDrawable buttonsPillGlass;
     private BlurredBackgroundDrawable zoomSliderGlass;
     private ValueAnimator frontLightAnimator;
+    private boolean frontLightOn;
+    private float frontLightProgress;
+    private float frontLightAnimT = 1f;
+    private float frontLightStartBrightness = 0.5f;
 
-    /** The warm light behind the circle and the window's brightness, together over 0.25 s. */
-    private void frontLightTo(float alpha, float fromBrightness, float toBrightness) {
-        if (frontLightAnimator != null) frontLightAnimator.cancel();
-        final float a0 = frontLight.getAlpha();
+    private void cancelFlashAnimators() {
+        if (frontLightAnimator != null) {
+            frontLightAnimator.cancel();
+            frontLightAnimator = null;
+        }
+        if (flashStretchAnimator != null) {
+            flashStretchAnimator.cancel();
+            flashStretchAnimator = null;
+        }
+        if (flashTintAnimator != null) {
+            flashTintAnimator.cancel();
+            flashTintAnimator = null;
+        }
+    }
+
+    private void resetFrontLightImmediate() {
+        cancelFlashAnimators();
+        final boolean hadFrontLight = frontLightOn || frontLightProgress > 0f || !Float.isNaN(previousWindowBrightness);
+        frontLightOn = false;
+        frontLightProgress = 0f;
+        frontLightAnimT = 1f;
+        if (flashLevelActive || flashLevelStretchK > 0f) {
+            flashLevelActive = false;
+            flashLevelMoved = false;
+            flashLevelStretchK = 0f;
+            flashButton.setAlpha(1f);
+            if (flashLevelView != null) flashLevelView.invalidate();
+        }
+        if (flashTintK > 0f) {
+            flashTintK = 0f;
+            flashButton.invalidate();
+        }
+        if (hadFrontLight) {
+            applyFrontLightState();
+            previousWindowBrightness = Float.NaN;
+        }
+    }
+
+    private void animateFrontLight(float targetProgress) {
+        if (frontLightAnimator != null) {
+            frontLightAnimator.cancel();
+            frontLightAnimator = null;
+        }
+        final float p0 = frontLightProgress;
+        if (Math.abs(p0 - targetProgress) <= 0.001f) {
+            frontLightProgress = targetProgress;
+            frontLightAnimT = 1f;
+            applyFrontLightState();
+            return;
+        }
+        frontLightAnimT = 0f;
         frontLightAnimator = ValueAnimator.ofFloat(0f, 1f);
         frontLightAnimator.addUpdateListener(an -> {
             final float t = (float) an.getAnimatedValue();
-            frontLight.setAlpha(a0 + (alpha - a0) * t);
-            progressView.setFlashK(frontLight.getAlpha());
-            ChatActivityEnterView.vmIslandFlashK = frontLight.getAlpha();
-            ChatActivityEnterView.vmOnFlashChanged();
-            for (int i = 0; i < buttonsLayout.getChildCount(); i++) {
-                final View b = buttonsLayout.getChildAt(i);
-                if (b.getBackground() instanceof BlurredBackgroundDrawable) ((BlurredBackgroundDrawable) b.getBackground()).updateColors();
-                b.invalidate();
-            }
-            if (shapeGlass != null) shapeGlass.updateColors();
-            shapeIsland.invalidate();
-            if (zoomSliderGlass != null) zoomSliderGlass.updateColors();
-            zoomSlider.invalidate();
-            Activity activity = delegate.getParentActivity();
-            if (activity == null) return;
-            WindowManager.LayoutParams at = activity.getWindow().getAttributes();
-            at.screenBrightness = toBrightness < 0 && t >= 1f ? -1f : Math.max(0.01f, fromBrightness + ((toBrightness < 0 ? fromBrightness : toBrightness) - fromBrightness) * t);
-            activity.getWindow().setAttributes(at);
+            frontLightAnimT = t;
+            frontLightProgress = p0 + (targetProgress - p0) * t;
+            applyFrontLightState();
         });
         frontLightAnimator.setDuration(250);
         frontLightAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
         frontLightAnimator.start();
     }
 
-    private void applyScreenBrightness(float level) {
+    private void applyFrontLightState() {
+        final float overlayAlpha = frontLightProgress * RoundVideoUiHelper.getFrontFlashOverlayAlpha(flashLevel);
+        frontLight.setAlpha(overlayAlpha);
+        progressView.setFlashK(overlayAlpha);
+        ChatActivityEnterView.vmIslandFlashK = overlayAlpha;
+        ChatActivityEnterView.vmOnFlashChanged();
+        if (buttonsPillGlass != null) buttonsPillGlass.updateColors();
+        buttonsPill.invalidate();
+        flashButton.invalidate();
+        if (zoomSliderGlass != null) zoomSliderGlass.updateColors();
+        zoomSlider.invalidate();
         Activity activity = delegate.getParentActivity();
-        if (activity == null || Float.isNaN(previousWindowBrightness)) return;
-        WindowManager.LayoutParams attributes = activity.getWindow().getAttributes();
-        attributes.screenBrightness = Math.max(0.1f, level);
-        activity.getWindow().setAttributes(attributes);
+        if (activity == null) activity = AndroidUtilities.findActivity(getContext());
+        if (activity == null) return;
+        WindowManager.LayoutParams at = activity.getWindow().getAttributes();
+        if (frontLightOn) {
+            final float target = RoundVideoUiHelper.getFrontFlashWindowBrightness(flashLevel);
+            at.screenBrightness = Math.max(0.01f, frontLightStartBrightness + (target - frontLightStartBrightness) * frontLightAnimT);
+            activity.getWindow().setAttributes(at);
+        } else if (!Float.isNaN(previousWindowBrightness)) {
+            if (frontLightProgress <= 0.001f) {
+                at.screenBrightness = previousWindowBrightness;
+                previousWindowBrightness = Float.NaN;
+            } else {
+                final float restore = previousWindowBrightness < 0 ? 0.5f : previousWindowBrightness;
+                at.screenBrightness = Math.max(0.01f, frontLightStartBrightness + (restore - frontLightStartBrightness) * frontLightAnimT);
+            }
+            activity.getWindow().setAttributes(at);
+        }
     }
 
     private void updateFlashIcon() {
@@ -2892,20 +2862,34 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     }
 
     private void setScreenFlashEnabled(boolean enabled) {
-        Activity activity = delegate.getParentActivity();
-        if (activity == null) activity = AndroidUtilities.findActivity(getContext());
-        if (activity == null) return;
-        WindowManager.LayoutParams attributes = activity.getWindow().getAttributes();
         if (enabled) {
+            Activity activity = delegate.getParentActivity();
+            if (activity == null) activity = AndroidUtilities.findActivity(getContext());
+            if (activity == null) return;
+            WindowManager.LayoutParams attributes = activity.getWindow().getAttributes();
             if (Float.isNaN(previousWindowBrightness)) {
                 previousWindowBrightness = attributes.screenBrightness;
             }
-            // the light blooms in behind the circle; brightness up over 0.25 s
-            frontLightTo(1f, attributes.screenBrightness < 0 ? 0.5f : attributes.screenBrightness, Math.max(0.1f, flashLevel));
-        } else if (!Float.isNaN(previousWindowBrightness)) {
-            final float back = previousWindowBrightness;
-            previousWindowBrightness = Float.NaN;
-            frontLightTo(0f, attributes.screenBrightness, back);
+            flashLevel = RoundVideoUiHelper.getFrontFlashLevel();
+            frontLight.setBackgroundColor(RoundVideoUiHelper.getFrontFlashColor());
+            frontLightOn = true;
+            frontLightStartBrightness = attributes.screenBrightness < 0 ? 0.5f : attributes.screenBrightness;
+            animateFrontLight(1f);
+        } else {
+            if (flashLevelActive || flashLevelStretchK > 0f) {
+                flashLevelActive = false;
+                flashLevelMoved = false;
+                animateFlashStretch(0f);
+            }
+            if (!frontLightOn) return;
+            frontLightOn = false;
+            Activity activity = delegate.getParentActivity();
+            if (activity == null) activity = AndroidUtilities.findActivity(getContext());
+            if (activity != null) {
+                WindowManager.LayoutParams attributes = activity.getWindow().getAttributes();
+                frontLightStartBrightness = attributes.screenBrightness < 0 ? 0.5f : attributes.screenBrightness;
+            }
+            animateFrontLight(0f);
         }
     }
 

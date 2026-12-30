@@ -155,6 +155,29 @@ public final class RoundVideoUiHelper {
         flashViews.setIntensity(ExteraConfig.getFlashIntensity());
     }
 
+    public static float getFrontFlashLevel() {
+        return Utilities.clamp(ExteraConfig.getFlashIntensity(), 1f, 0.1f);
+    }
+
+    public static void setFrontFlashLevel(float level) {
+        ExteraConfig.setFlashIntensity(Utilities.clamp(level, 1f, 0.1f));
+    }
+
+    public static int getFrontFlashColor() {
+        return FlashViews.getColor(ExteraConfig.getFlashWarmth());
+    }
+
+    public static float getFrontFlashOverlayAlpha(float level) {
+        float clamped = Utilities.clamp(level, 1f, 0.1f);
+        return 0.25f + 0.75f * clamped;
+    }
+
+    public static float getFrontFlashWindowBrightness(float level) {
+        float clamped = Utilities.clamp(level, 1f, 0.1f);
+        float frac = (clamped - 0.1f) / 0.9f;
+        return 0.2f + 0.8f * frac * frac;
+    }
+
     public static void addDebugOverlay(@NonNull ViewGroup parent, @NonNull DebugOverlayView.DataSource dataSource) {
         if (!DebugConfig.getDebugCameraMetrics()) {
             return;
@@ -223,7 +246,7 @@ public final class RoundVideoUiHelper {
                 .addView(
                         new SliderView(container.getContext(), SliderView.TYPE_INTENSITY)
                                 .setMinMax(.5f, 1f)
-                                .setValue(ExteraConfig.getFlashIntensity())
+                                .setValue(Utilities.clamp(ExteraConfig.getFlashIntensity(), 1f, .5f))
                                 .setOnValueChange(v -> {
                                     ExteraConfig.setFlashIntensity(v);
                                     flashViews.setIntensity(v);

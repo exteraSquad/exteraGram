@@ -126,6 +126,7 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 
 import com.exteragram.messenger.components.QuickTilesMenu;
 import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.GlassOutlineStyle;
 import com.exteragram.messenger.inline.InlineMathController;
 import com.exteragram.messenger.IconPackType;
 import com.exteragram.messenger.VideoMessagesCamera;
@@ -2008,8 +2009,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             // video messages, new design: the lock is a 44 dp glass capsule (62 tall while held, 44 once
             // locked) on a fixed line 97 dp over the record button's centre; the row of camera islands shares that line
             final boolean vm = vmVideoMode();
-            // Day: the row (stop, view once) takes the camera islands' own glass; Night keeps its look
-            vmPillGlass = vm && AndroidUtilities.computePerceivedBrightness(getThemedColor(Theme.key_windowBackgroundWhite)) >= .5f;
+            vmPillGlass = vm;
             vmRowIslands = vm && sendButtonVisible;
             float vmAnchorY = 0, vmLockedK = 0, vmPreviewK = 0;
             if (vm && getRecordLockCenterInWindow(vmLoc)) {
@@ -2845,11 +2845,14 @@ public class ChatActivityEnterView extends FrameLayout implements
                 canvas.drawPath(floatPath, floatShadow);
                 canvas.restore();
             }
+            final GlassOutlineStyle outlineStyle = ExteraConfig.getGlassOutlineStyle();
             // 2. backdrop blur through the shape (bounds = the shape's screen-space box; the clip does the shape)
             canvas.save();
             canvas.clipPath(floatPath);
-            if (glass != null) {
+            if (glass != null || (vmPillGlass && outlineStyle == GlassOutlineStyle.GLARE)) {
                 floatPath.computeBounds(floatBounds, true);
+            }
+            if (glass != null) {
                 glass.setBounds((int) floatBounds.left - dp(3), (int) floatBounds.top - dp(3), (int) floatBounds.right + dp(3), (int) floatBounds.bottom + dp(3));
                 glass.setAlpha((int) (255 * alpha));
                 glass.draw(canvas);
@@ -2859,7 +2862,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             floatFill.setColor(vmVideoMode() ? vmFlashBlend(fill0, dark) : fill0); // (the camera's front light: one base for all)
             floatFill.setAlpha((int) (Color.alpha(floatFill.getColor()) * alpha));
             canvas.drawPaint(floatFill);
-            if (vmPillGlass) { // the camera islands' glass: a light rim inside, brighter on top
+            if (vmPillGlass && outlineStyle == GlassOutlineStyle.GLARE) { // the camera islands' glass: a light rim inside, brighter on top
                 floatRim.setStyle(Paint.Style.STROKE);
                 floatRim.setStrokeWidth(dpf2(2));
                 floatRim.setShader(vmRimShader(floatBounds, dark));
@@ -2869,11 +2872,13 @@ public class ChatActivityEnterView extends FrameLayout implements
             }
             canvas.restore();
             // 4. hairline rim
-            floatRim.setStyle(Paint.Style.STROKE);
-            floatRim.setStrokeWidth(Math.max(1f, dpf2(.5f)));
-            floatRim.setColor(dark ? 0x24FFFFFF : 0x17000000);
-            floatRim.setAlpha((int) (Color.alpha(floatRim.getColor()) * alpha));
-            canvas.drawPath(floatPath, floatRim);
+            if (outlineStyle == GlassOutlineStyle.GLARE || outlineStyle == GlassOutlineStyle.SOLID) {
+                floatRim.setStyle(Paint.Style.STROKE);
+                floatRim.setStrokeWidth(outlineStyle == GlassOutlineStyle.SOLID ? 1f : Math.max(1f, dpf2(.5f)));
+                floatRim.setColor(dark ? 0x24FFFFFF : 0x17000000);
+                floatRim.setAlpha((int) (Color.alpha(floatRim.getColor()) * alpha));
+                canvas.drawPath(floatPath, floatRim);
+            }
         }
 
         private final RectF floatBounds = new RectF();
