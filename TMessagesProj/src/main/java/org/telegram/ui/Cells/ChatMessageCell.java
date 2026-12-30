@@ -11343,9 +11343,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 }
                 final boolean isVoiceTranscriptionOpen = messageObject.isVoiceTranscriptionOpen();
                 final boolean isVoiceTranscriptionFinal = messageObject.messageOwner != null && messageObject.messageOwner.voiceTranscriptionFinal;
+                int voiceTranscriptionTargetWidth = 0;
                 if (isVoiceTranscriptionOpen && captionLayout != null) {
                     final int minBubbleTextWidth = Math.max(0, backgroundWidth - dp(31) - dp(10) - getExtraTextX() * 2);
-                    final int targetTextWidth;
+                    int targetTextWidth;
                     if (!isVoiceTranscriptionFinal) {
                         transcriptionMaxWidth = Math.max(transcriptionMaxWidth, captionLayout.textWidth);
                         targetTextWidth = transcriptionMaxWidth;
@@ -11353,6 +11354,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         transcriptionMaxWidth = 0;
                         targetTextWidth = captionLayout.textWidth;
                     }
+                    if (transcriptionPreview) {
+                        targetTextWidth = Math.max(targetTextWidth, (int) Math.ceil(getTranscriptionPreviewButtonWidth()));
+                    }
+                    voiceTranscriptionTargetWidth = targetTextWidth;
                     final int rtlBubbleTextWidth = Math.max(minBubbleTextWidth, targetTextWidth);
                     if (captionLayout.hasRtl && rtlBubbleTextWidth > captionLayout.textWidth) {
                         captionLayout.textXOffset = Math.max(0, captionLayout.textXOffset - (rtlBubbleTextWidth - captionLayout.textWidth));
@@ -11398,10 +11403,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     try {
                         if (messageObject.isVoiceTranscriptionOpen() && captionLayout != null) {
                             float startMaxWidth = backgroundWidth - dp(31) - dp(10) - getExtraTextX() * 2, maxWidth = startMaxWidth;
-                            int targetTextWidth = !isVoiceTranscriptionFinal
-                                    ? Math.max(captionLayout.textWidth, transcriptionMaxWidth)
-                                    : captionLayout.textWidth;
-                            maxWidth = Math.max(maxWidth, targetTextWidth);
+                            maxWidth = Math.max(maxWidth, voiceTranscriptionTargetWidth);
                             backgroundWidth += maxWidth - startMaxWidth;
                         }
                         int width2 = backgroundWidth - dp(31);
@@ -11441,13 +11443,24 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                             }
                             if (!widgetCaptionAbove && currentMessageObject.type != MessageObject.TYPE_POLL && (reactionsLayoutInBubble.isEmpty || reactionsLayoutInBubble.isSmall) && (currentPosition == null || (currentPosition.flags & captionFlag()) != 0)) {
                                 int timeWidthTotal = timeWidth + (messageObject.isOutOwner() ? dp(20) : 0) + getExtraTimeX();
-                                if (!isCompactTimeInName() && width2 - dp(8) - lastCaptionLineWidth < timeWidthTotal || hasFactCheck()) {
-                                    totalHeight += dp(14);
+                                float effectiveLastLineWidth = lastCaptionLineWidth;
+                                if (transcriptionPreview) {
+                                    effectiveLastLineWidth = Math.max(effectiveLastLineWidth, (width2 + getTranscriptionPreviewButtonWidth()) / 2f);
+                                }
+                                if (!isCompactTimeInName() && width2 - dp(8) - effectiveLastLineWidth < timeWidthTotal || hasFactCheck()) {
+                                    int extra = transcriptionPreview && captionLayout != null ? dp(16) : dp(14);
+                                    totalHeight += extra;
                                     if (captionLayout != null) {
-                                        captionHeight += dp(14);
+                                        captionHeight += extra;
                                         captionNewLine = 2;
                                     }
+                                } else if (transcriptionPreview && captionLayout != null) {
+                                    captionHeight += dp(8);
+                                    totalHeight += dp(8);
                                 }
+                            } else if (!widgetCaptionAbove && captionLayout != null && transcriptionPreview) {
+                                captionHeight += dp(8);
+                                totalHeight += dp(8);
                             }
                         }
                     } catch (Exception e) {
@@ -24418,7 +24431,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         float voiceHeaderEdge = 0;
         if (voiceHeaderShift > 0) {
             voiceHeaderEdge = getVoiceHeaderEdge(voiceHeaderShift);
-            voiceHeaderRestore = canvas.saveLayer(0, voiceHeaderEdge, getWidth(), Math.max(voiceHeaderEdge + 1, captionY + captionLayout.textHeight(transitionParams) + dp(8)), null);
+            voiceHeaderRestore = canvas.saveLayer(0, voiceHeaderEdge, getWidth(), Math.max(voiceHeaderEdge + 1, captionY + captionLayout.textHeight(transitionParams) + dp(12)), null);
         }
         // [VOICE-FIELD-SAVE] the preview's last line dissolves under "Show transcript"
         final boolean previewFade = !selectionOnly && (previewChanging || origin && transcriptionPreview && captionLayout == this.captionLayout);
@@ -24431,7 +24444,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             previewBottom = captionY + previewLayout.textHeight(transitionParams);
             previewLine = Theme.chat_msgTextPaint.getFontSpacing();
             // the layer takes the whole text (drawing is clipped to it); only the last line is dissolved below
-            previewRestore = canvas.saveLayer(0, captionY - dp(4), getWidth(), captionY + captionLayout.textHeight(transitionParams) + dp(4), null);
+            previewRestore = canvas.saveLayer(0, captionY - dp(4), getWidth(), captionY + captionLayout.textHeight(transitionParams) + dp(12), null);
         } else if (origin && captionLayout == this.captionLayout) {
             transcriptionPreviewRect.setEmpty();
         }
@@ -24555,13 +24568,14 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             }
             AndroidUtilities.rectTmp.set(0, previewBottom - previewLine * 1.15f, getWidth(), previewBottom + dp(4));
             clip.draw(canvas, AndroidUtilities.rectTmp, GradientClip.BOTTOM, previewT);
-            drawTranscriptionPreviewButton(canvas, previewBottom - previewLine / 2f, renderingAlpha * previewT, true);
+            final float previewButtonY = previewBottom - previewLine / 2f + dp(3);
+            drawTranscriptionPreviewButton(canvas, captionX, previewButtonY, renderingAlpha * previewT, true);
             if (previewChanging) {
                 transcriptionPreviewClearPaint.setAlpha((int) (255 * previewT));
-                canvas.drawRect(0, previewBottom + dp(4), getWidth(), captionY + captionLayout.textHeight(transitionParams) + dp(4), transcriptionPreviewClearPaint);
+                canvas.drawRect(0, previewBottom + dp(4), getWidth(), captionY + captionLayout.textHeight(transitionParams) + dp(12), transcriptionPreviewClearPaint);
             }
             canvas.restoreToCount(previewRestore);
-            drawTranscriptionPreviewButton(canvas, previewBottom - previewLine / 2f, renderingAlpha * previewT, false);
+            drawTranscriptionPreviewButton(canvas, captionX, previewButtonY, renderingAlpha * previewT, false);
         }
         if (voiceHeaderRestore != Integer.MIN_VALUE) {
             if (clip == null) {
@@ -24603,12 +24617,19 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     private Paint transcriptionPreviewClearPaint;
     private final ButtonBounce transcriptionPreviewBounce = new ButtonBounce(this);
 
-    // punch: cuts the pill out of the dissolving text layer, so the translucent pill shows the real bubble (gradients, blur) under it
-    private void drawTranscriptionPreviewButton(Canvas canvas, float cy, float alpha, boolean punch) {
-        final MessageObject mo = currentMessageObject;
-        if (mo == null) return;
+    private float getTranscriptionPreviewButtonWidth() {
         if (transcriptionPreviewText == null) {
             transcriptionPreviewText = new Text(getString(R.string.VoiceTranscriptShow), 14, AndroidUtilities.bold());
+        }
+        return dp(8) + dp(22) + dp(3) + transcriptionPreviewText.getCurrentWidth() + dp(12);
+    }
+
+    // punch: cuts the pill out of the dissolving text layer, so the translucent pill shows the real bubble (gradients, blur) under it
+    private void drawTranscriptionPreviewButton(Canvas canvas, float leftBound, float cy, float alpha, boolean punch) {
+        final MessageObject mo = currentMessageObject;
+        if (mo == null) return;
+        final float w = getTranscriptionPreviewButtonWidth();
+        if (transcriptionPreviewPaint == null) {
             transcriptionPreviewPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
             transcriptionPreviewClearPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
             transcriptionPreviewClearPaint.setColor(0xFF000000);
@@ -24628,9 +24649,29 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             transcriptionPreviewIcon.updateCurrentFrame(0, false);
         }
         final float h = dp(28), iconW = dp(22);
-        final float w = dp(8) + iconW + dp(3) + transcriptionPreviewText.getCurrentWidth() + dp(12);
-        // centred in the text's column
-        final float cx = captionX + Math.max(w, this.captionLayout != null ? this.captionLayout.textWidth : w) / 2f;
+        final float rightInset = isRoundVideo
+                ? (out ? dp(17) - dp(6) * (drawPinnedBottom ? 1f - getVideoTranscriptionProgress() : 0f) : dp(11))
+                : dp(out && !drawPinnedBottom && !mediaBackground ? 17 : 11);
+        final float bubbleRight = getBackgroundDrawableRight() + (transitionParams.animateBackgroundBoundsInner ? transitionParams.deltaRight : 0) - rightInset - getExtraTextX();
+        float pillLeft = leftBound;
+        final float pillRight;
+        if (isCompactIn()) {
+            final float span = Math.max(w, this.captionLayout != null ? this.captionLayout.textWidth : w);
+            if (this.captionLayout != null && this.captionLayout.hasRtl
+                    && this.captionLayout.textLayoutBlocks != null && !this.captionLayout.textLayoutBlocks.isEmpty()) {
+                final MessageObject.TextLayoutBlock firstBlock = this.captionLayout.textLayoutBlocks.get(0);
+                final float rtlRight = firstBlock.textLayout != null
+                        ? Math.max(leftBound + span, leftBound + firstBlock.textLayout.getWidth() - this.captionLayout.textXOffset)
+                        : Math.max(leftBound + span, bubbleRight);
+                pillLeft = Math.max(leftBound, rtlRight - span);
+                pillRight = pillLeft + span;
+            } else {
+                pillRight = leftBound + span;
+            }
+        } else {
+            pillRight = Math.max(leftBound + w, bubbleRight);
+        }
+        final float cx = (pillLeft + pillRight) / 2f;
         transcriptionPreviewRect.set(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f);
         final float s = transcriptionPreviewBounce.getScale(.04f);
         canvas.save();

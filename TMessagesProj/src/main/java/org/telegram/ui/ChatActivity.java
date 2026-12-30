@@ -40134,7 +40134,7 @@ public class ChatActivity extends BaseFragment implements
             hashtagSearchTabs.show(!channelHashtags);
             updateSearchListEmptyView();
         }
-        if (searchingHashtag != null && hashtagSearchTabs != null && hashtagSearchTabs.tabs.getCurrentPosition() != defaultSearchPage) {
+        if (searchingHashtag != null && hashtagSearchTabs != null && (hashtagSearchTabs.tabs.getCurrentPosition() != defaultSearchPage || searchViewPager != null && searchViewPager.getCurrentPosition() != defaultSearchPage)) {
             requestClearSearchPages = defaultSearchPage == SEARCH_THIS_CHAT;
             hashtagSearchTabs.tabs.scrollToTab(defaultSearchPage, defaultSearchPage);
         }
@@ -43636,7 +43636,7 @@ public class ChatActivity extends BaseFragment implements
                 if (!currentChatActivity.isMessagesSearchListVisible()) {
                     currentChatActivity.showMessagesSearchListView(true);
                     return false;
-                } else if (hashtagSearchTabs.tabs.getCurrentPosition() != defaultSearchPage) {
+                } else if (searchViewPager.getCurrentPosition() != defaultSearchPage) {
                     hashtagSearchTabs.tabs.scrollToTab(defaultSearchPage, defaultSearchPage);
                     return false;
                 }
@@ -43739,10 +43739,11 @@ public class ChatActivity extends BaseFragment implements
                 }
             }
             if (searchViewPager != null) {
-                if (hashtagSearchTabs.tabs.getCurrentPosition() != 0) {
+                if (hashtagSearchTabs != null && (searchViewPager.getCurrentPosition() != 0 || hashtagSearchTabs.tabs.getCurrentPosition() != 0)) {
                     hashtagSearchTabs.tabs.scrollToTab(0, 0);
                     requestClearSearchPages = true;
                 } else {
+                    searchViewPager.cancelTouchTransition();
                     searchViewPager.clearViews();
                 }
             }
@@ -43820,7 +43821,7 @@ public class ChatActivity extends BaseFragment implements
                 actionBarSearchTags.show(!isInsideContainer && actionBarSearchTags.hasFilters() && searchingHashtag == null);
             }
 
-            if (searchingHashtag != null && hashtagSearchTabs != null && hashtagSearchTabs.tabs.getCurrentPosition() != defaultSearchPage) {
+            if (searchingHashtag != null && hashtagSearchTabs != null && (hashtagSearchTabs.tabs.getCurrentPosition() != defaultSearchPage || searchViewPager != null && searchViewPager.getCurrentPosition() != defaultSearchPage)) {
                 hashtagSearchTabs.tabs.scrollToTab(defaultSearchPage, defaultSearchPage);
             }
         }
@@ -43874,6 +43875,7 @@ public class ChatActivity extends BaseFragment implements
                 if (searchViewPager != null) {
                     requestClearSearchPages = searchViewPager.getCurrentPosition() != SEARCH_THIS_CHAT;
                     if (!requestClearSearchPages) {
+                        searchViewPager.cancelTouchTransition();
                         searchViewPager.clearViews();
                     }
                 }
@@ -43886,14 +43888,14 @@ public class ChatActivity extends BaseFragment implements
                     hashtagSearchTabs.show(false);
                     updateSearchListEmptyView();
                 }
-                if (hashtagSearchTabs != null && hashtagSearchTabs.tabs.getCurrentPosition() != 0) {
+                if (hashtagSearchTabs != null && (hashtagSearchTabs.tabs.getCurrentPosition() != 0 || searchViewPager != null && searchViewPager.getCurrentPosition() != 0)) {
                     hashtagSearchTabs.tabs.scrollToTab(0, 0);
                 }
             }
             if (hashtagSearchTabs != null) {
                 hashtagSearchTabs.show(hashtags && !channelHashtags);
             }
-            if (searchingHashtag != null && hashtagSearchTabs != null && hashtagSearchTabs.tabs.getCurrentPosition() != defaultSearchPage) {
+            if (searchingHashtag != null && hashtagSearchTabs != null && (hashtagSearchTabs.tabs.getCurrentPosition() != defaultSearchPage || searchViewPager != null && searchViewPager.getCurrentPosition() != defaultSearchPage)) {
                 hashtagSearchTabs.tabs.scrollToTab(defaultSearchPage, defaultSearchPage);
             }
 

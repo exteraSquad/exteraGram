@@ -342,6 +342,21 @@ public class ViewPagerFixed extends FrameLayout {
         tabsView.setDelegate(new TabsView.TabsViewDelegate() {
             @Override
             public void onPageSelected(int page, boolean forward) {
+                final boolean wasRebuilding = rebuilding;
+                cancelActiveTabTransition();
+                rebuilding = false;
+                if (page == currentPosition) {
+                    resetActiveTransition(!wasRebuilding);
+                    onTabPageSelected(page, forward);
+                    onTabAnimationUpdateInternal(false);
+                    return;
+                }
+                if (wasRebuilding) {
+                    clearSecondaryPage(false);
+                }
+                if (viewPages[0] != null) {
+                    setTranslationX(viewPages[0], 0);
+                }
                 animatingForward = forward;
                 nextPosition = page;
                 updateViewForIndex(1);
@@ -467,6 +482,88 @@ public class ViewPagerFixed extends FrameLayout {
 
     public boolean isTouch() {
         return startedTracking;
+    }
+
+    private boolean rebuilding;
+
+    private void cancelActiveTabTransition() {
+        boolean hadScroll = false;
+        if (tabsAnimation != null) {
+            tabsAnimation.removeAllListeners();
+            tabsAnimation.cancel();
+            tabsAnimation = null;
+            tabsAnimationInProgress = false;
+            if (rebuilding) {
+                if (tabsView != null) {
+                    tabsView.indicatorProgress2 = 1f;
+                    tabsView.listView.invalidateViews();
+                    tabsView.invalidate();
+                }
+            } else {
+                hadScroll = true;
+                notificationsLocker.unlock();
+            }
+        }
+        if (manualScrolling != null) {
+            manualScrolling.removeAllListeners();
+            manualScrolling.cancel();
+            manualScrolling = null;
+            hadScroll = true;
+            notificationsLocker.unlock();
+        }
+        if (startedTracking) {
+            startedTracking = false;
+            hadScroll = true;
+            notificationsLocker.unlock();
+        }
+        maybeStartTracking = false;
+        additionalOffset = 0;
+        if (velocityTracker != null) {
+            velocityTracker.recycle();
+            velocityTracker = null;
+        }
+        if (nextPosition < 0 && backProgress != 0) {
+            onBackProgress(backProgress = 0);
+        }
+        if (hadScroll) {
+            onScrollEnd();
+        }
+    }
+
+    private void clearSecondaryPage(boolean pool) {
+        if (viewPages[1] != null) {
+            if (pool) {
+                viewsByType.put(viewTypes[1], viewPages[1]);
+            }
+            removeView(viewPages[1]);
+            viewPages[1].setVisibility(View.GONE);
+            viewPages[1] = null;
+        }
+    }
+
+    private void resetActiveTransition(boolean poolSecondary) {
+        clearSecondaryPage(poolSecondary);
+        if (viewPages[0] != null) {
+            setTranslationX(viewPages[0], 0);
+        }
+        nextPosition = currentPosition;
+        currentProgress = 1f;
+    }
+
+    public void cancelTouchTransition() {
+        final boolean tabsAnimating = tabsView != null && (tabsView.animatingIndicator || tabsView.tabsAnimator != null && tabsView.tabsAnimator.isRunning());
+        if (tabsAnimation == null && manualScrolling == null && !startedTracking && !maybeStartTracking && viewPages[1] == null && !tabsAnimating) {
+            return;
+        }
+        final boolean wasRebuilding = rebuilding;
+        cancelActiveTabTransition();
+        rebuilding = false;
+        resetActiveTransition(!wasRebuilding);
+        if (tabsView != null) {
+            tabsView.cancelScrollAnimator();
+            tabsView.selectTab(currentPosition, currentPosition, 1f);
+        }
+        onTabAnimationUpdateInternal(false);
     }
 
     public void resetTouch() {
@@ -1074,6 +1171,7 @@ public class ViewPagerFixed extends FrameLayout {
                 @Override
                 public void onAnimationEnd(Animator animator) {
                     tabsAnimation = null;
+                    rebuilding = false;
                     if (viewPages[1] != null) {
                         removeView(viewPages[1]);
                         viewPages[1] = null;
@@ -1090,6 +1188,7 @@ public class ViewPagerFixed extends FrameLayout {
             });
             tabsView.setEnabled(false);
             tabsAnimationInProgress = true;
+            rebuilding = true;
             tabsAnimation.start();
 
         } else {
@@ -1811,6 +1910,16 @@ public class ViewPagerFixed extends FrameLayout {
 
         public float getAnimatingIndicatorProgress() {
             return animatingIndicatorProgress;
+        }
+
+        private void cancelScrollAnimator() {
+            if (tabsAnimator != null) {
+                tabsAnimator.removeAllListeners();
+                tabsAnimator.cancel();
+                tabsAnimator = null;
+            }
+            animatingIndicator = false;
+            setEnabled(true);
         }
 
         public void scrollToTab(int id, int position) {
