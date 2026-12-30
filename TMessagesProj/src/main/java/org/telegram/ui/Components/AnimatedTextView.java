@@ -111,8 +111,11 @@ public class AnimatedTextView extends View {
                 if (drawAlpha == 0) {
                     return;
                 }
+                final int oldAlpha = textPaint.getAlpha();
                 // Composite opacity after spans draw: their colors can override paint alpha.
-                textPaint.setAlpha(255);
+                if (oldAlpha != 255) {
+                    textPaint.setAlpha(255);
+                }
                 if (shadowed) {
                     textPaint.setShadowLayer(shadowRadius, shadowDx, shadowDy, shadowColor);
                 }
@@ -122,6 +125,9 @@ public class AnimatedTextView extends View {
                 AnimatedEmojiSpan.drawAnimatedEmojis(canvas, layout, emoji, 0, null, 0, 0, 0, 1f, emojiColorFilter);
                 if (saveCount != -1) {
                     canvas.restoreToCount(saveCount);
+                }
+                if (oldAlpha != 255) {
+                    textPaint.setAlpha(oldAlpha);
                 }
             }
         }
@@ -1084,9 +1090,18 @@ public class AnimatedTextView extends View {
             return textPaint.getTextSize();
         }
 
-        public void setTextColor(int color) {
+        private void applyTextColor(int color) {
             textPaint.setColor(color);
             alpha = Color.alpha(color);
+        }
+
+        public void setTextColor(int color) {
+            if (colorAnimator != null) {
+                ValueAnimator prev = colorAnimator;
+                colorAnimator = null;
+                prev.cancel();
+            }
+            applyTextColor(color);
         }
 
         private boolean shadowed = false;
@@ -1102,30 +1117,41 @@ public class AnimatedTextView extends View {
         }
 
         private ValueAnimator colorAnimator;
+        private int colorAnimatorTarget;
         public void setTextColor(int color, boolean animated) {
-            if (colorAnimator != null) {
-                colorAnimator.cancel();
-                colorAnimator = null;
+            if (animated && colorAnimator != null && colorAnimator.isStarted() && colorAnimatorTarget == color) {
+                return;
             }
-            if (!animated) {
-                setTextColor(color);
+            if (colorAnimator != null) {
+                ValueAnimator prev = colorAnimator;
+                colorAnimator = null;
+                prev.cancel();
+            }
+            if (!animated || getTextColor() == color) {
+                applyTextColor(color);
             } else {
                 final int from = getTextColor();
                 final int to = color;
-                colorAnimator = ValueAnimator.ofFloat(0, 1);
-                colorAnimator.addUpdateListener(anm -> {
-                    setTextColor(ColorUtils.blendARGB(from, to, (float) anm.getAnimatedValue()));
+                colorAnimatorTarget = to;
+                final ValueAnimator anim = ValueAnimator.ofFloat(0, 1);
+                colorAnimator = anim;
+                anim.addUpdateListener(anm -> {
+                    applyTextColor(ColorUtils.blendARGB(from, to, (float) anm.getAnimatedValue()));
                     invalidateSelf();
                 });
-                colorAnimator.addListener(new AnimatorListenerAdapter() {
+                anim.addListener(new AnimatorListenerAdapter() {
                     @Override
                     public void onAnimationEnd(Animator animation) {
-                        setTextColor(to);
+                        if (colorAnimator == animation) {
+                            colorAnimator = null;
+                            applyTextColor(to);
+                            invalidateSelf();
+                        }
                     }
                 });
-                colorAnimator.setDuration(240);
-                colorAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-                colorAnimator.start();
+                anim.setDuration(240);
+                anim.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+                anim.start();
             }
         }
 

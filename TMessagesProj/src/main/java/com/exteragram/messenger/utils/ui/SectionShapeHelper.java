@@ -90,7 +90,7 @@ public final class SectionShapeHelper {
             Shape last = group;
             while (i < rows.size()) {
                 Shape next = rows.get(i);
-                if (Math.round(next.bounds.top) > Math.round(group.bounds.bottom) || next.bounds.left != group.bounds.left || next.bounds.right != group.bounds.right) break;
+                if (next.bounds.top > group.bounds.bottom + 1.5f || next.bounds.left != group.bounds.left || next.bounds.right != group.bounds.right) break;
                 next.group = group;
                 if (next.bounds.bottom > group.bounds.bottom) {
                     group.bounds.bottom = next.bounds.bottom;
@@ -114,7 +114,7 @@ public final class SectionShapeHelper {
         return shapes.get(child);
     }
 
-    public Shape update(RecyclerListView list, View child, float radius, boolean above, boolean below, int gap) {
+    public Shape update(RecyclerListView list, View child, float radius, boolean above, boolean below, int gap, Utilities.CallbackReturn<View, Boolean> isSection) {
         Shape shape = shapes.get(child);
         boolean initial = shape == null;
         if (initial) {
@@ -140,10 +140,11 @@ public final class SectionShapeHelper {
                 if (other.getTranslationY() == 0 && !removed) continue;
                 int otherPosition = list.getChildAdapterPosition(other);
                 if (otherPosition == RecyclerView.NO_POSITION) continue;
+                int otherGap = gap != 0 && isSection != null && isSection.run(other) ? gap : 0;
                 if (otherPosition <= position) {
-                    shape.visibleTop = Math.max(shape.visibleTop, RecyclerListView.bottom(other) + gap);
+                    shape.visibleTop = Math.max(shape.visibleTop, RecyclerListView.bottom(other) + otherGap);
                 } else {
-                    shape.visibleBottom = Math.min(shape.visibleBottom, RecyclerListView.top(other) - gap);
+                    shape.visibleBottom = Math.min(shape.visibleBottom, RecyclerListView.top(other) - otherGap);
                 }
             }
         }

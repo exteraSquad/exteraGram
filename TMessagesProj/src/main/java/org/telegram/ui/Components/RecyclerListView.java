@@ -3970,7 +3970,8 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         SectionShapeHelper.Shape shape = update ? null : sectionShapes.get(child);
         if (shape == null) {
             shape = sectionShapes.update(this, child, sectionRadius,
-                    hasSectionNeighbor(child, -1), hasSectionNeighbor(child, 1), useSegmentedSections() ? dp(SEGMENTED_SECTION_GAP_DP) : 0);
+                    hasSectionNeighbor(child, -1), hasSectionNeighbor(child, 1),
+                    useSegmentedSections() ? dp(SEGMENTED_SECTION_GAP_DP) : 0, sectionsItemDecoration.isSectionItem);
         }
         rect.top = Math.max(rect.top, shape.visibleTop);
         rect.bottom = Math.min(rect.bottom, shape.visibleBottom);
