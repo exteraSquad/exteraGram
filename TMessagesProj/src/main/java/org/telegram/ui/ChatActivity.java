@@ -10854,6 +10854,11 @@ public class ChatActivity extends BaseFragment implements
         if (themeDelegate != null) {
             themeDelegate.updateCompactResources();
         }
+        if (chatActivityFadeView != null) {
+            chatActivityFadeView.setOverlayColor(compact ? getThemedColor(Theme.key_chat_compact_backgroundGradient) : 0);
+            checkUi_topFade();
+            chatActivityFadeView.invalidate();
+        }
         if (chatListView != null) {
             for (int i = 0; i < chatListView.getChildCount(); i++) {
                 final View child = chatListView.getChildAt(i);
@@ -19854,6 +19859,7 @@ public class ChatActivity extends BaseFragment implements
             invalidateGlassSources();
             if (chatActivityFadeView != null) {
                 chatActivityFadeView.setOverlayColor(isCompactMode() ? getThemedColor(Theme.key_chat_compact_backgroundGradient) : 0);
+                checkUi_topFade();
                 chatActivityFadeView.invalidate();
             }
             if (chatInputViewsContainer != null) {

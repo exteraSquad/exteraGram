@@ -333,11 +333,11 @@ public class ThemeColors {
         defaultColors[key_chat_compact_inTimeText] = 0x80A1AAB3;
         defaultColors[key_chat_compact_replyText] = 0xFF808384;
         defaultColors[key_chat_compact_sideButtonIcon] = 0xFF1A1D21;
-        defaultColors[key_chat_compact_inAudioDuration] = 0xFF1A1D21;
-        defaultColors[key_chat_compact_inWaveform] = 0xFF1A1D21;
-        defaultColors[key_chat_compact_inWaveformBackground] = 0x4D1A1D21;
-        defaultColors[key_chat_compact_inTranscribeButton] = 0xFF1A1D21;
-        defaultColors[key_chat_compact_outTranscribeButton] = 0xFF1A1D21;
+        defaultColors[key_chat_compact_inAudioDuration] = 0x991A1D21;
+        defaultColors[key_chat_compact_inWaveform] = 0xA61A1D21;
+        defaultColors[key_chat_compact_inWaveformBackground] = 0x401A1D21;
+        defaultColors[key_chat_compact_inTranscribeButton] = 0xB31A1D21;
+        defaultColors[key_chat_compact_outTranscribeButton] = 0xB31A1D21;
         defaultColors[key_chat_compact_spokenWord] = 0xFF1A1D21;
         defaultColors[key_chat_outSpokenWordBackground] = 0xFF46AA36;
         defaultColors[key_chat_compact_outAccent] = 0xFF1A1D21;

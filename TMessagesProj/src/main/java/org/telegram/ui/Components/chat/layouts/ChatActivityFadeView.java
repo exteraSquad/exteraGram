@@ -153,7 +153,8 @@ public class ChatActivityFadeView extends View implements Theme.Colorable {
     }
 
     public void setTopFadeColor(int color) {
-        fadeDrawableTop.setOverrideFadeColor(color);
+        final boolean isDark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
+        fadeDrawableTop.setOverrideFadeColor(color, isDark);
         invalidate();
     }
 
@@ -227,8 +228,14 @@ public class ChatActivityFadeView extends View implements Theme.Colorable {
     }
 
     private void drawFades(Canvas canvas, boolean top, boolean bottom) {
+        final boolean overrideTop = top && fadeDrawableTop.isOverrideFadeEnabled();
         if (Theme.isCompactMode(resourcesProvider)) {
-            drawCompactFades(canvas, top, bottom);
+            if (overrideTop) {
+                fadeDrawableTop.draw(canvas);
+                drawCompactFades(canvas, false, bottom);
+            } else {
+                drawCompactFades(canvas, top, bottom);
+            }
         } else {
             if (top) {
                 fadeDrawableTop.draw(canvas);
@@ -237,7 +244,7 @@ public class ChatActivityFadeView extends View implements Theme.Colorable {
                 fadeDrawableBottom.draw(canvas);
             }
         }
-        drawOverlay(canvas, top, bottom);
+        drawOverlay(canvas, top && !overrideTop, bottom);
     }
 
     // compact mode follows the design: the background fades out from the edges, through the middle color at 56% (theme keys)

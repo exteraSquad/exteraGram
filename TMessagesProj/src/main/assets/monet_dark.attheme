@@ -763,10 +763,10 @@ chat_compact_outReplyText=primary
 chat_compact_inTimeText=onSurfaceVariant
 chat_compact_replyText=onSurfaceVariant
 chat_compact_sideButtonIcon=onSurface
-chat_compact_inAudioDuration=onSurface
-chat_compact_inWaveform=onSurface
-chat_compact_inWaveformBackground=onSurface(a=30)
-chat_compact_inTranscribeButton=onSurface
+chat_compact_inAudioDuration=onSurfaceVariant
+chat_compact_inWaveform=onSurface(a=65)
+chat_compact_inWaveformBackground=onSurface(a=25)
+chat_compact_inTranscribeButton=onSurface(a=70)
 chat_compact_outAccent=primary
 chat_compact_outAccentFill=primary
 chat_compact_outAccentIcon=onPrimary
@@ -778,7 +778,7 @@ chat_compact_reactionText=onSurface
 chat_compact_reactionBackgroundSelected=primary
 chat_compact_reactionTextSelected=onPrimary
 statisticChartLine_cyan=#40d0cah
-chat_compact_outTranscribeButton=onSurface
+chat_compact_outTranscribeButton=primary
 chat_compact_spokenWord=onSurface
 chat_inArticleCodeBackground=surfaceContainer
 chat_inArticleCodeScrollbar=outline

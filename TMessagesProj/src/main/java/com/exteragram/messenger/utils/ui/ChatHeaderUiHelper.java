@@ -94,6 +94,9 @@ public final class ChatHeaderUiHelper {
     }
 
     public static int getChatTopFadeColor(Drawable wallpaper, Theme.ResourcesProvider resourcesProvider) {
+        if (Theme.isCompactMode(resourcesProvider)) {
+            return Theme.getColor(Theme.key_chat_compact_background, resourcesProvider) | 0xFF000000;
+        }
         if (wallpaper instanceof ColorDrawable) {
             return ((ColorDrawable) wallpaper).getColor() | 0xFF000000;
         }

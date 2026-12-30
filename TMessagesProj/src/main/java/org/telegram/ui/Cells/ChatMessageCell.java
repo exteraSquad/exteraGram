@@ -18985,7 +18985,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                             MessageObject.addEntitiesToText(stringFinalText, quoteEntities, currentMessageObject.isOutOwner(), false, false, false);
                         }
                     } else if (replyAttachType != BlendedReplyFileText.AttachType.UNKNOWN) {
-                        stringFinalText = replyFileText.build(getContext(), messageObject.replyMessageObject, replyAttachType, textPaint.getFontMetricsInt());
+                        stringFinalText = replyFileText.build(getContext(), messageObject.replyMessageObject, replyAttachType, textPaint.getFontMetricsInt(), !isCompactIn());
+                        compactReplyFullText = stringFinalText;
                         stringFinalText = TextUtils.ellipsize(stringFinalText, textPaint, maxWidth, TextUtils.TruncateAt.END);
                     } else if (messageObject.messageOwner.reply_to != null && messageObject.replyMessageObject != null && MessageObject.getMedia(messageObject.replyMessageObject) instanceof TLRPC.TL_messageMediaPoll) {
                         TLRPC.TL_messageMediaPoll poll = (TLRPC.TL_messageMediaPoll) MessageObject.getMedia(messageObject.replyMessageObject);
