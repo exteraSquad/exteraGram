@@ -1269,10 +1269,22 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             clipPath.addRoundRect(AndroidUtilities.rectTmp, r, r, Path.Direction.CW);
             canvas.clipPath(clipPath);
         }
+        final Drawable transitionBackground;
         if (newBackTransitions() || springRouteBackgroundDrawable != null) {
-            PredictiveBackAnimationHelper.drawTransitionBackground(canvas, springRouteBackgroundDrawable != null ? springRouteBackgroundDrawable : predictiveBackBackgroundDrawable, getWidth(), getHeight(), rect);
-        } else if (aospTransitionBackgroundDrawable != null) {
-            PredictiveBackAnimationHelper.drawTransitionBackground(canvas, aospTransitionBackgroundDrawable, getWidth(), getHeight(), rect);
+            transitionBackground = springRouteBackgroundDrawable != null ? springRouteBackgroundDrawable : predictiveBackBackgroundDrawable;
+        } else {
+            transitionBackground = aospTransitionBackgroundDrawable;
+        }
+        if (transitionBackground != null) {
+            final boolean clipToBottomTabs = bottomSheetTabsClip != null && !isKeyboardVisible && getBottomTabsHeight(true) > 0;
+            final int restoreCount = clipToBottomTabs ? canvas.save() : -1;
+            if (clipToBottomTabs) {
+                bottomSheetTabsClip.clip(canvas, false, isKeyboardVisible, getWidth(), (int) getY() + getHeight(), 1.0f);
+            }
+            PredictiveBackAnimationHelper.drawTransitionBackground(canvas, transitionBackground, getWidth(), getHeight(), rect);
+            if (restoreCount != -1) {
+                canvas.restoreToCount(restoreCount);
+            }
         }
         super.dispatchDraw(canvas);
         if (isLayersLayout) {
