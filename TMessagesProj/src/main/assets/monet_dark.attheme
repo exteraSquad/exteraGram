@@ -21,7 +21,7 @@ actionBarDefaultSelector=onSurface(a=10)
 actionBarDefaultSubmenuBackground=surfaceBright
 actionBarDefaultSubmenuItem=onSurface
 actionBarDefaultSubmenuItemIcon=onSurfaceVariant
-actionBarDefaultSubmenuSeparator=surfaceContainerHigh
+actionBarDefaultSubmenuSeparator=@actionBarDefaultSubmenuItem(a=6)
 actionBarDefaultSubtitle=onSurfaceVariant
 actionBarDefaultTitle=onSurface
 actionBarTabActiveText=primary

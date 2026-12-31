@@ -101,7 +101,7 @@ How the themes use the roles:
 | Incoming bubble | `surfaceBright` | `surfaceContainerHighest` | `surfaceContainer` |
 | Fields inset into a surface | `surfaceContainerHigh` | `surfaceContainer` | `surfaceContainer` |
 | Outgoing bubble | `primaryContainer(t=88)` with `onPrimaryFixed` text, `onPrimaryFixedVariant` accents and `a3_700` links | `primaryContainer` with `onPrimaryContainer` text, `primary` accents and `a3_200` links | same |
-| Menus | `surfaceContainerLowest` | `surfaceBright` | `surfaceContainerHighest` |
+| Menus | `surfaceBright` | `surfaceBright` | `surfaceContainerHighest` |
 | Chat list | `surfaceContainer` | `surfaceContainer` | `mBlack` |
 
 The chat list takes `windowBackgroundGray` on Monet themes through `MonetUtils.dialogsBackgroundKey()` (`DialogsActivity`, `DialogCell`, `MainTabsActivity`).
