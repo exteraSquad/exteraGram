@@ -285,15 +285,23 @@ public class LocaleUtils {
         if (message == null || message.length == 0 || message[0] == null) {
             return;
         }
-        Spannable spannable = message[0] instanceof Spannable ? (Spannable) message[0] : Spannable.Factory.getInstance().newSpannable(message[0].toString());
-        Matcher matcher = MARKDOWN_LINK_PATTERN.matcher(spannable);
-        ArrayList<String> sources = new ArrayList<>();
-        ArrayList<CharSequence> destinations = new ArrayList<>();
+        CharSequence source = message[0];
+        Matcher matcher = MARKDOWN_LINK_PATTERN.matcher(source);
+        SpannableStringBuilder builder = null;
+        int offset = 0;
         while (matcher.find()) {
+            int matchStart = matcher.start();
+            int matchEnd = matcher.end();
             int textStart = matcher.start(1);
             int textEnd = matcher.end(1);
-            if (textStart >= 0 && textEnd >= 0 && textStart <= textEnd && textEnd <= spannable.length()) {
-                SpannableStringBuilder destination = new SpannableStringBuilder(spannable.subSequence(textStart, textEnd));
+            if (textStart >= matchStart && textEnd >= textStart && textEnd <= matchEnd) {
+                if (builder == null) {
+                    builder = new SpannableStringBuilder(source);
+                }
+                int start = matchStart + offset;
+                int textLen = textEnd - textStart;
+                builder.delete(textEnd + offset, matchEnd + offset);
+                builder.delete(start, textStart + offset);
                 var urlSpan = new URLSpanReplacement(ensureUrlHasHttps(matcher.group(2))) {
                     @Override
                     public void onClick(View widget) {
@@ -303,16 +311,12 @@ public class LocaleUtils {
                         AlertsCreator.showOpenUrlAlert(widget.getContext(), getURL(), true, true, true, false, 0, null, null);
                     }
                 };
-                destination.setSpan(urlSpan, 0, destination.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                sources.add(matcher.group(0));
-                destinations.add(destination);
+                builder.setSpan(urlSpan, start, start + textLen, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                offset += textLen - (matchEnd - matchStart);
             }
         }
-        if (!sources.isEmpty()) {
-            message[0] = TextUtils.replace(message[0],
-                    sources.toArray(new String[0]),
-                    destinations.toArray(new CharSequence[0])
-            );
+        if (builder != null) {
+            message[0] = builder;
         }
     }
 
