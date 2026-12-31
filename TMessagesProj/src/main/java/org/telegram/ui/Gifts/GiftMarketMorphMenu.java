@@ -19,16 +19,23 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 
 import androidx.annotation.NonNull;
+import androidx.core.graphics.ColorUtils;
 
+import com.exteragram.messenger.utils.ui.GlassUiHelper;
 import com.exteragram.messenger.utils.ui.UIUtil;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.LiteMode;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.blur3.drawable.GlassRim;
+import org.telegram.ui.Components.blur3.drawable.GlassRimRenderer;
+
+import java.util.Arrays;
 
 public class GiftMarketMorphMenu extends FrameLayout {
 
@@ -46,13 +53,16 @@ public class GiftMarketMorphMenu extends FrameLayout {
     private final android.widget.ScrollView scroll; // holds the column: scrolls past maxHeight
     private int maxHeight = Integer.MAX_VALUE;
     private final Paint tint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final GlassRimRenderer rimRenderer = new GlassRimRenderer();
+    private final float[] rimRadii = new float[8];
+    private GlassRim glassRim;
     private final Paint shadow = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint anchorFill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF from = new RectF(), to = new RectF(), cur = new RectF();
     private final Path path = new Path();
     private final boolean dark;
-    private int tintAlpha, rimColor;
+    private final boolean blur;
+    private int tintAlpha;
     private final int textColor;
     private boolean lightContent; // [GIFT-MARKET-NEW] tinted glass with white rows (gift sheet ⋮)
     private int anchorFillColor;
@@ -78,12 +88,13 @@ public class GiftMarketMorphMenu extends FrameLayout {
         final int white = Theme.getColor(Theme.key_windowBackgroundWhite, rp);
         textColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, rp);
         dark = AndroidUtilities.computePerceivedBrightness(white) < .5f;
-        tint.setColor(Theme.multAlpha(white, android.os.Build.VERSION.SDK_INT >= 31 ? (dark ? .78f : .74f) : .97f));
+        blur = android.os.Build.VERSION.SDK_INT >= 31 && LiteMode.isEnabled(LiteMode.FLAG_CHAT_BLUR);
+        tint.setColor(blur
+            ? Theme.multAlpha(white, dark ? .78f : .74f)
+            : ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, rp), 255));
         tintAlpha = tint.getAlpha();
         anchorFillColor = Theme.multAlpha(textColor, .06f); // = the chip's own fill (chipBackground)
-        rim.setStyle(Paint.Style.STROKE);
-        rim.setStrokeWidth(dp(.66f));
-        rim.setColor(rimColor = dark ? 0x24FFFFFF : 0x17000000);
+        glassRim = GlassUiHelper.createMenuRim(dark);
         column = new LinearLayout(context);
         column.setOrientation(LinearLayout.VERTICAL);
         column.setPadding(0, dp(6), 0, dp(6));
@@ -108,8 +119,7 @@ public class GiftMarketMorphMenu extends FrameLayout {
     public GiftMarketMorphMenu setTintedGlass(int fill) {
         tint.setColor(fill);
         tintAlpha = Color.alpha(fill);
-        rimColor = 0; // [GIFT-MARKET-NEW] no glass rim: just the blurred, tinted plate (as the gift sheet's buttons)
-        rim.setColor(rimColor);
+        glassRim = null; // [GIFT-MARKET-NEW] no glass rim: just the blurred, tinted plate (as the gift sheet's buttons)
         lightContent = true;
         return this;
     }
@@ -547,7 +557,7 @@ public class GiftMarketMorphMenu extends FrameLayout {
     }
 
     private void drawBackdrop(Canvas canvas, int w, int h) {
-        if (android.os.Build.VERSION.SDK_INT < 31 || !canvas.isHardwareAccelerated() || backdrop == null || w <= 0 || h <= 0) return;
+        if (!blur || android.os.Build.VERSION.SDK_INT < 31 || !canvas.isHardwareAccelerated() || backdrop == null || w <= 0 || h <= 0) return;
         android.graphics.RenderNode n = (android.graphics.RenderNode) node;
         if (n == null) {
             n = new android.graphics.RenderNode("marketMorphBlur");
@@ -619,7 +629,7 @@ public class GiftMarketMorphMenu extends FrameLayout {
         canvas.save();
         canvas.clipPath(path);
         // blur + glass tint grow in with the size; the anchor's fill fades out → identical to the anchor at t = 0
-        if (pc > 0f) {
+        if (blur && backdrop != null && pc > 0f) {
             final int save = canvas.saveLayerAlpha(cur.left, cur.top, cur.right, cur.bottom, (int) (255 * pc));
             drawBackdrop(canvas, (int) Math.ceil(cur.width()), (int) Math.ceil(cur.height()));
             canvas.restoreToCount(save);
@@ -635,9 +645,10 @@ public class GiftMarketMorphMenu extends FrameLayout {
         canvas.save();
         canvas.clipPath(path);
         super.dispatchDraw(canvas); // rows, clipped by the growing shape
+        if (glassRim != null && pc > 0f) {
+            Arrays.fill(rimRadii, r);
+            rimRenderer.draw(canvas, cur.left, cur.top, cur.right, cur.bottom, rimRadii, glassRim, pc);
+        }
         canvas.restore();
-        rim.setAlpha((int) (android.graphics.Color.alpha(rimColor) * pc));
-        AndroidUtilities.rectTmp.set(cur.left + dp(.33f), cur.top + dp(.33f), cur.right - dp(.33f), cur.bottom - dp(.33f));
-        canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, rim);
     }
 }
