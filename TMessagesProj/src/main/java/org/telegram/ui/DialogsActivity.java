@@ -8289,16 +8289,30 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             return;
         }
         int visibleItemCount = Math.abs(lastVisibleItem - firstVisibleItem) + 1;
-        int lastMeaningfulItem = viewPage.dialogsAdapter.getItemCount() - 1;
-        while (lastMeaningfulItem >= 0 && viewPage.dialogsAdapter.getItemViewType(lastMeaningfulItem) == DialogsAdapter.VIEW_TYPE_LAST_EMPTY) {
-            lastMeaningfulItem--;
-        }
-        boolean reachedLastMeaningfulItem = lastMeaningfulItem >= 0 && lastVisibleItem >= lastMeaningfulItem;
-        boolean atBottom = !viewPage.listView.canScrollVertically(1) || reachedLastMeaningfulItem;
-        if (floatingForceVisible = atBottom) {
-            hideFloatingButton(false, updateMainTabsHiddenByScroll);
-        } else {
-            floatingForceVisible = false;
+        if (viewPages != null && viewPage == viewPages[0]) {
+            int itemCount = viewPage.dialogsAdapter.getItemCount();
+            int lastMeaningfulItem = itemCount - 1;
+            while (lastMeaningfulItem >= 0 && viewPage.dialogsAdapter.getItemViewType(lastMeaningfulItem) == DialogsAdapter.VIEW_TYPE_LAST_EMPTY) {
+                lastMeaningfulItem--;
+            }
+            boolean reachedLastMeaningfulItem = false;
+            if (lastMeaningfulItem >= 0 && viewPage.listView.getChildCount() > 0 && viewPage.listView.getHeight() > 0) {
+                View lastMeaningfulView = viewPage.layoutManager.findViewByPosition(lastMeaningfulItem);
+                if (lastMeaningfulView != null) {
+                    reachedLastMeaningfulItem = viewPage.layoutManager.getDecoratedBottom(lastMeaningfulView) <= viewPage.listView.getHeight() - viewPage.listView.getPaddingBottom();
+                } else {
+                    int lastVisibleLayoutItem = viewPage.layoutManager.findLastVisibleItemPosition();
+                    reachedLastMeaningfulItem = lastVisibleLayoutItem > lastMeaningfulItem;
+                }
+            }
+            boolean atBottom = itemCount == 0 || (viewPage.listView.getChildCount() > 0 && (!viewPage.listView.canScrollVertically(1) || reachedLastMeaningfulItem));
+            if (floatingForceVisible = atBottom) {
+                if (!hasRightFragment() && (floatingButtonHidden || (updateMainTabsHiddenByScroll && hideOnScrollTracker.isTabsHidden()))) {
+                    hideFloatingButton(false, updateMainTabsHiddenByScroll);
+                }
+            } else {
+                floatingForceVisible = false;
+            }
         }
         boolean loadArchived = false;
         boolean loadArchivedFromCache = false;
