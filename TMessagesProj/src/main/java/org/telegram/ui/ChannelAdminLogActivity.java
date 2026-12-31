@@ -30,6 +30,7 @@ import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Build;
@@ -928,7 +929,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
             }
         } else if (id == NotificationCenter.didSetNewWallpapper) {
             if (fragmentView != null) {
-                contentView.setBackgroundImage(Theme.getCachedWallpaper(), Theme.isWallpaperMotion());
+                updateBackground();
                 progressView2.invalidate();
                 if (emptyView != null) {
                     emptyView.invalidate();
@@ -1099,9 +1100,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                     ((GlassSourceBitmap) source).setParentSize(getMeasuredWidth(), getMeasuredHeight());
                 }
                 navbarContentSourceWallpaper.setSource(source);
-                if (chatActivityFadeView != null) {
-                    chatActivityFadeView.invalidate();
-                }
+                updateFadeView(drawable);
             }
 
             @Override
@@ -1187,7 +1186,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         contentView = (ChatActivityFragmentView) fragmentView;
 
         contentView.setOccupyStatusBar(!AndroidUtilities.isTablet());
-        contentView.setBackgroundImage(Theme.getCachedWallpaper(), Theme.isWallpaperMotion());
+        updateBackground();
         actionBar.setupGlass(
             glassBackgroundDrawableFactory,
             BlurredBackgroundProviderImpl.topPanelChatActivity(resourceProvider),
@@ -1504,8 +1503,9 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         }
 
         chatActivityFadeView = new ChatActivityFadeView(context);
+        chatActivityFadeView.setResourcesProvider(resourceProvider);
         chatActivityFadeView.setup(navbarContentDrawableFactory);
-        ChatHeaderUiHelper.setupChatTopFade(chatActivityFadeView, actionBar, getThemedColor(Theme.key_windowBackgroundGray), AndroidUtilities.statusBarHeight + ActionBar.getCurrentActionBarHeight() + dp(2));
+        updateFadeView(contentView.getBackgroundImage());
         chatActivityFadeView.setFadeZoneBottom(AndroidUtilities.navigationBarHeight + dp(9) + dp(44) + dp(7));
         chatActivityFadeView.setFadeHeightBottom(dp(60));
         contentView.addView(chatActivityFadeView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
@@ -1521,7 +1521,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         progressBar = new RadialProgressView(context);
         progressBar.setStyle(RadialProgressView.STYLE_MATERIAL3_PROGRESS_INDETERMINATE_FLAT);
         progressBar.setSize(dp(28));
-        progressBar.setProgressColor(Theme.getColor(Theme.key_chat_serviceText));
+        progressBar.setProgressColor(getThemedColor(SharedConfig.compactMode ? Theme.key_chat_compact_progress : Theme.key_chat_serviceText));
         progressBar.setTrackColor(Theme.blendOver(Theme.getColor(Theme.key_chat_serviceBackground), Theme.multAlpha(Theme.getColor(Theme.key_chat_serviceText), Theme.isCurrentThemeDark() ? .65f : .8f)));
         progressView.addView(progressBar, LayoutHelper.createFrame(32, 32, Gravity.CENTER));
 
@@ -2763,6 +2763,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
 
         activityResumeTime = System.currentTimeMillis();
         if (contentView != null) {
+            updateBackground();
             contentView.onResume();
         }
         paused = false;
@@ -4308,9 +4309,51 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         return !tmpViewRectF.intersect(position);
     }
 
+    private void updateBackground() {
+        if (contentView == null) {
+            return;
+        }
+        final boolean compact = SharedConfig.compactMode;
+        contentView.setBackgroundImage(compact ? contentView.getCompactBackground() : Theme.getCachedWallpaper(), !compact && Theme.isWallpaperMotion());
+    }
+
+    private void updateFadeView(Drawable drawable) {
+        if (chatActivityFadeView == null || actionBar == null) {
+            return;
+        }
+        chatActivityFadeView.setOverlayColor(SharedConfig.compactMode ? getThemedColor(Theme.key_chat_compact_backgroundGradient) : 0);
+        ChatHeaderUiHelper.setupChatTopFade(chatActivityFadeView, actionBar, ChatHeaderUiHelper.getChatTopFadeColor(drawable, resourceProvider), AndroidUtilities.statusBarHeight + ActionBar.getCurrentActionBarHeight() + dp(2));
+        chatActivityFadeView.invalidate();
+    }
+
     public class ChatActivityFragmentView extends SizeNotifierFrameLayout {
+        private ColorDrawable compactBackground;
+        private int compactBackgroundColor;
+
         public ChatActivityFragmentView(Context context) {
             super(context);
+        }
+
+        Drawable getCompactBackground() {
+            final int color = getThemedColor(Theme.key_chat_compact_background);
+            if (compactBackground == null || compactBackgroundColor != color) {
+                compactBackground = new ColorDrawable(color);
+                compactBackgroundColor = color;
+            }
+            return compactBackground;
+        }
+
+        @Override
+        protected Drawable getNewDrawable() {
+            if (SharedConfig.compactMode) {
+                return getCompactBackground();
+            }
+            return super.getNewDrawable();
+        }
+
+        @Override
+        protected boolean getNewDrawableMotion() {
+            return !SharedConfig.compactMode && super.getNewDrawableMotion();
         }
 
         public void drawList(Canvas blurCanvas, RectF position) {
@@ -4404,8 +4447,12 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
     public void onThemeColorsChanged() {
         try {
             super.onThemeColorsChanged();
+            updateBackground();
+            if (contentView != null) {
+                updateFadeView(contentView.getBackgroundImage());
+            }
             if (progressBar != null) {
-                progressBar.setProgressColor(Theme.getColor(Theme.key_chat_serviceText));
+                progressBar.setProgressColor(getThemedColor(SharedConfig.compactMode ? Theme.key_chat_compact_progress : Theme.key_chat_serviceText));
             }
         } catch (Exception e) {
             FileLog.e(e);
