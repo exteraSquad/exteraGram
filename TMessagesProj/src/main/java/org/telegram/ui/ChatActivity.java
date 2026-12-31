@@ -36829,7 +36829,8 @@ public class ChatActivity extends BaseFragment implements
             emptyViewContainer = new FrameLayout(getContext());
 //            emptyViewContainer.setOnTouchListener((v, event) -> true);
             emptyViewContainer.setVisibility(View.INVISIBLE);
-            contentView.addView(emptyViewContainer, 3, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER));
+            int chatListIndex = chatListView != null ? contentView.indexOfChild(chatListView) : -1;
+            contentView.addView(emptyViewContainer, chatListIndex >= 0 ? chatListIndex + 1 : 3, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER));
         } else {
             emptyViewContainer.removeAllViews();
         }
