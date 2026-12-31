@@ -36,10 +36,14 @@ import org.telegram.messenger.FileLog;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MessageObject;
+import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.AspectRatioFrameLayout;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.utils.roundvideo.RoundVideoRenderer;
+import org.telegram.utils.roundvideo.RoundVideoTimebase;
+import org.telegram.utils.roundvideo.RoundVideoTimeline;
 
 public final class MenuVideoOverlay {
 
@@ -57,6 +61,8 @@ public final class MenuVideoOverlay {
 
     @Nullable
     private Bitmap frozenFrame;
+    @Nullable
+    private RoundVideoRenderer roundShadowRenderer;
     private boolean ownsFrozenBitmap;
     private boolean isRoundVideo;
     private int roundFullSize;
@@ -218,7 +224,8 @@ public final class MenuVideoOverlay {
         }
         if (cell == null || !canAttach()) {
             if (ownsTextureView || videoContainer.getVisibility() == View.VISIBLE) {
-                detach(false);
+                final MediaController mediaController = MediaController.getInstance();
+                detach(mediaController.isPlayingMessage(message) && !mediaController.isPiPShown());
             }
             return;
         }
@@ -272,13 +279,16 @@ public final class MenuVideoOverlay {
             }
             final float insetScale = (fullSize + AndroidUtilities.roundMessageInset * 2) / (float) fullSize;
             final float transitionScale = imgW / (float) fullSize;
+            final boolean shaped = message.hasRoundVideoDisplay();
             videoContainer.setPivotX(0f);
             videoContainer.setPivotY(0f);
             videoContainer.setScaleX(transitionScale);
             videoContainer.setScaleY(transitionScale);
-            textureView.setScaleX(insetScale);
-            textureView.setScaleY(insetScale);
+            videoContainer.setClipToOutline(!shaped);
+            textureView.setScaleX(shaped ? 1f : insetScale);
+            textureView.setScaleY(shaped ? 1f : insetScale);
         } else {
+            videoContainer.setClipToOutline(true);
             final int targetW = Math.round(imgW);
             final int targetH = Math.round(imgH);
             boolean outlineChanged = false;
@@ -402,13 +412,25 @@ public final class MenuVideoOverlay {
         final int size = roundFullSize > 0
                 ? roundFullSize
                 : AndroidUtilities.roundPlayingMessageSize(cell.isSideMenued, cell.isCompactMode());
-        final int x = (int) videoContainer.getX() - AndroidUtilities.dp(3);
-        final int y = (int) videoContainer.getY() - AndroidUtilities.dp(2);
         canvas.save();
         canvas.scale(videoContainer.getScaleX(), videoContainer.getScaleY(), videoContainer.getX(), videoContainer.getY());
         Theme.chat_roundVideoShadow.setAlpha(255);
-        Theme.chat_roundVideoShadow.setBounds(x, y, x + size + AndroidUtilities.dp(6), y + size + AndroidUtilities.dp(6));
-        Theme.chat_roundVideoShadow.draw(canvas);
+        final TLRPC.Document document = message.getDocument();
+        final RoundVideoTimeline timeline = document != null
+                ? message.getRoundVideoTimeline(RoundVideoTimebase.get(document.id))
+                : null;
+        if (timeline != null) {
+            if (roundShadowRenderer == null) {
+                roundShadowRenderer = new RoundVideoRenderer();
+            }
+            roundShadowRenderer.setTime(timeline, Math.max(0, MediaController.getInstance().getShownFrameMs(message)));
+            Theme.chat_roundVideoShadow.draw(canvas, roundShadowRenderer.getInsetOutline(videoContainer.getX(), videoContainer.getY(), size, AndroidUtilities.dp(1)));
+        } else {
+            final int x = (int) videoContainer.getX() - AndroidUtilities.dp(3);
+            final int y = (int) videoContainer.getY() - AndroidUtilities.dp(2);
+            Theme.chat_roundVideoShadow.setBounds(x, y, x + size + AndroidUtilities.dp(6), y + size + AndroidUtilities.dp(6));
+            Theme.chat_roundVideoShadow.draw(canvas);
+        }
         canvas.restore();
     }
 

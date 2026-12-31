@@ -27700,6 +27700,108 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             out.commentBounds.set(cx, cy, Math.min(compactRight, cx + width), cy + size);
         }
 
+        final float playingRoundAlpha;
+        if (transitionParams.animatePlayingRound) {
+            playingRoundAlpha = isPlayingRound ? transitionParams.animateChangeProgress : 1f - transitionParams.animateChangeProgress;
+        } else {
+            playingRoundAlpha = isPlayingRound ? 1f : 0f;
+        }
+        final float maxSideX = getCompactRight() - dp(32);
+        boolean hasCompactSideButton = false;
+        float compactSideX = 0f;
+        float compactSideY = 0f;
+        if (!hideSideButtonByQuickShare
+                && drawSideButton != 0
+                && drawSideButton != SIDE_BUTTON_COMMENT
+                && !widePostsHideAuxiliaryActions
+                && !(currentPosition != null && currentMessagesGroup != null && currentMessagesGroup.isDocuments && !currentPosition.last)) {
+            compactSideX = Math.min(getBackgroundDrawableRight() + transitionParams.deltaRight + dp(8), maxSideX);
+            if (currentMessagesGroup != null) {
+                compactSideX = Math.min(compactSideX + currentMessagesGroup.transitionParams.offsetRight - animationOffsetX, maxSideX);
+            }
+            compactSideX = StickerTime.getSideButtonX(stickerTimeRow(), compactSideX);
+            if (drawSideButton == SIDE_BUTTON_SPONSORED_CLOSE) {
+                compactSideY = dp(6);
+            } else {
+                compactSideY = layoutHeight + transitionParams.deltaBottom - dp(41);
+                if (currentMessageObject.type == MessageObject.TYPE_EMOJIS && currentMessageObject.textWidth < timeTextWidth) {
+                    compactSideY -= dp(22);
+                }
+                if (currentMessagesGroup != null) {
+                    compactSideY += currentMessagesGroup.transitionParams.offsetBottom;
+                    if (currentMessagesGroup.transitionParams.backgroundChangeBounds) {
+                        compactSideY -= getTranslationY();
+                    }
+                }
+                if (currentMessageObject.shouldDrawReactions() && !reactionsLayoutInBubble.isSmall) {
+                    if (isRoundVideo) {
+                        compactSideY -= reactionsLayoutInBubble.getCurrentTotalHeight(transitionParams.animateChangeProgress) * (1f - getVideoTranscriptionProgress());
+                    } else if (reactionsLayoutInBubble.drawServiceShaderBackground > 0) {
+                        compactSideY -= reactionsLayoutInBubble.getCurrentTotalHeight(transitionParams.animateChangeProgress);
+                    }
+                }
+                final float sideMin = (layoutHeight + transitionParams.deltaBottom - dp(32)) / 2f;
+                if (compactSideY < sideMin) {
+                    compactSideY = sideMin;
+                }
+                if (currentMessageObject.type == MessageObject.TYPE_EMOJIS) {
+                    compactSideY = namesOffset;
+                }
+            }
+            if (isRoundVideo && !hasLinkPreview) {
+                final float transProgress = getVideoTranscriptionProgress();
+                final float besideCircle = Math.min(photoImage.getImageX2() + dp(8), maxSideX);
+                compactSideX = AndroidUtilities.lerp(besideCircle, Math.min(compactSideX, maxSideX), transProgress);
+                compactSideY -= dp(28) * playingRoundAlpha * (1f - transProgress);
+            }
+            if (compactSideX + dp(32) < getMeasuredWidth()) {
+                hasCompactSideButton = true;
+                final float sideH = dp(drawSideButton2 == SIDE_BUTTON_SPONSORED_MORE ? 64 : 32);
+                out.sideButtonBounds.union(compactSideX, compactSideY, compactSideX + dp(32), compactSideY + sideH);
+            }
+        }
+
+        if (documentAttachType == DOCUMENT_ATTACH_TYPE_ROUND
+                && currentMessageObject.type == MessageObject.TYPE_ROUND_VIDEO
+                && !hasLinkPreview
+                && !currentMessageObject.isVoiceTranscriptionOpen()) {
+            if (timeWidthAudio > 0) {
+                final float dx = currentMessageObject.isRoundOnce() ? photoImage.getImageX() : compactLeft;
+                float dy;
+                if (currentMessageObject.isRoundOnce()) {
+                    dy = photoImage.getImageY2() - dp(drawPinnedBottom ? 4 : 5) - dp(17);
+                } else {
+                    dy = layoutHeight - dp(28 - (drawPinnedBottom ? 2 : 0));
+                    if (!reactionsLayoutInBubble.isEmpty) {
+                        dy -= reactionsLayoutInBubble.totalHeight;
+                    }
+                }
+                out.roundExtrasBounds.union(dx, dy, Math.min(compactRight, dx + timeWidthAudio + dp(8 + 12 + 2)), dy + dp(17));
+            }
+            if (useTranscribeButton) {
+                float transcribeAlpha = getUseTranscribeButtonProgress();
+                if (!wasTranscriptionOpen) {
+                    transcribeAlpha = AndroidUtilities.lerp(transcribeAlpha * (1f - playingRoundAlpha), transcribeAlpha, getVideoTranscriptionProgress());
+                }
+                if (transcribeAlpha > 0f) {
+                    final float tx;
+                    final float ty;
+                    if (hasCompactSideButton) {
+                        tx = compactSideX;
+                        ty = compactSideY - dp(40);
+                    } else {
+                        tx = Math.min(photoImage.getImageX2() + dp(8), maxSideX);
+                        float y = layoutHeight + transitionParams.deltaBottom - dp(28 - (drawPinnedBottom ? 2 : 0));
+                        if (!reactionsLayoutInBubble.isEmpty) {
+                            y -= reactionsLayoutInBubble.getCurrentTotalHeight(transitionParams.animateChangeProgress);
+                        }
+                        ty = y + dp(1.7f) - dp(12) - dp(28) * playingRoundAlpha;
+                    }
+                    out.roundExtrasBounds.union(tx, ty, tx + dp(32), ty + dp(32));
+                }
+            }
+        }
+
         out.isRunFollowUp = isCompactRunFollowUp();
         if (timeLayout != null && timeWidth > 0 && !out.isRunFollowUp) {
             final boolean timeInName = isCompactTimeInName();

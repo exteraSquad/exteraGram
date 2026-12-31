@@ -48,6 +48,8 @@ public final class CompactMessageCardHelper {
         public float nonPureRight;
         public final RectF reactionsBounds = new RectF();
         public final RectF commentBounds = new RectF();
+        public final RectF roundExtrasBounds = new RectF();
+        public final RectF sideButtonBounds = new RectF();
         public boolean isRunFollowUp;
         public boolean timeAfterText;
         public boolean hasNewLineForTime;
@@ -66,6 +68,8 @@ public final class CompactMessageCardHelper {
             nonPureRight = 0f;
             reactionsBounds.setEmpty();
             commentBounds.setEmpty();
+            roundExtrasBounds.setEmpty();
+            sideButtonBounds.setEmpty();
             isRunFollowUp = false;
             timeAfterText = false;
             hasNewLineForTime = false;
@@ -185,6 +189,11 @@ public final class CompactMessageCardHelper {
             needsCard = true;
         }
 
+        if (!m.roundExtrasBounds.isEmpty()) {
+            out.union(m.roundExtrasBounds);
+            needsCard = true;
+        }
+
         if (cell.timeLayout != null && cell.timeWidth > 0 && !m.isRunFollowUp
                 && !(StickerTime.isHidden(messageObject) && !cell.isBackgroundSelectionVisible())
                 && type != MessageObject.TYPE_JOINED_CHANNEL && type != MessageObject.TYPE_PHONE_CALL
@@ -196,6 +205,10 @@ public final class CompactMessageCardHelper {
                     : m.timeY;
             out.union(m.hasEffect ? tx - dp(18) : tx, ty, Math.min(m.compactRight, tx + cell.timeWidth), ty + cell.timeLayout.getHeight());
             needsCard = true;
+        }
+
+        if (needsCard && !m.sideButtonBounds.isEmpty()) {
+            out.union(m.sideButtonBounds);
         }
 
         if (out.isEmpty()) {

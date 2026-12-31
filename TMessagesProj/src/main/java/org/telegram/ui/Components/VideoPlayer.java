@@ -1725,9 +1725,13 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
         if (textureView == texture) {
             return;
         }
+        final TextureView previous = textureView;
         textureView = texture;
         if (player == null) {
             return;
+        }
+        if (previous != null && textureView != null && videoEffects != null && !videoEffects.isEmpty()) {
+            player.setVideoTextureView(null);
         }
         player.setVideoTextureView(textureView);
     }

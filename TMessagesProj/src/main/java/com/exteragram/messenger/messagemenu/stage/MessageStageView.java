@@ -155,6 +155,7 @@ public final class MessageStageView extends RecyclerListView {
     private boolean liveMode;
     private boolean fallbackAdapterAttached;
     private boolean isDrawingLiveCell;
+    private boolean skipNextLiveCompactCard;
     private boolean visiblePartModified;
     private boolean sourcePinnedBottom;
     private boolean sourcePinnedTop;
@@ -533,6 +534,23 @@ public final class MessageStageView extends RecyclerListView {
             return out.isEmpty() ? 0 : 1;
         }
         return CompactMessageCardHelper.computeCardBounds(compactContentTmp, stageW, stageH, clampVertical, out) ? 2 : 0;
+    }
+
+    public void drawLiveCompactCardUnderlay(@NonNull Canvas canvas) {
+        if (!liveMode) {
+            return;
+        }
+        final ChatMessageCell cell = syncLiveCell();
+        if (cell == null) {
+            return;
+        }
+        final int cellH = Math.max(cell.getMeasuredHeight(), getLiveVisualHeight(cell));
+        drawCompactCellCard(canvas, cell, 0f, 0f, getWidth() > 0 ? getWidth() : cell.getWidth(), Math.max(getHeight(), cellH));
+        skipNextLiveCompactCard = true;
+    }
+
+    public void resetLiveCompactCardUnderlay() {
+        skipNextLiveCompactCard = false;
     }
 
     private void drawCompactCellCard(
@@ -1320,6 +1338,8 @@ public final class MessageStageView extends RecyclerListView {
                     0
             );
         }
+        final boolean skipCompactCard = skipNextLiveCompactCard;
+        skipNextLiveCompactCard = false;
         isDrawingLiveCell = true;
         cell.setInvalidatesParent(true);
         try {
@@ -1329,7 +1349,9 @@ public final class MessageStageView extends RecyclerListView {
                 cell.drawBackgroundInternal(canvas, true);
                 canvas.restore();
             }
-            drawCompactCellCard(canvas, cell, 0f, 0f, getWidth() > 0 ? getWidth() : cell.getWidth(), Math.max(getHeight(), cellH));
+            if (!skipCompactCard) {
+                drawCompactCellCard(canvas, cell, 0f, 0f, getWidth() > 0 ? getWidth() : cell.getWidth(), Math.max(getHeight(), cellH));
+            }
             cell.draw(canvas);
             if (cell.getTransitionParams().animateBackgroundBoundsInner) {
                 final float alpha = cell.shouldDrawAlphaLayer() ? cell.getAlpha() : 1f;

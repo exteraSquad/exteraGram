@@ -1623,6 +1623,9 @@ public final class ElevatedMessageMenuDialog extends Dialog {
         final float stageCurrentY = layoutResult.stageY + stageDeltaY + stageSwipeShiftY + reflowStageShiftY;
 
         stageView.setCompactScrimAlpha(clampedAlpha);
+        if (videoOverlay != null && videoOverlay.isUnderlay() && videoOverlay.isActive()) {
+            stageLayer.invalidate();
+        }
         if (dismissingWithAlpha) {
             stageView.setViewportReveal(false, 0f, stageView.getHeight(), 1f);
             stageView.setAvatarMaxY(false, 0f);
@@ -2158,9 +2161,19 @@ public final class ElevatedMessageMenuDialog extends Dialog {
         }
 
         @Override
+        protected void dispatchDraw(@NonNull Canvas canvas) {
+            stageView.resetLiveCompactCardUnderlay();
+            super.dispatchDraw(canvas);
+            stageView.resetLiveCompactCardUnderlay();
+        }
+
+        @Override
         protected boolean drawChild(@NonNull Canvas canvas, View child, long drawingTime) {
             final boolean isVideo = videoOverlay != null && child == videoOverlay.getContainer();
             if (isVideo) {
+                if (videoOverlay.isUnderlay() && videoOverlay.isActive()) {
+                    stageView.drawLiveCompactCardUnderlay(canvas);
+                }
                 videoOverlay.drawRoundShadowIfNeeded(canvas, stageView.getLiveCell());
             }
             final boolean result = super.drawChild(canvas, child, drawingTime);
