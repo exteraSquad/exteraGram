@@ -20385,6 +20385,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         }
         removeObservers();
         releasePlayer(false);
+        if (playerCaptions != null) {
+            playerCaptions.destroy();
+            playerCaptions = null;
+        }
         requestAudioFocus(false);
         currentMediaHasAudio = null;
         try {
@@ -20427,15 +20431,20 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         cropInitied = false;
         disableShowCheck = true;
         currentMessageObject = null;
+        sentFromMessageObject = null;
         currentBotInlineResult = null;
         currentFileLocation = null;
         currentFileLocationVideo = null;
         currentSecureDocument = null;
         currentPageBlock = null;
         currentPathObject = null;
+        currentPlayingVideoFile = null;
+        currentPlayingVideoQualityFiles = null;
         dialogPhotos = null;
         profilePhotos = null;
         avatarHistoryOffset = 0;
+        needSearchImageInArr = false;
+        loadingMoreImages = false;
         if (ads != null) {
             ads.stop();
             ads = null;
@@ -20510,6 +20519,23 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         placeProvider = null;
         selectedPhotosAdapter.notifyDataSetChanged();
         pageBlocksAdapter = null;
+        imagesArr.clear();
+        imagesArrTemp.clear();
+        imagesArrLocations.clear();
+        imagesArrLocationsSizes.clear();
+        imagesArrLocationsVideo.clear();
+        imagesArrMessages.clear();
+        avatarsArr.clear();
+        secureDocuments.clear();
+        for (int a = 0; a < 2; a++) {
+            imagesByIds[a].clear();
+            imagesByIdsTemp[a].clear();
+        }
+        if (playerCaptions != null) {
+            playerCaptions.destroy();
+            playerCaptions = null;
+            updateLiveCaptionsItem(false);
+        }
         disableShowCheck = false;
         shownControlsByEnd = false;
         videoCutStart = 0;
