@@ -38,6 +38,7 @@ public class PipTextureView extends TextureView implements TextureView.SurfaceTe
 
     /** Releases the texture after its producer is gone. Must be called while detached. */
     public void releaseSurfaceTexture() {
+        externalListener = null;
         final SurfaceTexture texture = takeSurfaceTexture();
         if (texture != null) {
             texture.release();
@@ -65,6 +66,11 @@ public class PipTextureView extends TextureView implements TextureView.SurfaceTe
     @Override
     public void setSurfaceTextureListener(@Nullable SurfaceTextureListener listener) {
         externalListener = listener;
+    }
+
+    @Override
+    public @Nullable SurfaceTextureListener getSurfaceTextureListener() {
+        return externalListener;
     }
 
     @Override
