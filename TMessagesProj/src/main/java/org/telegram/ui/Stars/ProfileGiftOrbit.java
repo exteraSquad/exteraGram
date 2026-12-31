@@ -360,14 +360,15 @@ public final class ProfileGiftOrbit {
         strike(dt);
         for (int i = 0; i < satellites.size(); ++i) {
             final Satellite s = satellites.get(i);
+            final double rx = s.x - centerX, ry = s.y - centerY;
             // the screen velocity, smoothed over frames
             if (s.hasLast && dt > 0) {
                 final double kv = 1 - Math.exp(-dt / 0.05);
-                s.vx += ((s.x - s.lastX) / dt - s.vx) * kv;
-                s.vy += ((s.y - s.lastY) / dt - s.vy) * kv;
+                s.vx += ((rx - s.lastX) / dt - s.vx) * kv;
+                s.vy += ((ry - s.lastY) / dt - s.vy) * kv;
             }
-            s.lastX = s.x;
-            s.lastY = s.y;
+            s.lastX = rx;
+            s.lastY = ry;
             s.hasLast = true;
             // the liquid lags: its pull springs towards minus the velocity; a held drop is also stretched home
             double lagX = -s.vx * 0.03, lagY = -s.vy * 0.03;

@@ -461,8 +461,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 canvas.save();
                 canvas.translate(bubbleX, bubbleY);
                 canvas.scale(dpScale, dpScale);
-                final float reach = radius * 1.1f;
-                canvas.drawRect(-reach, -reach, reach, reach, drop.front);
+                canvas.drawCircle(0, 0, drop.shapeReach(), drop.front);
                 canvas.restore();
             }
         }
@@ -782,11 +781,9 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
 
         final float sz = dpf2(96);
         final float ax = Math.min(realX, (getWidth() - sz) / 2f);
-        final float ay = Math.max(realY, (maxExpandY - sz) / 2f);
         final float aw = Math.max(realW, sz);
-        final float ah = Math.max(realH, sz);
-        final float acx = ax + aw / 2f, acy = ay + ah / 2f;
         final float realCX = realX + realW / 2f, realCY = realY + realH / 2f;
+        final float acx = ax + aw / 2f, acy = Math.max(realCY, maxExpandY / 2f);
 
         final float density = AndroidUtilities.density;
         final boolean moving = LiteMode.isEnabled(LiteMode.FLAG_PARTICLES);
@@ -838,7 +835,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 continue;
             }
             if (dt > 0 && gift.sparkles != null) {
-                gift.sparkles.step(dt, s.x, s.y, s.radius, s.grow);
+                gift.sparkles.step(dt, s.x - orbit.centerX, s.y - orbit.centerY, s.radius, s.grow);
             }
             float gx = (float) s.x * density, gy = (float) s.y * density;
             float radius = (float) s.radius;

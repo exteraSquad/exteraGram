@@ -35,6 +35,10 @@ public final class GiftDropShader {
         return shapeReach + haloReach;
     }
 
+    public float shapeReach() {
+        return shapeReach;
+    }
+
     /** The lens's capture reaches this many drop radii beyond the drop: past the rim's largest pull (and the sway's). */
     private static final float LENS_REACH = (1.47f + 0.02f) * 1.1f;
     private static final int STARS_UNIFORM = 128;
@@ -115,7 +119,14 @@ public final class GiftDropShader {
      */
     public void set(float radius, float pixel, float time, float flow, float wobble, float dim, float glow, float fill, float pullX, float pullY, float squashX, float squashY, float alpha) {
         final int a = (int) (0xFF * alpha);
-        final float pull = (float) Math.hypot(pullX, pullY);
+        float pull = (float) Math.hypot(pullX, pullY);
+        final float maxPull = radius * 0.8f;
+        if (pull > maxPull && pull > 0f) {
+            final float k = maxPull / pull;
+            pullX *= k;
+            pullY *= k;
+            pull = maxPull;
+        }
         shapeReach = radius * (1.25f + 0.9f * Math.min(pull / radius, 0.8f)) + 0.45f * pull + 2f;
         haloReach = 5f * Utilities.clamp(radius * 0.12f, 4.5f, 2f);
         for (RuntimeShader shader : shaders) {
@@ -135,7 +146,7 @@ public final class GiftDropShader {
      * of {@code radius} dp, {@code dpScale} pixels a dp, darkened by {@code dim}. After {@link #set}.
      */
     public void drawLens(Canvas canvas, RenderNode source, float cx, float cy, float radius, float dpScale, float dim) {
-        final int half = (int) Math.ceil(radius * (1.1f + LENS_REACH) * dpScale) + 2;
+        final int half = (int) Math.ceil((shapeReach + radius * LENS_REACH) * dpScale) + 2;
         final int left = (int) Math.floor(cx) - half, top = (int) Math.floor(cy) - half;
         lensNode.setPosition(0, 0, half * 2, half * 2);
         final RecordingCanvas c = lensNode.beginRecording(half * 2, half * 2);
