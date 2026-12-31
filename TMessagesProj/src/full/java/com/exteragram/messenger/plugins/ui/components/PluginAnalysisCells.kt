@@ -488,7 +488,6 @@ class AnalysisStatementCell(
         val start = if (rtl) Gravity.RIGHT else Gravity.LEFT
         val end = if (rtl) Gravity.LEFT else Gravity.RIGHT
 
-        header.background = Theme.createSelectorDrawable(color(Theme.key_listSelector), Theme.RIPPLE_MASK_ALL)
         header.minimumHeight = dp(TEXT_START)
         header.addView(
             icon.container,
@@ -577,9 +576,17 @@ class AnalysisStatementCell(
         subtitleView.text = row.subtitle
         subtitleView.visibility = if (row.subtitle.isNullOrEmpty()) GONE else VISIBLE
         arrowView.visibility = if (expandable) VISIBLE else GONE
+        val clickable = expandable && onClick != null
         header.tag = row.key
-        header.setOnClickListener(if (expandable) onClick else null)
-        header.isClickable = expandable
+        header.setOnClickListener(if (clickable) onClick else null)
+        header.isClickable = clickable
+        if (clickable) {
+            if (header.background == null) {
+                header.background = Theme.createSelectorDrawable(color(Theme.key_listSelector), Theme.RIPPLE_MASK_ALL)
+            }
+        } else if (header.background != null) {
+            header.background = null
+        }
 
         if (open && row !== boundRow) {
             boundRow = row
