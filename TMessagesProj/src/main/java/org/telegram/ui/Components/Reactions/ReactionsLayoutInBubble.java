@@ -1263,7 +1263,7 @@ public class ReactionsLayoutInBubble {
             if (!isTag) {
                 if (avatarsDrawable != null) {
                     canvas.save();
-                    canvas.translate(x + dp(10) + dp(20) + dp(2), y);
+                    canvas.translate(x + dp(8) + dp(20) + dp(animatedEmojiDrawable != null ? 6 : 4), y);
                     avatarsDrawable.setAlpha(alpha);
                     avatarsDrawable.setTransitionProgress(progress);
                     avatarsDrawable.onDraw(canvas);
