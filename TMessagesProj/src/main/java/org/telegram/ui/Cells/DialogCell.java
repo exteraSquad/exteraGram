@@ -5999,9 +5999,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     }
 
     /** [VOICE-FIELD-SAVE] a voice message in the list: a mic in the text's own colour, then "Voice message", its caption or its saved transcription */
-    private static CharSequence voicePrefix() {
+    private CharSequence voicePrefix() {
         final SpannableString prefix = new SpannableString("* ");
-        final ColoredImageSpan span = new ColoredImageSpan(R.drawable.msg_filled_data_voice);
+        final ColoredImageSpan span = new ColoredImageSpan(getContext(), R.drawable.msg_filled_data_voice, ColoredImageSpan.ALIGN_DEFAULT);
         span.setSize(dp(20));
         span.setWidth(dp(13)); // the mic takes the middle half of its 24 dp icon: no empty margins around it
         span.translateX = -dp(3.5f);

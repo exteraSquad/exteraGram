@@ -5450,7 +5450,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
             } else if (offerToBuyButton && (canOfferOnchain() || OnchainGiftOffers.canOfferOffchain(gift))) {
                 button.setFilled(true);
                 final SpannableStringBuilder sb = new SpannableStringBuilder("$ ");
-                sb.setSpan(new ColoredImageSpan(R.drawable.settings_dollar_circle), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                sb.setSpan(new ColoredImageSpan(getContext(), R.drawable.settings_dollar_circle, ColoredImageSpan.ALIGN_DEFAULT), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 sb.append(getString(R.string.GiftOfferToBuyMenu));
                 button.setText(sb, !firstSet);
                 button.setSubText(null, !firstSet);
