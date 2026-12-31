@@ -108,9 +108,35 @@ jobs:
     steps:
       - name: Free disk space
         run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/.ghcup /opt/ghc /usr/local/share/boost /usr/share/swift \
-            /usr/local/share/powershell /opt/hostedtoolcache/CodeQL
-          df -h /
+          sudo systemctl stop docker docker.socket containerd 2>/dev/null || true
+          sudo rm -rf \
+            /usr/share/dotnet /usr/local/.ghcup /opt/ghc /usr/local/share/boost /usr/share/swift \
+            /usr/local/share/powershell /opt/hostedtoolcache/CodeQL \
+            /opt/hostedtoolcache/Ruby /opt/hostedtoolcache/go /opt/hostedtoolcache/PyPy \
+            /opt/hostedtoolcache/node /opt/hostedtoolcache/graalpy \
+            /usr/local/lib/node_modules /usr/local/julia* /usr/share/miniconda \
+            /usr/local/aws-cli /usr/local/aws-sam-cli /opt/az /usr/share/az_* \
+            /usr/local/share/vcpkg /usr/share/sbt /usr/share/apache-maven* /usr/share/gradle-* \
+            /usr/local/share/chromium /opt/google/chrome /opt/microsoft/msedge \
+            /opt/microsoft/powershell /usr/lib/firefox \
+            /usr/local/share/gecko_driver /usr/local/share/chromedriver* /usr/local/share/edge_driver \
+            /usr/lib/google-cloud-sdk /var/lib/docker /var/lib/containerd \
+            /var/lib/mysql /var/lib/postgresql /usr/share/mysql* /usr/lib/postgresql \
+            /usr/local/share/rust /usr/local/cargo /usr/local/rustup /usr/share/R \
+            /opt/pipx /var/cache/apt/archives/*
+          find /opt/hostedtoolcache/Python -mindepth 1 -maxdepth 1 ! -name '3.11*' -exec sudo rm -rf {} + 2>/dev/null || true
+          find /opt/hostedtoolcache -maxdepth 1 -name 'Java_*' ! -name 'Java_Temurin-Hotspot_jdk' -exec sudo rm -rf {} + 2>/dev/null || true
+          find /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk -mindepth 1 -maxdepth 1 ! -name '17.*' -exec sudo rm -rf {} + 2>/dev/null || true
+          find /usr/lib/jvm -mindepth 1 -maxdepth 1 ! -name '*17*' -exec sudo rm -rf {} + 2>/dev/null || true
+          sdk_root="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          if [[ -d "$sdk_root" ]]; then
+            sudo rm -rf "$sdk_root/emulator" "$sdk_root/system-images" "$sdk_root/extras" "$sdk_root/add-ons" "$sdk_root/ndk-bundle"
+            find "$sdk_root/ndk" -mindepth 1 -maxdepth 1 ! -name '29.0.14206865' -exec sudo rm -rf {} + 2>/dev/null || true
+            find "$sdk_root/platforms" -mindepth 1 -maxdepth 1 ! -name 'android-36' ! -name 'android-37*' -exec sudo rm -rf {} + 2>/dev/null || true
+            find "$sdk_root/build-tools" -mindepth 1 -maxdepth 1 ! -name '36.0.0' -exec sudo rm -rf {} + 2>/dev/null || true
+            find "$sdk_root/cmake" -mindepth 1 -maxdepth 1 ! -name '3.22.1' -exec sudo rm -rf {} + 2>/dev/null || true
+          fi
+          df -h / /mnt 2>/dev/null || df -h /
 
       - name: Add swap on small runners
         run: |
@@ -142,7 +168,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
-          packages: 'platforms;android-37.0 build-tools;36.0.0 ndk;29.0.14206865 cmake;4.1.2'
+          packages: 'platforms;android-36 platforms;android-37.0 build-tools;36.0.0 ndk;29.0.14206865 cmake;3.22.1'
           log-accepted-android-sdk-licenses: false
 
       - name: Install NASM
@@ -165,17 +191,31 @@ jobs:
       - name: Size Gradle to the runner
         run: |
           mem_mb=$(( $(awk '/MemTotal/ {print $2}' /proc/meminfo) / 1024 ))
-          heap_mb=$(( mem_mb * 6 / 10 ))
-          heap_mb=$(( heap_mb > 8192 ? 8192 : heap_mb ))
+          if (( mem_mb < 12288 )); then
+            heap_mb=6144
+          else
+            heap_mb=8192
+          fi
           workers=$(( $(nproc) / 2 ))
           workers=$(( workers < 1 ? 1 : workers ))
           gradle_home=${GRADLE_USER_HOME:-$HOME/.gradle}
           mkdir -p "$gradle_home"
           {
-            echo "org.gradle.jvmargs=-Xmx${heap_mb}m -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8"
+            echo "org.gradle.jvmargs=-Xmx${heap_mb}m -XX:MaxMetaspaceSize=1536m -XX:+UseG1GC -Dfile.encoding=UTF-8"
             echo "org.gradle.workers.max=$workers"
             echo "kotlin.compiler.execution.strategy=in-process"
+            echo "ksp.classloader.cache.processors=false"
+            if (( workers == 1 )); then
+              echo "org.gradle.parallel=false"
+            fi
           } >> "$gradle_home/gradle.properties"
+          cat <<'EOF' > "$RUNNER_TEMP/ci-ndk.gradle"
+          gradle.beforeProject { p ->
+              p.plugins.withId("com.android.library") {
+                  p.android.ndkVersion = "29.0.14206865"
+              }
+          }
+          EOF
           cat "$gradle_home/gradle.properties"
 
       - name: Write API keys and the signing keystore
@@ -211,7 +251,7 @@ jobs:
       - name: Build
         env:
           BUILD_PYTHON: ${{ steps.python.outputs.python-path }}
-        run: ./gradlew ":TMessagesProj:assemble${VARIANT^}" --stacktrace
+        run: ./gradlew --no-daemon --init-script "$RUNNER_TEMP/ci-ndk.gradle" ":TMessagesProj:assemble${VARIANT^}" --stacktrace
 
       - name: Collect the APK
         id: apk
@@ -239,6 +279,8 @@ jobs:
             echo "| Signer SHA-256 | \`$signer\` |"
           } >> "$GITHUB_STEP_SUMMARY"
           echo "path=$apk" >> "$GITHUB_OUTPUT"
+          rm -rf TMessagesProj/.cxx
+          df -h / /mnt 2>/dev/null || df -h /
 
       - name: Upload the APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
