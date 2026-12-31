@@ -9205,7 +9205,7 @@ public class Theme {
             mapCompact(COMPACT_DIRECT, key_chat_messageLinkIn, key_chat_messageLinkOut);
             mapCompact(COMPACT_DIRECT, key_chat_linkSelectBackground, key_chat_outLinkSelectBackground);
             mapCompact(COMPACT_DIRECT, key_chat_inTextSelectionHighlight, key_chat_outTextSelectionHighlight);
-            mapCompact(COMPACT_DIRECT, key_chat_inCodeBackground, key_chat_outCodeBackground);
+            mapCompact(COMPACT_DIRECT, key_chat_compact_outReplyBackground, key_chat_outCodeBackground);
             mapCompact(COMPACT_DIRECT, key_chat_inArticleCodeBackground, key_chat_outArticleCodeBackground);
             mapCompact(COMPACT_DIRECT, key_chat_inArticleCodeScrollbar, key_chat_outArticleCodeScrollbar);
             mapCompact(COMPACT_DIRECT, key_chat_inArticleDetailsArrow, key_chat_outArticleDetailsArrow);
