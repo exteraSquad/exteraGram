@@ -5868,7 +5868,7 @@ public class ChatActivity extends BaseFragment implements
                 if ((startMessageAppearTransitionMs == 0 || System.currentTimeMillis() - startMessageAppearTransitionMs <= SKELETON_DISAPPEAR_MS) && !AndroidUtilities.isTablet() && !isComments && currentUser == null) {
                     boolean widePosts = isWidePostsScreen();
                     boolean noAvatar = chatMode == MODE_SEARCH
-                            ? isFeedSearch() && ExteraConfig.getWidePostsInFeed()
+                            ? isFeedSearch() && (isCompactMode() || ExteraConfig.getWidePostsInFeed())
                             : currentChat == null || ChatObject.isChannelAndNotMegaGroup(currentChat);
                     if (pullingDownOffset != 0) {
                         canvas.save();
@@ -10867,6 +10867,9 @@ public class ChatActivity extends BaseFragment implements
             chatActivityFadeView.setOverlayColor(compact ? getThemedColor(Theme.key_chat_compact_backgroundGradient) : 0);
             checkUi_topFade();
             chatActivityFadeView.invalidate();
+        }
+        for (int i = 0; i < groupedMessagesMap.size(); i++) {
+            groupedMessagesMap.valueAt(i).calculate();
         }
         if (chatListView != null) {
             for (int i = 0; i < chatListView.getChildCount(); i++) {
@@ -22918,6 +22921,9 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private boolean isWidePostsScreen() {
+        if (isCompactMode()) {
+            return false;
+        }
         boolean channelPosts = isFeedSearch()
                 || ChatObject.isChannelAndNotMegaGroup(currentChat)
                 || chatMode == MODE_SEARCH && (searchType == SEARCH_PUBLIC_POSTS || searchType == SEARCH_CHANNEL_POSTS);

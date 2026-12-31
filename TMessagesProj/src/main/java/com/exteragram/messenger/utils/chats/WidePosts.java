@@ -141,7 +141,9 @@ public final class WidePosts {
     }
 
     public static boolean isEnabledFor(MessageObject messageObject) {
-        if (messageObject == null || !ExteraConfig.getWidePostsInFeed() && !ExteraConfig.getWidePostsInChannels()) {
+        if (messageObject == null
+                || messageObject.isCompactMode()
+                || !ExteraConfig.getWidePostsInFeed() && !ExteraConfig.getWidePostsInChannels()) {
             return false;
         }
         return isEnabledFor(

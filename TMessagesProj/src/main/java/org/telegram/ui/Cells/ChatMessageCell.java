@@ -19559,7 +19559,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             return !pinnedTop;
         }
         if (currentMessageObject != null && currentMessageObject.searchType == ChatActivity.SEARCH_FEED) {
-            return !pinnedTop && !currentMessageObject.shouldDrawWithoutBackground();
+            return !pinnedTop && (isCompactIn() || !currentMessageObject.shouldDrawWithoutBackground());
         }
         if (currentMessageObject.forceAvatar || currentMessageObject.getDialogId() == UserObject.VERIFY && currentMessageObject.messageOwner != null && currentMessageObject.messageOwner.fwd_from != null) {
             return true;
