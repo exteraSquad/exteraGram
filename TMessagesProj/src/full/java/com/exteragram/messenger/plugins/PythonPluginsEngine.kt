@@ -186,7 +186,7 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
         }
     }
 
-    val pluginInstances = ConcurrentHashMap<String, PyObject>()
+    private val pluginInstances = ConcurrentHashMap<String, PyObject>()
 
     private val settingsCache = ConcurrentHashMap<String, ConcurrentHashMap<String, Any?>>()
 
@@ -675,7 +675,7 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
 
                     plugin.setError(e)
                     plugin.setEnabled(false)
-                    getPluginsController().plugins[pluginId] = plugin
+                    getPluginsController().registerPythonPlugin(plugin)
                 }
             }
 
@@ -735,7 +735,7 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
 
         pluginMetadata.setEnabled(false)
         pluginMetadata.setError(null)
-        getPluginsController().plugins[pluginId] = pluginMetadata
+        getPluginsController().registerPythonPlugin(pluginMetadata)
 
         if (pluginsSafeMode) {
             return
@@ -955,6 +955,21 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
         pluginInstances[pluginId] = pluginInstance
     }
 
+    internal fun checkLoadedPlugins() {
+        val controller = getPluginsController()
+        for (id in pluginInstances.keys) {
+            val plugin = controller.plugins[id]
+            if (plugin != null && File(getPluginPath(id)).isFile) continue
+            FileLog.e("Loaded plugin is missing from the registry or disk: $id")
+            unloadPlugin(id)
+            controller.preferences.edit { putBoolean(PluginsController.PREF_PLUGIN_ENABLED_KEY_PREFIX + id, false) }
+            val entry = plugin ?: Plugin(id, id).apply { setEngine(PluginsConstants.PYTHON) }
+            entry.setError(IOException("Missing plugin file or registry entry: $id"))
+            if (plugin == null) controller.registerPythonPlugin(entry)
+            controller.notifyPluginsChanged()
+        }
+    }
+
     fun unloadPlugin(pluginId: String) {
         settingsCache.remove(pluginId)
         val pluginInstance = pluginInstances.remove(pluginId)
@@ -1086,6 +1101,9 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
                     getPluginsController().watchdog.onPluginExecutionFinished(pluginId)
                 }
                 activeInstance.put("initialized", true)
+                if (!File(getPluginPath(pluginId)).isFile) {
+                    throw IOException("Plugin file disappeared during activation: $pluginId")
+                }
                 activeInstance["error_message"] = null
                 plugin.setError(null)
                 activeInstance.put("enabled", true)
@@ -1136,7 +1154,7 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
             PluginsController.setPluginPinned(pluginId, false)
         }
         getPluginsController().clearPluginSettingsPreferences(pluginId, true)
-        getPluginsController().plugins.remove(pluginId)
+        getPluginsController().removePythonPlugin(pluginId)
         getPluginsController().notifyPluginsChanged()
 
         if (callback != null) {
@@ -1365,7 +1383,7 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
                         val removed = pluginInstances.remove(pluginId)
                         removed?.close()
                         getPluginsController().clearPluginSettingsPreferences(pluginId, true)
-                        getPluginsController().plugins.remove(pluginId)
+                        getPluginsController().removePythonPlugin(pluginId)
                     }
                 }
                 getPluginsController().notifyPluginsChanged()

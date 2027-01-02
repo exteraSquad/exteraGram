@@ -35,10 +35,13 @@ import org.telegram.ui.Components.BulletinFactory
 import org.telegram.ui.LaunchActivity
 import java.io.File
 import java.util.Collections
-import java.util.concurrent.ConcurrentHashMap
 
 class PluginsController private constructor() : PluginsHooks {
-    val plugins = ConcurrentHashMap<String, Plugin>()
+    val plugins: Map<String, Plugin> = emptyMap()
+
+    fun registerElyxPlugin(plugin: Plugin) = Unit
+
+    fun removeElyxPlugin(id: String) = Unit
 
     val preferences: SharedPreferences =
         ApplicationLoader.applicationContext.getSharedPreferences("plugin_settings", Activity.MODE_PRIVATE)
