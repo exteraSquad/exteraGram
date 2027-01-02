@@ -78,11 +78,9 @@ import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.Components.BulletinFactory
 import org.telegram.ui.Components.UItem
 import org.telegram.ui.LaunchActivity
-import java.io.BufferedReader
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
-import java.io.InputStreamReader
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.security.NoSuchAlgorithmException
@@ -303,10 +301,10 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
         val restoreRequestFile = Updater.requestSdkFromApkFile()
         val sdkFileUpdate = Updater.getPythonSdkUpdateFile()
         val currentSdkFile = Updater.getPythonCurrentSdkFile()
+        val currentMeta = File(currentSdkFile.parentFile, "currentSdk.meta")
 
         var shouldRestoreFromApk = restoreRequestFile.exists() || pluginsSafeMode
         if (shouldRestoreFromApk) {
-            SimpliFiles.directory(sdkDir).clean()
             deleteFileIfExists(restoreRequestFile)
         }
 
@@ -317,7 +315,7 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
                 } else {
                     try {
                         SimpliFiles.file(sdkFileUpdate).copyTo(currentSdkFile, OverwritePolicy.REPLACE)
-                        installSdkArchive(currentSdkFile, false)
+                        SimpliFiles.file(Updater.getPythonSdkUpdateMetaFile()).copyTo(currentMeta, OverwritePolicy.REPLACE)
                     } catch (e: IOException) {
                         FileLog.e("Failed to install updated Python SDK archive", e)
                         shouldRestoreFromApk = true
@@ -327,55 +325,18 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
             Updater.deleteSdkUpdateFile()
         }
 
-        val versionFile = File(sdkDir, "v.txt")
-        if (versionFile.exists()) {
-            var currentVersion = SimpliFiles.file(versionFile).readText(MAX_SDK_VERSION_BYTES).trim()
-            val isBeta = currentVersion.endsWith("|1")
-            currentVersion = currentVersion.substringBefore('|')
-
-            try {
-                ApplicationLoader.applicationContext.assets.open("plugins_pysdk/v.txt")
-                    .use { versionAsset ->
-                        BufferedReader(
-                            InputStreamReader(
-                                versionAsset,
-                                StandardCharsets.UTF_8
-                            )
-                        ).use { reader ->
-                            val sb = StringBuilder()
-                            while (true) {
-                                val line = reader.readLine() ?: break
-                                sb.append(line).append('\n')
-                            }
-                            val apkVersion = sb.toString().trim()
-                            try {
-                                if (AppUtils.compareVersions(
-                                        if (!Updater.isSdkFromCurrentApk() && (isBeta || Updater.isSdkFromApk())) ">=" else ">",
-                                        apkVersion,
-                                        currentVersion
-                                    )
-                                ) {
-                                    shouldRestoreFromApk = true
-                                }
-                            } catch (e: NumberFormatException) {
-                                FileLog.e("Invalid Python SDK version file. Restoring SDK from APK.", e)
-                                shouldRestoreFromApk = true
-                            }
-                        }
-                    }
-            } catch (e: IOException) {
-                throw RuntimeException(
-                    "Failed to read Python SDK version (v.txt) from APK assets",
-                    e
-                )
+        val installedUpdate = !shouldRestoreFromApk && currentMeta.isFile && runCatching {
+            if (!Updater.verifySdkArchive(currentSdkFile, currentMeta)) return@runCatching false
+            installSdkArchive(currentSdkFile, false)
+            val version = SimpliFiles.file(File(sdkDir, "v.txt")).readText(MAX_SDK_VERSION_BYTES).trim()
+            val apkVersion = ApplicationLoader.applicationContext.assets.open("plugins_pysdk/v.txt").use {
+                it.bufferedReader(StandardCharsets.UTF_8).readText().trim()
             }
-        }
+            AppUtils.compareVersions(if (version.endsWith("|1")) ">" else ">=", version.substringBefore('|'), apkVersion)
+        }.onFailure { FileLog.e("Failed to restore signed Python SDK", it) }.getOrDefault(false)
 
-        if (shouldRestoreFromApk || !isSdkDirValid(sdkDir)) {
-            if (!shouldRestoreFromApk) {
-                FileLog.w("Python SDK directory is missing required files. Restoring SDK from APK.")
-            }
-            SimpliFiles.directory(sdkDir).clean()
+        if (!installedUpdate) {
+            deleteFileIfExists(currentMeta)
             try {
                 Updater.sdkFromApk().use { packed ->
                     SimpliFiles.file(currentSdkFile).writeFromAtomic(packed)
@@ -2344,36 +2305,12 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
                 }.getOrNull()
             }
 
-            private fun readInstalledVersion(): Pair<String, Boolean>? {
-                val apkVersion = readApkVersion()
-                val versionFile = File(SDK_DIR ?: sdkDirFile(), "v.txt")
-                if (versionFile.exists()) {
-                    val disk = runCatching {
-                        val versionText = SimpliFiles.file(versionFile).readText(MAX_SDK_VERSION_BYTES).trim()
-                        val isBeta = versionText.endsWith("|1")
-                        val version = versionText.substringBefore('|')
-                        if (version.isNotEmpty()) version to isBeta else null
-                    }.getOrNull()
-                    if (disk != null) {
-                        if (apkVersion != null) {
-                            val op = if (!isSdkFromCurrentApk() && (disk.second || isSdkFromApk())) ">=" else ">"
-                            val apkNewer = runCatching { AppUtils.compareVersions(op, apkVersion.first, disk.first) }.getOrDefault(false)
-                            if (apkNewer) {
-                                return apkVersion
-                            }
-                        }
-                        return disk
-                    }
-                }
-                return apkVersion
-            }
-
             @JvmStatic
             fun getVersionLabel(): String? {
                 var version = if (pluginsEngine && sdkInitialized) SDK_VERSION else null
                 var isBeta = SDK_BETA
                 if (version == null) {
-                    readInstalledVersion()?.let { (v, beta) ->
+                    readApkVersion()?.let { (v, beta) ->
                         version = v
                         isBeta = beta
                     }
@@ -2577,7 +2514,10 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
 
             @JvmStatic
             fun isPendingUpdateVerified(archive: File): Boolean {
-                val metaFile = getPythonSdkUpdateMetaFile()
+                return verifySdkArchive(archive, getPythonSdkUpdateMetaFile())
+            }
+
+            internal fun verifySdkArchive(archive: File, metaFile: File): Boolean {
                 if (!metaFile.exists()) {
                     FileLog.e("Pending Python SDK update has no signature")
                     return false
@@ -2800,7 +2740,7 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
 
             @JvmStatic
             fun isSdkVersionNewer(remoteVersion: String, isBeta: Boolean): Boolean {
-                val installed = if (SDK_VERSION != null) null else readInstalledVersion()
+                val installed = if (SDK_VERSION != null) null else readApkVersion()
                 val currentVersion = SDK_VERSION ?: installed?.first ?: return false
                 val currentBeta = if (SDK_VERSION != null) SDK_BETA else installed?.second ?: false
                 if (!pluginsPySdkBetaVersions && currentBeta && !isSdkFromCurrentApk()) {
