@@ -18,6 +18,8 @@ import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
+import com.exteragram.messenger.utils.ui.MonetUtils;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.DispatchQueue;
 import org.telegram.messenger.LocaleController;
@@ -158,10 +160,10 @@ public class MaskPaintView extends FrameLayout {
         doneButton = new TextView(context);
         doneButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         doneButton.setTypeface(AndroidUtilities.bold());
-        ThemeBind.selectorBackground(doneButton, Theme.createSelectorDrawable(Theme.multAlpha(Theme.getColor(Theme.key_chat_editMediaButton), .15f), Theme.RIPPLE_MASK_CIRCLE_TO_BOUND_EDGE), null, ThemeBind.multAlpha(Theme.key_chat_editMediaButton, .15f));
+        ThemeBind.selectorBackground(doneButton, Theme.createSelectorDrawable(Theme.multAlpha(MonetUtils.DARK_SURFACE_RESOURCES_PROVIDER.getColor(Theme.key_chat_editMediaButton), .15f), Theme.RIPPLE_MASK_CIRCLE_TO_BOUND_EDGE), null, ThemeBind.multAlpha(Theme.key_chat_editMediaButton, .15f), MonetUtils.DARK_SURFACE_RESOURCES_PROVIDER);
         doneButton.setPadding(dp(28), 0, dp(28), 0);
         doneButton.setText(LocaleController.getString(R.string.Save).toUpperCase());
-        ThemeBind.textColor(doneButton, Theme.key_chat_editMediaButton);
+        ThemeBind.textColor(doneButton, Theme.key_chat_editMediaButton, MonetUtils.DARK_SURFACE_RESOURCES_PROVIDER);
         doneButton.setGravity(Gravity.CENTER);
         buttonsLayout.addView(doneButton, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 44, Gravity.RIGHT, 0, 0, -8, 0));
     }

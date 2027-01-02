@@ -17,6 +17,7 @@ package com.exteragram.messenger.preferences.chats
 import android.view.View
 import com.exteragram.messenger.AngleUnit
 import com.exteragram.messenger.MeasureSystem
+import com.exteragram.messenger.NumberFormatStyle
 import com.exteragram.messenger.inline.InlineRates
 import com.exteragram.messenger.inline.InlineResults
 import com.exteragram.messenger.inline.docs.InlineExampleGroup
@@ -27,8 +28,10 @@ import com.exteragram.messenger.inline.rates.Currencies
 import com.exteragram.messenger.inlineAngleUnit
 import com.exteragram.messenger.inlineCurrencyRates
 import com.exteragram.messenger.inlineDigitGrouping
+import com.exteragram.messenger.inlineHighlights
 import com.exteragram.messenger.inlineMathResult
 import com.exteragram.messenger.inlineMeasureSystem
+import com.exteragram.messenger.inlineNumberFormat
 import com.exteragram.messenger.inlineResults
 import com.exteragram.messenger.inlineTargetCurrency
 import com.exteragram.messenger.inlineTimeZones
@@ -53,7 +56,6 @@ import org.telegram.ui.Components.BulletinFactory
 import org.telegram.ui.Components.UItem
 import org.telegram.ui.Components.UniversalAdapter
 import java.text.Collator
-import java.text.DecimalFormatSymbols
 import java.util.ArrayList
 import java.util.Currency
 import java.util.Locale
@@ -66,6 +68,7 @@ class InlineResultsPreferencesActivity : BasePreferencesActivity() {
         CURRENCIES,
         UNITS,
         TIME_ZONES,
+        HIGHLIGHTS,
         DEFAULT_CURRENCY,
         MEASURE_SYSTEM,
         ANGLE_UNIT,
@@ -74,7 +77,8 @@ class InlineResultsPreferencesActivity : BasePreferencesActivity() {
         PERCENTAGES,
         CURRENCY_CONVERSION,
         UNIT_CONVERSION,
-        TIME_CONVERSION;
+        TIME_CONVERSION,
+        NUMBER_FORMAT;
 
         val id: Int = ordinal + 1
     }
@@ -133,6 +137,7 @@ class InlineResultsPreferencesActivity : BasePreferencesActivity() {
 
     private lateinit var angleOptions: Array<String>
     private lateinit var measureOptions: Array<String>
+    private lateinit var numberFormatOptions: Array<String>
     private lateinit var currencyCodes: List<String>
     private lateinit var currencyOptions: Array<String>
 
@@ -141,6 +146,7 @@ class InlineResultsPreferencesActivity : BasePreferencesActivity() {
     override fun initializeOptionStrings() {
         angleOptions = arrayOf(getString(R.string.InlineAngleDegrees), getString(R.string.InlineAngleRadians))
         measureOptions = arrayOf(getString(R.string.QualityAuto), getString(R.string.InlineMeasureMetric), getString(R.string.InlineMeasureImperial))
+        numberFormatOptions = arrayOf(getString(R.string.QualityAuto), "1\u00A0234,56", "1,234.56")
         val locale = LocaleController.getInstance().currentLocale ?: Locale.getDefault()
         val supported = ExchangeRates.getSupportedCurrencies().map { InlineRates.normalize(it) }
         val fiat = ArrayList<Pair<String, String>>()
@@ -179,8 +185,12 @@ class InlineResultsPreferencesActivity : BasePreferencesActivity() {
             items.add(uCheck(InlineItem.TIME_ZONES, getString(R.string.InlineTimeZones), inlineTimeZones, icon = R.drawable.msg_language, linkAlias = "inlineTimeZones"))
             items.add(UItem.asShadow())
 
+            items.add(uCheck(InlineItem.HIGHLIGHTS, getString(R.string.InlineHighlights), inlineHighlights, linkAlias = "inlineHighlights"))
+            items.add(UItem.asShadow(getString(R.string.InlineHighlightsInfo)))
+
             items.add(UItem.asHeader(getString(R.string.Settings)))
             items.add(uCheck(InlineItem.DIGIT_GROUPING, getString(R.string.InlineDigitGrouping), inlineDigitGrouping, linkAlias = "inlineDigitGrouping"))
+            items.add(uButton(InlineItem.NUMBER_FORMAT, getString(R.string.InlineNumberFormat), value = numberFormatOptions[inlineNumberFormat.ordinal], linkAlias = "inlineNumberFormat"))
             items.addIf(inlineMathResult, uButton(InlineItem.ANGLE_UNIT, getString(R.string.InlineAngleUnit), value = angleOptions[inlineAngleUnit.ordinal], linkAlias = "inlineAngleUnit"))
             items.addIf(inlineCurrencyRates, uButton(InlineItem.DEFAULT_CURRENCY, getString(R.string.InlineDefaultCurrency), value = defaultCurrencyValue(), linkAlias = "inlineTargetCurrency"))
             items.addIf(inlineUnitConversion, uButton(InlineItem.MEASURE_SYSTEM, getString(R.string.InlineMeasureSystem), value = measureOptions[inlineMeasureSystem.ordinal], linkAlias = "inlineMeasureSystem"))
@@ -188,7 +198,7 @@ class InlineResultsPreferencesActivity : BasePreferencesActivity() {
         }
 
         items.add(UItem.asHeader(getString(R.string.InlineCapabilities)))
-        val options = if (expanded.isEmpty()) null else InlineResults.options(rates, decimalSeparator(), true)
+        val options = if (expanded.isEmpty()) null else InlineResults.options(rates, InlineResults.decimalSeparator(), true)
         for (section in Section.entries) {
             val badge = if (inlineResults && !section.enabled()) getString(R.string.InlineFeatureOff) else null
             val docs = if (options != null && section in expanded) blocks(section, options) else null
@@ -210,6 +220,7 @@ class InlineResultsPreferencesActivity : BasePreferencesActivity() {
             InlineItem.CURRENCIES -> toggleBooleanSettingAndRefresh(item) { inlineCurrencyRates = it }
             InlineItem.UNITS -> toggleBooleanSettingAndRefresh(item) { inlineUnitConversion = it }
             InlineItem.TIME_ZONES -> toggleBooleanSettingAndRefresh(item) { inlineTimeZones = it }
+            InlineItem.HIGHLIGHTS -> toggleBooleanSettingAndRefresh(item) { inlineHighlights = it }
             InlineItem.DEFAULT_CURRENCY -> {
                 val current = currencyCodes.indexOf(InlineRates.normalize(inlineTargetCurrency)).coerceAtLeast(0)
                 PopupUtils.showDialog(currencyOptions, null, getString(R.string.InlineDefaultCurrency), current, context, { i ->
@@ -228,6 +239,10 @@ class InlineResultsPreferencesActivity : BasePreferencesActivity() {
                     inlineMeasureSystem = MeasureSystem.entries[i]
                 }
             InlineItem.DIGIT_GROUPING -> toggleBooleanSettingAndRefresh(item) { inlineDigitGrouping = it }
+            InlineItem.NUMBER_FORMAT ->
+                showListDialog(item, numberFormatOptions, getString(R.string.InlineNumberFormat), inlineNumberFormat.ordinal) { i ->
+                    inlineNumberFormat = NumberFormatStyle.entries[i]
+                }
             else -> Unit
         }
     }
@@ -244,11 +259,6 @@ class InlineResultsPreferencesActivity : BasePreferencesActivity() {
         val info = getString(R.string.InlineAutoCurrencyInfo)
         val state = ExchangeRates.peekCached() ?: return info
         return info + " " + formatString(R.string.InlineRatesUpdated, LocaleController.formatDateAudio(state.time() / 1000, true))
-    }
-
-    private fun decimalSeparator(): Char {
-        val locale = LocaleController.getInstance().currentLocale ?: Locale.US
-        return DecimalFormatSymbols.getInstance(locale).decimalSeparator
     }
 
     private fun blocks(section: Section, options: MathOptions): List<InlineDocBlock> = when (section) {

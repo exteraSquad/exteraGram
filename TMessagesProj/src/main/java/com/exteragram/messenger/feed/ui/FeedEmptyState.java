@@ -36,6 +36,11 @@ public final class FeedEmptyState {
         final FeedConfig config = FeedConfig.getInstance(account);
         view.subtitle.setVisibility(View.GONE);
         view.button.setVisibility(View.GONE);
+        if (controller.isShowingRecommendations()) {
+            view.title.setText(getString(controller.getActiveTimelineId() == FeedController.RECOMMENDATIONS_SEARCH_TIMELINE
+                    ? R.string.SearchEmptyViewTitle2 : R.string.FeedRecommendationsEmpty));
+            return;
+        }
         if (!controller.hasChannels() || controller.hasIncludedChannels()) {
             view.title.setText(getString(R.string.FeedNoPosts));
             return;

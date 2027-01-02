@@ -21,8 +21,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.SimpleTextView;
@@ -126,7 +125,7 @@ public class StealthModeAlert extends BottomSheet {
         button.overlayTextView.getDrawable().setSplitByWords(false);
         button.setIcon(R.raw.unlock_icon);
         ScaleStateListAnimator.apply(button);
-        TLRPC.User user = UserConfig.getInstance(currentAccount).getCurrentUser();
+        TLGen_User user = UserConfig.getInstance(currentAccount).getCurrentUser();
         if (!user.premium) {
             button.setIcon(R.raw.unlock_icon);
             button.setButton(LocaleController.getString(R.string.UnlockStealthMode), v -> {
@@ -162,15 +161,15 @@ public class StealthModeAlert extends BottomSheet {
                     return;
                 }
                 StoriesController storiesController = MessagesController.getInstance(currentAccount).getStoriesController();
-                TL_stories.TL_storiesStealthMode stealthMode = storiesController.getStealthMode();
+                TLGen_StoriesStealthMode stealthMode = storiesController.getStealthMode();
                 if (stealthMode == null || ConnectionsManager.getInstance(currentAccount).getCurrentTime() > stealthMode.cooldown_until_date) {
-                    TL_stories.TL_stories_activateStealthMode req = new TL_stories.TL_stories_activateStealthMode();
+                    TLMethod_stories_activateStealthMode req = new TLMethod_stories_activateStealthMode();
                     req.future = true;
                     req.past = true;
-                    stealthMode = new TL_stories.TL_storiesStealthMode();
+                    stealthMode = new TLGen_StoriesStealthMode();
                     stealthMode.flags |= 1 + 2;
-                    stealthMode.cooldown_until_date = ConnectionsManager.getInstance(currentAccount).getCurrentTime() +MessagesController.getInstance(currentAccount).stealthModeCooldown;
-                    stealthMode.active_until_date = ConnectionsManager.getInstance(currentAccount).getCurrentTime() + MessagesController.getInstance(currentAccount).stealthModeFuture;
+                    stealthMode.cooldown_until_date = ConnectionsManager.getInstance(currentAccount).getCurrentTime() + (int) MessagesController.getInstance(currentAccount).config.stealthModeCooldown.getSeconds();
+                    stealthMode.active_until_date = ConnectionsManager.getInstance(currentAccount).getCurrentTime() + (int) MessagesController.getInstance(currentAccount).config.stealthModeFuture.getSeconds();
                     storiesController.setStealthMode(stealthMode);
                     ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
 
@@ -230,7 +229,7 @@ public class StealthModeAlert extends BottomSheet {
 
     private void updateButton(boolean animated) {
         StoriesController storiesController = MessagesController.getInstance(currentAccount).getStoriesController();
-        TL_stories.TL_storiesStealthMode stealthMode = storiesController.getStealthMode();
+        TLGen_StoriesStealthMode stealthMode = storiesController.getStealthMode();
         if (stealthMode != null && ConnectionsManager.getInstance(currentAccount).getCurrentTime() < stealthMode.active_until_date) {
             stealthModeIsActive = true;
             button.setOverlayText(LocaleController.getString(R.string.StealthModeIsActive), true, animated);

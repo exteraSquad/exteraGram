@@ -28,10 +28,12 @@ import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -60,7 +62,8 @@ public class RemoteUtils {
             EXTERA_API_BOT = "extera_api_bot",
             SEPARATE_MUSIC_STYLES = "separate_music_styles",
             PREFERENCES_PREVIEW_STYLE = "preferences_preview_style",
-            SUPPORTERS_CHANNEL_LINK = "supporters_channel_link";
+            SUPPORTERS_CHANNEL_LINK = "supporters_channel_link",
+            WS_PROXY_DC_IPS = "ws_proxy_dc_ips";
 
     private static final long CHANNEL_ID = 2227431611L;
     private static final String CHANNEL_USERNAME = "XS6GEcz5ZXMu82UvXQc";
@@ -76,7 +79,7 @@ public class RemoteUtils {
     private static volatile long lastFailedFetchTime;
 
     private static final Object messagesRequestLock = new Object();
-    private static ArrayList<Utilities.Callback2<TLRPC.messages_Messages, TLRPC.TL_error>> pendingMessagesCallbacks;
+    private static ArrayList<Utilities.Callback2<TLGen_messages_Messages, TLRPC.TL_error>> pendingMessagesCallbacks;
     private static Runnable messagesTimeoutRunnable;
     private static int messagesRequestGeneration;
 
@@ -124,7 +127,8 @@ public class RemoteUtils {
                 return;
             }
 
-            Set<String> receivedKeys = new HashSet<>();
+            Map<String, ?> allEntries = sharedPreferences.getAll();
+            Map<String, Object> parsedConfig = new HashMap<>();
             boolean sawConfigMessage = false;
 
             for (int i = messages.messages.size() - 1; i >= 0; i--) {
@@ -140,8 +144,7 @@ public class RemoteUtils {
                                     String key = keyValue[0].trim();
                                     String newValue = keyValue[1].trim();
                                     if (!newValue.equals("null")) {
-                                        updateValue(key, newValue);
-                                        receivedKeys.add(key);
+                                        parsedConfig.put(key, parseConfigValue(newValue));
                                     }
                                 }
                             }
@@ -150,34 +153,27 @@ public class RemoteUtils {
                 }
             }
 
-            if (!sawConfigMessage || receivedKeys.isEmpty()) {
+            if (!sawConfigMessage || parsedConfig.isEmpty()) {
                 lastFailedFetchTime = System.currentTimeMillis();
                 return;
             }
 
-            lastFailedFetchTime = 0L;
-            sharedPreferences.edit().putLong(LAST_FETCH_ATTEMPT_KEY, System.currentTimeMillis()).apply();
-            removeOldPreferences(receivedKeys);
-        });
-    }
-
-    private static void removeOldPreferences(Set<String> receivedKeys) {
-        SharedPreferences.Editor editor = sharedPreferences.edit();
-        Map<String, ?> allEntries = sharedPreferences.getAll();
-        for (String key : allEntries.keySet()) {
-            if (!receivedKeys.contains(key) && !LAST_FETCH_ATTEMPT_KEY.equals(key)) {
-                editor.remove(key);
+            SharedPreferences.Editor editor = sharedPreferences.edit();
+            for (Map.Entry<String, Object> entry : parsedConfig.entrySet()) {
+                if (!areValuesEqual(allEntries.get(entry.getKey()), entry.getValue())) {
+                    saveConfigValueToPreferences(editor, entry.getKey(), entry.getValue());
+                }
             }
-        }
-        editor.apply();
-    }
 
-    private static void updateValue(String key, String newValue) {
-        Object currentValue = sharedPreferences.getAll().get(key);
-        Object parsedValue = parseConfigValue(newValue);
-        if (!areValuesEqual(currentValue, parsedValue)) {
-            saveToPreferences(key, newValue);
-        }
+            lastFailedFetchTime = 0L;
+            editor.putLong(LAST_FETCH_ATTEMPT_KEY, System.currentTimeMillis());
+            for (String key : allEntries.keySet()) {
+                if (!parsedConfig.containsKey(key) && !LAST_FETCH_ATTEMPT_KEY.equals(key)) {
+                    editor.remove(key);
+                }
+            }
+            editor.apply();
+        });
     }
 
     private static boolean areValuesEqual(Object currentValue, Object newValue) {
@@ -185,13 +181,6 @@ public class RemoteUtils {
             return currentValue == newValue;
         }
         return currentValue.equals(newValue);
-    }
-
-    private static void saveToPreferences(String key, String value) {
-        SharedPreferences.Editor editor = sharedPreferences.edit();
-        Object parsedValue = parseConfigValue(value);
-        saveConfigValueToPreferences(editor, key, parsedValue);
-        editor.apply();
     }
 
     private static Object parseConfigValue(String value) {
@@ -237,7 +226,7 @@ public class RemoteUtils {
         }
     }
 
-    public static void getMessages(Utilities.Callback2<TLRPC.messages_Messages, TLRPC.TL_error> callback) {
+    public static void getMessages(Utilities.Callback2<TLGen_messages_Messages, TLRPC.TL_error> callback) {
         final int generation;
         synchronized (messagesRequestLock) {
             if (pendingMessagesCallbacks != null) {
@@ -264,8 +253,9 @@ public class RemoteUtils {
             return;
         }
 
-        AccountInstance accountInstance = AccountInstance.getInstance(UserConfig.selectedAccount);
-        TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
+        int account = UserConfig.selectedAccount;
+        AccountInstance accountInstance = AccountInstance.getInstance(account);
+        TLMethod_messages_getHistory req = new TLMethod_messages_getHistory();
         req.offset_id = 0;
         req.limit = 100;
 
@@ -275,34 +265,25 @@ public class RemoteUtils {
                     deliverMessagesResult(generation, null, error);
                     return;
                 }
-                deliverMessagesResult(generation, (TLRPC.messages_Messages) resp, null);
+                deliverMessagesResult(generation, (TLGen_messages_Messages) resp, null);
             });
         };
 
-        AndroidUtilities.runOnUIThread(() -> {
-            req.peer = accountInstance.getMessagesController().getInputPeer(-CHANNEL_ID);
-            if (req.peer.access_hash != 0L) {
+        AndroidUtilities.runOnUIThread(() -> ChatUtils.getInstance(account).resolveChannelInputPeer(CHANNEL_ID, CHANNEL_USERNAME, peer -> {
+            if (peer != null) {
+                req.peer = peer;
                 sendReq.run();
-                return;
+            } else {
+                TLRPC.TL_error error = new TLRPC.TL_error();
+                error.code = 400;
+                error.text = "CHANNEL_RESOLVE_FAILED";
+                deliverMessagesResult(generation, null, error);
             }
-            ChatUtils.getInstance().resolveChannel(CHANNEL_USERNAME, arg -> {
-                if (arg != null && arg.id == CHANNEL_ID) {
-                    req.peer = new TLRPC.TL_inputPeerChannel();
-                    req.peer.channel_id = arg.id;
-                    req.peer.access_hash = arg.access_hash;
-                    sendReq.run();
-                } else {
-                    TLRPC.TL_error error = new TLRPC.TL_error();
-                    error.code = 400;
-                    error.text = "CHANNEL_RESOLVE_FAILED";
-                    deliverMessagesResult(generation, null, error);
-                }
-            });
-        });
+        }));
     }
 
-    private static void deliverMessagesResult(int generation, TLRPC.messages_Messages res, TLRPC.TL_error error) {
-        ArrayList<Utilities.Callback2<TLRPC.messages_Messages, TLRPC.TL_error>> callbacks;
+    private static void deliverMessagesResult(int generation, TLGen_messages_Messages res, TLRPC.TL_error error) {
+        ArrayList<Utilities.Callback2<TLGen_messages_Messages, TLRPC.TL_error>> callbacks;
         Runnable timeoutRunnable;
         synchronized (messagesRequestLock) {
             if (generation != messagesRequestGeneration || pendingMessagesCallbacks == null) {
@@ -316,27 +297,27 @@ public class RemoteUtils {
         if (timeoutRunnable != null) {
             AndroidUtilities.cancelRunOnUIThread(timeoutRunnable);
         }
-        for (Utilities.Callback2<TLRPC.messages_Messages, TLRPC.TL_error> cb : callbacks) {
+        for (Utilities.Callback2<TLGen_messages_Messages, TLRPC.TL_error> cb : callbacks) {
             cb.run(res, error);
         }
     }
 
-    public static void searchMessages(String query, TLRPC.MessagesFilter filter, Utilities.Callback2<TLRPC.messages_Messages, TLRPC.TL_error> callback, int timeout) {
+    public static void searchMessages(String query, TLGen_MessagesFilter filter, Utilities.Callback2<TLGen_messages_Messages, TLRPC.TL_error> callback, int timeout) {
         searchMessages(50, query, filter, callback, timeout);
     }
 
-    public static void searchMessages(String query, Utilities.Callback2<TLRPC.messages_Messages, TLRPC.TL_error> callback, int timeout) {
-        searchMessages(50, query, new TLRPC.TL_inputMessagesFilterEmpty(), callback, timeout);
+    public static void searchMessages(String query, Utilities.Callback2<TLGen_messages_Messages, TLRPC.TL_error> callback, int timeout) {
+        searchMessages(50, query, new TLGen_MessagesFilter_inputMessagesFilterEmpty(), callback, timeout);
     }
 
-    public static void searchMessages(int limit, String query, TLRPC.MessagesFilter filter, Utilities.Callback2<TLRPC.messages_Messages, TLRPC.TL_error> callback, int timeout) {
+    public static void searchMessages(int limit, String query, TLGen_MessagesFilter filter, Utilities.Callback2<TLGen_messages_Messages, TLRPC.TL_error> callback, int timeout) {
         searchMessages(UserConfig.selectedAccount, limit, query, filter, callback, timeout);
     }
 
-    public static void searchMessages(int account, int limit, String query, TLRPC.MessagesFilter filter, Utilities.Callback2<TLRPC.messages_Messages, TLRPC.TL_error> callback, int timeout) {
+    public static void searchMessages(int account, int limit, String query, TLGen_MessagesFilter filter, Utilities.Callback2<TLGen_messages_Messages, TLRPC.TL_error> callback, int timeout) {
         AccountInstance accountInstance = AccountInstance.getInstance(account);
 
-        TLRPC.TL_messages_search req = new TLRPC.TL_messages_search();
+        TLMethod_messages_search req = new TLMethod_messages_search();
         req.q = query;
         req.offset_id = 0;
         req.limit = limit;
@@ -370,7 +351,7 @@ public class RemoteUtils {
                     callback.run(null, error);
                     return;
                 }
-                TLRPC.messages_Messages res = (TLRPC.messages_Messages) resp;
+                TLGen_messages_Messages res = (TLGen_messages_Messages) resp;
                 callback.run(res, null);
             }));
         };
@@ -388,45 +369,35 @@ public class RemoteUtils {
             }
         });
 
-        AndroidUtilities.runOnUIThread(() -> {
-            req.peer = accountInstance.getMessagesController().getInputPeer(-CHANNEL_ID);
-            if (req.peer.access_hash != 0L) {
+        AndroidUtilities.runOnUIThread(() -> ChatUtils.getInstance(account).resolveChannelInputPeer(CHANNEL_ID, CHANNEL_USERNAME, peer -> {
+            if (peer != null) {
+                req.peer = peer;
                 sendReq.run();
                 AndroidUtilities.runOnUIThread(checkReq.get(), timeout);
-                return;
+            } else if (completed.compareAndSet(false, true)) {
+                TLRPC.TL_error error = new TLRPC.TL_error();
+                error.code = 400;
+                error.text = "CHANNEL_RESOLVE_FAILED";
+                callback.run(null, error);
             }
-            ChatUtils.getInstance(account).resolveChannel(CHANNEL_USERNAME, arg -> {
-                if (arg != null && arg.id == CHANNEL_ID) {
-                    req.peer = new TLRPC.TL_inputPeerChannel();
-                    req.peer.channel_id = arg.id;
-                    req.peer.access_hash = arg.access_hash;
-                    sendReq.run();
-                    AndroidUtilities.runOnUIThread(checkReq.get(), timeout);
-                } else {
-                    if (completed.compareAndSet(false, true)) {
-                        TLRPC.TL_error error = new TLRPC.TL_error();
-                        error.code = 400;
-                        error.text = "CHANNEL_RESOLVE_FAILED";
-                        callback.run(null, error);
-                    }
-                }
-            });
-        });
+        }));
     }
 
     public static Integer getIntConfigValue(String key, int defaultValue) {
         try {
             SharedPreferences prefs = getPrefs();
-            if (prefs == null) {
+            if (prefs == null || !prefs.contains(key)) {
                 return defaultValue;
             }
-            Object value = prefs.getAll().get(key);
-            if (value instanceof String) {
-                return Integer.parseInt((String) value);
-            } else if (value instanceof Long) {
-                return ((Long) value).intValue();
-            } else if (value instanceof Integer) {
-                return (Integer) value;
+            try {
+                return (int) prefs.getLong(key, defaultValue);
+            } catch (ClassCastException e) {
+                Object value = prefs.getAll().get(key);
+                if (value instanceof String) {
+                    return Integer.parseInt((String) value);
+                } else if (value instanceof Integer) {
+                    return (Integer) value;
+                }
             }
         } catch (Exception e) {
             AppUtils.log("Error getting int config value for key: " + key, e);
@@ -437,14 +408,18 @@ public class RemoteUtils {
     public static Long getLongConfigValue(String key, long defaultValue) {
         try {
             SharedPreferences prefs = getPrefs();
-            if (prefs == null) {
+            if (prefs == null || !prefs.contains(key)) {
                 return defaultValue;
             }
-            Object value = prefs.getAll().get(key);
-            if (value instanceof String) {
-                return Long.parseLong((String) value);
-            } else if (value instanceof Long) {
-                return (Long) value;
+            try {
+                return prefs.getLong(key, defaultValue);
+            } catch (ClassCastException e) {
+                Object value = prefs.getAll().get(key);
+                if (value instanceof String) {
+                    return Long.parseLong((String) value);
+                } else if (value instanceof Integer) {
+                    return ((Integer) value).longValue();
+                }
             }
         } catch (Exception e) {
             AppUtils.log("Error getting value for key: " + key, e);
@@ -455,18 +430,20 @@ public class RemoteUtils {
     public static Float getFloatConfigValue(String key, float defaultValue) {
         try {
             SharedPreferences prefs = getPrefs();
-            if (prefs == null) {
+            if (prefs == null || !prefs.contains(key)) {
                 return defaultValue;
             }
-            Object value = prefs.getAll().get(key);
-            if (value instanceof String) {
-                return Float.parseFloat((String) value);
-            } else if (value instanceof Float) {
-                return (Float) value;
-            } else if (value instanceof Long) {
-                return ((Long) value).floatValue();
-            } else if (value instanceof Integer) {
-                return ((Integer) value).floatValue();
+            try {
+                return prefs.getFloat(key, defaultValue);
+            } catch (ClassCastException e) {
+                Object value = prefs.getAll().get(key);
+                if (value instanceof String) {
+                    return Float.parseFloat((String) value);
+                } else if (value instanceof Long) {
+                    return ((Long) value).floatValue();
+                } else if (value instanceof Integer) {
+                    return ((Integer) value).floatValue();
+                }
             }
         } catch (Exception e) {
             AppUtils.log("Error getting value for key: " + key, e);
@@ -495,16 +472,18 @@ public class RemoteUtils {
     public static Set<String> getStringSetConfigValue(String key, Set<String> defaultValue) {
         try {
             SharedPreferences prefs = getPrefs();
-            if (prefs == null) {
+            if (prefs == null || !prefs.contains(key)) {
                 return defaultValue;
             }
-            Object value = prefs.getAll().get(key);
-            if (value instanceof Set) {
-                //noinspection unchecked
-                return (Set<String>) value;
-            } else if (value instanceof String) {
-                String[] items = ((String) value).split(",\\s*");
-                return new HashSet<>(Arrays.asList(items));
+            try {
+                Set<String> value = prefs.getStringSet(key, defaultValue);
+                return value != null ? value : defaultValue;
+            } catch (ClassCastException e) {
+                Object value = prefs.getAll().get(key);
+                if (value instanceof String) {
+                    String[] items = ((String) value).split(",\\s*");
+                    return new HashSet<>(Arrays.asList(items));
+                }
             }
         } catch (Exception e) {
             AppUtils.log("Error getting value for key: " + key, e);
@@ -515,12 +494,17 @@ public class RemoteUtils {
     public static String getStringConfigValue(String key, String defaultValue) {
         try {
             SharedPreferences prefs = getPrefs();
-            if (prefs == null) {
+            if (prefs == null || !prefs.contains(key)) {
                 return defaultValue;
             }
-            Object value = prefs.getAll().get(key);
-            if (value != null) {
-                return String.valueOf(value);
+            try {
+                String value = prefs.getString(key, defaultValue);
+                return value != null ? value : defaultValue;
+            } catch (ClassCastException e) {
+                Object value = prefs.getAll().get(key);
+                if (value != null) {
+                    return String.valueOf(value);
+                }
             }
         } catch (Exception e) {
             AppUtils.log("Error getting value for key: " + key, e);

@@ -158,6 +158,5 @@ public class RichBlockChrome {
     public RichBlockChrome() {
         markerPaint.setTextSize(dp(16));
         markerPaint.setTextAlign(Paint.Align.CENTER);
-        markerPaint.setTypeface(AndroidUtilities.regular());
     }
 }

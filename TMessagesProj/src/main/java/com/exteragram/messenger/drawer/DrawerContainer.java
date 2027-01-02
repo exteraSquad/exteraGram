@@ -46,8 +46,10 @@ import androidx.dynamicanimation.animation.SpringForce;
 import com.exteragram.messenger.utils.ui.AccountsUiHelper;
 import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.badges.BadgesController;
+import com.exteragram.messenger.components.SnowflakesView;
 import com.exteragram.messenger.components.supporter.SupporterBadgeEditSheet;
 import com.exteragram.messenger.utils.AppUtils;
+import com.exteragram.messenger.utils.ui.MonetUtils;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.DialogObject;
@@ -56,6 +58,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.ui.ActionBar.ActionBarLayout;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.DrawerLayoutContainer;
 import org.telegram.ui.ActionBar.INavigationLayout;
@@ -94,9 +97,9 @@ public class DrawerContainer extends FrameLayout implements NotificationCenter.N
     private static final int MAX_ALPHA_IMMERSIVE = 0xa0;
     private static final String DRAWER_TAG = "drawer_container";
 
-    private static final int COLOR_KEY_DRAWER_BACKGROUND = Theme.key_windowBackgroundWhite;
-
     private final FrameLayout drawerPanel;
+    private final SnowflakesView snowflakesView;
+    private final LinearLayout content;
     private final FrameLayout bulletinContainer;
     private final DrawerHeaderView headerView;
     private final DrawerAccountPickerView accountPickerView;
@@ -105,6 +108,7 @@ public class DrawerContainer extends FrameLayout implements NotificationCenter.N
     private float progress;
     private boolean isOpen;
     private boolean isAnimating;
+    private boolean colorsDirty;
     private int drawerWidth;
 
     private final Paint scrimPaint = new Paint();
@@ -150,8 +154,17 @@ public class DrawerContainer extends FrameLayout implements NotificationCenter.N
 
         drawerWidth = calculateDrawerWidth();
 
-        drawerPanel = new FrameLayout(context);
-        drawerPanel.setBackgroundColor(Theme.getColor(COLOR_KEY_DRAWER_BACKGROUND));
+        drawerPanel = new FrameLayout(context) {
+            @Override
+            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                int topInset = AndroidUtilities.statusBarHeight;
+                snowflakesView.getLayoutParams().height = dp(HEADER_HEIGHT_DP) + topInset;
+                ((FrameLayout.LayoutParams) content.getLayoutParams()).topMargin = topInset;
+                ((FrameLayout.LayoutParams) bulletinContainer.getLayoutParams()).topMargin = topInset;
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+            }
+        };
+        drawerPanel.setBackgroundColor(Theme.getColor(MonetUtils.dialogsBackgroundKey()));
         drawerPanel.setTranslationX(-drawerWidth);
         addView(drawerPanel, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.LEFT));
 
@@ -159,7 +172,11 @@ public class DrawerContainer extends FrameLayout implements NotificationCenter.N
         panelLp.width = drawerWidth;
         drawerPanel.setLayoutParams(panelLp);
 
-        var content = new LinearLayout(context);
+        snowflakesView = new SnowflakesView(context, 0);
+        snowflakesView.setColorKey(Theme.key_windowBackgroundWhiteGrayIcon);
+        drawerPanel.addView(snowflakesView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, HEADER_HEIGHT_DP));
+
+        content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
         drawerPanel.addView(content, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
@@ -502,7 +519,6 @@ public class DrawerContainer extends FrameLayout implements NotificationCenter.N
         isOpen = true;
         updateDrawerWidth();
         super.setVisibility(VISIBLE);
-        applyDrawerPanelPadding();
 
         refreshContents();
 
@@ -528,7 +544,15 @@ public class DrawerContainer extends FrameLayout implements NotificationCenter.N
         }
     }
 
+    private boolean isDrawerVisible() {
+        return isOpen || progress > PROGRESS_EPSILON || tracking || startedEdgeSwipe || isAnimating || predictiveBackInProgress;
+    }
+
     private void refreshContents() {
+        if (colorsDirty) {
+            colorsDirty = false;
+            updateColors();
+        }
         headerView.updateUserInfo();
         accountPickerView.loadAccounts();
 
@@ -663,7 +687,7 @@ public class DrawerContainer extends FrameLayout implements NotificationCenter.N
 
         if (ExteraConfig.getImmersiveDrawerAnimation() && !AndroidUtilities.isTablet()) {
             alpha = (int) (MAX_ALPHA_IMMERSIVE * p);
-            int bgColor = Theme.getColor(COLOR_KEY_DRAWER_BACKGROUND);
+            int bgColor = Theme.getColor(MonetUtils.dialogsBackgroundKey());
             r = Color.red(bgColor);
             g = Color.green(bgColor);
             b = Color.blue(bgColor);
@@ -1055,7 +1079,6 @@ public class DrawerContainer extends FrameLayout implements NotificationCenter.N
             cancelAnimations();
         }
         super.setVisibility(VISIBLE);
-        applyDrawerPanelPadding();
         refreshContents();
         offsetTrackingStart(ev, dx);
         resetTrackingVelocity(ev);
@@ -1150,30 +1173,7 @@ public class DrawerContainer extends FrameLayout implements NotificationCenter.N
         if (!rect.contains((int) ev.getX(), (int) ev.getY())) {
             return false;
         }
-        return findScrollingChild(navView, ev.getX() - rect.left, ev.getY() - rect.top) == null;
-    }
-
-    private View findScrollingChild(ViewGroup parent, float x, float y) {
-        var count = parent.getChildCount();
-        for (int i = 0; i < count; i++) {
-            var child = parent.getChildAt(i);
-            if (child.getVisibility() != VISIBLE) {
-                continue;
-            }
-            child.getHitRect(rect);
-            if (!rect.contains((int) x, (int) y)) {
-                continue;
-            }
-            if (child.canScrollHorizontally(-1)) {
-                return child;
-            } else if (child instanceof ViewGroup childGroup) {
-                var scrolling = findScrollingChild(childGroup, x - rect.left, y - rect.top);
-                if (scrolling != null) {
-                    return scrolling;
-                }
-            }
-        }
-        return null;
+        return ActionBarLayout.findScrollingChild(navView, ev.getX() - rect.left, ev.getY() - rect.top) == null;
     }
 
     private BaseFragment getLastFragment() {
@@ -1309,11 +1309,45 @@ public class DrawerContainer extends FrameLayout implements NotificationCenter.N
     }
 
     public void onAccountChanged() {
-        refreshContents();
+        if (isDrawerVisible()) {
+            refreshContents();
+        }
     }
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
+        boolean visible = isDrawerVisible();
+        if (id == NotificationCenter.didSetNewTheme) {
+            if (visible) {
+                colorsDirty = false;
+                updateColors();
+            } else {
+                colorsDirty = true;
+            }
+            return;
+        } else if (id == NotificationCenter.themeAccentListUpdated) {
+            if (visible) {
+                colorsDirty = false;
+                AndroidUtilities.runOnUIThread(this::updateColors);
+            } else {
+                colorsDirty = true;
+            }
+            return;
+        } else if (id == NotificationCenter.reloadInterface) {
+            if (!visible) {
+                colorsDirty = true;
+                return;
+            }
+            colorsDirty = false;
+            headerView.updateUserInfo();
+            accountPickerView.updateUnreadCounters();
+            menuView.updateUnreadCounters(UserConfig.selectedAccount);
+            updateColors();
+            return;
+        }
+        if (!visible) {
+            return;
+        }
         if (id == NotificationCenter.mainUserInfoChanged
                 || id == NotificationCenter.userEmojiStatusUpdated
                 || id == NotificationCenter.currentUserPremiumStatusChanged) {
@@ -1323,26 +1357,15 @@ public class DrawerContainer extends FrameLayout implements NotificationCenter.N
                 refreshAccountViews(account, mask);
             }
             menuView.updateUnreadCounters(UserConfig.selectedAccount);
-        } else if (id == NotificationCenter.didSetNewTheme) {
-            updateColors();
-        } else if (id == NotificationCenter.themeAccentListUpdated) {
-            AndroidUtilities.runOnUIThread(this::updateColors);
         } else if (id == NotificationCenter.notificationsCountUpdated) {
             accountPickerView.updateUnreadCounters();
             menuView.updateUnreadCounters(UserConfig.selectedAccount);
-        } else if (id == NotificationCenter.reloadInterface) {
-            headerView.updateUserInfo();
-            accountPickerView.updateUnreadCounters();
-            menuView.updateUnreadCounters(UserConfig.selectedAccount);
-            updateColors();
         } else if (id == NotificationCenter.attachMenuBotsDidLoad) {
-            if (account == UserConfig.selectedAccount && isOpen) {
+            if (account == UserConfig.selectedAccount) {
                 refreshContents();
             }
         } else if (id == NotificationCenter.pluginMenuItemsUpdated) {
-            if (isOpen) {
-                refreshContents();
-            }
+            refreshContents();
         } else if (id == NotificationCenter.proxySettingsChanged || id == NotificationCenter.proxyPingUpdated || id == NotificationCenter.didUpdateConnectionState) {
             headerView.updateProxyStatus();
         } else if (id == NotificationCenter.appDidLogout) {
@@ -1354,7 +1377,8 @@ public class DrawerContainer extends FrameLayout implements NotificationCenter.N
     }
 
     private void updateColors() {
-        drawerPanel.setBackgroundColor(Theme.getColor(COLOR_KEY_DRAWER_BACKGROUND));
+        drawerPanel.setBackgroundColor(Theme.getColor(MonetUtils.dialogsBackgroundKey()));
+        snowflakesView.check();
         headerView.updateColors();
         accountPickerView.updateColors();
         menuView.updateColors();
@@ -1363,10 +1387,6 @@ public class DrawerContainer extends FrameLayout implements NotificationCenter.N
 
     private int calculateDrawerWidth() {
         return Math.min(dp(DRAWER_MAX_WIDTH_DP), AndroidUtilities.displaySize.x - dp(DRAWER_REMAINING_WIDTH_DP));
-    }
-
-    private void applyDrawerPanelPadding() {
-        drawerPanel.setPadding(0, AndroidUtilities.statusBarHeight, 0, 0);
     }
 
     private int getPopupWidth() {

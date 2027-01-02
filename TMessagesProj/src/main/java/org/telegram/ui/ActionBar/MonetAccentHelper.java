@@ -11,9 +11,8 @@ import com.exteragram.messenger.utils.ui.MonetUtils;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SvgHelper;
-import org.telegram.ui.Components.MotionBackgroundDrawable;
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 
-import java.io.File;
 import java.util.ArrayList;
 
 public final class MonetAccentHelper {
@@ -64,6 +63,10 @@ public final class MonetAccentHelper {
 
     public static boolean canEditAccent(@Nullable Theme.ThemeAccent accent) {
         return accent != null && accent.id >= 100 && !accent.isDefault && !isMonetAccent(accent);
+    }
+
+    public static boolean isFallbackPatternSlug(@Nullable String slug) {
+        return FALLBACK_PATTERN_SLUG.equals(slug);
     }
 
     public static boolean hasRemotePatternWallpaper(@Nullable Theme.ThemeAccent accent) {
@@ -137,7 +140,6 @@ public final class MonetAccentHelper {
     }
 
     private static boolean fillAccentValues(Theme.ThemeInfo themeInfo, Theme.ThemeAccent accent, int index, boolean invalidatePatternCache) {
-        File oldWallpaperFile = accent.getPathToWallpaper();
         int accentColor = MonetUtils.getSystemAccentColor(index, themeInfo.isDark());
         Theme.ThemeAccent sourceAccent = getSourceAccent(themeInfo, accent.id);
 
@@ -161,10 +163,6 @@ public final class MonetAccentHelper {
             accent.patternSlug = "";
             accent.patternIntensity = 0;
             accent.patternMotion = false;
-        }
-        if (invalidatePatternCache) {
-            deleteCachedWallpaper(oldWallpaperFile);
-            deleteCachedWallpaper(accent.getPathToWallpaper());
         }
         return invalidatePatternCache && hasRemotePatternWallpaper(accent);
     }
@@ -206,12 +204,6 @@ public final class MonetAccentHelper {
         return Theme.changeColorAccent(baseHsv, accentHsv, (int) color, themeInfo.isDark(), (int) color);
     }
 
-    private static void deleteCachedWallpaper(@Nullable File wallpaperFile) {
-        if (wallpaperFile != null && wallpaperFile.exists()) {
-            wallpaperFile.delete();
-        }
-    }
-
     private static Theme.ThemeAccent getSourceAccent(Theme.ThemeInfo themeInfo, int accentId) {
         if (themeInfo.themeAccentsMap == null || themeInfo.themeAccents == null) {
             return null;
@@ -230,23 +222,15 @@ public final class MonetAccentHelper {
         return null;
     }
 
-    private static void refreshPreviewColors(Theme.ThemeInfo themeInfo) {
+    static void refreshPreviewColors(Theme.ThemeInfo themeInfo) {
         if (!isSupported() || !themeInfo.isMonet()) {
             return;
         }
-        if ("Monet Light".equals(themeInfo.name)) {
-            themeInfo.setPreviewBackgroundColor(MonetUtils.getColor("n1_10"));
-            themeInfo.setPreviewInColor(MonetUtils.getColor("n1_50"));
-            themeInfo.setPreviewOutColor(MonetUtils.getColor("a1_600"));
-        } else if ("Monet Dark".equals(themeInfo.name)) {
-            themeInfo.setPreviewBackgroundColor(MonetUtils.getColor("n1_900"));
-            themeInfo.setPreviewInColor(MonetUtils.getColor("n1_800"));
-            themeInfo.setPreviewOutColor(MonetUtils.getColor("a1_200"));
-        } else if ("Monet Black".equals(themeInfo.name)) {
-            themeInfo.setPreviewBackgroundColor(MonetUtils.getColor("mBlack"));
-            themeInfo.setPreviewInColor(MonetUtils.getColor("n1_800"));
-            themeInfo.setPreviewOutColor(MonetUtils.getColor("a1_200"));
-        }
+        boolean dark = themeInfo.isDark();
+        boolean black = "Monet Black".equals(themeInfo.name);
+        themeInfo.setPreviewBackgroundColor(MonetUtils.getColor(black ? "mBlack" : "surfaceContainer", dark));
+        themeInfo.setPreviewInColor(MonetUtils.getColor(black ? "surfaceContainer" : dark ? "surfaceContainerHighest" : "surfaceBright", dark));
+        themeInfo.setPreviewOutColor(MonetUtils.getColor(dark ? "primaryContainer" : "primaryContainer(t=88)", dark));
     }
 
     private static Bitmap getFallbackPatternBitmap() {

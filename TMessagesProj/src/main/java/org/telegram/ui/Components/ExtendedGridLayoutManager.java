@@ -48,6 +48,16 @@ public class ExtendedGridLayoutManager extends GridLayoutManager {
         return false;
     }
 
+    protected int getPreferredRowHeight() {
+        return AndroidUtilities.dp(100);
+    }
+
+    public void invalidateFlowLayout() {
+        lastItemCount = -1;
+        rowsCount = 0;
+        requestLayout();
+    }
+
     private void prepareLayout(float viewPortAvailableSize) {
         if (viewPortAvailableSize == 0) {
             viewPortAvailableSize = 100;
@@ -64,7 +74,7 @@ public class ExtendedGridLayoutManager extends GridLayoutManager {
             return;
         }
 
-        final int preferredRowSize = AndroidUtilities.dp(100);
+        final int preferredRowSize = getPreferredRowHeight();
         final int spanCount = getSpanCount();
 
         int spanLeft = spanCount;

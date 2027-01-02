@@ -1077,14 +1077,17 @@ public class CropView extends FrameLayout implements CropAreaView.AreaViewListen
 
                     final int w = contentWidth, h = contentHeight;
                     int bw = b.getWidth(), bh = b.getHeight();
-                    if (orientationOnly == 90 || orientationOnly == 270) {
+                    if (orientationOnly % 180 != 0) {
                         bw = b.getHeight();
                         bh = b.getWidth();
                     }
-                    if (entity.type == VideoEditedInfo.MediaEntity.TYPE_TEXT) {
+                    if (entity.type == VideoEditedInfo.MediaEntity.TYPE_TEXT || entity.type == VideoEditedInfo.MediaEntity.TYPE_CAPTION) {
                         entity.width = entity.width * w / canvasBitmap.getWidth() * scale * stateScale;
                         entity.height = entity.height * h / canvasBitmap.getHeight() * scale * stateScale;
                     } else {
+                        float entityScale = Math.min(1f, AndroidUtilities.getPhotoSize() / (float) Math.max(bw, bh));
+                        bw = Math.max(1, (int) (bw * entityScale));
+                        bh = Math.max(1, (int) (bh * entityScale));
                         entity.viewWidth = (int) (entity.viewWidth / (float) w * bw);
                         entity.viewHeight = (int) (entity.viewHeight / (float) h * bh);
 

@@ -8,8 +8,8 @@
 # Licensed under the GNU GPL v. 3 or later, with the additional terms
 # in ADDITIONAL_TERMS.md at the root of the repository.
 
-__version__ = "1.4.6.5"
-version = (1, 4, 6, 5)
+__version__ = "1.4.7.2"
+version = (1, 4, 7, 2)
 version_str = __version__
 
 __beta__ = False
@@ -200,6 +200,9 @@ def __start__():
             X.BUILD_VERSION = BuildVars.BUILD_VERSION
             setup_hooks()
 
+            from extera_utils import _tl_compat
+            _tl_compat.install()
+
             if X.BUILD_VERSION >= 66999:
                 import elyxcore
                 elyxcore._setup()
@@ -241,5 +244,11 @@ def __stop__():
         import traceback
         sys.stderr.write(traceback.format_exc())
     finally:
+        try:
+            from extera_utils import _tl_compat
+            _tl_compat.uninstall()
+        except:
+            import traceback
+            sys.stderr.write(traceback.format_exc())
         SafeModeImporter._hooks = []
         _reset_state()

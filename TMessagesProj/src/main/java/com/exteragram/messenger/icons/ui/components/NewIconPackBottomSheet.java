@@ -18,6 +18,7 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.text.InputFilter;
 import android.text.InputType;
+import android.text.Spanned;
 import android.view.Gravity;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
@@ -88,25 +89,15 @@ public class NewIconPackBottomSheet extends BottomSheet {
 
         nameField = new OutlineEditText(context);
         nameField.getEditText().setInputType(InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT);
-        nameField.getEditText().setFilters(new InputFilter[]{(source, start, end, dest, dstart, dend) -> {
-            int keep = 64 - (dest.length() - (dend - dstart));
-            if (keep < end - start) {
-                VibratorUtils.vibrate();
-                AndroidUtilities.shakeView(nameField);
-            }
-            if (keep <= 0) {
-                return "";
-            } else if (keep >= end - start) {
-                return null;
-            } else {
-                keep += start;
-                if (Character.isHighSurrogate(source.charAt(keep - 1))) {
-                    --keep;
-                    if (keep == start) {
-                        return "";
-                    }
+        nameField.getEditText().setFilters(new InputFilter[]{new InputFilter.LengthFilter(64) {
+            @Override
+            public CharSequence filter(CharSequence source, int start, int end, Spanned dest, int dstart, int dend) {
+                CharSequence result = super.filter(source, start, end, dest, dstart, dend);
+                if (result != null && end > start) {
+                    VibratorUtils.vibrate();
+                    AndroidUtilities.shakeView(nameField);
                 }
-                return source.subSequence(start, keep);
+                return result;
             }
         }});
         nameField.getEditText().setImeOptions(EditorInfo.IME_ACTION_NEXT);

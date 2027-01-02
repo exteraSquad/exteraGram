@@ -25,8 +25,9 @@ import org.telegram.messenger.MessagesController
 import org.telegram.messenger.MessagesStorage
 import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.UserConfig
-import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*
 import androidx.core.content.edit
+import java.util.concurrent.atomic.AtomicReferenceArray
 
 class FolderRoles private constructor(private val account: Int) {
 
@@ -48,7 +49,7 @@ class FolderRoles private constructor(private val account: Int) {
 
     fun hasAny(): Boolean = snapshot.modes.isNotEmpty()
 
-    fun allows(filterId: Int, chat: TLRPC.Chat): Boolean = when (getMode(filterId)) {
+    fun allows(filterId: Int, chat: TLGen_Chat): Boolean = when (getMode(filterId)) {
         MODE_OWNER -> chat.creator
         MODE_ADMIN -> ChatObject.hasAdminRights(chat)
         else -> true
@@ -182,7 +183,7 @@ class FolderRoles private constructor(private val account: Int) {
         private const val KEY = "folder_roles"
         private val EMPTY = Snapshot(emptyMap(), 0L)
 
-        private val instances = arrayOfNulls<FolderRoles>(UserConfig.MAX_ACCOUNT_COUNT)
+        private val instances = AtomicReferenceArray<FolderRoles>(UserConfig.MAX_ACCOUNT_COUNT)
 
         @JvmStatic
         fun supportsFlags(filterFlags: Int): Boolean =
@@ -229,9 +230,11 @@ class FolderRoles private constructor(private val account: Int) {
         fun withPickerMode(flags: Int, mode: Int): Int = (flags and (PICKER_FLAG_OWNER or PICKER_FLAG_ADMIN).inv()) or toPickerFlags(mode)
 
         @JvmStatic
-        fun getInstance(account: Int): FolderRoles =
-            synchronized(instances) {
-                instances[account] ?: FolderRoles(account).also { instances[account] = it }
+        fun getInstance(account: Int): FolderRoles {
+            instances.get(account)?.let { return it }
+            return synchronized(instances) {
+                instances.get(account) ?: FolderRoles(account).also { instances.set(account, it) }
             }
+        }
     }
 }

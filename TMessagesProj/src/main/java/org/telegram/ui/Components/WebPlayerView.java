@@ -56,11 +56,13 @@ import org.telegram.messenger.Bitmaps;
 import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.FileLog;
+import org.telegram.messenger.ImageLoader;
 import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.utils.json.SafeJson;
 
 import java.io.FileNotFoundException;
 import java.io.InputStream;
@@ -272,7 +274,7 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
                 return;
             }
             try {
-                new JSONObject(expr).toString();
+                SafeJson.parseObject(expr).toString();
                 return;
             } catch (Exception e) {
                 //ignore
@@ -453,49 +455,67 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
         InputStream httpConnectionStream = null;
         boolean done = false;
         StringBuilder result = null;
-        URLConnection httpConnection = null;
+        HttpURLConnection httpConnection = null;
         try {
             URL downloadUrl = new URL(url);
-            httpConnection = downloadUrl.openConnection();
-            httpConnection.addRequestProperty("User-Agent", "Mozilla/5.0 (X11; Linux x86_64; rv:10.0) Gecko/20150101 Firefox/47.0 (Chrome)");
-            if (tryGzip) {
-                httpConnection.addRequestProperty("Accept-Encoding", "gzip, deflate");
-            }
-            httpConnection.addRequestProperty("Accept-Language", "en-us,en;q=0.5");
-            httpConnection.addRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
-            httpConnection.addRequestProperty("Accept-Charset", "ISO-8859-1,utf-8;q=0.7,*;q=0.7");
-            if (headers != null) {
-                for (HashMap.Entry<String, String> entry : headers.entrySet()) {
-                    httpConnection.addRequestProperty(entry.getKey(), entry.getValue());
+            String cookies = null;
+            int redirectCount = 0;
+            while (true) {
+                if (!ImageLoader.isSafeHttpUrl(downloadUrl)) {
+                    return null;
                 }
-            }
-            httpConnection.setConnectTimeout(5000);
-            httpConnection.setReadTimeout(5000);
-            if (httpConnection instanceof HttpURLConnection) {
-                HttpURLConnection httpURLConnection = (HttpURLConnection) httpConnection;
-                httpURLConnection.setInstanceFollowRedirects(true);
-                int status = httpURLConnection.getResponseCode();
-                if (status == HttpURLConnection.HTTP_MOVED_TEMP || status == HttpURLConnection.HTTP_MOVED_PERM || status == HttpURLConnection.HTTP_SEE_OTHER) {
-                    String newUrl = httpURLConnection.getHeaderField("Location");
-                    String cookies = httpURLConnection.getHeaderField("Set-Cookie");
-                    downloadUrl = new URL(newUrl);
-                    httpConnection = downloadUrl.openConnection();
+                URLConnection connection = downloadUrl.openConnection();
+                if (!(connection instanceof HttpURLConnection)) {
+                    return null;
+                }
+                httpConnection = (HttpURLConnection) connection;
+                httpConnection.setInstanceFollowRedirects(false);
+                httpConnection.addRequestProperty("User-Agent", "Mozilla/5.0 (X11; Linux x86_64; rv:10.0) Gecko/20150101 Firefox/47.0 (Chrome)");
+                if (tryGzip) {
+                    httpConnection.addRequestProperty("Accept-Encoding", "gzip, deflate");
+                }
+                httpConnection.addRequestProperty("Accept-Language", "en-us,en;q=0.5");
+                httpConnection.addRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
+                httpConnection.addRequestProperty("Accept-Charset", "ISO-8859-1,utf-8;q=0.7,*;q=0.7");
+                if (cookies != null) {
                     httpConnection.setRequestProperty("Cookie", cookies);
-                    httpConnection.addRequestProperty("User-Agent", "Mozilla/5.0 (X11; Linux x86_64; rv:10.0) Gecko/20150101 Firefox/47.0 (Chrome)");
-                    if (tryGzip) {
-                        httpConnection.addRequestProperty("Accept-Encoding", "gzip, deflate");
-                    }
-                    httpConnection.addRequestProperty("Accept-Language", "en-us,en;q=0.5");
-                    httpConnection.addRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
-                    httpConnection.addRequestProperty("Accept-Charset", "ISO-8859-1,utf-8;q=0.7,*;q=0.7");
-                    if (headers != null) {
-                        for (HashMap.Entry<String, String> entry : headers.entrySet()) {
-                            httpConnection.addRequestProperty(entry.getKey(), entry.getValue());
-                        }
+                }
+                if (headers != null) {
+                    for (HashMap.Entry<String, String> entry : headers.entrySet()) {
+                        httpConnection.addRequestProperty(entry.getKey(), entry.getValue());
                     }
                 }
+                httpConnection.setConnectTimeout(5000);
+                httpConnection.setReadTimeout(5000);
+                int status = httpConnection.getResponseCode();
+                if (status == HttpURLConnection.HTTP_MOVED_TEMP
+                        || status == HttpURLConnection.HTTP_MOVED_PERM
+                        || status == HttpURLConnection.HTTP_SEE_OTHER
+                        || status == 307
+                        || status == 308) {
+                    if (++redirectCount > 5) {
+                        httpConnection.disconnect();
+                        return null;
+                    }
+                    String newUrl = httpConnection.getHeaderField("Location");
+                    String newCookies = httpConnection.getHeaderField("Set-Cookie");
+                    httpConnection.disconnect();
+                    if (TextUtils.isEmpty(newUrl)) {
+                        return null;
+                    }
+                    URL nextUrl = new URL(downloadUrl, newUrl);
+                    if (downloadUrl.getHost().equalsIgnoreCase(nextUrl.getHost())) {
+                        if (newCookies != null) {
+                            cookies = newCookies;
+                        }
+                    } else {
+                        cookies = null;
+                    }
+                    downloadUrl = nextUrl;
+                    continue;
+                }
+                break;
             }
-            httpConnection.connect();
             if (tryGzip) {
                 try {
                     httpConnectionStream = new GZIPInputStream(httpConnection.getInputStream());
@@ -507,7 +527,14 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
                     } catch (Exception ignore) {
 
                     }
-                    httpConnection = downloadUrl.openConnection();
+                    URLConnection retryConnection = downloadUrl.openConnection();
+                    if (!(retryConnection instanceof HttpURLConnection)) {
+                        return null;
+                    }
+                    httpConnection = (HttpURLConnection) retryConnection;
+                    httpConnection.setInstanceFollowRedirects(false);
+                    httpConnection.setConnectTimeout(5000);
+                    httpConnection.setReadTimeout(5000);
                     httpConnection.connect();
                     httpConnectionStream = httpConnection.getInputStream();
                 }
@@ -852,7 +879,7 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
                 return null;
             }
             try {
-                JSONObject json = new JSONObject(playerCode);
+                JSONObject json = SafeJson.parseObject(playerCode);
                 JSONObject files = json.getJSONObject("request").getJSONObject("files");
                 if (files.has("hls")) {
                     JSONObject hls = files.getJSONObject("hls");
@@ -913,7 +940,7 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
                 Matcher filelist = aparatFileListPattern.matcher(playerCode);
                 if (filelist.find()) {
                     String jsonCode = filelist.group(1);
-                    JSONArray json = new JSONArray(jsonCode);
+                    JSONArray json = SafeJson.parseArray(jsonCode);
                     for (int a = 0; a < json.length(); a++) {
                         JSONArray array = json.getJSONArray(a);
                         if (array.length() == 0) {
@@ -971,7 +998,7 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
                 Matcher filelist = twitchClipFilePattern.matcher(playerCode);
                 if (filelist.find()) {
                     String jsonCode = filelist.group(1);
-                    JSONObject json = new JSONObject(jsonCode);
+                    JSONObject json = SafeJson.parseObject(jsonCode);
                     JSONArray array = json.getJSONArray("quality_options");
                     JSONObject obj = array.getJSONObject(0);
                     results[0] = obj.getString("source");
@@ -1024,10 +1051,10 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
                 return null;
             }
             try {
-                JSONObject obj = new JSONObject(streamCode);
+                JSONObject obj = SafeJson.parseObject(streamCode);
                 JSONObject stream = obj.getJSONObject("stream");
                 String accessTokenCode = downloadUrlContent(this, String.format(Locale.US, "https://api.twitch.tv/api/channels/%s/access_token", videoId), headers, false);
-                JSONObject accessToken = new JSONObject(accessTokenCode);
+                JSONObject accessToken = SafeJson.parseObject(accessTokenCode);
                 String sig = URLEncoder.encode(accessToken.getString("sig"), "UTF-8");
                 String token = URLEncoder.encode(accessToken.getString("token"), "UTF-8");
                 URLEncoder.encode("https://youtube.googleapis.com/v/" + videoId, "UTF-8");
@@ -1095,7 +1122,7 @@ public class WebPlayerView extends ViewGroup implements VideoPlayer.VideoPlayerD
                 return null;
             }
             try {
-                JSONObject json = new JSONObject(playerCode).getJSONObject("file_versions").getJSONObject("mobile");
+                JSONObject json = SafeJson.parseObject(playerCode).getJSONObject("file_versions").getJSONObject("mobile");
                 String video = json.getString("video");
                 String audio = json.getJSONArray("audio").getString(0);
                 if (video != null && audio != null) {

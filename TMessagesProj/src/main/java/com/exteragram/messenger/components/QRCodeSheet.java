@@ -59,10 +59,11 @@ import org.telegram.messenger.LinkifyPort;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
+import org.telegram.messenger.Utilities;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.messenger.utils.ViewOutlineProviderImpl;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
@@ -97,6 +98,8 @@ public class QRCodeSheet extends BottomSheet {
     private String ssid;
     private String password;
     private String wifiAuthType = "WPA";
+    private Bitmap qrBitmap;
+    private boolean copyingQR;
 
     public QRCodeSheet(BaseFragment fragment, String text) {
         super(fragment.getParentActivity(), false, fragment.getResourceProvider());
@@ -138,12 +141,13 @@ public class QRCodeSheet extends BottomSheet {
         frameLayout.addView(linearLayout);
 
         View scrollUp = new View(fragment.getParentActivity()) {
+            private final RectF rect = new RectF();
+
             @Override
             protected void onDraw(@NonNull Canvas canvas) {
                 super.onDraw(canvas);
 
                 int w = getMeasuredWidth();
-                @SuppressLint("DrawAllocation") RectF rect = new RectF();
                 rect.set((float) (getMeasuredWidth() - w) / 2, 0, (float) (getMeasuredWidth() + w) / 2, dp(4));
                 Theme.dialogs_onlineCirclePaint.setColor(getThemedColor(Theme.key_sheet_scrollUp));
                 canvas.drawRoundRect(rect, dp(2), dp(2), Theme.dialogs_onlineCirclePaint);
@@ -164,12 +168,28 @@ public class QRCodeSheet extends BottomSheet {
             imageView.setScaleType(ImageView.ScaleType.FIT_XY);
             imageView.setOutlineProvider(ViewOutlineProviderImpl.boundsWithRoundRect(dp(12)));
             imageView.setClipToOutline(true);
+            imageView.setAlpha(0f);
 
-            Bitmap qrBitmap = createQR(text);
-            imageView.setImageBitmap(qrBitmap);
+            String qrText = text;
+            Utilities.globalQueue.postRunnable(() -> {
+                Bitmap bitmap = createQR(qrText);
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (isDismissed()) {
+                        if (bitmap != null && !bitmap.isRecycled()) {
+                            bitmap.recycle();
+                        }
+                        return;
+                    }
+                    qrBitmap = bitmap;
+                    if (bitmap != null) {
+                        imageView.setImageBitmap(bitmap);
+                        imageView.animate().alpha(1f).setDuration(150).start();
+                    }
+                });
+            });
             imageView.setOnClickListener(v -> {
                 if (qrBitmap != null) {
-                    copyQR(qrBitmap, activity);
+                    copyQR(qrBitmap);
                 }
             });
 
@@ -244,7 +264,7 @@ public class QRCodeSheet extends BottomSheet {
                         code = code.replaceAll("/", "_");
                         code = code.replaceAll("\\+", "-");
                         byte[] token = Base64.decode(code, Base64.URL_SAFE);
-                        TLRPC.TL_auth_acceptLoginToken req = new TLRPC.TL_auth_acceptLoginToken();
+                        TLMethod_auth_acceptLoginToken req = new TLMethod_auth_acceptLoginToken();
                         req.token = token;
                         ConnectionsManager.getInstance(UserConfig.selectedAccount).sendRequest(req, (response, error) -> dismiss());
                     } catch (Exception e) {
@@ -293,25 +313,47 @@ public class QRCodeSheet extends BottomSheet {
     }
 
     @SuppressLint("SetWorldReadable")
-    private void copyQR(Bitmap bitmap, Activity activity) {
-        try {
-            File file = new File(activity.getExternalFilesDir(null), "qr_code.jpg");
-
-            if (file.exists()) {
-                file.delete();
-            }
-            file.createNewFile();
-
-            FileOutputStream fOut = new FileOutputStream(file);
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, fOut);
-            fOut.flush();
-            fOut.close();
-            file.setReadable(true, false);
-
-            SystemUtils.addFileToClipboard(file, () -> BulletinFactory.of(getContainer(), null).createCopyBulletin(LocaleController.getString(R.string.PhotoCopied), resourcesProvider).show());
-        } catch (IOException e) {
-            FileLog.e(e);
+    private void copyQR(Bitmap bitmap) {
+        if (copyingQR || bitmap.isRecycled()) {
+            return;
         }
+        copyingQR = true;
+        Utilities.globalQueue.postRunnable(() -> {
+            File file = null;
+            boolean saved = false;
+            try {
+                File dir = ApplicationLoader.applicationContext.getExternalFilesDir(null);
+                if (dir != null) {
+                    file = new File(dir, "qr_code.jpg");
+                    if (file.exists()) {
+                        file.delete();
+                    }
+                    file.createNewFile();
+                    try (FileOutputStream fOut = new FileOutputStream(file)) {
+                        saved = bitmap.compress(Bitmap.CompressFormat.PNG, 100, fOut);
+                        fOut.flush();
+                    }
+                    if (saved) {
+                        file.setReadable(true, false);
+                    }
+                }
+            } catch (Exception e) {
+                saved = false;
+                FileLog.e(e);
+            }
+            File target = file;
+            boolean success = saved;
+            AndroidUtilities.runOnUIThread(() -> {
+                copyingQR = false;
+                if (success && target != null) {
+                    SystemUtils.addFileToClipboard(target, () -> {
+                        if (!isDismissed()) {
+                            BulletinFactory.of(getContainer(), null).createCopyBulletin(LocaleController.getString(R.string.PhotoCopied), resourcesProvider).show();
+                        }
+                    });
+                }
+            });
+        });
     }
 
     private void parseWifiInfo(String text) {

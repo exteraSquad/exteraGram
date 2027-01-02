@@ -17,6 +17,7 @@ package com.exteragram.messenger.preferences.components
 import android.graphics.Canvas
 import android.graphics.ColorFilter
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
@@ -65,6 +66,18 @@ class PreviewBackgroundDrawable(
 
         canvas.drawRoundRect(rectF, radius, radius, backgroundPaint)
         canvas.drawRoundRect(rectF, radius, radius, strokePaint)
+    }
+
+    fun clipContent(canvas: Canvas, path: Path) {
+        val inset = strokePaint.strokeWidth / 2f
+        val innerRadius = (radius - inset).coerceAtLeast(0f)
+        path.rewind()
+        path.addRoundRect(
+            rectF.left + inset, rectF.top + inset,
+            rectF.right - inset, rectF.bottom - inset,
+            innerRadius, innerRadius, Path.Direction.CW
+        )
+        canvas.clipPath(path)
     }
 
     override fun setAlpha(alpha: Int) {

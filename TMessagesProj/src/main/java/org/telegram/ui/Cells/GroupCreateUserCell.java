@@ -49,7 +49,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -105,7 +105,7 @@ public class GroupCreateUserCell extends FrameLayout implements Theme.Colorable 
     private boolean premiumBlocked;
     private final AnimatedFloat starsBlockedT = new AnimatedFloat(this, 0, 350, CubicBezierInterpolator.EASE_OUT_QUINT);
     private long starsPriceBlocked;
-    private TL_account.RequirementToContact blockedOverridden;
+    private TLGen_RequirementToContact blockedOverridden;
     private boolean showPremiumBlocked;
 
     public boolean isBlocked() {
@@ -122,7 +122,7 @@ public class GroupCreateUserCell extends FrameLayout implements Theme.Colorable 
     }
 
     private void updatePremiumBlocked(boolean animated) {
-        final TL_account.RequirementToContact r = showPremiumBlocked ? (blockedOverridden != null ? blockedOverridden : currentObject instanceof TLRPC.User ? MessagesController.getInstance(currentAccount).isUserContactBlocked(((TLRPC.User) currentObject).id) : null) : null;
+        final TLGen_RequirementToContact r = showPremiumBlocked ? (blockedOverridden != null ? blockedOverridden : currentObject instanceof TLGen_User ? MessagesController.getInstance(currentAccount).isUserContactBlocked(((TLGen_User) currentObject).id) : null) : null;
         if (premiumBlocked != DialogObject.isPremiumBlocked(r) || starsPriceBlocked != DialogObject.getMessagesStarsPrice(r)) {
             premiumBlocked = DialogObject.isPremiumBlocked(r);
             starsPriceBlocked = DialogObject.getMessagesStarsPrice(r);
@@ -133,7 +133,7 @@ public class GroupCreateUserCell extends FrameLayout implements Theme.Colorable 
         }
     }
 
-    public void overridePremiumBlocked(TL_account.RequirementToContact blocked, boolean animated) {
+    public void overridePremiumBlocked(TLGen_RequirementToContact blocked, boolean animated) {
         showPremiumBlocked = true;
         blockedOverridden = blocked;
         updatePremiumBlocked(animated);
@@ -290,7 +290,10 @@ public class GroupCreateUserCell extends FrameLayout implements Theme.Colorable 
                 return PixelFormat.TRANSPARENT;
             }
         };
-        Drawable starDrawable = context.getResources().getDrawable(R.drawable.msg_settings_premium);
+        Drawable starDrawable = context.getResources().getDrawable(R.drawable.msg_settings_premium).mutate();
+        if (Theme.isCurrentThemeMonet()) {
+            starDrawable.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_featuredStickers_buttonText), PorterDuff.Mode.SRC_IN));
+        }
         CombinedDrawable drawable = new CombinedDrawable(backgroundDrawable, starDrawable, 0, 0);
         if (small) {
             drawable.setIconSize(dp(18), dp(18));
@@ -391,7 +394,7 @@ public class GroupCreateUserCell extends FrameLayout implements Theme.Colorable 
         TLRPC.FileLocation photo = null;
         String newName = null;
 
-        TLRPC.Chat currentChat = null;
+        TLGen_Chat currentChat = null;
         if (currentObject instanceof String) {
             ((LayoutParams) nameTextView.getLayoutParams()).topMargin = AndroidUtilities.dp(15);
             avatarImageView.getLayoutParams().width = avatarImageView.getLayoutParams().height = AndroidUtilities.dp(38);
@@ -463,8 +466,8 @@ public class GroupCreateUserCell extends FrameLayout implements Theme.Colorable 
                 }
             }
 
-            if (currentObject instanceof TLRPC.User) {
-                TLRPC.User currentUser = (TLRPC.User) currentObject;
+            if (currentObject instanceof TLGen_User) {
+                TLGen_User currentUser = (TLGen_User) currentObject;
                 if (showSelfAsSaved && UserObject.isUserSelf(currentUser)) {
                     nameTextView.setText(LocaleController.getString(R.string.SavedMessages), true);
                     statusTextView.setText(null);
@@ -534,7 +537,7 @@ public class GroupCreateUserCell extends FrameLayout implements Theme.Colorable 
 
                 avatarImageView.setForUserOrChat(currentUser, avatarDrawable);
             } else {
-                currentChat = (TLRPC.Chat) currentObject;
+                currentChat = (TLGen_Chat) currentObject;
                 if (currentChat.photo != null) {
                     photo = currentChat.photo.photo_small;
                 }
@@ -610,6 +613,7 @@ public class GroupCreateUserCell extends FrameLayout implements Theme.Colorable 
 
     private PremiumGradient.PremiumGradientTools premiumGradient;
     private Drawable lockDrawable;
+    private int lockDrawableColor;
     private Paint lockBackgroundPaint;
 
     @Override
@@ -669,7 +673,10 @@ public class GroupCreateUserCell extends FrameLayout implements Theme.Colorable 
             canvas.drawCircle(left, top, dp(10) * lockT, paint);
             if (lockDrawable == null) {
                 lockDrawable = getContext().getResources().getDrawable(R.drawable.msg_mini_lock2).mutate();
-                lockDrawable.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN));
+            }
+            final int lockColor = blockedOverridden == null && Theme.isCurrentThemeMonet(resourcesProvider) ? Theme.getColor(Theme.key_featuredStickers_buttonText, resourcesProvider) : Color.WHITE;
+            if (lockDrawableColor != lockColor) {
+                lockDrawable.setColorFilter(new PorterDuffColorFilter(lockDrawableColor = lockColor, PorterDuff.Mode.SRC_IN));
             }
             lockDrawable.setBounds(
                     (int) (left - lockDrawable.getIntrinsicWidth() / 2f * .875f * lockT),

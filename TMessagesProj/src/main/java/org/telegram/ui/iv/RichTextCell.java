@@ -37,6 +37,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.FloatingToolbar;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.messenger.FileLog;
@@ -930,7 +931,7 @@ public class RichTextCell extends FrameLayout implements Theme.Colorable, TextSe
             editText.setGravity(Gravity.TOP | Gravity.START);
             setPadding(dp(16 + 12), dp(QUOTE_BACKGROUND_OUTER_VPAD_DP + 8), dp(16 + 8), dp(QUOTE_BACKGROUND_OUTER_VPAD_DP + 8));
             editText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, Math.max(8, baseSize - 2));
-            editText.setTypeface(AndroidUtilities.regular());
+            editText.setTypeface(null);
             editText.setAccentHint(true);
         } else if (block instanceof TL_iv.pageBlockPullquote) {
             editText.setInputType(
@@ -986,14 +987,14 @@ public class RichTextCell extends FrameLayout implements Theme.Colorable, TextSe
                 editText.setTypeface(AndroidUtilities.bold());
             } else if (block instanceof TL_iv.pageBlockFooter) {
                 editText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, baseSize - 2);
-                editText.setTypeface(AndroidUtilities.regular());
+                editText.setTypeface(null);
                 editText.setTextColorKey(Theme.key_chat_inReplyMessageText);
             } else {
                 final boolean paragraphInsideQuote = block instanceof TL_iv.pageBlockParagraph
                     && currentRow != null && !currentRow.quoteIds.isEmpty();
                 editText.setTextSize(TypedValue.COMPLEX_UNIT_DIP,
                     paragraphInsideQuote ? Math.max(8, baseSize - 2) : baseSize);
-                editText.setTypeface(AndroidUtilities.regular());
+                editText.setTypeface(null);
             }
             editText.setAccentHint(false);
         }
@@ -1198,7 +1199,7 @@ public class RichTextCell extends FrameLayout implements Theme.Colorable, TextSe
         t.title = new TL_iv.textEmpty();
         t.rows = new java.util.ArrayList<>();
         for (int r = 0; r < rowsN; r++) {
-            TL_iv.pageTableRow row = new TL_iv.pageTableRow();
+            TLGen_PageTableRow row = new TLGen_PageTableRow();
             row.cells = new java.util.ArrayList<>();
             for (int c = 0; c < colsN; c++) {
                 row.cells.add(TableModel.newEmptyCell());

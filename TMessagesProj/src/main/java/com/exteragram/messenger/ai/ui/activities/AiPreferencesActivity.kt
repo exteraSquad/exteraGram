@@ -28,8 +28,6 @@ import com.exteragram.messenger.ai.setReplaceTelegramSummaries
 import com.exteragram.messenger.ai.showResponseOnly
 import com.exteragram.messenger.ai.temperature
 import com.exteragram.messenger.preferences.BasePreferencesActivity
-import com.exteragram.messenger.preferences.utils.SettingsRegistry
-import com.exteragram.messenger.utils.text.LocaleUtils
 import org.telegram.messenger.LocaleController
 import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.R
@@ -81,12 +79,7 @@ class AiPreferencesActivity : BasePreferencesActivity() {
         items.add(uCheck(PreferenceItem.INSERT_AS_QUOTE, getString(R.string.InsertResponseAsQuote), insertAsQuote, linkAlias = "insertResponseAsQuote").showDivider(false))
         items.add(UItem.asShadow())
 
-        val tempHeader = if (SettingsRegistry.markAsNewFeature("aiTemperature")) {
-            LocaleUtils.applyNewSpan(getString(R.string.AITemperature))
-        } else {
-            getString(R.string.AITemperature)
-        }
-        items.add(UItem.asHeader(tempHeader))
+        items.add(UItem.asHeader(getString(R.string.AITemperature)))
         items.add(createTemperatureSliderItem().apply {
             showDivider(false)
             setSearchable(this@AiPreferencesActivity)

@@ -22,6 +22,8 @@ import weakref
 from typing import Optional
 
 from com.exteragram.messenger.plugins.utils import ClassProxy as CP  # type: ignore
+from extera_utils import _tl_compat
+import java  # type: ignore
 from java import dynamic_proxy, jarray, jclass, jvoid  # type: ignore
 
 from java.lang import Boolean, Byte, Character, Double, Float, Integer, Long, Short, System, Void, Object  # type: ignore
@@ -43,6 +45,9 @@ _SCAN_INTERVAL = 1.0
 _last_scan = 0.0
 _plugins_dirs = []
 _module_owners = {}
+_proxy_classes = {}
+_release_proxy_class = getattr(CP, "releaseProxyClass", None)
+_unload_classes = getattr(java, "unload_classes", None)
 
 
 _PyObjectArray = jarray(jclass("com.chaquo.python.PyObject"))
@@ -127,25 +132,33 @@ def _plugins_dir():
     return _plugins_dirs[0]
 
 
-def _plugin_id_of_module(module_name):
+def _plugin_id_of_path(plugins_dir, real_path, module_name, by_path):
+    if os.path.dirname(real_path) == plugins_dir:
+        return module_name if os.path.basename(real_path) == module_name + ".py" else None
+    if not by_path:
+        return None
+    parts = os.path.relpath(real_path, plugins_dir).split(os.sep)
+    if len(parts) >= 3 and parts[0] == _PLUGIN_MODULE_PREFIX[:-1]:
+        return parts[1] or None
+    return None
+
+
+def _plugin_id_of_module(module_name, *, by_path=False):
     if not isinstance(module_name, str):
         return None
     if module_name.startswith(_PLUGIN_MODULE_PREFIX):
         return module_name[len(_PLUGIN_MODULE_PREFIX):].split(".", 1)[0] or None
-    if "." in module_name:
+    if "." in module_name and not by_path:
         return None
     path = getattr(sys.modules.get(module_name), "__file__", None)
     if not isinstance(path, str):
         return None
-    key = (module_name, path)
+    key = (module_name, path, by_path)
     if key not in _module_owners:
         plugins_dir = _plugins_dir()
         if plugins_dir is None:
             return None
-        real_path = os.path.realpath(path)
-        is_plugin = (os.path.dirname(real_path) == plugins_dir
-                     and os.path.basename(real_path) == module_name + ".py")
-        _module_owners[key] = module_name if is_plugin else None
+        _module_owners[key] = _plugin_id_of_path(plugins_dir, os.path.realpath(path), module_name, by_path)
     return _module_owners[key]
 
 
@@ -162,6 +175,47 @@ def _calling_plugin_id():
     return None
 
 
+def _owner_of_class(pyclass):
+    owner = getattr(pyclass, "__jowner__", None) or _plugin_id_of_module(getattr(pyclass, "__module__", None), by_path=True)
+    if owner is None and getattr(pyclass, "__jowner_from_caller__", False):
+        owner = _calling_plugin_id()
+    return owner
+
+
+def _track_proxy_class(owner, java_class, interceptor=None):
+    if owner is not None and java_class is not None:
+        _proxy_classes.setdefault(owner, []).append(
+            (WeakReference(java_class), weakref.ref(interceptor) if interceptor is not None else None)
+        )
+    return java_class
+
+
+def _release_proxy_classes(plugin_id):
+    released = []
+    owners = [plugin_id] if plugin_id is not None else list(_proxy_classes)
+    for owner in owners:
+        for class_ref, interceptor_ref in _proxy_classes.pop(owner, ()):
+            java_class = class_ref.get()
+            if java_class is not None and _release_proxy_class is not None:
+                _release_proxy_class(java_class)
+                released.append(java_class)
+            interceptor = interceptor_ref() if interceptor_ref is not None else None
+            if interceptor is None:
+                continue
+            _interceptors[:] = [item for item in _interceptors if item is not interceptor]
+            pyclass = interceptor.pyclass
+            if pyclass is not None and pyclass.__dict__.get("__jproxy_interceptor__") is interceptor:
+                pyclass.__jproxy_class__ = None
+                pyclass.__jproxy_interceptor__ = None
+            pyclass = interceptor = None
+    if released and _unload_classes is not None:
+        try:
+            _unload_classes(*released)
+        except Exception:
+            from android_utils import log
+            log(f"Failed to unload proxy classes of {plugin_id}: {traceback.format_exc()}")
+
+
 def release_plugin(plugin_id=None):
     count = 0
     for interceptor in tuple(_interceptors):
@@ -173,6 +227,12 @@ def release_plugin(plugin_id=None):
                     if peer.jrelease():
                         count += 1
             peer = None
+    _release_proxy_classes(plugin_id)
+    if plugin_id:
+        try:
+            _tl_compat.clear_plugin(plugin_id)
+        except BaseException:
+            pass
     return count
 
 _PRIMITIVE_TYPES = {
@@ -213,9 +273,16 @@ def _normalize_java_type(type_ref):
         return None
     if isinstance(type_ref, JavaClass):
         return type_ref.getClass()
+    resolved = _tl_compat.resolve_java_class(type_ref)
+    if resolved is not None:
+        return resolved
     if isinstance(type_ref, str):
         primitive = _PRIMITIVE_TYPES.get(type_ref.strip().lower())
-        return primitive if primitive is not None else jclass(type_ref).getClass()
+        if primitive is not None:
+            return primitive
+        cls = java.jclass(type_ref)
+        resolved = _tl_compat.resolve_java_class(cls)
+        return resolved if resolved is not None else cls.getClass()
     return type_ref
 
 
@@ -770,7 +837,7 @@ def _make_super_bridge(java_name):
     return bridge
 
 
-def _install_super_bridge(pyclass):
+def _install_super_bridge(pyclass, *, last=False):
     previous_bridge = getattr(pyclass, "__jsuper_bridge_base__", None)
     bases = tuple(base for base in pyclass.__bases__ if base is not previous_bridge)
 
@@ -785,7 +852,7 @@ def _install_super_bridge(pyclass):
         return
 
     bridge_base = type(f"{pyclass.__name__}JavaSuper", (object,), bridge_attrs)
-    pyclass.__bases__ = (bridge_base,) + bases
+    pyclass.__bases__ = bases + (bridge_base,) if last else (bridge_base,) + bases
     pyclass.__jsuper_bridge_base__ = bridge_base
 
 
@@ -1181,7 +1248,7 @@ def class_proxy(clazz, *, fn: Optional[callable] = None, interceptor=None, metho
         raise ValueError("Managed proxy classes should be passed as a class, not an instance")
 
     if X.BUILD_VERSION >= 66690:
-        return CP.createProxyClass(
+        java_class = CP.createProxyClass(
             clazz,
             ClassInterceptor(fn, interceptor, **kwargs),
             _to_java_list(methods),
@@ -1189,12 +1256,13 @@ def class_proxy(clazz, *, fn: Optional[callable] = None, interceptor=None, metho
             _normalize_proxy_custom_name(custom_name),
         )
     else:
-        return CP.createProxyClass(
+        java_class = CP.createProxyClass(
             clazz,
             ClassInterceptor(fn, interceptor, **kwargs),
             _to_java_list(methods),
             _to_java_list(constructors),
         )
+    return _track_proxy_class(_calling_plugin_id(), java_class)
 
 
 class JHelper:
@@ -1317,6 +1385,21 @@ class Base:
     __jclass_build_hooks_cache__ = None
     __jowner__ = None
     __jowner_from_caller__ = False
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        cls.__jproxy_class__ = None
+        cls.__jproxy_interceptor__ = None
+        cls.__jresolved_methods__ = None
+        cls.__jresolved_constructors__ = None
+        cls.__jresolved_fields__ = None
+        cls.__jmethod_dispatch__ = None
+        cls.__jconstructor_dispatch__ = None
+        cls.__jclass_build_hooks_cache__ = None
+        if cls.__jbaseclass__ is not None:
+            cls.__jproxy_custom_name__ = cls.__name__
+            cls.__jowner__ = _plugin_id_of_module(cls.__module__, by_path=True)
+            _install_super_bridge(cls, last=True)
 
     def __init__(self, *args, **kwargs):
         pass
@@ -1483,7 +1566,7 @@ class Base:
             pyclass.__jmethod_dispatch__ = None
             pyclass.__jconstructor_dispatch__ = None
             pyclass.__jclass_build_hooks_cache__ = None
-            pyclass.__jowner__ = _plugin_id_of_module(pyclass.__module__)
+            pyclass.__jowner__ = _plugin_id_of_module(pyclass.__module__, by_path=True)
             _install_super_bridge(pyclass)
             return pyclass
 
@@ -1531,6 +1614,7 @@ class Base:
         cls.__jproxy_class__ = CP.createProxyClass(*args)
         cls.__jproxy_interceptor__ = interceptor
         _interceptors.append(interceptor)
+        _track_proxy_class(_owner_of_class(cls), cls.__jproxy_class__, interceptor)
         return cls.__jproxy_class__
 
     @classmethod

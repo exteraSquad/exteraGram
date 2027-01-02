@@ -45,6 +45,7 @@ import com.exteragram.messenger.utils.ui.AccountsUiHelper;
 import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.api.dto.BadgeDTO;
 import com.exteragram.messenger.badges.BadgesController;
+import com.exteragram.messenger.utils.ui.MonetUtils;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ContactsController;
@@ -93,9 +94,7 @@ public class DrawerAccountPickerView extends FrameLayout {
     private static final float MAX_VISIBLE_ITEMS = 5.5f;
     private static final int FADING_EDGE_LENGTH_DP = 16;
 
-    private static final int COLOR_KEY_BACKGROUND = Theme.key_windowBackgroundGray;
     private static final int COLOR_KEY_SELECTOR = Theme.key_listSelector;
-    private static final int COLOR_KEY_SURFACE = Theme.key_windowBackgroundWhite;
     private static final int COLOR_KEY_TEXT = Theme.key_windowBackgroundWhiteBlackText;
     private static final int COLOR_KEY_STATUS = Theme.key_profile_verifiedBackground;
     private static final int COLOR_KEY_ACCENT = Theme.key_featuredStickers_addButton;
@@ -162,21 +161,9 @@ public class DrawerAccountPickerView extends FrameLayout {
 
             @Override
             protected void dispatchDraw(@NonNull Canvas canvas) {
-                bgPaint.setColor(Theme.getColor(COLOR_KEY_BACKGROUND));
+                bgPaint.setColor(Theme.getColor(MonetUtils.dialogsCardKey()));
                 bgRect.set(0, 0, getWidth(), getHeight());
                 canvas.drawRoundRect(bgRect, cornerRadius, cornerRadius, bgPaint);
-
-                int saveCount = canvas.saveLayer(0, 0, getWidth(), getHeight(), null);
-                super.dispatchDraw(canvas);
-
-                if (topGradient == null || getHeight() != lastHeight) {
-                    lastHeight = getHeight();
-                    topGradient = new LinearGradient(0, 0, 0, dp(FADING_EDGE_LENGTH_DP), new int[]{0xFF000000, 0x00000000}, null, Shader.TileMode.CLAMP);
-                    topGradientPaint.setShader(topGradient);
-
-                    bottomGradient = new LinearGradient(0, getHeight(), 0, getHeight() - dp(FADING_EDGE_LENGTH_DP), new int[]{0xFF000000, 0x00000000}, null, Shader.TileMode.CLAMP);
-                    bottomGradientPaint.setShader(bottomGradient);
-                }
 
                 int fadeLength = dp(FADING_EDGE_LENGTH_DP);
                 int offset = recyclerView.computeVerticalScrollOffset();
@@ -185,13 +172,30 @@ public class DrawerAccountPickerView extends FrameLayout {
                 float topStrength = Math.min(1f, Math.max(0f, offset / (float) fadeLength));
                 float bottomStrength = Math.min(1f, remaining / (float) fadeLength);
 
+                if (topStrength <= 0f && bottomStrength <= 0f) {
+                    super.dispatchDraw(canvas);
+                    return;
+                }
+
+                int saveCount = canvas.saveLayer(0, 0, getWidth(), getHeight(), null);
+                super.dispatchDraw(canvas);
+
+                if (topGradient == null || getHeight() != lastHeight) {
+                    lastHeight = getHeight();
+                    topGradient = new LinearGradient(0, 0, 0, fadeLength, new int[]{0xFF000000, 0x00000000}, null, Shader.TileMode.CLAMP);
+                    topGradientPaint.setShader(topGradient);
+
+                    bottomGradient = new LinearGradient(0, getHeight(), 0, getHeight() - fadeLength, new int[]{0xFF000000, 0x00000000}, null, Shader.TileMode.CLAMP);
+                    bottomGradientPaint.setShader(bottomGradient);
+                }
+
                 if (topStrength > 0f) {
                     topGradientPaint.setAlpha((int) (255 * topStrength));
-                    canvas.drawRect(0, 0, getWidth(), dp(FADING_EDGE_LENGTH_DP), topGradientPaint);
+                    canvas.drawRect(0, 0, getWidth(), fadeLength, topGradientPaint);
                 }
                 if (bottomStrength > 0f) {
                     bottomGradientPaint.setAlpha((int) (255 * bottomStrength));
-                    canvas.drawRect(0, getHeight() - dp(FADING_EDGE_LENGTH_DP), getWidth(), getHeight(), bottomGradientPaint);
+                    canvas.drawRect(0, getHeight() - fadeLength, getWidth(), getHeight(), bottomGradientPaint);
                 }
 
                 canvas.drawRoundRect(bgRect, cornerRadius, cornerRadius, clipMaskPaint);
@@ -422,7 +426,7 @@ public class DrawerAccountPickerView extends FrameLayout {
     }
 
     public void updateColors() {
-        bgPaint.setColor(Theme.getColor(COLOR_KEY_BACKGROUND));
+        bgPaint.setColor(Theme.getColor(MonetUtils.dialogsCardKey()));
         invalidate();
         adapter.notifyDataSetChanged();
     }
@@ -464,7 +468,7 @@ public class DrawerAccountPickerView extends FrameLayout {
     private static Drawable createSelectedAccountBackgroundDrawable() {
         return Theme.createSimpleSelectorRoundRectDrawable(
                 dp(ITEM_RADIUS_DP),
-                Theme.getColor(COLOR_KEY_SURFACE),
+                Theme.getColor(MonetUtils.dialogsBackgroundKey()),
                 Theme.getColor(COLOR_KEY_SELECTOR)
         );
     }

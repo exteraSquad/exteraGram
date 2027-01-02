@@ -19,10 +19,12 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.drawable.Drawable;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.FrameLayout;
 
 import androidx.annotation.NonNull;
@@ -30,6 +32,7 @@ import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 
 import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.components.SnowflakesView;
 import com.exteragram.messenger.preferences.components.CustomPreferenceCell;
 import com.exteragram.messenger.preferences.components.PreviewBackgroundDrawable;
 import com.exteragram.messenger.utils.text.LocaleUtils;
@@ -58,12 +61,27 @@ public class ChatListPreviewCell extends FrameLayout implements CustomPreference
         statusDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(null, dp(26));
         statusDrawable.center = true;
 
-        actionBar = new ActionBar(context);
+        PreviewBackgroundDrawable background = new PreviewBackgroundDrawable();
+        actionBar = new ActionBar(context) {
+            private final Path snowClip = new Path();
+
+            @Override
+            protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
+                if (!(child instanceof SnowflakesView)) {
+                    return super.drawChild(canvas, child, drawingTime);
+                }
+                int save = canvas.save();
+                background.clipContent(canvas, snowClip);
+                boolean result = super.drawChild(canvas, child, drawingTime);
+                canvas.restoreToCount(save);
+                return result;
+            }
+        };
         actionBar.setItemsColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), false);
         actionBar.setOccupyStatusBar(false);
         ActionBarMenu menu = actionBar.createMenu();
         menu.addItem(0, R.drawable.ic_ab_other);
-        actionBar.setBackground(new PreviewBackgroundDrawable());
+        actionBar.setBackground(background);
         actionBar.setSupportsHolidayImage(true);
         addView(actionBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER, 21, 21, 21, 21));
 
@@ -79,6 +97,7 @@ public class ChatListPreviewCell extends FrameLayout implements CustomPreference
         super.invalidate();
         if (actionBar != null) {
             actionBar.invalidate();
+            actionBar.updateHolidayEffect();
         }
     }
 

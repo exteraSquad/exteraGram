@@ -1,5 +1,8 @@
 package org.telegram.ui.Components;
 
+import com.exteragram.messenger.utils.ui.MonetSwatchDrawable;
+
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
@@ -40,6 +43,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.SvgHelper;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.EmojiThemes;
 import org.telegram.ui.ActionBar.MessageDrawable;
 import org.telegram.ui.ActionBar.Theme;
@@ -60,8 +64,8 @@ public class ThemeSmallPreviewView extends FrameLayout implements NotificationCe
     public final static int TYPE_CHANNEL = 3;
     public final static int TYPE_GRID_CHANNEL = 4;
 
-    private final float STROKE_RADIUS = AndroidUtilities.dp(8);
-    private final float INNER_RADIUS = AndroidUtilities.dp(6);
+    private float STROKE_RADIUS = AndroidUtilities.dp(8);
+    private float INNER_RADIUS = AndroidUtilities.dp(6);
     private final float INNER_RECT_SPACE = AndroidUtilities.dp(4);
     private final float BUBBLE_HEIGHT = AndroidUtilities.dp(21);
     private final float BUBBLE_WIDTH = AndroidUtilities.dp(41);
@@ -115,6 +119,11 @@ public class ThemeSmallPreviewView extends FrameLayout implements NotificationCe
         outlineBackgroundPaint.setStrokeWidth(AndroidUtilities.dp(2));
         outlineBackgroundPaint.setStyle(Paint.Style.STROKE);
         outlineBackgroundPaint.setColor(0x20E3E3E3);
+    }
+
+    public void setCornerRadii(float strokeRadius, float innerRadius) {
+        STROKE_RADIUS = strokeRadius;
+        INNER_RADIUS = innerRadius;
     }
 
     @Override
@@ -185,8 +194,8 @@ public class ThemeSmallPreviewView extends FrameLayout implements NotificationCe
         super.dispatchDraw(canvas);
     }
 
-    public TLRPC.WallPaper fallbackWallpaper;
-    public void setFallbackWallpaper(TLRPC.WallPaper wallPaper) {
+    public TLGen_WallPaper fallbackWallpaper;
+    public void setFallbackWallpaper(TLGen_WallPaper wallPaper) {
         if (fallbackWallpaper != wallPaper) {
             this.fallbackWallpaper = wallPaper;
             if (chatThemeItem != null && (chatThemeItem.chatTheme == null || chatThemeItem.chatTheme.wallpaper == null)) {
@@ -245,8 +254,10 @@ public class ThemeSmallPreviewView extends FrameLayout implements NotificationCe
                 Emoji.preloadEmoji(item.chatTheme.getEmoticon());
                 thumb = Emoji.getEmojiDrawable(item.chatTheme.getEmoticon());
             }
-            backupImageView.setImage(ImageLocation.getForDocument(document), "50_50", thumb, null);
-            TLRPC.WallPaper wallPaper = item.chatTheme.wallpaper;
+            if (!item.chatTheme.monet) {
+                backupImageView.setImage(ImageLocation.getForDocument(document), "50_50", thumb, null);
+            }
+            TLGen_WallPaper wallPaper = item.chatTheme.wallpaper;
             if (wallPaper == null) {
                 wallPaper = fallbackWallpaper;
             }
@@ -267,6 +278,9 @@ public class ThemeSmallPreviewView extends FrameLayout implements NotificationCe
             }
         }
         backupImageView.setVisibility(item.chatTheme.isAnyStub() && fallbackWallpaper != null ? View.GONE : View.VISIBLE);
+        if (item.chatTheme.monet && (itemChanged || darkModeChanged)) {
+            backupImageView.setImageDrawable(new MonetSwatchDrawable(item.themeIndex >= 2));
+        }
 
         if (itemChanged || darkModeChanged) {
             if (animated) {
@@ -280,7 +294,7 @@ public class ThemeSmallPreviewView extends FrameLayout implements NotificationCe
             updatePreviewBackground(themeDrawable);
             final long themeId = item.chatTheme.getThemeId(lastThemeIndex);
             if (themeId != 0) {
-                TLRPC.WallPaper wallPaper = item.chatTheme.getWallpaper(lastThemeIndex);
+                TLGen_WallPaper wallPaper = item.chatTheme.getWallpaper(lastThemeIndex);
                 if (wallPaper != null) {
                     final int intensity = wallPaper.settings.intensity;
                     item.chatTheme.loadWallpaperThumb(lastThemeIndex, result -> {
@@ -303,7 +317,7 @@ public class ThemeSmallPreviewView extends FrameLayout implements NotificationCe
                 }
 
                 if (accent != null && accent.info != null && accent.info.settings.size() > 0) {
-                    TLRPC.WallPaper wallPaper = accent.info.settings.get(0).wallpaper;
+                    TLGen_WallPaper wallPaper = accent.info.settings.get(0).wallpaper;
 
                     if (wallPaper != null && wallPaper.document != null) {
                         TLRPC.Document wallpaperDocument = wallPaper.document;
@@ -479,12 +493,13 @@ public class ThemeSmallPreviewView extends FrameLayout implements NotificationCe
 
         if (iTheme != null && iTheme.getThemeId() != 0) {
             int index = chatThemeItem.chatTheme.getSettingsIndex(chatThemeItem.themeIndex);
-            TLRPC.ThemeSettings themeSettings = iTheme.getThemeSettings(index);
+            TLGen_ThemeSettings themeSettings = iTheme.getThemeSettings(index);
             fillOutBubblePaint(themeDrawable.outBubblePaintSecond, themeSettings.message_colors);
 
             themeDrawable.outBubblePaintSecond.setAlpha(255);
             getPreviewDrawable(iTheme, index);
         } else {
+            themeDrawable.outBubblePaintSecond.setShader(null);
             EmojiThemes.ThemeItem item = chatThemeItem.chatTheme.getThemeItem(chatThemeItem.themeIndex);
             getPreviewDrawable(item);
         }
@@ -504,8 +519,8 @@ public class ThemeSmallPreviewView extends FrameLayout implements NotificationCe
 
         Drawable drawable;
         if (settingsIndex >= 0) {
-            TLRPC.ThemeSettings themeSettings = theme.getThemeSettings(settingsIndex);
-            TLRPC.WallPaperSettings wallPaperSettings = themeSettings.wallpaper.settings;
+            TLGen_ThemeSettings themeSettings = theme.getThemeSettings(settingsIndex);
+            TLGen_WallPaperSettings wallPaperSettings = themeSettings.wallpaper.settings;
             color1 = wallPaperSettings.background_color;
             color2 = wallPaperSettings.second_background_color;
             color3 = wallPaperSettings.third_background_color;

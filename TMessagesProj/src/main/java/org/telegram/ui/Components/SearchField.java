@@ -105,7 +105,6 @@ public class SearchField extends FrameLayout implements Theme.Colorable {
             }
         };
         searchEditText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-        searchEditText.setTypeface(AndroidUtilities.regular());
         ThemeBind.hintTextColor(searchEditText, Theme.key_dialogSearchHint, resourcesProvider);
         ThemeBind.textColor(searchEditText, Theme.key_dialogSearchText, resourcesProvider);
         searchEditText.setBackgroundDrawable(null);

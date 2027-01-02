@@ -333,10 +333,13 @@ public class ThemeColors {
         defaultColors[key_chat_compact_inTimeText] = 0x80A1AAB3;
         defaultColors[key_chat_compact_replyText] = 0xFF808384;
         defaultColors[key_chat_compact_sideButtonIcon] = 0xFF1A1D21;
-        defaultColors[key_chat_compact_inAudioDuration] = 0xFF1A1D21;
-        defaultColors[key_chat_compact_inWaveform] = 0xFF1A1D21;
-        defaultColors[key_chat_compact_inWaveformBackground] = 0x4D1A1D21;
-        defaultColors[key_chat_compact_inTranscribeButton] = 0xFF1A1D21;
+        defaultColors[key_chat_compact_inAudioDuration] = 0x991A1D21;
+        defaultColors[key_chat_compact_inWaveform] = 0xA61A1D21;
+        defaultColors[key_chat_compact_inWaveformBackground] = 0x401A1D21;
+        defaultColors[key_chat_compact_inTranscribeButton] = 0xB31A1D21;
+        defaultColors[key_chat_compact_outTranscribeButton] = 0xB31A1D21;
+        defaultColors[key_chat_compact_spokenWord] = 0xFF1A1D21;
+        defaultColors[key_chat_outSpokenWordBackground] = 0xFF46AA36;
         defaultColors[key_chat_compact_outAccent] = 0xFF1A1D21;
         defaultColors[key_chat_compact_outAccentFill] = 0xFF1A1D21;
         defaultColors[key_chat_compact_outAccentIcon] = 0xFFFFFFFF;
@@ -700,8 +703,6 @@ public class ThemeColors {
         defaultColors[key_chat_outTextSelectionCursor] = 0xFF419FE8;
         defaultColors[key_chat_outBubbleLocationPlaceholder] = 0x1e307311;
         defaultColors[key_chat_inBubbleLocationPlaceholder] = 0x1e506373;
-        defaultColors[key_chat_BlurAlpha] = 0xB2000000;
-        defaultColors[key_chat_BlurAlphaSlow] = 0xC1000000;
         defaultColors[key_chat_editMediaButton] = 0xff1A9CFF;
 
         defaultColors[key_chat_msgIvButtonDefaultIn] = 0xFFededed;
@@ -1252,6 +1253,9 @@ public class ThemeColors {
         colorKeysMap.put(key_chat_compact_inWaveform, "chat_compact_inWaveform");
         colorKeysMap.put(key_chat_compact_inWaveformBackground, "chat_compact_inWaveformBackground");
         colorKeysMap.put(key_chat_compact_inTranscribeButton, "chat_compact_inTranscribeButton");
+        colorKeysMap.put(key_chat_compact_outTranscribeButton, "chat_compact_outTranscribeButton");
+        colorKeysMap.put(key_chat_compact_spokenWord, "chat_compact_spokenWord");
+        colorKeysMap.put(key_chat_outSpokenWordBackground, "chat_outSpokenWordBackground");
         colorKeysMap.put(key_chat_compact_outAccent, "chat_compact_outAccent");
         colorKeysMap.put(key_chat_compact_outAccentFill, "chat_compact_outAccentFill");
         colorKeysMap.put(key_chat_compact_outAccentIcon, "chat_compact_outAccentIcon");
@@ -1513,8 +1517,6 @@ public class ThemeColors {
         colorKeysMap.put(key_chat_outTextSelectionCursor, "chat_outTextSelectionCursor");
         colorKeysMap.put(key_chat_inBubbleLocationPlaceholder, "chat_inBubbleLocationPlaceholder");
         colorKeysMap.put(key_chat_outBubbleLocationPlaceholder, "chat_outBubbleLocationPlaceholder");
-        colorKeysMap.put(key_chat_BlurAlpha, "chat_BlurAlpha");
-        colorKeysMap.put(key_chat_BlurAlphaSlow, "chat_BlurAlphaSlow");
         colorKeysMap.put(key_chat_editMediaButton, "chat_editMediaButton");
 
         colorKeysMap.put(key_chat_msgIvButtonDefaultIn, "chat_msgIvButtonDefaultIn");

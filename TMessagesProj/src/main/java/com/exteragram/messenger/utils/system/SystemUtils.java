@@ -20,6 +20,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
+import android.content.ClipDescription;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
@@ -35,6 +36,7 @@ import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.SystemClock;
+import android.text.TextUtils;
 
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
@@ -64,9 +66,11 @@ public class SystemUtils {
     private static final long ROUND_VIDEO_MAX_DURATION_MS = 60_000L;
     private static final long ROUND_VIDEO_MIN_DURATION_MS = 10_000L;
 
-    private static final List<ExternalApp> externalApps = new ArrayList<>();
     public static Boolean isLensAvailable = null;
     public static String lensActivityName;
+    private static volatile String lastCopiedPlain;
+    private static volatile String lastCopiedHtml;
+    private static volatile long lastCopiedTimestamp = -1L;
 
     public static boolean isPermissionGranted(String perm) {
         return ApplicationLoader.applicationContext.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED;
@@ -160,10 +164,21 @@ public class SystemUtils {
     }
 
     public static File getFileFromBitmap(Bitmap bitmap) throws IOException {
-        File file = new File(AndroidUtilities.getCacheDir(), "temp.jpeg");
-        file.createNewFile();
+        File cacheDir = AndroidUtilities.getCacheDir();
+        if (cacheDir == null || (!cacheDir.exists() && !cacheDir.mkdirs())) {
+            throw new IOException("Cache directory unavailable");
+        }
+        File file = File.createTempFile("frame_", ".jpeg", cacheDir);
+        boolean ok = false;
         try (FileOutputStream fos = new FileOutputStream(file)) {
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 100, fos);
+            ok = bitmap.compress(Bitmap.CompressFormat.JPEG, 100, fos);
+        } finally {
+            if (!ok) {
+                file.delete();
+            }
+        }
+        if (!ok) {
+            throw new IOException("Failed to compress bitmap");
         }
         return file;
     }
@@ -178,6 +193,49 @@ public class SystemUtils {
             callback.run();
         } catch (Exception e) {
             FileLog.e(e);
+        }
+    }
+
+    public static void rememberCopiedHtml(ClipboardManager clipboard, CharSequence plain, String html) {
+        if (plain == null || html == null) {
+            clearCopiedHtml();
+            return;
+        }
+        ClipDescription desc = clipboard != null ? clipboard.getPrimaryClipDescription() : null;
+        lastCopiedPlain = plain.toString();
+        lastCopiedHtml = html;
+        lastCopiedTimestamp = Build.VERSION.SDK_INT >= 26 && desc != null ? desc.getTimestamp() : -1L;
+    }
+
+    public static void clearCopiedHtml() {
+        lastCopiedPlain = null;
+        lastCopiedHtml = null;
+        lastCopiedTimestamp = -1L;
+    }
+
+    public static String getCopiedHtmlForText(Context context, CharSequence text) {
+        String html = lastCopiedHtml;
+        String plain = lastCopiedPlain;
+        long ts = lastCopiedTimestamp;
+        if (html == null || plain == null || !TextUtils.equals(text, plain)) {
+            return null;
+        }
+        try {
+            ClipboardManager clipboard = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (clipboard == null || !clipboard.hasPrimaryClip()) {
+                return null;
+            }
+            ClipDescription desc = clipboard.getPrimaryClipDescription();
+            if (desc == null || !desc.hasMimeType("text/html")) {
+                return null;
+            }
+            if (Build.VERSION.SDK_INT >= 26 && ts != -1L && desc.getTimestamp() != ts) {
+                return null;
+            }
+            return html;
+        } catch (Exception e) {
+            FileLog.e(e);
+            return null;
         }
     }
 
@@ -300,29 +358,16 @@ public class SystemUtils {
     }
 
     public static List<ExternalApp> getExternalApps() {
-        updateExternalApps();
-        return externalApps;
-    }
-
-    private static void updateExternalApps() {
-        if (!externalApps.isEmpty()) {
-            externalApps.clear();
-        }
-
         Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("tel:00000000000"));
-
         PackageManager packageManager = ApplicationLoader.applicationContext.getPackageManager();
         List<ResolveInfo> resolveInfoList = packageManager.queryIntentActivities(intent, 0);
-
+        ArrayList<ExternalApp> result = new ArrayList<>(resolveInfoList.size());
         for (ResolveInfo resolveInfo : resolveInfoList) {
-            addExternalApp(resolveInfo.activityInfo.packageName, resolveInfo.activityInfo.name);
+            if (resolveInfo.activityInfo != null) {
+                result.add(new ExternalApp(packageManager, resolveInfo));
+            }
         }
-    }
-
-    private static void addExternalApp(String packageName, String activityName) {
-        if (isAppInstalled(packageName)) {
-            externalApps.add(new ExternalApp(packageName, activityName));
-        }
+        return result;
     }
 
     public static class ExternalApp {
@@ -336,6 +381,32 @@ public class SystemUtils {
             this.activityName = activityName;
             this.appIcon = fetchIcon();
             this.appName = fetchName();
+        }
+
+        private ExternalApp(PackageManager pm, ResolveInfo resolveInfo) {
+            this.packageName = resolveInfo.activityInfo.packageName;
+            this.activityName = resolveInfo.activityInfo.name;
+            ApplicationInfo appInfo = resolveInfo.activityInfo.applicationInfo;
+            Drawable icon = null;
+            if (appInfo != null) {
+                try {
+                    Drawable rawIcon = pm.getApplicationIcon(appInfo);
+                    icon = new BitmapDrawable(ApplicationLoader.applicationContext.getResources(), UIUtil.drawableToBitmap(rawIcon, dp(24), dp(24)));
+                } catch (Exception ignored) {
+                }
+            }
+            this.appIcon = icon != null ? icon : fetchIcon();
+            String name = null;
+            if (appInfo != null) {
+                try {
+                    CharSequence label = pm.getApplicationLabel(appInfo);
+                    if (label != null) {
+                        name = label.toString();
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+            this.appName = name != null ? name : fetchName();
         }
 
         public String getName() {

@@ -31,7 +31,7 @@ import androidx.core.content.ContextCompat;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Adapters.FiltersView;
@@ -43,22 +43,22 @@ public final class ChatSearchFilterUiHelper {
     private static final int MENU_ICON_SIZE_DP = 24;
     private static final int CHIP_ICON_SIZE_DP = 18;
 
-    private record Type(int iconResId, int titleResId, TLRPC.MessagesFilter filter, boolean groupsOnly) {
+    private record Type(int iconResId, int titleResId, TLGen_MessagesFilter filter, boolean groupsOnly) {
     }
 
     private static final Type[] TYPES = {
-            new Type(R.drawable.msg_photos, R.string.SearchFilterPhotos, new TLRPC.TL_inputMessagesFilterPhotos(), false),
-            new Type(R.drawable.msg_videocall, R.string.SearchFilterVideos, new TLRPC.TL_inputMessagesFilterVideo(), false),
-            new Type(R.drawable.msg_sendfile, R.string.SharedFilesTab2, new TLRPC.TL_inputMessagesFilterDocument(), false),
-            new Type(R.drawable.msg_link, R.string.SharedLinksTab2, new TLRPC.TL_inputMessagesFilterUrl(), false),
-            new Type(R.drawable.msg_voice_headphones, R.string.SharedMusicTab2, new TLRPC.TL_inputMessagesFilterMusic(), false),
-            new Type(R.drawable.input_mic, R.string.SearchFilterVoice, new TLRPC.TL_inputMessagesFilterVoice(), false),
-            new Type(R.drawable.input_video, R.string.SearchFilterRound, new TLRPC.TL_inputMessagesFilterRoundVideo(), false),
-            new Type(R.drawable.msg_gif, R.string.SharedGIFsTab2, new TLRPC.TL_inputMessagesFilterGif(), false),
-            new Type(R.drawable.menu_poll_notify, R.string.SharedPollTab, new TLRPC.TL_inputMessagesFilterPoll(), false),
-            new Type(R.drawable.msg_location, R.string.SearchFilterLocations, new TLRPC.TL_inputMessagesFilterGeo(), false),
-            new Type(R.drawable.msg_pin, R.string.SearchFilterPinned, new TLRPC.TL_inputMessagesFilterPinned(), false),
-            new Type(R.drawable.msg_mention, R.string.SearchFilterMentions, new TLRPC.TL_inputMessagesFilterMyMentions(), true),
+            new Type(R.drawable.msg_photos, R.string.SearchFilterPhotos, new TLGen_MessagesFilter_inputMessagesFilterPhotos(), false),
+            new Type(R.drawable.msg_videocall, R.string.SearchFilterVideos, new TLGen_MessagesFilter_inputMessagesFilterVideo(), false),
+            new Type(R.drawable.msg_sendfile, R.string.SharedFilesTab2, new TLGen_MessagesFilter_inputMessagesFilterDocument(), false),
+            new Type(R.drawable.msg_link, R.string.SharedLinksTab2, new TLGen_MessagesFilter_inputMessagesFilterUrl(), false),
+            new Type(R.drawable.msg_voice_headphones, R.string.SharedMusicTab2, new TLGen_MessagesFilter_inputMessagesFilterMusic(), false),
+            new Type(R.drawable.input_mic, R.string.SearchFilterVoice, new TLGen_MessagesFilter_inputMessagesFilterVoice(), false),
+            new Type(R.drawable.input_video, R.string.SearchFilterRound, new TLGen_MessagesFilter_inputMessagesFilterRoundVideo(), false),
+            new Type(R.drawable.msg_gif, R.string.SharedGIFsTab2, new TLGen_MessagesFilter_inputMessagesFilterGif(), false),
+            new Type(R.drawable.menu_poll_notify, R.string.SharedPollTab, new TLGen_MessagesFilter_inputMessagesFilterPoll(), false),
+            new Type(R.drawable.msg_location, R.string.SearchFilterLocations, new TLGen_MessagesFilter_inputMessagesFilterGeo(), false),
+            new Type(R.drawable.msg_pin, R.string.SearchFilterPinned, new TLGen_MessagesFilter_inputMessagesFilterPinned(), false),
+            new Type(R.drawable.msg_mention, R.string.SearchFilterMentions, new TLGen_MessagesFilter_inputMessagesFilterMyMentions(), true),
     };
 
     private final ChatActivity chatActivity;
@@ -105,7 +105,7 @@ public final class ChatSearchFilterUiHelper {
         return dp(visible == 0 ? 18 : 45.33f * visible + 14.67f);
     }
 
-    public TLRPC.MessagesFilter getFilter() {
+    public TLGen_MessagesFilter getFilter() {
         return selected != null ? selected.filter : null;
     }
 
@@ -125,7 +125,7 @@ public final class ChatSearchFilterUiHelper {
     }
 
     private void showMenu() {
-        final TLRPC.Chat chat = chatActivity.getCurrentChat();
+        final TLGen_Chat chat = chatActivity.getCurrentChat();
         final boolean group = chat != null && (!ChatObject.isChannel(chat) || chat.megagroup);
         final int[] location = new int[2];
         button.getLocationInWindow(location);

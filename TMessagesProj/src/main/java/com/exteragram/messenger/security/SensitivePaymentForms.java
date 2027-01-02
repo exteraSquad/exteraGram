@@ -20,7 +20,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.NativeByteBuffer;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.LinkedHashMap;
 import java.nio.ByteBuffer;
@@ -47,27 +47,29 @@ public final class SensitivePaymentForms {
         }
     }
 
-    public static synchronized Request capture(int account, TLObject object, NativeByteBuffer buffer) {
-        if (!(object instanceof TLRPC.TL_payments_getPaymentForm)) {
+    public static Request capture(int account, TLObject object, NativeByteBuffer buffer) {
+        if (!(object instanceof TLMethod_payments_getPaymentForm)) {
             return null;
         }
-        TLRPC.InputInvoice invoice = ((TLRPC.TL_payments_getPaymentForm) object).invoice;
-        if (invoice == null) {
-            return null;
-        }
-        try {
-            int size = invoice.getObjectSize();
-            if (size <= 0 || size > buffer.position() - 8) {
+        synchronized (SensitivePaymentForms.class) {
+            TLGen_InputInvoice invoice = ((TLMethod_payments_getPaymentForm) object).invoice;
+            if (invoice == null) {
                 return null;
             }
-            ByteBuffer bytes = buffer.buffer.duplicate();
-            bytes.position(8);
-            bytes.limit(8 + size);
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            digest.update(bytes);
-            return new Request(UserConfig.getInstance(account).getClientUserId(), generations[account], Utilities.bytesToHex(digest.digest()));
-        } catch (Exception e) {
-            return null;
+            try {
+                int size = invoice.getObjectSize();
+                if (size <= 0 || size > buffer.position() - 8) {
+                    return null;
+                }
+                ByteBuffer bytes = buffer.buffer.duplicate();
+                bytes.position(8);
+                bytes.limit(8 + size);
+                MessageDigest digest = MessageDigest.getInstance("SHA-256");
+                digest.update(bytes);
+                return new Request(UserConfig.getInstance(account).getClientUserId(), generations[account], Utilities.bytesToHex(digest.digest()));
+            } catch (Exception e) {
+                return null;
+            }
         }
     }
 
@@ -84,32 +86,37 @@ public final class SensitivePaymentForms {
         }
     }
 
-    public static synchronized void remember(int account, Request request, TLObject response) {
-        if (request == null || request.generation != generations[account] || request.userId != UserConfig.getInstance(account).getClientUserId() || !(response instanceof TLRPC.PaymentForm)) {
+    public static void remember(int account, Request request, TLObject response) {
+        if (request == null || !(response instanceof TLGen_payments_PaymentForm)) {
             return;
         }
-        TLRPC.PaymentForm form = (TLRPC.PaymentForm) response;
-        if (!(form instanceof TLRPC.TL_payments_paymentFormStarGift || form instanceof TLRPC.TL_payments_paymentFormStars) || form.invoice == null || form.invoice.prices == null || form.invoice.prices.isEmpty()) {
-            return;
-        }
-        long amount = 0;
-        try {
-            for (TLRPC.TL_labeledPrice price : form.invoice.prices) {
-                if (price == null) {
-                    return;
-                }
-                amount = Math.addExact(amount, price.amount);
+        synchronized (SensitivePaymentForms.class) {
+            if (request.generation != generations[account] || request.userId != UserConfig.getInstance(account).getClientUserId()) {
+                return;
             }
-        } catch (ArithmeticException e) {
-            return;
-        }
-        if (amount < 0) {
-            return;
-        }
-        String key = account + ":" + UserConfig.getInstance(account).getClientUserId() + ":" + form.form_id;
-        payments.put(key, new Payment(amount, form.invoice.currency, request.invoiceHash));
-        while (payments.size() > 128) {
-            payments.remove(payments.keySet().iterator().next());
+            TLGen_payments_PaymentForm form = (TLGen_payments_PaymentForm) response;
+            if (!(form instanceof TLGen_payments_PaymentForm_paymentFormStarGift || form instanceof TLGen_payments_PaymentForm_paymentFormStars) || form.invoice == null || form.invoice.prices == null || form.invoice.prices.isEmpty()) {
+                return;
+            }
+            long amount = 0;
+            try {
+                for (TLGen_LabeledPrice price : form.invoice.prices) {
+                    if (price == null) {
+                        return;
+                    }
+                    amount = Math.addExact(amount, price.amount);
+                }
+            } catch (ArithmeticException e) {
+                return;
+            }
+            if (amount < 0) {
+                return;
+            }
+            String key = account + ":" + UserConfig.getInstance(account).getClientUserId() + ":" + form.form_id;
+            payments.put(key, new Payment(amount, form.invoice.currency, request.invoiceHash));
+            while (payments.size() > 128) {
+                payments.remove(payments.keySet().iterator().next());
+            }
         }
     }
 

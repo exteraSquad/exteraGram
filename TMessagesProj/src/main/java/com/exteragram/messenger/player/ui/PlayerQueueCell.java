@@ -275,7 +275,7 @@ public class PlayerQueueCell extends FrameLayout implements DownloadController.F
         try {
             CharSequence author = messageObject.getMusicAuthor().replace('\n', ' ');
             if (globalSearch && dotSpan != null) {
-                author = new SpannableStringBuilder(author).append(' ').append(dotSpan).append(' ').append(FilteredSearchView.createFromInfoString(messageObject, 2));
+                author = new SpannableStringBuilder(author).append(' ').append(dotSpan).append(' ').append(FilteredSearchView.createFromInfoString(messageObject, 1));
             }
             final CharSequence subtitle = TextUtils.ellipsize(author, subtitlePaint, maxWidth, TextUtils.TruncateAt.END);
             subtitleLayout = makeLayout(highlight(subtitle), subtitlePaint, maxWidth + dp(4));

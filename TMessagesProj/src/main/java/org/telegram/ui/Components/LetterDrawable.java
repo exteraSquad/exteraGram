@@ -29,7 +29,7 @@ import org.telegram.ui.ActionBar.Theme;
 
 public class LetterDrawable extends Drawable {
 
-    public static Paint paint = new Paint();
+    public static Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static TextPaint namePaint;
     private static TextPaint namePaintTopic;
     private static TextPaint namePaintSmallTopic;
@@ -47,6 +47,7 @@ public class LetterDrawable extends Drawable {
     int style;
     final TextPaint textPaint;
     public float scale = 1f;
+    private int roundRadius = -1;
 
     public LetterDrawable() {
         this(null, 0);
@@ -93,6 +94,10 @@ public class LetterDrawable extends Drawable {
         textPaint.setColor(value);
     }
 
+    public void setRoundRadius(int value) {
+        roundRadius = value;
+    }
+
     public void setTitle(String title) {
         stringBuilder.setLength(0);
         if (title != null && title.length() > 0) {
@@ -127,7 +132,8 @@ public class LetterDrawable extends Drawable {
             paint.setColor(Theme.getColor(Theme.key_sharedMedia_linkPlaceholder, resourcesProvider));
             textPaint.setColor(Theme.getColor(Theme.key_sharedMedia_linkPlaceholderText, resourcesProvider));
             rect.set(bounds.left, bounds.top, bounds.right, bounds.bottom);
-            canvas.drawRoundRect(rect, dp(8), dp(8), paint);
+            float radius = roundRadius >= 0 ? roundRadius : dp(8);
+            canvas.drawRoundRect(rect, radius, radius, paint);
         }
         canvas.save();
         if (scale != 1) {

@@ -25,7 +25,6 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.widget.FrameLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import com.exteragram.messenger.player.motion.YandexCanvasRepository;
 
@@ -36,6 +35,8 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.support.customtabs.CustomTabsIntent;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.Bulletin;
+import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.LayoutHelper;
 
 public final class YandexLoginDialog {
@@ -95,8 +96,11 @@ public final class YandexLoginDialog {
         codeView.setBackground(Theme.createRoundRectDrawable(dp(12), Theme.getColor(Theme.key_dialogSearchBackground, resourcesProvider)));
         codeView.setPadding(dp(12), dp(14), dp(12), dp(14));
         codeView.setOnClickListener(v -> {
-            AndroidUtilities.addToClipboard(code.userCode());
-            Toast.makeText(context, getString(R.string.TextCopied), Toast.LENGTH_SHORT).show();
+            if (AndroidUtilities.addToClipboard(code.userCode()) && AndroidUtilities.shouldShowClipboardToast()) {
+                BulletinFactory.of(Bulletin.BulletinWindow.make(context), resourcesProvider)
+                        .createCopyBulletin(getString(R.string.TextCopied))
+                        .show();
+            }
         });
 
         final FrameLayout container = new FrameLayout(context);

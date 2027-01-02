@@ -14,34 +14,66 @@
 
 package com.exteragram.messenger.plugins.ui.components
 
-import android.app.Activity
-import android.widget.FrameLayout
+import com.exteragram.messenger.plugins.PythonPluginsEngine
 import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.R
 import org.telegram.tgnet.TLRPC
+import org.telegram.ui.ActionBar.BaseFragment
+import org.telegram.ui.ActionBar.Theme
+import org.telegram.ui.Components.UItem
 
 internal class AnalyzerUpdateAlert(
-    activity: Activity,
-    account: Int,
+    fragment: BaseFragment,
     analyzerVersion: String,
-    updateDocument: TLRPC.Document,
-    private val onConfirm: () -> Unit,
-) : PluginUpdateAlert(activity, TLRPC.TL_help_appUpdate().apply {
-    version = analyzerVersion
-    document = updateDocument
-    text = getString(R.string.PluginAnalyzerUpdateInfo)
-}, account) {
+    document: TLRPC.Document,
+    private val firstInstall: Boolean = false,
+    private val confirm: () -> Unit,
+) : ComponentUpdateSheet(
+    fragment,
+    R.drawable.plugin_analysis_shield,
+    getString(if (firstInstall) R.string.PluginAnalyzerComponent else R.string.PluginAnalyzerUpdateTitle),
+    analyzerVersion,
+    document.size,
+    getString(if (firstInstall) R.string.InstallPlugin else R.string.UpdatePlugin),
+) {
+    private val infoView = if (firstInstall) null else textCard(getString(R.string.PluginAnalyzerUpdateInfo))
 
-    override fun getTitleText(): String = getString(R.string.PluginAnalyzerUpdateTitle)
-
-    override fun getDoneButtonText(): String = getString(R.string.AppUpdateNow)
-
-    override fun addContentAfterDoneButton(container: FrameLayout) {
-        addRemindLaterButton(container, ::dismiss, true)
+    init {
+        contentReady()
     }
 
-    override fun onDone() {
-        onConfirm()
-        dismiss()
+    override fun fillContent(items: ArrayList<UItem>) {
+        if (infoView != null) {
+            items.add(UItem.asCustom(infoView))
+            return
+        }
+        val color = getThemedColor(Theme.key_featuredStickers_addButton)
+        FEATURES.forEach { (icon, title, subtitle) ->
+            val row = AnalysisStatementRow(
+                key = "feature:$title",
+                iconRes = icon,
+                color = color,
+                title = getString(title),
+                subtitle = getString(subtitle),
+                values = emptyList(),
+                evidence = null,
+            )
+            items.add(AnalysisStatementCell.Factory.of(row, false, null))
+        }
+    }
+
+    override fun onConfirm(enableAutoUpdate: Boolean) {
+        if (enableAutoUpdate) {
+            PythonPluginsEngine.Updater.enableAutoUpdate()
+        }
+        confirm()
+    }
+
+    private companion object {
+        val FEATURES = listOf(
+            Triple(R.drawable.plugin_analysis_code, R.string.PluginAnalyzerFeatureCheck, R.string.PluginAnalyzerFeatureCheckInfo),
+            Triple(R.drawable.plugin_analysis_device, R.string.PluginAnalyzerFeatureLocal, R.string.PluginAnalyzerFeatureLocalInfo),
+            Triple(R.drawable.plugin_analysis_download, R.string.PluginAnalyzerFeatureSeparate, R.string.PluginAnalyzerFeatureSeparateInfo),
+        )
     }
 }

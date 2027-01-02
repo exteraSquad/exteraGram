@@ -14,7 +14,11 @@
 
 package com.exteragram.messenger.preferences.utils;
 
+import android.os.Build;
+import android.os.Looper;
+import android.text.Spanned;
 import android.text.TextUtils;
+import android.view.Choreographer;
 
 import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.ai.ui.activities.AiPreferencesActivity;
@@ -30,6 +34,8 @@ import com.exteragram.messenger.preferences.appearance.AppearancePreferencesActi
 import com.exteragram.messenger.preferences.appearance.AppNavigationPreferencesActivity;
 import com.exteragram.messenger.preferences.chats.ChatsPreferencesActivity;
 import com.exteragram.messenger.preferences.chats.InlineResultsPreferencesActivity;
+import com.exteragram.messenger.preferences.chats.MediaPreferencesActivity;
+import com.exteragram.messenger.preferences.chats.MessageMenuPreferencesActivity;
 import com.exteragram.messenger.preferences.chats.SwipeActionsPreferencesActivity;
 import com.exteragram.messenger.utils.text.LocaleUtils;
 
@@ -40,14 +46,21 @@ import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.UItem;
+import org.telegram.ui.FilterCreateActivity;
 import org.telegram.ui.LaunchActivity;
 import org.telegram.ui.ProfileActivity.SearchAdapter;
+import org.telegram.ui.ProxyListActivity;
 
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public class SettingsRegistry {
 
@@ -71,50 +84,39 @@ public class SettingsRegistry {
             Map.entry(PillStackPreferencesActivity.class, R.drawable.outline_header_search),
             Map.entry(FeedChannelsActivity.class, R.drawable.ic_feed),
             Map.entry(SwipeActionsPreferencesActivity.class, R.drawable.menu_reply),
-            Map.entry(InlineResultsPreferencesActivity.class, R.drawable.msg_calculator)
+            Map.entry(InlineResultsPreferencesActivity.class, R.drawable.msg_calculator),
+            Map.entry(MediaPreferencesActivity.class, R.drawable.msg_photos),
+            Map.entry(MessageMenuPreferencesActivity.class, R.drawable.msg_list)
     );
 
-    public static List<String> newFeatures = List.of(
-            // General
-            "customSavePath",
-            "defaultProfileTab",
-            "disableNotificationDelay",
+    public static List<String> newFeatures = Collections.unmodifiableList(Stream.of(
+            // Appearance
+            "eventType",
+            "fonts",
+            "Appearance-M3Styles-AttachToolbar",
+            "Appearance-M3Styles-Settings",
 
             // Chats
-            "Camera-ExtendedSettings-StartWithWideAngle",
-            "zoomSlider",
-            "widePosts",
-            "swipeActions",
-            "swipeActionsLoop",
-            "swipeActionsReversed",
-            "aiFeatures",
-            "inlineMathResult",
-            "inlineCurrencyRates",
-            "inlineUnitConversion",
-            "inlineTimeZones",
-            "stickerTime",
-
-            // Appearance
-            "hideDialogsSearchBar",
-            "Appearance-M3Styles-ChatHeader",
-            "Appearance-M3Styles-NavigationBar",
-            "hideNavigationBarLabels",
-            "Appearance-M3Styles-FloatingButton",
-            "Appearance-Sections",
-            "glassOutlineStyle",
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ? "hideKeyboardOnScroll" : null,
             "glassMessageMenu",
-            "pillStackCustom",
+            "elevatedMessageMenu",
+            "elevatedMessageMenuBlur",
+            "inlineHighlights",
+            "inlineNumberFormat",
 
             // Feed
-            "feedBottomTab",
+            "feedTelegramNews",
+            "feedNewsSettings"
+    ).filter(Objects::nonNull).collect(Collectors.toList()));
 
-            // AI
-            "aiTemperature",
-            "AI-Service-Reasoning"
-    );
+    private static final int WARM_UP_BATCH_SIZE = 1;
 
-    private boolean entriesFetched;
-    private String entriesLangCode;
+    private volatile boolean entriesFetched;
+    private volatile String entriesLangCode;
+    private volatile boolean indexingInProgress;
+    private ArrayDeque<Class<? extends BaseFragment>> pendingFragments;
+    private final ArrayList<Runnable> warmUpCallbacks = new ArrayList<>();
+    private boolean warmUpScheduled;
 
     public static SettingsRegistry getInstance() {
         return SingletonHolder.INSTANCE;
@@ -143,17 +145,27 @@ public class SettingsRegistry {
     }
 
     public void addSearchEntry(BaseFragment fragment, UItem item) {
+        addSearchEntry(fragment, item, null);
+    }
+
+    public void addSearchEntry(BaseFragment fragment, UItem item, String groupTitle) {
         if (!isValidForSearch(item))
             return;
 
-        var entry = Entry.fromUItem(fragment, item);
-        var guid = generateGUIDForUItem(fragment.getClass(), item);
-        if (!preparedEntries.containsKey(guid))
-            FileLog.d("[Extera] Added an entry: " + entry);
+        addSearchEntry(fragment, item.id, item.text, groupTitle);
+    }
+
+    public void addSearchEntry(BaseFragment fragment, int itemId, CharSequence text, String groupTitle) {
+        if (itemId == 0 || TextUtils.isEmpty(text))
+            return;
+
+        ensureCurrentLanguage();
+        var entry = Entry.create(fragment, itemId, text, groupTitle);
         preparedEntries.putIfAbsent(entry.guid, entry);
     }
 
     public static boolean markAsNewFeature(String alias) {
+        if (getInstance().indexingInProgress) return false;
         if (!newFeatures.contains(alias) || ExteraConfig.getDoNotMarkAsNew().contains(alias)) return false;
 
         Long timestamp = ExteraConfig.getNewFeaturesShowedAt().get(alias);
@@ -171,24 +183,44 @@ public class SettingsRegistry {
         return true;
     }
 
+    private static boolean hasNewSpan(CharSequence text) {
+        return text instanceof Spanned spanned
+                && spanned.getSpans(0, spanned.length(), FilterCreateActivity.NewSpan.class).length > 0;
+    }
+
     public void addLinkAliasForOption(String alias, BaseFragment fragment, UItem item) {
+        addLinkAliasForOption(alias, fragment, item, null);
+    }
+
+    public void addLinkAliasForOption(String alias, BaseFragment fragment, UItem item, String groupTitle) {
         if (!isValidForLinkAliases(item))
             return;
 
-        if (markAsNewFeature(alias) && item.text != null && item.text.length() > 0 && item.text.toString().charAt(item.text.toString().length() - 1) != 'd')
-            item.text = LocaleUtils.applyNewSpan(item.text.toString());
+        ensureCurrentLanguage();
+        if (markAsNewFeature(alias) && !TextUtils.isEmpty(item.text) && !hasNewSpan(item.text))
+            item.text = LocaleUtils.applyNewSpan(item.text);
 
+        registerLinkAlias(alias, fragment, item.id, item.text, groupTitle);
+    }
+
+    public void addLinkAliasForOption(String alias, BaseFragment fragment, int itemId, CharSequence text, String groupTitle) {
+        if (itemId == 0 || TextUtils.isEmpty(alias))
+            return;
+
+        ensureCurrentLanguage();
+        registerLinkAlias(alias, fragment, itemId, text, groupTitle);
+    }
+
+    private void registerLinkAlias(String alias, BaseFragment fragment, int itemId, CharSequence text, String groupTitle) {
         if (entriesStringAlias.containsKey(alias)) {
-            FileLog.d("[Extera] Key '" + alias + "' already linked to an entry.");
             return;
         }
 
-        var guid = generateGUIDForUItem(fragment.getClass(), item);
+        var guid = generateGUID(fragment.getClass(), itemId);
         var entry = preparedEntries.get(guid);
         if (entry == null)
-            entry = Entry.fromUItem(fragment, item);
+            entry = Entry.create(fragment, itemId, text, groupTitle);
 
-        FileLog.d(String.format("[Extera] Added link alias %s for an entry %s", alias, entry));
         entriesStringAlias.put(alias, entry);
         primaryAliases.putIfAbsent(entry.guid, alias);
     }
@@ -222,7 +254,11 @@ public class SettingsRegistry {
     }
 
     public String getFirstSettingLink(Class<? extends BaseFragment> fragmentClass, UItem item) {
-        var alias = primaryAliases.get(generateGUIDForUItem(fragmentClass, item));
+        return getSettingLinkByGuid(generateGUID(fragmentClass, item.id));
+    }
+
+    private String getSettingLinkByGuid(int guid) {
+        var alias = primaryAliases.get(guid);
         if (alias == null)
             return null;
         return "https://t.me/" + deeplinkPrefix + "?" + deeplinkSettingQueryKey + "=" + alias;
@@ -239,19 +275,149 @@ public class SettingsRegistry {
         return Objects.requireNonNullElse(categoriesIcons.get(activity), 0);
     }
 
-    private BaseFragment initiateFragment(Class<? extends BaseFragment> fragmentClass) {
+    public Entry getEntryByAlias(String alias) {
+        if (TextUtils.isEmpty(alias) || !isSearchIndexReady()) {
+            return null;
+        }
+        return entriesStringAlias.get(alias);
+    }
+
+    public void warmUpAsync(Runnable onReady) {
+        if (isSearchIndexReady()) {
+            if (onReady != null) {
+                if (Looper.myLooper() == Looper.getMainLooper()) {
+                    onReady.run();
+                } else {
+                    AndroidUtilities.runOnUIThread(onReady);
+                }
+            }
+            return;
+        }
+        AndroidUtilities.runOnUIThread(() -> {
+            if (isSearchIndexReady()) {
+                if (onReady != null) {
+                    onReady.run();
+                }
+                return;
+            }
+            if (onReady != null) {
+                warmUpCallbacks.add(onReady);
+            }
+            preparePendingFragments();
+            scheduleNextWarmUpFrame();
+        });
+    }
+
+    private void scheduleNextWarmUpFrame() {
+        if (warmUpScheduled) {
+            return;
+        }
+        warmUpScheduled = true;
+        Choreographer.getInstance().postFrameCallback(frameTimeNanos -> AndroidUtilities.runOnUIThread(this::runWarmUpBatch));
+    }
+
+    private void runWarmUpBatch() {
+        warmUpScheduled = false;
+        if (isSearchIndexReady()) {
+            flushWarmUpCallbacks();
+            return;
+        }
+        if (LaunchActivity.getLastFragment() == null) {
+            clearEntries();
+            warmUpCallbacks.clear();
+            return;
+        }
+        preparePendingFragments();
+        for (int i = 0; i < WARM_UP_BATCH_SIZE && pendingFragments != null && !pendingFragments.isEmpty(); i++) {
+            initiateFragment(pendingFragments.poll());
+        }
+        if (pendingFragments != null && !pendingFragments.isEmpty()) {
+            scheduleNextWarmUpFrame();
+        } else {
+            finishInitialization(getCurrentLangCode());
+        }
+    }
+
+    private void ensureCurrentLanguage() {
+        var langCode = getCurrentLangCode();
+        if (entriesLangCode != null && !TextUtils.equals(entriesLangCode, langCode)) {
+            clearEntries();
+        }
+        if (entriesLangCode == null) {
+            entriesLangCode = langCode;
+        }
+    }
+
+    private void preparePendingFragments() {
+        ensureCurrentLanguage();
+        if (pendingFragments == null) {
+            pendingFragments = new ArrayDeque<>(categoriesIcons.keySet());
+        }
+    }
+
+    private void clearEntries() {
+        entriesFetched = false;
+        entriesLangCode = null;
+        pendingFragments = null;
+        preparedEntries.clear();
+        entriesStringAlias.clear();
+        primaryAliases.clear();
+    }
+
+    private void finishInitialization(String langCode) {
+        if (!TextUtils.equals(entriesLangCode, langCode)) {
+            clearEntries();
+            preparePendingFragments();
+            scheduleNextWarmUpFrame();
+            return;
+        }
+        registerDirectEntry(
+                ProxyListActivity.class,
+                1,
+                LocaleController.getString(R.string.UseWsProxy),
+                LocaleController.getString(R.string.ProxySettings),
+                R.drawable.drawer_proxy_on,
+                "wsProxy"
+        );
+        pendingFragments = null;
+        entriesLangCode = langCode;
+        entriesFetched = true;
+        flushWarmUpCallbacks();
+    }
+
+    private void flushWarmUpCallbacks() {
+        if (warmUpCallbacks.isEmpty()) {
+            return;
+        }
+        var callbacks = new ArrayList<>(warmUpCallbacks);
+        warmUpCallbacks.clear();
+        for (int i = 0; i < callbacks.size(); i++) {
+            callbacks.get(i).run();
+        }
+    }
+
+    private void initiateFragment(Class<? extends BaseFragment> fragmentClass) {
+        if (fragmentClass == null) {
+            return;
+        }
+        if (fragmentClass == PluginsInfoActivity.class && !PluginsController.isPluginEngineSupported()) {
+            return;
+        }
+        boolean prevIndexing = indexingInProgress;
+        indexingInProgress = true;
         try {
             var lastFragment = LaunchActivity.getLastFragment();
             if (lastFragment == null)
-                return null;
+                return;
 
             var fragment = fragmentClass.getDeclaredConstructor().newInstance();
             fragment.setParentFragment(lastFragment);
-            fragment.createActionBar(lastFragment.getContext());
-            return fragment;
+            fragment.clearViews();
+            fragment.setParentLayout(null);
         } catch (Exception e) {
             FileLog.e(e);
-            return null;
+        } finally {
+            indexingInProgress = prevIndexing;
         }
     }
 
@@ -284,40 +450,100 @@ public class SettingsRegistry {
 
     private void createEntriesIfNeeded() {
         var langCode = getCurrentLangCode();
-        if (entriesFetched) {
-            if (TextUtils.equals(entriesLangCode, langCode)) return;
-            FileLog.d("[Extera] Language changed to " + langCode + ", rebuilding entries...");
-            preparedEntries.clear();
+        if (entriesFetched && TextUtils.equals(entriesLangCode, langCode)) {
+            return;
         }
-        FileLog.d("[Extera] Initialising activities...");
-        categoriesIcons.keySet().forEach(this::initiateFragment);
-        entriesFetched = true;
-        entriesLangCode = langCode;
+        if (entriesLangCode != null && !TextUtils.equals(entriesLangCode, langCode)) {
+            FileLog.d("[Extera] Language changed to " + langCode + ", rebuilding entries...");
+            clearEntries();
+        }
+        ensureCurrentLanguage();
+        if (pendingFragments == null) {
+            FileLog.d("[Extera] Initialising activities...");
+            pendingFragments = new ArrayDeque<>(categoriesIcons.keySet());
+        }
+        while (!pendingFragments.isEmpty()) {
+            initiateFragment(pendingFragments.poll());
+        }
+        finishInitialization(langCode);
     }
 
-    private static int generateGUIDForUItem(Class<?> fragmentClass, UItem item) {
-        return Objects.hash(fragmentClass.getName(), item.id);
+    private void registerDirectEntry(
+            Class<? extends BaseFragment> fragmentClass,
+            int itemId,
+            String title,
+            String subtext,
+            int icon,
+            String alias
+    ) {
+        if (TextUtils.isEmpty(title)) {
+            return;
+        }
+        int guid = generateGUID(fragmentClass, itemId);
+        Entry entry = new Entry(guid, itemId, title, subtext, null, icon, fragmentClass);
+        preparedEntries.put(guid, entry);
+        if (!TextUtils.isEmpty(alias)) {
+            entriesStringAlias.put(alias, entry);
+            primaryAliases.putIfAbsent(guid, alias);
+        }
     }
 
-    private record Entry(int guid, int itemId, String title, String subtext, int icon,
-                         Class<? extends BaseFragment> fragmentClass) {
+    private static int generateGUID(Class<?> fragmentClass, int itemId) {
+        return Objects.hash(fragmentClass.getName(), itemId);
+    }
 
-        public static Entry fromUItem(BaseFragment fragment, UItem item) {
+    private static String extractCleanText(CharSequence text) {
+        if (text == null) {
+            return null;
+        }
+        if (text instanceof Spanned spanned) {
+            var spans = spanned.getSpans(0, spanned.length(), FilterCreateActivity.NewSpan.class);
+            if (spans.length > 0) {
+                int cut = spanned.getSpanStart(spans[0]);
+                for (int i = 1; i < spans.length; i++) {
+                    cut = Math.min(cut, spanned.getSpanStart(spans[i]));
+                }
+                if (cut > 0) {
+                    return spanned.subSequence(0, cut).toString().trim();
+                }
+            }
+        }
+        return text.toString();
+    }
+
+    public record Entry(int guid, int itemId, String title, String subtext, String groupTitle, int icon,
+                        Class<? extends BaseFragment> fragmentClass) {
+
+        public static Entry create(BaseFragment fragment, int itemId, CharSequence itemText, String groupTitle) {
             var fragmentClass = fragment.getClass();
-            var text = item.text == null ? null : String.valueOf(item.text);
+            var text = extractCleanText(itemText);
+            var cleanGroup = extractCleanText(groupTitle);
+            if (TextUtils.isEmpty(cleanGroup))
+                cleanGroup = null;
             var subtext = (fragment instanceof BasePreferencesActivity p) ? p.getTitle() : null;
             var icon = SettingsRegistry.getInstance().getCategoryIcon(fragmentClass);
             return new Entry(
-                    generateGUIDForUItem(fragmentClass, item),
-                    item.id, text, subtext, icon, fragmentClass
+                    generateGUID(fragmentClass, itemId),
+                    itemId, text, subtext, cleanGroup, icon, fragmentClass
             );
         }
 
         public SearchAdapter.SearchResult toSearchResult(SearchAdapter adapter) {
-            return adapter.new SearchResult(
-                    guid, title, String.valueOf(itemId), subtext, icon,
+            var path1 = subtext;
+            var path2 = groupTitle;
+            if (path1 == null && path2 != null) {
+                path1 = path2;
+                path2 = null;
+            }
+            var result = adapter.new SearchResult(
+                    guid, title, String.valueOf(itemId), path1, path2, icon,
                     () -> SettingsRegistry.getInstance().openActivity(fragmentClass, itemId)
             );
+            var link = SettingsRegistry.getInstance().getSettingLinkByGuid(guid);
+            if (link != null) {
+                result.withLink(link);
+            }
+            return result;
         }
     }
 

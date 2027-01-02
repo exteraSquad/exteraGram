@@ -159,11 +159,11 @@ def _partial_api():
             wrapped = PartialChain(chain, self._param_types)
             try:
                 result = self._callback(wrapped)
-            except Exception:
-                if not wrapped.threw:
+                return _to_java_value(result, self._result_type)
+            except Exception as e:
+                if e is not wrapped._deliberate_error and e is not wrapped._proceed_error:
                     log(f"[{self._plugin.id}: Partial hook error] {traceback.format_exc()}")
                 raise
-            return _to_java_value(result, self._result_type)
 
     _PARTIAL_API = {
         "ExteraHook": ExteraHook,
@@ -185,12 +185,14 @@ class PartialChain:
     `proceed()` runs the original instruction; `proceed(*args)` runs it with new arguments.
     """
 
-    __slots__ = ("java", "threw", "_param_types")
+    __slots__ = ("java", "threw", "_param_types", "_proceed_error", "_deliberate_error")
 
     def __init__(self, chain, param_types):
         self.java = chain
         self.threw = False
         self._param_types = param_types
+        self._proceed_error = None
+        self._deliberate_error = None
 
     @property
     def this_object(self) -> Any:
@@ -202,23 +204,42 @@ class PartialChain:
 
     @property
     def args(self) -> List[Any]:
-        return list(self.java.getArgs())
+        raw = self.java.getArgs()
+        return list(raw.toArray()) if hasattr(raw, "toArray") else list(raw)
 
     def arg(self, index: int) -> Any:
         return self.java.arg(index)
 
     def proceed(self, *args) -> Any:
         if not args:
-            return self.java.proceed()
+            self._proceed_error = None
+            try:
+                return self.java.proceed()
+            except Exception as e:
+                self._proceed_error = e
+                raise
         if len(args) != len(self._param_types):
             raise TypeError(f"proceed() takes {len(self._param_types)} arguments, got {len(args)}")
         api = _partial_api()
         values = [_to_java_value(value, java_type) for value, java_type in zip(args, self._param_types)]
-        return self.java.proceed(api["jarray"](api["Object"])(values))
+        java_args = api["jarray"](api["Object"])(values)
+        self._proceed_error = None
+        try:
+            return self.java.proceed(java_args)
+        except Exception as e:
+            self._proceed_error = e
+            raise
 
     def throw_to_caller(self, throwable):
-        self.threw = True
-        self.java.throwToCaller(throwable)
+        if throwable is None:
+            raise TypeError("throwable cannot be None")
+        try:
+            self.java.throwToCaller(throwable)
+        except Exception as e:
+            if hasattr(e, "getClass") and e.getClass().getName() == "com.exteragram.hook.engine.DeliberateThrow":
+                self.threw = True
+                self._deliberate_error = e
+            raise
 
 
 def fn_hook_filters(field_name: str):
@@ -628,7 +649,12 @@ class BasePlugin:
             return
         
         _sdk_version.Z.c()
-        
+        try:
+            from extera_utils import _tl_compat
+            _tl_compat.warn_deprecated_event_hook(self.id, name, match_substring)
+        except BaseException:
+            pass
+
         PluginsController.getInstance().addEventHook(self.id, name, match_substring, priority)
 
     @final
@@ -956,9 +982,17 @@ class BasePlugin:
             self.log(f"Cannot install a partial {kind} hook: {', '.join(missing)} is None")
         return bool(missing)
 
+    @staticmethod
+    def _check_partial_occurrence(occurrence: int) -> int:
+        if isinstance(occurrence, bool) or not isinstance(occurrence, int) or occurrence < -1:
+            raise ValueError("occurrence must be -1 or a non-negative integer")
+        return occurrence
+
     def _install_partial(self, target, callback: Callable, priority: Optional[int],
                          param_types: List[Any], result_type: Any, description: str):
         _sdk_version.Z.c()
+        if not self.id or self.error_message:
+            return None
         if callback is None:
             raise TypeError("callback cannot be None")
         api = _partial_api()
@@ -984,9 +1018,11 @@ class BasePlugin:
         """
         if self._partial_targets_missing("call site", in_method=in_method, callee=callee):
             return None
+        self._check_partial_occurrence(occurrence)
         target = _partial_api()["HookTarget"].callSite(in_method, callee, occurrence)
+        result_type = callee.getReturnType() if hasattr(callee, "getReturnType") else callee.getDeclaringClass()
         return self._install_partial(target, callback, priority, list(callee.getParameterTypes()),
-                                     callee.getReturnType(), f"{callee.getName()} in {in_method.getName()}")
+                                     result_type, f"{callee.getName()} in {in_method.getName()}")
 
     @final
     @_while_plugin_active
@@ -995,6 +1031,7 @@ class BasePlugin:
         """Intercepts reads of `field` inside `in_method`; `proceed()` returns the stored value."""
         if self._partial_targets_missing("field read", in_method=in_method, field=field):
             return None
+        self._check_partial_occurrence(occurrence)
         target = _partial_api()["HookTarget"].fieldRead(in_method, field, occurrence)
         return self._install_partial(target, callback, priority, [], field.getType(),
                                      f"reads of {field.getName()} in {in_method.getName()}")
@@ -1007,6 +1044,7 @@ class BasePlugin:
         not calling `proceed` skips the write."""
         if self._partial_targets_missing("field write", in_method=in_method, field=field):
             return None
+        self._check_partial_occurrence(occurrence)
         target = _partial_api()["HookTarget"].fieldWrite(in_method, field, occurrence)
         return self._install_partial(target, callback, priority, [field.getType()], None,
                                      f"writes of {field.getName()} in {in_method.getName()}")
@@ -1016,8 +1054,9 @@ class BasePlugin:
     def hook_string_constant(self, in_method: Member, text: str, callback: Callable[[PartialChain], Any],
                              occurrence: int = -1, priority: Optional[int] = None):
         """Replaces the string literal `text` inside `in_method` with what the callback returns."""
-        if self._partial_targets_missing("string constant", in_method=in_method):
+        if self._partial_targets_missing("string constant", in_method=in_method, text=text):
             return None
+        self._check_partial_occurrence(occurrence)
         api = _partial_api()
         target = api["HookTarget"].instruction(in_method, api["InstructionMatcher"].constString(text, occurrence))
         string_class = Class.forName("java.lang.String")
@@ -1031,9 +1070,10 @@ class BasePlugin:
         """Filters the values returned by the return instructions of `in_method`."""
         if self._partial_targets_missing("return value", in_method=in_method):
             return None
+        self._check_partial_occurrence(occurrence)
         api = _partial_api()
         target = api["HookTarget"].instruction(in_method, api["InstructionMatcher"].returnValue(occurrence))
-        return_type = in_method.getReturnType()
+        return_type = in_method.getReturnType() if hasattr(in_method, "getReturnType") else None
         return self._install_partial(target, callback, priority, [return_type], return_type,
                                      f"returns of {in_method.getName()}")
 

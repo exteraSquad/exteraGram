@@ -45,9 +45,11 @@ import com.exteragram.messenger.components.CheckBoxRow
 import com.exteragram.messenger.editor
 import com.exteragram.messenger.getSectionRadiusDp
 import com.exteragram.messenger.plugins.Plugin
+import com.exteragram.messenger.plugins.PluginIcon
 import com.exteragram.messenger.plugins.PluginsConstants
 import com.exteragram.messenger.plugins.PluginsController
 import com.exteragram.messenger.plugins.analyzer.AnalyzerReport
+import com.exteragram.messenger.plugins.analyzer.AnalyzerUpdater
 import com.exteragram.messenger.plugins.analyzer.PluginAnalyzer
 import com.exteragram.messenger.plugins.pip.PipController
 import com.exteragram.messenger.pluginsSafeMode
@@ -72,12 +74,14 @@ import org.telegram.messenger.Utilities
 import org.telegram.messenger.browser.Browser
 import org.telegram.messenger.utils.ViewOutlineProviderImpl
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*
 import org.telegram.ui.ActionBar.ActionBar
 import org.telegram.ui.ActionBar.AlertDialog
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.ActionBar.BottomSheet
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Cells.HeaderCell
+import org.telegram.ui.Components.AnimatedEmojiDrawable
 import org.telegram.ui.Components.BackupImageView
 import org.telegram.ui.Components.BottomSheetWithRecyclerListView
 import org.telegram.ui.Components.BulletinFactory
@@ -141,7 +145,8 @@ class InstallPluginBottomSheet(
     private var analysisSnapshot: File? = null
     private var analysisSha256: String? = null
     private var dismissed = false
-    private val analysisSection = PluginAnalysisSection(resourcesProvider, ::onAnalysisChanged, ::openReport)
+    private val analysisSection =
+        PluginAnalysisSection(resourcesProvider, ::onAnalysisChanged, ::openReport, ::downloadAnalyzer)
 
     private var errorView: View? = null
     private var errorTextView: TextView? = null
@@ -306,7 +311,10 @@ class InstallPluginBottomSheet(
             true,
             this::fillItems,
             resourcesProvider,
-        ).also { adapter = it }
+        ).also {
+            it.setApplyBackground(false)
+            adapter = it
+        }
     }
 
     private fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
@@ -445,7 +453,6 @@ class InstallPluginBottomSheet(
             filePath = params.filePath,
             name = File(params.filePath).name,
             previousPath = installedPath,
-            useCache = params.trusted,
         )
         analysisTask = PluginAnalyzer.analyze(request) { result ->
             analysisTask = null
@@ -453,6 +460,20 @@ class InstallPluginBottomSheet(
             analysisSnapshot = result.snapshot
             analysisSha256 = result.sha256
             analysisSection.setResult(result)
+        }
+    }
+
+    private fun downloadAnalyzer() {
+        if (installing) {
+            return
+        }
+        analysisSection.setDownloading()
+        AnalyzerUpdater.installMissing { success ->
+            when {
+                dismissed -> Unit
+                success && !installing -> restartAnalysis()
+                else -> analysisSection.setMissing(!success)
+            }
         }
     }
 
@@ -478,8 +499,13 @@ class InstallPluginBottomSheet(
                 analysisSection.openReport(fragment, confirmTitle, acknowledge)
             } else {
                 AlertDialog.Builder(context, resourcesProvider).apply {
-                    setTitle(LocaleController.getString(R.string.PluginAnalysisFailed))
-                    setMessage(LocaleController.getString(R.string.PluginAnalysisIncompleteConfirmInfo))
+                    val missing = analysisSection.isMissing
+                    setTitle(LocaleController.getString(if (missing) R.string.PluginAnalyzerMissing else R.string.PluginAnalysisFailed))
+                    setMessage(
+                        LocaleController.getString(
+                            if (missing) R.string.PluginAnalyzerMissingConfirmInfo else R.string.PluginAnalysisIncompleteConfirmInfo
+                        )
+                    )
                     setPositiveButton(confirmTitle) { _, _ -> acknowledge() }
                     setNegativeButton(LocaleController.getString(R.string.Cancel), null)
                 }.create().also {
@@ -497,7 +523,7 @@ class InstallPluginBottomSheet(
             (analysisSection.maxSeverity >= AnalyzerReport.SEVERITY_CRITICAL || analysisSection.isIncomplete)
 
     private fun applyButtonState(animated: Boolean): Unit = button.run {
-        updateColors()
+        updateColors(resourcesProvider)
         val disabledColor = ColorUtils.compositeColors(
             ColorUtils.setAlphaComponent(
                 getThemedColor(Theme.key_featuredStickers_addButton),
@@ -568,7 +594,7 @@ class InstallPluginBottomSheet(
         }
 
         val customIcon = params.iconDrawable
-        if (customIcon != null || (plugin.getPack() != null && plugin.getIndex() >= 0)) {
+        if (customIcon != null || plugin.hasIcon()) {
             val imageContainer = FrameLayout(activity).apply {
                 clipChildren = false
                 clipToPadding = false
@@ -615,14 +641,7 @@ class InstallPluginBottomSheet(
             if (customIcon != null) {
                 imageView.setImageDrawable(customIcon)
             } else {
-                MediaDataController.getInstance(UserConfig.selectedAccount)
-                    .setPlaceholderImageByIndex(
-                        imageView,
-                        plugin.getPack(),
-                        plugin.getIndex(),
-                        "150_150",
-                        resourcesProvider
-                    )
+                PluginIcon.load(imageView, plugin.getIcon(), UserConfig.selectedAccount, "150_150", resourcesProvider)
             }
         } else {
             val imageView = ImageView(activity).apply {
@@ -1294,66 +1313,68 @@ class InstallPluginBottomSheet(
 
     private fun showSuccessBulletin(fragment: BaseFragment, plugin: Plugin) {
         val bf = BulletinFactory.of(fragment)
-        val name = plugin.getName()
+        if (!plugin.hasIcon()) {
+            showSimpleSuccessBulletin(plugin, bf)
+            return
+        }
 
-        if (plugin.getPack() != null && plugin.getIndex() >= 0) {
-            val inputStickerSet = TLRPC.TL_inputStickerSetShortName().apply {
+        val bulletinHasBeenShown = AtomicBoolean(false)
+        val fallbackRunnable = Runnable {
+            if (!bulletinHasBeenShown.getAndSet(true)) {
+                showSimpleSuccessBulletin(plugin, bf)
+            }
+        }
+        val showDocumentBulletin: (TLRPC.Document?) -> Unit = { document ->
+            AndroidUtilities.runOnUIThread {
+                if (bulletinHasBeenShown.get()) {
+                    return@runOnUIThread
+                }
+                if (document == null || document is TLRPC.TL_documentEmpty) {
+                    AndroidUtilities.cancelRunOnUIThread(fallbackRunnable)
+                    fallbackRunnable.run()
+                    return@runOnUIThread
+                }
+                if (!bulletinHasBeenShown.getAndSet(true)) {
+                    AndroidUtilities.cancelRunOnUIThread(fallbackRunnable)
+                    val text = AndroidUtilities.replaceTags(
+                        LocaleController.formatString(
+                            if (isUpdate) R.string.PluginUpdated else R.string.PluginInstalled,
+                            plugin.getName()
+                        )
+                    )
+                    val installedPlugin =
+                        PluginsController.getInstance().plugins[plugin.getId()]
+                    val bulletin =
+                        if (installedPlugin != null && PluginsController.getInstance()
+                                .hasPluginSettings(plugin.getId()) && installedPlugin.isEnabled()
+                        ) {
+                            bf.createEmojiBulletin(
+                                document,
+                                text,
+                                LocaleController.getString(R.string.Settings),
+                            ) { PluginsController.openPluginSettings(plugin.getId()) }
+                        } else {
+                            bf.createEmojiBulletin(document, text)
+                        }
+                    bulletin.show()
+                }
+            }
+        }
+
+        AndroidUtilities.runOnUIThread(fallbackRunnable, 300)
+
+        val emojiId = plugin.getEmojiId()
+        if (emojiId != 0L) {
+            AnimatedEmojiDrawable.getDocumentFetcher(UserConfig.selectedAccount)
+                .fetchDocument(emojiId) { document -> showDocumentBulletin(document) }
+        } else {
+            val inputStickerSet = TLGen_InputStickerSet_inputStickerSetShortName().apply {
                 short_name = plugin.getPack()
             }
-
-            val bulletinHasBeenShown = AtomicBoolean(false)
-
-            val fallbackRunnable = Runnable {
-                if (!bulletinHasBeenShown.getAndSet(true)) {
-                    showSimpleSuccessBulletin(plugin, bf)
-                }
-            }
-
-            AndroidUtilities.runOnUIThread(fallbackRunnable, 300)
-
             MediaDataController.getInstance(UserConfig.selectedAccount)
                 .getStickerSet(inputStickerSet, 0, true) { set ->
-                    AndroidUtilities.runOnUIThread {
-                        if (bulletinHasBeenShown.get()) {
-                            return@runOnUIThread
-                        }
-
-                        var document: TLRPC.Document? = null
-                        if (set?.documents != null && set.documents.isNotEmpty()) {
-                            val index = plugin.getIndex()
-                            if (index >= 0 && index < set.documents.size) {
-                                document = set.documents[index]
-                            }
-                        }
-
-                        if (document != null && !bulletinHasBeenShown.getAndSet(true)) {
-                            AndroidUtilities.cancelRunOnUIThread(fallbackRunnable)
-                            val text = AndroidUtilities.replaceTags(
-                                LocaleController.formatString(
-                                    if (isUpdate) R.string.PluginUpdated else R.string.PluginInstalled,
-                                    name
-                                )
-                            )
-                            val installedPlugin =
-                                PluginsController.getInstance().plugins[plugin.getId()]
-                            val bulletin =
-                                if (installedPlugin != null && PluginsController.getInstance()
-                                        .hasPluginSettings(plugin.getId()) && installedPlugin.isEnabled()
-                                ) {
-                                    bf.createEmojiBulletin(
-                                        document,
-                                        text,
-                                        LocaleController.getString(R.string.Settings),
-                                    ) { PluginsController.openPluginSettings(plugin.getId()) }
-                                } else {
-                                    bf.createSimpleBulletin(document, text)
-                                }
-                            bulletin.show()
-                        }
-                    }
+                    showDocumentBulletin(set?.documents?.getOrNull(plugin.getIndex()))
                 }
-        } else {
-            showSimpleSuccessBulletin(plugin, bf)
         }
     }
 

@@ -50,7 +50,11 @@ public class SubscriptionsManager {
     private static final String KEY_REDIRECT = "redirect_";
     private static final String KEY_LEGACY_CONTENT = "content_";
     private static final int MAX_REDIRECTS = 3;
+    private static final int METADATA_HEADER_LIMIT = 4096;
     private static final Pattern redirectPattern = Pattern.compile("!\\s*Redirect:\\s*(\\S+)");
+    private static final Pattern titlePattern = Pattern.compile("!\\s*Title:\\s*(.+)");
+    private static final Pattern homepagePattern = Pattern.compile("!\\s*Homepage:\\s*(.+)");
+    private static final Pattern expiresPattern = Pattern.compile("!\\s*Expires:\\s*(.+)");
     private static SubscriptionsManager instance;
     private final DispatchQueue queue;
     private final OkHttpClient client;
@@ -235,16 +239,21 @@ public class SubscriptionsManager {
         }
     }
 
+    private static CharSequence headerSlice(String content) {
+        return content.length() > METADATA_HEADER_LIMIT ? content.subSequence(0, METADATA_HEADER_LIMIT) : content;
+    }
+
     private String extractRedirect(String content) {
-        var matcher = redirectPattern.matcher(content);
+        var matcher = redirectPattern.matcher(headerSlice(content));
         return matcher.find() ? matcher.group(1) : null;
     }
 
     private FilterMetadata parseMetadata(String url, String content) {
-        var title = extractMetadataValue(content, "Title");
-        var homepage = extractMetadataValue(content, "Homepage");
+        var header = headerSlice(content);
+        var title = extractMetadataValue(header, titlePattern);
+        var homepage = extractMetadataValue(header, homepagePattern);
         var rulesCount = countRules(content);
-        var expires = calculateExpiration(content);
+        var expires = calculateExpiration(header);
 
         return new FilterMetadata(
                 url,
@@ -255,26 +264,34 @@ public class SubscriptionsManager {
         );
     }
 
-    private String extractMetadataValue(String content, String key) {
-        var pattern = Pattern.compile("!\\s*" + key + ":\\s*(.+)");
-        var matcher = pattern.matcher(content);
+    private String extractMetadataValue(CharSequence header, Pattern pattern) {
+        var matcher = pattern.matcher(header);
         return matcher.find() ? matcher.group(1).trim() : null;
     }
 
     private int countRules(String content) {
-        var count = 0;
-        var lines = content.split("\n");
-        for (var line : lines) {
-            line = line.trim();
-            if (!line.isEmpty() && !line.startsWith("!")) {
+        int count = 0;
+        int len = content.length();
+        int i = 0;
+        while (i < len) {
+            int lineEnd = content.indexOf('\n', i);
+            if (lineEnd == -1) {
+                lineEnd = len;
+            }
+            int start = i;
+            while (start < lineEnd && content.charAt(start) <= ' ') {
+                start++;
+            }
+            if (start < lineEnd && content.charAt(start) != '!') {
                 count++;
             }
+            i = lineEnd + 1;
         }
         return count;
     }
 
-    private long calculateExpiration(String content) {
-        var expires = extractMetadataValue(content, "Expires");
+    private long calculateExpiration(CharSequence header) {
+        var expires = extractMetadataValue(header, expiresPattern);
         if (expires == null) {
             return System.currentTimeMillis() + TimeUnit.DAYS.toMillis(5);
         }

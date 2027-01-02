@@ -214,6 +214,7 @@ public final class CustomPillStore {
         } else if (requestChanged || secretsChanged) {
             responses.remove(copy.id);
         }
+        CustomPill.clearErrorBackoff(copy.id);
         CustomPillFetcher.Response last = copy.http ? responses.get(copy.id) : null;
         if (last != null || !copy.http) {
             putResult(copy.id, CustomPillResult.build(copy, last));
@@ -238,6 +239,7 @@ public final class CustomPillStore {
         }
         responses.remove(id);
         clearResult(id);
+        CustomPill.clearErrorBackoff(id);
         setSecrets(id, null);
         PillRegistry.unregister(id);
     }

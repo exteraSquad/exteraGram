@@ -133,8 +133,8 @@ public class CameraXSession {
     private Preview previewUseCaseBack;
 
     private CameraSelector cameraSelector;
-    private CameraSelector concurrentFrontSelector = CameraSelector.DEFAULT_FRONT_CAMERA;
-    private CameraSelector concurrentBackSelector = CameraSelector.DEFAULT_BACK_CAMERA;
+    private CameraSelector concurrentFrontSelector;
+    private CameraSelector concurrentBackSelector;
 
     public static class CameraLifecycle implements LifecycleOwner {
         private final LifecycleRegistry lifecycleRegistry;
@@ -247,43 +247,113 @@ public class CameraXSession {
         this.isFrontface = isInitialFrontface;
         ListenableFuture<ProcessCameraProvider> providerFtr = ProcessCameraProvider.getInstance(context);
         providerFtr.addListener(() -> {
+            if (lifecycle.getLifecycle().getCurrentState() == Lifecycle.State.DESTROYED) {
+                return;
+            }
             try {
                 provider = providerFtr.get();
-
-                if (lifecycle.getLifecycle().getCurrentState() == Lifecycle.State.DESTROYED) {
-                    return;
-                }
-
-                isDualMode = isDualModeEnabled && supportsConcurrentFrontBackPair();
+                isDualMode = isDualModeEnabled && selectConcurrentFrontBackPair();
                 rebindCamera();
                 lifecycle.start();
-                if (onPreInit != null) {
-                    onPreInit.run();
-                }
             } catch (Exception e) {
                 FileLog.e(e);
                 isInitiated = false;
             }
+            if (onPreInit != null && lifecycle.getLifecycle().getCurrentState() != Lifecycle.State.DESTROYED) {
+                onPreInit.run();
+            }
         }, ContextCompat.getMainExecutor(context));
     }
 
-    private boolean supportsConcurrentFrontBackPair() {
+    private boolean selectConcurrentFrontBackPair() {
+        concurrentFrontSelector = null;
+        concurrentBackSelector = null;
         if (provider == null) {
             return false;
         }
-        List<List<CameraInfo>> concurrentCameras = provider.getAvailableConcurrentCameraInfos();
-        for (List<CameraInfo> pair : concurrentCameras) {
-            boolean hasFront = false;
-            boolean hasBack = false;
-            for (CameraInfo info : pair) {
-                if (info.getLensFacing() == CameraSelector.LENS_FACING_FRONT) hasFront = true;
-                if (info.getLensFacing() == CameraSelector.LENS_FACING_BACK) hasBack = true;
+        try {
+            ArrayList<CameraInfo> pairFronts = new ArrayList<>();
+            ArrayList<CameraInfo> pairBacks = new ArrayList<>();
+            for (List<CameraInfo> pair : provider.getAvailableConcurrentCameraInfos()) {
+                CameraInfo front = null;
+                CameraInfo back = null;
+                for (CameraInfo info : pair) {
+                    if (info.getLensFacing() == CameraSelector.LENS_FACING_FRONT) {
+                        front = info;
+                    } else if (info.getLensFacing() == CameraSelector.LENS_FACING_BACK) {
+                        back = info;
+                    }
+                }
+                if (front != null && back != null) {
+                    pairFronts.add(front);
+                    pairBacks.add(back);
+                }
             }
-            if (hasFront && hasBack) {
-                return true;
+            if (pairFronts.isEmpty()) {
+                return false;
             }
+            String defaultFrontId = safeDefaultCameraId(CameraSelector.DEFAULT_FRONT_CAMERA);
+            String defaultBackId = safeDefaultCameraId(CameraSelector.DEFAULT_BACK_CAMERA);
+            int baseIndex = -1;
+            int backDefaultIndex = -1;
+            for (int i = 0; i < pairFronts.size(); i++) {
+                boolean frontMatches = defaultFrontId != null && defaultFrontId.equals(cameraId(pairFronts.get(i)));
+                boolean backMatches = defaultBackId != null && defaultBackId.equals(cameraId(pairBacks.get(i)));
+                if (frontMatches && backMatches) {
+                    baseIndex = i;
+                    break;
+                }
+                if (backMatches && backDefaultIndex == -1) {
+                    backDefaultIndex = i;
+                }
+            }
+            if (baseIndex == -1) {
+                baseIndex = backDefaultIndex != -1 ? backDefaultIndex : 0;
+            }
+            CameraInfo selectedFront = pairFronts.get(baseIndex);
+            CameraInfo selectedBack = pairBacks.get(baseIndex);
+            float widestZoom = minZoomRatio(selectedBack) - WIDER_CAMERA_MARGIN;
+            for (int i = 0; i < pairFronts.size(); i++) {
+                CameraInfo back = pairBacks.get(i);
+                float zoom = minZoomRatio(back);
+                if (zoom < widestZoom) {
+                    widestZoom = zoom;
+                    selectedFront = pairFronts.get(i);
+                    selectedBack = back;
+                }
+            }
+            concurrentFrontSelector = selectedFront.getCameraSelector();
+            concurrentBackSelector = selectedBack.getCameraSelector();
+            return concurrentFrontSelector != null && concurrentBackSelector != null;
+        } catch (Exception e) {
+            FileLog.e(e);
+            concurrentFrontSelector = null;
+            concurrentBackSelector = null;
+            return false;
         }
-        return false;
+    }
+
+    private String safeDefaultCameraId(CameraSelector selector) {
+        try {
+            if (provider != null && provider.hasCamera(selector)) {
+                return cameraId(provider.getCameraInfo(selector));
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        return null;
+    }
+
+    @OptIn(markerClass = ExperimentalCamera2Interop.class)
+    private static String cameraId(CameraInfo info) {
+        if (info == null) {
+            return null;
+        }
+        try {
+            return Camera2CameraInfo.from(info).getCameraId();
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     public void switchCamera() {
@@ -327,26 +397,42 @@ public class CameraXSession {
         } catch (Exception e) {
             FileLog.e(e);
         } finally {
-            try {
-                if (previewUseCase != null) {
-                    previewUseCase.setSurfaceProvider(null);
-                }
-                if (previewUseCaseBack != null) {
-                    previewUseCaseBack.setSurfaceProvider(null);
-                }
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
             lifecycle.stop();
             isInitiated = false;
+            isTorchOn = false;
+            isStandbyTorchOn = false;
             clearCameraReferences();
         }
     }
 
     private void clearCameraReferences() {
+        try {
+            if (previewUseCase != null) {
+                previewUseCase.setSurfaceProvider(null);
+            }
+            if (previewUseCaseBack != null) {
+                previewUseCaseBack.setSurfaceProvider(null);
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
         camera = cameraFront = cameraBack = null;
         cameraControl = cameraControlFront = cameraControlBack = null;
         previewUseCase = previewUseCaseBack = null;
+    }
+
+    private void replacePreviewUseCase(Preview next) {
+        if (previewUseCase != null && previewUseCase != next) {
+            try {
+                previewUseCase.setSurfaceProvider(null);
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+        }
+        previewUseCase = next;
+        if (previewUseCase != null) {
+            previewUseCase.setSurfaceProvider(surfaceProviderPrimary);
+        }
     }
 
     public boolean isFlashAvailable() {
@@ -355,9 +441,15 @@ public class CameraXSession {
     }
 
     private boolean isTorchOn = false;
+    private boolean isStandbyTorchOn = false;
 
     public void setTorchEnabled(boolean enabled) {
         this.isTorchOn = enabled;
+        updateTorchState();
+    }
+
+    public void setStandbyTorchEnabled(boolean enabled) {
+        this.isStandbyTorchOn = enabled;
         updateTorchState();
     }
 
@@ -368,7 +460,7 @@ public class CameraXSession {
                     cameraControlFront.enableTorch(false);
                 }
                 if (cameraControlBack != null && cameraBack != null && cameraBack.getCameraInfo().hasFlashUnit()) {
-                    cameraControlBack.enableTorch(isTorchOn && !isFrontface);
+                    cameraControlBack.enableTorch((isTorchOn && !isFrontface) || (isStandbyTorchOn && isFrontface));
                 }
             } else if (camera != null && cameraControl != null && camera.getCameraInfo().hasFlashUnit()) {
                 boolean isBackCamera = camera.getCameraInfo().getLensFacing() == CameraSelector.LENS_FACING_BACK;
@@ -572,19 +664,16 @@ public class CameraXSession {
             boolean extendedFps = ExteraConfig.getExtendedFramesPerSecond();
             boolean stabilizationEnabled = ExteraConfig.getCameraStabilization() &&
                     isPreviewStabilizationSupported(cameraSelector);
-            previewUseCase = buildPreview(cameraSelector, stabilizationEnabled, null, extendedFps);
-            previewUseCase.setSurfaceProvider(surfaceProviderPrimary);
+            replacePreviewUseCase(buildPreview(cameraSelector, stabilizationEnabled, null, extendedFps));
 
             if (extendedFps) {
                 camera = tryBindSingleAtExtendedFrameRate();
                 if (camera == null && stabilizationEnabled) {
-                    previewUseCase = buildPreview(cameraSelector, false, null, true);
-                    previewUseCase.setSurfaceProvider(surfaceProviderPrimary);
+                    replacePreviewUseCase(buildPreview(cameraSelector, false, null, true));
                     camera = tryBindSingleAtExtendedFrameRate();
                 }
                 if (camera == null) {
-                    previewUseCase = buildPreview(cameraSelector, stabilizationEnabled, null, false);
-                    previewUseCase.setSurfaceProvider(surfaceProviderPrimary);
+                    replacePreviewUseCase(buildPreview(cameraSelector, stabilizationEnabled, null, false));
                     camera = tryBindSingleAtFrameRate(FPS_30_RANGE);
                 }
             } else {
@@ -598,8 +687,7 @@ public class CameraXSession {
                 }
             }
             if (camera == null && stabilizationEnabled) {
-                previewUseCase = buildPreview(cameraSelector, false, null, false);
-                previewUseCase.setSurfaceProvider(surfaceProviderPrimary);
+                replacePreviewUseCase(buildPreview(cameraSelector, false, null, false));
                 camera = provider.bindToLifecycle(lifecycle, cameraSelector, previewUseCase);
             }
             if (camera == null) {
@@ -655,9 +743,11 @@ public class CameraXSession {
     }
 
     private ConcurrentCamera tryBindConcurrentCameras(Range<Integer> targetFrameRateRange) {
+        if (concurrentFrontSelector == null || concurrentBackSelector == null) {
+            return null;
+        }
         try {
             boolean preferSixtyFpsSizes = FPS_60_RANGE.equals(targetFrameRateRange);
-            selectWidestConcurrentPair();
             previewUseCase = buildPreview(concurrentFrontSelector, false, targetFrameRateRange, preferSixtyFpsSizes);
             previewUseCase.setSurfaceProvider(surfaceProviderPrimary);
 
@@ -699,38 +789,6 @@ public class CameraXSession {
                 FileLog.e(e2);
             }
             return null;
-        }
-    }
-
-    private void selectWidestConcurrentPair() {
-        concurrentFrontSelector = CameraSelector.DEFAULT_FRONT_CAMERA;
-        concurrentBackSelector = CameraSelector.DEFAULT_BACK_CAMERA;
-        try {
-            float widestZoom = minZoomRatio(provider.getCameraInfo(concurrentBackSelector)) - WIDER_CAMERA_MARGIN;
-            for (List<CameraInfo> pair : provider.getAvailableConcurrentCameraInfos()) {
-                CameraInfo front = null;
-                CameraInfo back = null;
-                for (CameraInfo info : pair) {
-                    if (info.getLensFacing() == CameraSelector.LENS_FACING_FRONT) {
-                        front = info;
-                    } else if (info.getLensFacing() == CameraSelector.LENS_FACING_BACK) {
-                        back = info;
-                    }
-                }
-                if (front == null || back == null) {
-                    continue;
-                }
-                float zoom = minZoomRatio(back);
-                if (zoom < widestZoom) {
-                    widestZoom = zoom;
-                    concurrentFrontSelector = front.getCameraSelector();
-                    concurrentBackSelector = back.getCameraSelector();
-                }
-            }
-        } catch (Exception e) {
-            FileLog.e(e);
-            concurrentFrontSelector = CameraSelector.DEFAULT_FRONT_CAMERA;
-            concurrentBackSelector = CameraSelector.DEFAULT_BACK_CAMERA;
         }
     }
 

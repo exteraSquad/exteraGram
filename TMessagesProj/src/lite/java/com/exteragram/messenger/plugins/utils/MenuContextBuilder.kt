@@ -17,6 +17,7 @@ package com.exteragram.messenger.plugins.utils
 import android.content.Context
 import org.telegram.messenger.MessageObject
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*
 import org.telegram.ui.ActionBar.BaseFragment
 import java.util.Collections
 
@@ -27,15 +28,15 @@ class MenuContextBuilder {
 
     fun withContext(context: Context?): MenuContextBuilder = this
 
-    fun withChat(chat: TLRPC.Chat?): MenuContextBuilder = this
+    fun withChat(chat: TLGen_Chat?): MenuContextBuilder = this
 
-    fun withChatFull(chatFull: TLRPC.ChatFull?): MenuContextBuilder = this
+    fun withChatFull(chatFull: TLGen_ChatFull?): MenuContextBuilder = this
 
-    fun withUser(user: TLRPC.User?): MenuContextBuilder = this
+    fun withUser(user: TLGen_User?): MenuContextBuilder = this
 
-    fun withUserFull(userFull: TLRPC.UserFull?): MenuContextBuilder = this
+    fun withUserFull(userFull: TLGen_UserFull?): MenuContextBuilder = this
 
-    fun withBotInfo(botInfo: org.telegram.tgnet.tl.TL_bots.BotInfo?): MenuContextBuilder = this
+    fun withBotInfo(botInfo: TLGen_BotInfo?): MenuContextBuilder = this
 
     fun withEncryptedChat(encryptedChat: TLRPC.EncryptedChat?): MenuContextBuilder = this
 

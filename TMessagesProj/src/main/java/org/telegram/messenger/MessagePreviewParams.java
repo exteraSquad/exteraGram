@@ -14,6 +14,7 @@ import android.util.LongSparseArray;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.MessagePreviewView;
 
@@ -67,7 +68,7 @@ public class MessagePreviewParams {
         private final HashSet<SelectionKey> messageKeys = new HashSet<>();
         private final HashSet<SelectionKey> selectedIds = new HashSet<>();
         private final IdentityHashMap<MessageObject, SelectionKey> previewSelectionKeys = new IdentityHashMap<>();
-        public ArrayList<TLRPC.PollAnswerVoters> pollChosenAnswers = new ArrayList<>();
+        public ArrayList<TLGen_PollAnswerVoters> pollChosenAnswers = new ArrayList<>();
         public boolean hasSpoilers;
         public boolean hasText;
 
@@ -92,7 +93,7 @@ public class MessagePreviewParams {
                     selectedIds.add(selectionKey);
                 }
 
-                MessageObject previewMessage = toPreviewMessage(messageObject, out, type);
+                MessageObject previewMessage = toPreviewMessage(messageObject, out, type, newDialogId);
                 previewSelectionKeys.put(previewMessage, selectionKey);
                 if (!hasSpoilers) {
                     for (TLRPC.MessageEntity e : previewMessage.messageOwner.entities) {
@@ -102,7 +103,6 @@ public class MessagePreviewParams {
                         }
                     }
                 }
-                previewMessage.messageOwner.dialog_id = newDialogId;
                 if (previewMessage.getGroupId() != 0) {
                     MessageObject.GroupedMessages groupedMessages = groupedMessagesMap.get(previewMessage.getGroupId(), null);
                     if (groupedMessages == null) {
@@ -118,16 +118,16 @@ public class MessagePreviewParams {
                     PreviewMediaPoll newMediaPoll = new PreviewMediaPoll();
                     newMediaPoll.poll = mediaPoll.poll;
                     newMediaPoll.provider = mediaPoll.provider;
-                    newMediaPoll.results = new TLRPC.TL_pollResults();
+                    newMediaPoll.results = new TLGen_PollResults_pollResults();
                     newMediaPoll.totalVotersCached = newMediaPoll.results.total_voters = mediaPoll.results.total_voters;
 
                     previewMessage.messageOwner.media = newMediaPoll;
 
                     if (messageObject.canUnvote()) {
                         for (int a = 0, N = mediaPoll.results.results.size(); a < N; a++) {
-                            TLRPC.PollAnswerVoters answer = mediaPoll.results.results.get(a);
+                            TLGen_PollAnswerVoters answer = mediaPoll.results.results.get(a);
                             if (answer.chosen) {
-                                TLRPC.PollAnswerVoters newAnswer = new TLRPC.PollAnswerVoters();
+                                TLGen_PollAnswerVoters newAnswer = new TLGen_PollAnswerVoters_pollAnswerVoters();
                                 newAnswer.chosen = answer.chosen;
                                 newAnswer.correct = answer.correct;
                                 newAnswer.flags = answer.flags;
@@ -225,7 +225,7 @@ public class MessagePreviewParams {
     public Messages forwardMessages;
     public Messages linkMessage;
 
-    public TLRPC.WebPage linkMedia;
+    public TLGen_WebPage linkMedia;
 
     public ChatActivity.ReplyQuote quote;
     public int quoteStart, quoteEnd;
@@ -249,7 +249,7 @@ public class MessagePreviewParams {
     public boolean monoforum;
     public boolean hasSecretMessages;
 
-    public TLRPC.WebPage webpage;
+    public TLGen_WebPage webpage;
     public CharacterStyle currentLink;
 
     public MessagePreviewParams(boolean secret, boolean noforwards, boolean monoforum) {
@@ -291,7 +291,7 @@ public class MessagePreviewParams {
         webpageTop = invertMedia;
     }
 
-    public void updateLink(int currentAccount, TLRPC.WebPage foundWebpage, CharSequence messageText, MessageObject replyMessageObject, ChatActivity.ReplyQuote replyQuote, MessageObject inherit) {
+    public void updateLink(int currentAccount, TLGen_WebPage foundWebpage, CharSequence messageText, MessageObject replyMessageObject, ChatActivity.ReplyQuote replyQuote, MessageObject inherit) {
         hasMedia = false;
         isVideo = false;
         singleLink = true;
@@ -315,9 +315,9 @@ public class MessagePreviewParams {
             TLRPC.Message message = new TLRPC.TL_message();
             messageText = new SpannableStringBuilder(AndroidUtilities.getTrimmedString(messageText));
             CharSequence[] cs = new CharSequence[] { messageText };
-            message.peer_id = new TLRPC.TL_peerUser();
+            message.peer_id = new TLGen_Peer_peerUser();
             message.peer_id.user_id = UserConfig.getInstance(currentAccount).getClientUserId();
-            message.from_id = new TLRPC.TL_peerUser();
+            message.from_id = new TLGen_Peer_peerUser();
             message.from_id.user_id = UserConfig.getInstance(currentAccount).getClientUserId();
             message.entities = MediaDataController.getInstance(currentAccount).getEntities(cs, true);
             message.message = cs[0].toString();
@@ -451,7 +451,7 @@ public class MessagePreviewParams {
                 }
                 if (!isSecret) {
                     if (messageObject.messageOwner.fwd_from != null) {
-                        TLRPC.MessageFwdHeader header = messageObject.messageOwner.fwd_from;
+                        TLGen_MessageFwdHeader header = messageObject.messageOwner.fwd_from;
                         if (header.from_id == null && !hiddenSendersName.contains(header.from_name)) {
                             hiddenSendersName.add(header.from_name);
                         }
@@ -470,7 +470,7 @@ public class MessagePreviewParams {
                 if (object.isFromUser()) {
                     uid = object.messageOwner.from_id.user_id;
                 } else {
-                    TLRPC.Chat chat = MessagesController.getInstance(object.currentAccount).getChat(object.messageOwner.peer_id.channel_id);
+                    TLGen_Chat chat = MessagesController.getInstance(object.currentAccount).getChat(object.messageOwner.peer_id.channel_id);
                     if (ChatObject.isChannel(chat) && chat.megagroup && object.isForwardedChannelPost()) {
                         uid = -object.messageOwner.fwd_from.from_id.channel_id;
                     } else {
@@ -494,8 +494,9 @@ public class MessagePreviewParams {
         return forwardMessages.getSelectedCount();
     }
 
-    private MessageObject toPreviewMessage(MessageObject messageObject, Boolean out, final int msgtype) {
+    private MessageObject toPreviewMessage(MessageObject messageObject, Boolean out, final int msgtype, long newDialogId) {
         TLRPC.Message message = new TLRPC.TL_message();
+        message.dialog_id = newDialogId;
         if (msgtype != 1) {
             message.date = ConnectionsManager.getInstance(messageObject.currentAccount).getCurrentTime();
         } else {
@@ -516,7 +517,7 @@ public class MessagePreviewParams {
 
         message.out = out == null ? messageObject.messageOwner.out : out;
         if (message.out) {
-            message.from_id = new TLRPC.TL_peerUser();
+            message.from_id = new TLGen_Peer_peerUser();
             message.from_id.user_id = UserConfig.getInstance(messageObject.currentAccount).getClientUserId();
         }
         message.unread = false;
@@ -533,7 +534,7 @@ public class MessagePreviewParams {
         message.invert_media = messageObject.messageOwner.invert_media;
 
         if (msgtype == 0) {
-            TLRPC.MessageFwdHeader header = null;
+            TLGen_MessageFwdHeader header = null;
             long clientUserId = UserConfig.getInstance(messageObject.currentAccount).getClientUserId();
             if (!isSecret) {
                 if (messageObject.messageOwner.fwd_from != null) {
@@ -544,7 +545,7 @@ public class MessagePreviewParams {
                         willSeeSenders = true;
                     }
                 } else if (messageObject.messageOwner.from_id.user_id == 0 || messageObject.messageOwner.dialog_id != clientUserId || messageObject.messageOwner.from_id.user_id != clientUserId) {
-                    header = new TLRPC.TL_messageFwdHeader();
+                    header = new TLGen_MessageFwdHeader_messageFwdHeader();
                     header.from_id = messageObject.messageOwner.from_id;
                     if (!messageObject.isDice()) {
                         hasSenders = true;
@@ -561,7 +562,7 @@ public class MessagePreviewParams {
             if (messageObject.isWelcomeAnchored()) {
                 message.id = messageObject.getEphemeralId();
                 if (message.fwd_from != null && message.fwd_from.from_id != null) {
-                    message.fwd_from.from_id = TLObject.deepCopy(messageObject.messageOwner.peer_id, TLRPC.Peer::TLdeserialize);
+                    message.fwd_from.from_id = TLObject.deepCopy(messageObject.messageOwner.peer_id, TLGen_Peer::TLdeserialize);
                     final long dialogId = DialogObject.getPeerDialogId(messageObject.messageOwner.from_id);
                     if (dialogId > 0) {
                         message.via_bot_id = dialogId;
@@ -570,24 +571,42 @@ public class MessagePreviewParams {
             }
         }
 
-        MessageObject previewMessage = new MessageObject(messageObject.currentAccount, message, true, false) {
-            @Override
-            public void generateLayout(TLRPC.User fromUser) {
-                super.generateLayout(fromUser);
-                if (msgtype == 2) {
-                    checkCurrentLink(this);
+        MessageObject previewMessage;
+        if (msgtype == 0) {
+            previewMessage = new MessageObject(messageObject.currentAccount, message, true, false) {
+                @Override
+                public boolean isOutOwner() {
+                    return true;
                 }
-            }
 
-            @Override
-            public boolean needDrawForwarded() {
-                if (hideForwardSendersName) {
-                    return false;
+                @Override
+                public boolean needDrawForwarded() {
+                    if (hideForwardSendersName) {
+                        return false;
+                    }
+                    return super.needDrawForwarded();
                 }
-                return super.needDrawForwarded();
-            }
-        };
-        previewMessage.previewForward = msgtype == 0;
+            };
+            previewMessage.previewForward = true;
+        } else {
+            previewMessage = new MessageObject(messageObject.currentAccount, message, true, false) {
+                @Override
+                public void generateLayout(TLGen_User fromUser) {
+                    super.generateLayout(fromUser);
+                    if (msgtype == 2) {
+                        checkCurrentLink(this);
+                    }
+                }
+
+                @Override
+                public boolean needDrawForwarded() {
+                    if (hideForwardSendersName) {
+                        return false;
+                    }
+                    return super.needDrawForwarded();
+                }
+            };
+        }
 //        previewMessage.forceAvatar = msgtype == 1 && !message.out;
         previewMessage.preview = true;
         return previewMessage;

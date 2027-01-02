@@ -28,6 +28,8 @@ import com.exteragram.messenger.plugins.PythonSdkUpdateDebug
 import com.exteragram.messenger.plugins.analyzer.AnalyzerUpdateDebug
 import com.exteragram.messenger.components.SupporterBottomSheet
 import com.exteragram.messenger.components.SupporterWelcomeSheet
+import com.exteragram.messenger.messageexport.debug.MessageExportDebugActivity
+import com.exteragram.messenger.messageexport.debug.MessageExportMonitor
 import com.exteragram.messenger.preferences.BasePreferencesActivity
 import com.exteragram.messenger.utils.network.RemoteUtils
 import org.telegram.messenger.AndroidUtilities
@@ -50,7 +52,7 @@ class DebugActivity : BasePreferencesActivity() {
         DISABLE_API_REQUESTS,
         DISABLE_CHAT_FADE_WALLPAPER_BLEND,
         CHAT_FADE_USE_WHITE_BACKGROUND,
-        PROFILE_COLOR_DESIGN,
+        FORCE_NEWS_FEED,
         FORCE_REFRESH_REMOTE_CONFIG,
         CLEAR_DB,
         CLEAR_TRANSLATIONS,
@@ -69,9 +71,14 @@ class DebugActivity : BasePreferencesActivity() {
         FREEZE_MONITOR,
         SHARE_FREEZE_REPORT,
         DELETE_FREEZE_REPORTS,
+        MESSAGE_EXPORT_CHECK,
+        SHARE_MESSAGE_EXPORT_ISSUES,
+        DELETE_MESSAGE_EXPORT_ISSUES,
         SHOW_ANALYZER_UPDATE_PREVIEW,
         CHECK_ANALYZER_UPDATE,
-        SHOW_PYTHON_SDK_UPDATE_PREVIEW;
+        SHOW_PYTHON_SDK_UPDATE_PREVIEW,
+        SHOW_ANALYZER_INSTALL_PREVIEW,
+        SHOW_PYTHON_SDK_MANDATORY_PREVIEW;
 
         fun getId(): Int = ordinal + 1
     }
@@ -79,7 +86,7 @@ class DebugActivity : BasePreferencesActivity() {
     override fun getTitle(): String = "Debug"
 
     override fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
-        items.add(UItem.asCheck(DebugItem.DEBUG_CAMERA_METRICS.getId(), "Metrics in InstantCameraView")
+        items.add(UItem.asCheck(DebugItem.DEBUG_CAMERA_METRICS.getId(), "Round video camera metrics")
             .setChecked(debugCameraMetrics))
         items.add(UItem.asCheck(DebugItem.FORCE_COMPACT_SAVED_MUSIC.getId(), "Compact Saved Music view")
             .setChecked(forceCompactSavedMusic))
@@ -89,8 +96,8 @@ class DebugActivity : BasePreferencesActivity() {
             .setChecked(disableChatFadeWallpaperBlend))
         items.add(UItem.asCheck(DebugItem.CHAT_FADE_USE_WHITE_BACKGROUND.getId(), "Use windowBackgroundWhite for chat fade")
             .setChecked(chatFadeUseWhiteBackground))
-        items.add(UItem.asCheck(DebugItem.PROFILE_COLOR_DESIGN.getId(), "Profile color design")
-            .setChecked(profileColorDesign))
+        items.add(UItem.asCheck(DebugItem.FORCE_NEWS_FEED.getId(), "Force Telegram News availability")
+            .setChecked(forceNewsFeed))
         items.add(UItem.asShadow())
 
         items.add(UItem.asButton(DebugItem.FORCE_REFRESH_REMOTE_CONFIG.getId(), "Refresh Remote Config"))
@@ -106,8 +113,10 @@ class DebugActivity : BasePreferencesActivity() {
 
         if (PythonSdkUpdateDebug.isAvailable) {
             items.add(UItem.asButton(DebugItem.SHOW_PYTHON_SDK_UPDATE_PREVIEW.getId(), "Show Python SDK update sheet"))
+            items.add(UItem.asButton(DebugItem.SHOW_PYTHON_SDK_MANDATORY_PREVIEW.getId(), "Show mandatory Python SDK update sheet"))
         }
         if (AnalyzerUpdateDebug.isAvailable) {
+            items.add(UItem.asButton(DebugItem.SHOW_ANALYZER_INSTALL_PREVIEW.getId(), "Show analyzer install sheet"))
             items.add(UItem.asButton(DebugItem.SHOW_ANALYZER_UPDATE_PREVIEW.getId(), "Show analyzer update sheet"))
             items.add(UItem.asButton(DebugItem.CHECK_ANALYZER_UPDATE.getId(), "Check analyzer update now"))
         }
@@ -161,6 +170,14 @@ class DebugActivity : BasePreferencesActivity() {
             items.add(UItem.asButton(DebugItem.DELETE_FREEZE_REPORTS.getId(), "Delete freeze reports", AndroidUtilities.formatFileSize(freezeReportsSize)))
         }
         items.add(UItem.asShadow())
+
+        items.add(UItem.asButton(DebugItem.MESSAGE_EXPORT_CHECK.getId(), "Message export check"))
+        val messageExportIssuesSize = MessageExportMonitor.getReportSize()
+        if (messageExportIssuesSize > 0) {
+            items.add(UItem.asButton(DebugItem.SHARE_MESSAGE_EXPORT_ISSUES.getId(), "Share message export issues", AndroidUtilities.formatFileSize(messageExportIssuesSize)))
+            items.add(UItem.asButton(DebugItem.DELETE_MESSAGE_EXPORT_ISSUES.getId(), "Delete message export issues"))
+        }
+        items.add(UItem.asShadow())
     }
 
     override fun onClick(item: UItem, view: View, position: Int, x: Float, y: Float) {
@@ -171,7 +188,7 @@ class DebugActivity : BasePreferencesActivity() {
             DebugItem.DISABLE_API_REQUESTS -> toggleBooleanSettingAndRefresh(item) { disableApiRequests = it }
             DebugItem.DISABLE_CHAT_FADE_WALLPAPER_BLEND -> toggleBooleanSettingAndRefresh(item) { disableChatFadeWallpaperBlend = it }
             DebugItem.CHAT_FADE_USE_WHITE_BACKGROUND -> toggleBooleanSettingAndRefresh(item) { chatFadeUseWhiteBackground = it }
-            DebugItem.PROFILE_COLOR_DESIGN -> toggleBooleanSettingAndRefresh(item) { profileColorDesign = it }
+            DebugItem.FORCE_NEWS_FEED -> toggleBooleanSettingAndRefresh(item) { forceNewsFeed = it }
             DebugItem.FORCE_REFRESH_REMOTE_CONFIG -> RemoteUtils.forceRefresh()
             DebugItem.CLEAR_DB -> {
                 Utilities.globalQueue.postRunnable {
@@ -265,11 +282,29 @@ class DebugActivity : BasePreferencesActivity() {
                     "Freeze reports deleted."
                 ).show()
             }
-            DebugItem.SHOW_PYTHON_SDK_UPDATE_PREVIEW -> PythonSdkUpdateDebug.showPreview(this)
-            DebugItem.SHOW_ANALYZER_UPDATE_PREVIEW -> AnalyzerUpdateDebug.showPreview(this)
+            DebugItem.MESSAGE_EXPORT_CHECK -> presentFragment(MessageExportDebugActivity())
+            DebugItem.SHARE_MESSAGE_EXPORT_ISSUES -> parentActivity?.let { MessageExportMonitor.shareReport(it) }
+            DebugItem.DELETE_MESSAGE_EXPORT_ISSUES -> MessageExportMonitor.deleteReport {
+                listView.adapter.update(true)
+                BulletinFactory.of(this).createSimpleBulletin(
+                    R.raw.contact_check,
+                    "Message export issues deleted."
+                ).show()
+            }
+            DebugItem.SHOW_PYTHON_SDK_UPDATE_PREVIEW -> PythonSdkUpdateDebug.showPreview(this, false)
+            DebugItem.SHOW_PYTHON_SDK_MANDATORY_PREVIEW -> PythonSdkUpdateDebug.showPreview(this, true)
+            DebugItem.SHOW_ANALYZER_INSTALL_PREVIEW -> AnalyzerUpdateDebug.showPreview(this, true)
+            DebugItem.SHOW_ANALYZER_UPDATE_PREVIEW -> AnalyzerUpdateDebug.showPreview(this, false)
             DebugItem.CHECK_ANALYZER_UPDATE -> AnalyzerUpdateDebug.checkNow { message ->
-                if (parentActivity == null || finishing) return@checkNow
-                BulletinFactory.of(this).createSimpleBulletin(R.raw.info, message).show()
+                val activity = parentActivity
+                if (activity == null || finishing) return@checkNow
+                showDialog(
+                    AlertDialog.Builder(activity)
+                        .setTitle("Analyzer update")
+                        .setMessage(message)
+                        .setPositiveButton("OK", null)
+                        .create()
+                )
             }
         }
     }

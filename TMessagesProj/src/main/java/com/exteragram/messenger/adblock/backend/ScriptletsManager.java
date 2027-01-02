@@ -155,15 +155,23 @@ public class ScriptletsManager {
     public void download(@Nullable Utilities.Callback<Boolean> callback) {
         queue.postRunnable(() -> {
             boolean success = true;
+            Map<String, String> pendingWrites = new HashMap<>();
             for (var entry : SCRIPTLETS_MAP.entrySet()) {
-                if (!downloadScriptlet(entry.getKey(), entry.getValue())) {
+                if (!downloadScriptlet(entry.getKey(), entry.getValue(), pendingWrites)) {
                     success = false;
                     break;
                 }
             }
-            if (success) {
+            if (!pendingWrites.isEmpty() || success) {
                 synchronized (lock) {
-                    prefs.edit().putBoolean(KEY_DOWNLOADED, true).apply();
+                    var editor = prefs.edit();
+                    for (var entry : pendingWrites.entrySet()) {
+                        editor.putString(entry.getKey(), entry.getValue());
+                    }
+                    if (success) {
+                        editor.putBoolean(KEY_DOWNLOADED, true);
+                    }
+                    editor.apply();
                 }
             }
             if (callback != null) {
@@ -172,7 +180,7 @@ public class ScriptletsManager {
         });
     }
 
-    private boolean downloadScriptlet(String filename, ScriptletInfo info) {
+    private boolean downloadScriptlet(String filename, ScriptletInfo info, Map<String, String> pendingWrites) {
         synchronized (lock) {
             if (prefs.contains(filename)) {
                 return true;
@@ -189,22 +197,17 @@ public class ScriptletsManager {
             var content = response.body().bytes();
             var base64Content = Base64.encodeToString(content, Base64.NO_WRAP);
 
-            synchronized (lock) {
-                var editor = prefs.edit();
-                editor.putString(filename, base64Content);
-
-                if (info.alias != null) {
-                    var aliases = new JSONArray();
-                    if (info.alias instanceof String) {
-                        aliases.put(info.alias);
-                    } else if (info.alias instanceof String[]) {
-                        for (var alias : (String[]) info.alias) {
-                            aliases.put(alias);
-                        }
+            pendingWrites.put(filename, base64Content);
+            if (info.alias != null) {
+                var aliases = new JSONArray();
+                if (info.alias instanceof String) {
+                    aliases.put(info.alias);
+                } else if (info.alias instanceof String[]) {
+                    for (var alias : (String[]) info.alias) {
+                        aliases.put(alias);
                     }
-                    editor.putString(filename + "_aliases", aliases.toString());
                 }
-                editor.apply();
+                pendingWrites.put(filename + "_aliases", aliases.toString());
             }
             return true;
         } catch (IOException e) {

@@ -49,12 +49,12 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tgnet.TLMethod;
 import org.telegram.tgnet.tl.TL_stars;
 import org.telegram.tgnet.tl.TL_stats;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
+import org.telegram.ui.TON.GramEarningsWithdraw;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BackDrawable;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -111,8 +111,8 @@ public class BotStarsActivity extends BaseFragment implements NotificationCenter
     private View listTopOverlay;
     private BoolAnimator tabsPinnedAnimator;
 
-    private TLRPC.TL_payments_starsRevenueStats lastStats;
-    private TLRPC.TL_starsRevenueStatus lastStatsStatus;
+    private TLGen_payments_StarsRevenueStats lastStats;
+    private TLGen_StarsRevenueStatus lastStatsStatus;
 
     private StatisticActivity.ChartViewData revenueChartData;
     private final ChannelMonetizationLayout.ProceedOverview availableValue = ChannelMonetizationLayout.ProceedOverview.as("XTR", getString(R.string.BotStarsOverviewAvailableBalance));
@@ -168,7 +168,7 @@ public class BotStarsActivity extends BaseFragment implements NotificationCenter
             BotStarsController.getInstance(currentAccount).preloadTonStats(bot_id);
         }
 
-        withdrawInfo = AndroidUtilities.replaceArrows(AndroidUtilities.replaceSingleTag(self ? formatPluralStringComma("SelfStarsWithdrawInfo", (int) getMessagesController().starsRevenueWithdrawalMin) : getString(R.string.BotStarsWithdrawInfo), () -> {
+        withdrawInfo = AndroidUtilities.replaceArrows(AndroidUtilities.replaceSingleTag(self ? formatPluralStringComma("SelfStarsWithdrawInfo", (int) getMessagesController().config.starsRevenueWithdrawalMin.get()) : getString(R.string.BotStarsWithdrawInfo), () -> {
             Browser.openUrl(getContext(), getString(R.string.BotStarsWithdrawInfoLink));
         }), true);
     }
@@ -213,7 +213,7 @@ public class BotStarsActivity extends BaseFragment implements NotificationCenter
         // Use the container only to configure the avatar; titles belong to ActionBar.
         avatarContainer = new ChatAvatarContainer(context, null, false, getResourceProvider());
 
-        TLRPC.User bot = getMessagesController().getUser(bot_id);
+        TLGen_User bot = getMessagesController().getUser(bot_id);
         avatarContainer.setUserAvatar(bot, true);
         simpleActionBar.setTitle(UserObject.getUserName(bot));
         if (type == BotStarsActivity.TYPE_STARS) {
@@ -361,7 +361,7 @@ public class BotStarsActivity extends BaseFragment implements NotificationCenter
                 return false;
             }
         }.setRound();
-        balanceButton.setEnabled(MessagesController.getInstance(currentAccount).channelRevenueWithdrawalEnabled);
+        balanceButton.setEnabled(MessagesController.getInstance(currentAccount).config.channelRevenueWithdrawalEnabled.get());
         balanceButton.setText(getString(R.string.BotStarsButtonWithdrawShortAll), false);
         balanceButton.setOnClickListener(v -> {
             withdraw();
@@ -374,11 +374,11 @@ public class BotStarsActivity extends BaseFragment implements NotificationCenter
             if (!v.isEnabled() || adsButton.isLoading()) return;
 
             adsButton.setLoading(true);
-            TLRPC.TL_payments_getStarsRevenueAdsAccountUrl req = new TLRPC.TL_payments_getStarsRevenueAdsAccountUrl();
+            TLMethod_payments_getStarsRevenueAdsAccountUrl req = new TLMethod_payments_getStarsRevenueAdsAccountUrl();
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(bot_id);
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-                if (res instanceof TLRPC.TL_payments_starsRevenueAdsAccountUrl) {
-                    Browser.openUrl(context, ((TLRPC.TL_payments_starsRevenueAdsAccountUrl) res).url);
+                if (res instanceof TLGen_payments_StarsRevenueAdsAccountUrl) {
+                    Browser.openUrl(context, ((TLGen_payments_StarsRevenueAdsAccountUrl) res).url);
                 }
                 AndroidUtilities.runOnUIThread(() -> {
                     adsButton.setLoading(false);
@@ -421,11 +421,15 @@ public class BotStarsActivity extends BaseFragment implements NotificationCenter
         tonBalanceLayout.addView(tonBalanceSubtitle, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 17, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 22, 4, 22, 0));
 
         tonBalanceButton = new ButtonWithCounterView(context, resourceProvider).setRound();
-        tonBalanceButton.setEnabled(MessagesController.getInstance(currentAccount).channelRevenueWithdrawalEnabled);
+        tonBalanceButton.setEnabled(MessagesController.getInstance(currentAccount).config.channelRevenueWithdrawalEnabled.get());
         tonBalanceButton.setText(getString(self ? R.string.MonetizationSelfWithdraw : R.string.MonetizationWithdraw), false);
         tonBalanceButton.setVisibility(View.GONE);
         tonBalanceButton.setOnClickListener(v -> {
             if (!v.isEnabled() || tonBalanceButton.isLoading()) {
+                return;
+            }
+            if (self && GramEarningsWithdraw.isAvailable(currentAccount)) {
+                showWithdrawToWalletAlert();
                 return;
             }
             TwoStepVerificationActivity passwordFragment = new TwoStepVerificationActivity();
@@ -564,7 +568,7 @@ public class BotStarsActivity extends BaseFragment implements NotificationCenter
         private void loadMore() {
             if (destroyed || loading || endReached || failed) return;
             loading = true;
-            TL_stars.TL_payments_getStarsTransactions request = new TL_stars.TL_payments_getStarsTransactions();
+            TLMethod_payments_getStarsTransactions request = new TLMethod_payments_getStarsTransactions();
             request.ton = true;
             request.inbound = filter == 1;
             request.outbound = filter == 2;
@@ -577,8 +581,8 @@ public class BotStarsActivity extends BaseFragment implements NotificationCenter
                     AndroidUtilities.runOnUIThread(() -> {
                         if (destroyed) return;
                         loading = false;
-                        if (response instanceof TL_stars.StarsStatus) {
-                            TL_stars.StarsStatus result = (TL_stars.StarsStatus) response;
+                        if (response instanceof TLGen_payments_StarsStatus) {
+                            TLGen_payments_StarsStatus result = (TLGen_payments_StarsStatus) response;
                             MessagesController.getInstance(currentAccount).putUsers(result.users, false);
                             MessagesController.getInstance(currentAccount).putChats(result.chats, false);
                             // A repeated cursor cannot advance pagination; do not loop requests.
@@ -714,17 +718,17 @@ public class BotStarsActivity extends BaseFragment implements NotificationCenter
             return;
         }
 
-        if (balanceEditTextValue < getMessagesController().starsRevenueWithdrawalMin) {
+        if (balanceEditTextValue < getMessagesController().config.starsRevenueWithdrawalMin.get()) {
             Drawable starDrawable = getContext().getResources().getDrawable(R.drawable.star_small_inner).mutate();
-            BulletinFactory.of(this).createSimpleBulletin(starDrawable, AndroidUtilities.replaceSingleTag(LocaleController.formatPluralString("BotStarsWithdrawMinLimit", (int) getMessagesController().starsRevenueWithdrawalMin), () -> {
+            BulletinFactory.of(this).createSimpleBulletin(starDrawable, AndroidUtilities.replaceSingleTag(LocaleController.formatPluralString("BotStarsWithdrawMinLimit", (int) getMessagesController().config.starsRevenueWithdrawalMin.get()), () -> {
                 Bulletin.hideVisible();
                 long balance = BotStarsController.getInstance(currentAccount).getAvailableBalance(bot_id);
-                if (balance < getMessagesController().starsRevenueWithdrawalMin) {
+                if (balance < getMessagesController().config.starsRevenueWithdrawalMin.get()) {
                     balanceEditTextAll = true;
                     balanceEditTextValue = balance;
                 } else {
                     balanceEditTextAll = false;
-                    balanceEditTextValue = getMessagesController().starsRevenueWithdrawalMin;
+                    balanceEditTextValue = getMessagesController().config.starsRevenueWithdrawalMin.get();
                 }
                 balanceEditTextIgnore = true;
                 balanceEditText.setText(Long.toString(balanceEditTextValue));
@@ -764,7 +768,7 @@ public class BotStarsActivity extends BaseFragment implements NotificationCenter
             items.add(UItem.asChart(StatisticActivity.VIEW_TYPE_STACKBAR, stats_dc, revenueChartData));
             items.add(UItem.asShadow(-1, null));
             items.add(UItem.asBlackHeader(getString(R.string.BotStarsOverview)));
-            TLRPC.TL_payments_starsRevenueStats stats = s.getStarsRevenueStats(bot_id);
+            TLGen_payments_StarsRevenueStats stats = s.getStarsRevenueStats(bot_id);
             if (stats != null && stats.status != null) {
                 availableValue.contains1 = false;
                 availableValue.contains2 = true;
@@ -796,7 +800,7 @@ public class BotStarsActivity extends BaseFragment implements NotificationCenter
             items.add(UItem.asCustom(BALANCE, balanceLayout));
             items.add(UItem.asShadow(-3, withdrawInfo));
             if (!self) {
-                if (getMessagesController().starrefConnectAllowed) {
+                if (getMessagesController().config.starrefConnectAllowed.get()) {
                     items.add(AffiliateProgramFragment.ColorfulTextCell.Factory.as(BUTTON_AFFILIATE, Theme.getColor(Theme.key_color_green, resourceProvider), R.drawable.filled_earn_stars, applyNewSpan(getString(R.string.BotAffiliateProgramRowTitle)), getString(R.string.BotAffiliateProgramRowText)));
                     items.add(UItem.asShadow(-4, null));
                 }
@@ -804,7 +808,7 @@ public class BotStarsActivity extends BaseFragment implements NotificationCenter
                 items.add(UItem.asCustomShadow(transactionsBoundary, LayoutHelper.WRAP_CONTENT));
             }
         } else if (type == TYPE_TON) {
-            TLRPC.TL_payments_starsRevenueStats stats = s.getTONRevenueStats(bot_id, true);
+            TLGen_payments_StarsRevenueStats stats = s.getTONRevenueStats(bot_id, true);
             if (!self) {
                 if (titleInfo == null) {
                     titleInfo = AndroidUtilities.replaceArrows(AndroidUtilities.replaceSingleTag(formatString(R.string.BotMonetizationInfo, 50), -1, REPLACING_TAG_TYPE_LINK_NBSP, () -> {
@@ -867,7 +871,7 @@ public class BotStarsActivity extends BaseFragment implements NotificationCenter
             items.add(UItem.asBlackHeader(getString(R.string.BotMonetizationBalance)));
             items.add(UItem.asCustom(tonBalanceLayout));
             if (balanceInfo == null) {
-                balanceInfo = AndroidUtilities.replaceArrows(AndroidUtilities.replaceSingleTag(getString(MessagesController.getInstance(currentAccount).channelRevenueWithdrawalEnabled ? R.string.BotMonetizationBalanceInfo : R.string.BotMonetizationBalanceInfoNotAvailable), -1, REPLACING_TAG_TYPE_LINK_NBSP, () -> {
+                balanceInfo = AndroidUtilities.replaceArrows(AndroidUtilities.replaceSingleTag(getString(MessagesController.getInstance(currentAccount).config.channelRevenueWithdrawalEnabled.get() ? R.string.BotMonetizationBalanceInfo : R.string.BotMonetizationBalanceInfoNotAvailable), -1, REPLACING_TAG_TYPE_LINK_NBSP, () -> {
                     Browser.openUrl(getContext(), getString(R.string.BotMonetizationBalanceInfoLink));
                 }), true);
             }
@@ -994,7 +998,7 @@ public class BotStarsActivity extends BaseFragment implements NotificationCenter
     }
 
     private void checkStats() {
-        TLRPC.TL_payments_starsRevenueStats stats = BotStarsController.getInstance(currentAccount).getStarsRevenueStats(bot_id);
+        TLGen_payments_StarsRevenueStats stats = BotStarsController.getInstance(currentAccount).getStarsRevenueStats(bot_id);
         if (stats == lastStats && (stats == null ? null : stats.status) == lastStatsStatus) {
             return;
         }
@@ -1040,25 +1044,30 @@ public class BotStarsActivity extends BaseFragment implements NotificationCenter
     }
 
 
-    private void initWithdraw(boolean stars, long stars_amount, TLRPC.InputCheckPasswordSRP password, TwoStepVerificationActivity passwordFragment) {
+    /** Gram Earnings of the own account go straight to the built-in wallet; Fragment stays the fallback. */
+    private void showWithdrawToWalletAlert() {
+        GramEarningsWithdraw.show(this, tonAvailableValue.crypto_amount, (password, passwordFragment) -> initWithdraw(false, 0, password, passwordFragment));
+    }
+
+    private void initWithdraw(boolean stars, long stars_amount, TLGen_InputCheckPasswordSRP password, TwoStepVerificationActivity passwordFragment) {
         Activity parentActivity = getParentActivity();
-        TLRPC.User currentUser = UserConfig.getInstance(currentAccount).getCurrentUser();
+        TLGen_User currentUser = UserConfig.getInstance(currentAccount).getCurrentUser();
         if (parentActivity == null || currentUser == null) return;
 
-        TLObject r;
+        TLMethod<?> r;
         if (stars) {
-            TLRPC.TL_payments_getStarsRevenueWithdrawalUrl req = new TLRPC.TL_payments_getStarsRevenueWithdrawalUrl();
+            TLMethod_payments_getStarsRevenueWithdrawalUrl req = new TLMethod_payments_getStarsRevenueWithdrawalUrl();
             req.ton = false;
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(bot_id);
-            req.password = password != null ? password : new TLRPC.TL_inputCheckPasswordEmpty();
+            req.password = password != null ? password : new TLGen_InputCheckPasswordSRP_inputCheckPasswordEmpty();
             req.flags |= 2;
             req.amount = stars_amount;
             r = req;
         } else {
-            TLRPC.TL_payments_getStarsRevenueWithdrawalUrl req = new TLRPC.TL_payments_getStarsRevenueWithdrawalUrl();
+            TLMethod_payments_getStarsRevenueWithdrawalUrl req = new TLMethod_payments_getStarsRevenueWithdrawalUrl();
             req.ton = true;
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(bot_id);
-            req.password = password != null ? password : new TLRPC.TL_inputCheckPasswordEmpty();
+            req.password = password != null ? password : new TLGen_InputCheckPasswordSRP_inputCheckPasswordEmpty();
             r = req;
         }
         ConnectionsManager.getInstance(currentAccount).sendRequest(r, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
@@ -1145,10 +1154,10 @@ public class BotStarsActivity extends BaseFragment implements NotificationCenter
                         showDialog(builder.create());
                     }
                 } else if ("SRP_ID_INVALID".equals(error.text)) {
-                    TL_account.getPassword getPasswordReq = new TL_account.getPassword();
+                    TLMethod_account_getPassword getPasswordReq = new TLMethod_account_getPassword();
                     ConnectionsManager.getInstance(currentAccount).sendRequest(getPasswordReq, (response2, error2) -> AndroidUtilities.runOnUIThread(() -> {
                         if (error2 == null) {
-                            TL_account.Password currentPassword = (TL_account.Password) response2;
+                            TLGen_account_Password currentPassword = (TLGen_account_Password) response2;
                             passwordFragment.setCurrentPasswordInfo(null, currentPassword);
                             TwoStepVerificationActivity.initPasswordNewAlgo(currentPassword);
                             initWithdraw(stars, stars_amount, passwordFragment.getNewSrpPassword(), passwordFragment);
@@ -1166,9 +1175,9 @@ public class BotStarsActivity extends BaseFragment implements NotificationCenter
                 passwordFragment.finishFragment();
                 if (response instanceof TL_stats.TL_broadcastRevenueWithdrawalUrl) {
                     Browser.openUrlInSystemBrowser(getContext(), ((TL_stats.TL_broadcastRevenueWithdrawalUrl) response).url);
-                } else if (response instanceof TLRPC.TL_payments_starsRevenueWithdrawalUrl) {
+                } else if (response instanceof TLGen_payments_StarsRevenueWithdrawalUrl) {
                     balanceEditTextAll = true;
-                    Browser.openUrlInSystemBrowser(getContext(), ((TLRPC.TL_payments_starsRevenueWithdrawalUrl) response).url);
+                    Browser.openUrlInSystemBrowser(getContext(), ((TLGen_payments_StarsRevenueWithdrawalUrl) response).url);
                 }
             }
         }));

@@ -16,15 +16,18 @@ package com.exteragram.messenger.nowplaying
 
 import androidx.collection.LruCache
 import com.exteragram.messenger.api.db.DatabaseHelper
+import com.exteragram.messenger.api.dto.GamePresenceDTO
 import com.exteragram.messenger.api.dto.NowPlayingDTO
 import com.exteragram.messenger.api.dto.NowPlayingInfoDTO
 import com.exteragram.messenger.api.model.NowPlayingServiceType
 import com.exteragram.messenger.api.network.ApiClient
 import com.exteragram.messenger.debug.forceCompactSavedMusic
 import com.exteragram.messenger.nowplaying.ui.components.NowPlayingCardData
+import com.exteragram.messenger.profile.ProfileExtrasController
 import com.exteragram.messenger.utils.chats.ChatUtils
 import com.exteragram.messenger.utils.network.ExteraHttpClient
 import com.exteragram.messenger.utils.network.RemoteUtils
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -73,6 +76,12 @@ object NowPlayingController {
     }
 
     @JvmStatic
+    fun shouldShowActivityCard(nowPlayingCardData: NowPlayingCardData?, gamePresence: GamePresenceDTO?): Boolean {
+        return shouldShowCard(nowPlayingCardData)
+                || (gamePresence != null && gamePresence.isPlaying && !gamePresence.gameName.isNullOrBlank())
+    }
+
+    @JvmStatic
     fun isSeparateStylesSupported(): Boolean {
         return forceCompactSavedMusic || RemoteUtils.getBooleanConfigValue(
             RemoteUtils.SEPARATE_MUSIC_STYLES,
@@ -80,47 +89,7 @@ object NowPlayingController {
         )
     }
 
-    @JvmStatic
-    fun getCurrentPlayingTrack(
-        userId: Long,
-        savedMusic: TLRPC.Document?,
-        checkApi: Boolean,
-        callback: BiConsumer<NowPlayingDTO?, Long>
-    ): Job {
-        return scope.launch {
-            val startTime = System.currentTimeMillis()
-
-            val liveTrackDeferred = async(Dispatchers.IO) {
-                if (!checkApi || !ApiClient.requestsEnabled) return@async null
-                try {
-                    val response = ApiClient.apiService.getCurrentPlayingTrack(userId)
-                    if (response.isSuccessful) response.body() else null
-                } catch (t: Throwable) {
-                    FileLog.e(t)
-                    null
-                }
-            }
-
-            val savedTrackDeferred = async(Dispatchers.IO) {
-                processSavedMusic(savedMusic)
-            }
-
-            val liveTrack = liveTrackDeferred.await()
-
-            val finalTrack = if (liveTrack != null && liveTrack.isPlaying) {
-                savedTrackDeferred.cancel()
-                liveTrack
-            } else {
-                savedTrackDeferred.await()
-            }
-
-            withContext(Dispatchers.Main) {
-                callback.accept(finalTrack, System.currentTimeMillis() - startTime)
-            }
-        }
-    }
-
-    private suspend fun processSavedMusic(savedMusic: TLRPC.Document?): NowPlayingDTO? {
+    internal suspend fun processSavedMusic(savedMusic: TLRPC.Document?): NowPlayingDTO? {
         if (savedMusic == null) return null
 
         val title = ProfileMusicView.getTitle(savedMusic) as? String
@@ -209,73 +178,47 @@ object NowPlayingController {
     }
 
     @JvmStatic
-    fun getNowPlayingInfo(callback: Consumer<NowPlayingInfoDTO?>) {
-        scope.launch {
-            val result = getNowPlayingInfoInternal()
-            callback.accept(result)
-        }
-    }
-
-    @JvmStatic
     @JvmOverloads
     fun updateNowPlayingInfo(
         newNowPlaying: NowPlayingInfoDTO?,
+        account: Int = org.telegram.messenger.UserConfig.selectedAccount,
         cache: Boolean = true,
         callback: Consumer<Boolean>
     ) {
         scope.launch {
-            val success = updateNowPlayingInfoInternal(newNowPlaying, cache)
+            val success = updateNowPlayingInfoInternal(newNowPlaying, account, cache)
             callback.accept(success)
-        }
-    }
-
-    private suspend fun getNowPlayingInfoInternal(): NowPlayingInfoDTO? {
-        val userId = ChatUtils.getInstance().userConfig.getClientUserId()
-        return dbGetNowPlaying(userId) ?: fetchProfileNowPlayingInfo(userId)
-    }
-
-    private suspend fun fetchProfileNowPlayingInfo(userId: Long): NowPlayingInfoDTO? = withContext(Dispatchers.IO) {
-        if (!ApiClient.requestsEnabled) return@withContext null
-
-        try {
-            val response = ApiClient.apiService.getProfile(userId)
-            if (!response.isSuccessful) {
-                return@withContext null
-            }
-
-            val profile = response.body() ?: return@withContext null
-            DatabaseHelper.insertProfiles(listOf(profile))
-            profile.nowPlaying
-        } catch (t: Throwable) {
-            FileLog.e(t)
-            null
         }
     }
 
     private suspend fun updateNowPlayingInfoInternal(
         newNowPlaying: NowPlayingInfoDTO?,
+        account: Int,
         cache: Boolean
     ): Boolean = withContext(Dispatchers.IO) {
         try {
+            val chat = ChatUtils.getInstance(account)
+            val serviceType = newNowPlaying?.serviceType
             val query =
-                if (newNowPlaying == null || newNowPlaying.serviceType == NowPlayingServiceType.NONE) {
+                if (serviceType == null || serviceType == NowPlayingServiceType.NONE) {
                     "clear_now_playing"
                 } else {
-                    "set_now_playing ${newNowPlaying.serviceType.name} ${newNowPlaying.username}"
+                    "set_now_playing ${serviceType.name} ${newNowPlaying.username}"
                 }
 
             val message = suspendCancellableCoroutine { continuation ->
-                ChatUtils.getInstance().sendBotRequest(query, cache) { result ->
+                chat.sendBotRequest(query, cache) { result ->
                     continuation.resume(result)
                 }
             }
 
             if (message == "ok") {
-                val updatedRows = dbUpdateNowPlaying(
-                    ChatUtils.getInstance().userConfig.getClientUserId(),
-                    newNowPlaying
-                )
-                return@withContext updatedRows > 0
+                val userId = chat.userConfig.getClientUserId()
+                dbUpdateNowPlaying(userId, newNowPlaying)
+                withContext(Dispatchers.Main) {
+                    ProfileExtrasController.invalidate(userId, clearDetails = true)
+                }
+                return@withContext true
             } else {
                 return@withContext false
             }
@@ -283,13 +226,6 @@ object NowPlayingController {
             return@withContext false
         }
     }
-
-    private suspend fun dbGetNowPlaying(userId: Long): NowPlayingInfoDTO? =
-        suspendCancellableCoroutine { continuation ->
-            DatabaseHelper.getNowPlaying(userId) { result ->
-                continuation.resume(result)
-            }
-        }
 
     private suspend fun dbUpdateNowPlaying(userId: Long, data: NowPlayingInfoDTO?): Int =
         suspendCancellableCoroutine { continuation ->
@@ -349,13 +285,16 @@ object NowPlayingController {
         val request = Request.Builder().url(httpUrl).build()
 
         return try {
-            val response = httpClient.newCall(request).await()
-            if (!response.isSuccessful) return null
+            httpClient.newCall(request).await().use { response ->
+                if (!response.isSuccessful) return null
 
-            val tracks =
-                jsonParser.decodeFromString<ItunesSearchResponse>(response.body.string()).results
-            tracks.let { itunesCache.put(cacheKey, it) }
-            tracks
+                val tracks =
+                    jsonParser.decodeFromString<ItunesSearchResponse>(response.body.string()).results
+                tracks.let { itunesCache.put(cacheKey, it) }
+                tracks
+            }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             FileLog.e(e)
             null
@@ -370,7 +309,11 @@ object NowPlayingController {
 
             enqueue(object : Callback {
                 override fun onResponse(call: Call, response: Response) {
-                    continuation.resume(response)
+                    if (!continuation.isActive) {
+                        response.close()
+                        return
+                    }
+                    continuation.resume(response) { _, value, _ -> value.close() }
                 }
 
                 override fun onFailure(call: Call, e: IOException) {

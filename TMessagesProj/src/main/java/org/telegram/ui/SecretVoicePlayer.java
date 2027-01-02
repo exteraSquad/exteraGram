@@ -55,7 +55,7 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -71,8 +71,10 @@ import org.telegram.ui.Components.ThanosEffect;
 import org.telegram.ui.Components.TimerParticles;
 import org.telegram.ui.Components.VideoPlayer;
 import org.telegram.ui.Stories.recorder.HintView2;
+import org.telegram.utils.roundvideo.RoundVideoEffect;
 
 import java.io.File;
+import java.util.Collections;
 
 public class SecretVoicePlayer extends Dialog {
 
@@ -159,9 +161,12 @@ public class SecretVoicePlayer extends Dialog {
                 if (child == textureView) {
                     canvas.save();
 
-                    clipPath.rewind();
-                    clipPath.addCircle(myCell.getX() + rect.centerX(), myCell.getY() + rect.centerY(), rect.width() / 2f, Path.Direction.CW);
-                    canvas.clipPath(clipPath);
+                    // A round with display metadata comes out of the player already masked.
+                    if (roundVideoEffect == null) {
+                        clipPath.rewind();
+                        clipPath.addCircle(myCell.getX() + rect.centerX(), myCell.getY() + rect.centerY(), rect.width() / 2f, Path.Direction.CW);
+                        canvas.clipPath(clipPath);
+                    }
                     canvas.clipRect(0, AndroidUtilities.lerp(clipTop, 0, openProgress), getWidth(), AndroidUtilities.lerp(clipBottom, getHeight(), openProgress));
                     canvas.translate(
                         - textureView.getX(),
@@ -288,6 +293,9 @@ public class SecretVoicePlayer extends Dialog {
             hintView.setTranslationX(AndroidUtilities.lerp(tx, dtx, openProgress));
             hintView.setTranslationY(AndroidUtilities.lerp(ty, dty, openProgress));
         }
+        if (textureView != null) {
+            containerView.invalidate();
+        }
     }
 
     private Theme.ResourcesProvider resourcesProvider;
@@ -298,6 +306,7 @@ public class SecretVoicePlayer extends Dialog {
     private boolean renderedFirstFrame;
     private final RectF rect = new RectF();
     private boolean isRound;
+    private RoundVideoEffect roundVideoEffect;
 
     private float clipTop = 0, clipBottom = 0;
 
@@ -355,6 +364,7 @@ public class SecretVoicePlayer extends Dialog {
                 private boolean setRect = false;
                 final RectF fromRect = new RectF();
                 final RectF toRect = new RectF();
+                final RectF lastRect = new RectF();
 
                 private RadialGradient radialGradient;
                 private Paint radialPaint;
@@ -377,6 +387,11 @@ public class SecretVoicePlayer extends Dialog {
                         }
 
                         AndroidUtilities.lerp(fromRect, toRect, openProgress, rect);
+                        if (!lastRect.equals(rect)) {
+                            // textureView is drawn by containerView before this cell, using rect
+                            lastRect.set(rect);
+                            containerView.invalidate();
+                        }
                         setImageCoords(rect.left, rect.top, rect.width(), rect.height());
                         getPhotoImage().setRoundRadius((int) rect.width());
 
@@ -564,6 +579,10 @@ public class SecretVoicePlayer extends Dialog {
                 return;
             }
             player = new VideoPlayer();
+            roundVideoEffect = isRound ? RoundVideoEffect.forMessage(cell.getMessageObject(), file) : null;
+            if (roundVideoEffect != null) {
+                player.setVideoEffects(Collections.singletonList(roundVideoEffect));
+            }
             player.setDelegate(new VideoPlayer.VideoPlayerDelegate() {
                 @Override
                 public void onStateChanged(boolean playWhenReady, int playbackState) {
@@ -590,6 +609,7 @@ public class SecretVoicePlayer extends Dialog {
                     AndroidUtilities.runOnUIThread(() -> {
                         renderedFirstFrame = true;
                         myCell.invalidate();
+                        containerView.invalidate();
                     });
                 }
             });
@@ -628,12 +648,12 @@ public class SecretVoicePlayer extends Dialog {
                 String name = "";
                 long did = messageObject.getDialogId();
                 if (did > 0) {
-                    TLRPC.User user = MessagesController.getInstance(messageObject.currentAccount).getUser(did);
+                    TLGen_User user = MessagesController.getInstance(messageObject.currentAccount).getUser(did);
                     if (user != null) {
                         name = UserObject.getFirstName(user);
                     }
                 } else {
-                    TLRPC.Chat chat = MessagesController.getInstance(messageObject.currentAccount).getChat(-did);
+                    TLGen_Chat chat = MessagesController.getInstance(messageObject.currentAccount).getChat(-did);
                     if (chat != null) {
                         name = chat.title;
                     }

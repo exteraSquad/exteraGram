@@ -35,20 +35,26 @@ import java.util.zip.ZipFile
 internal class AnalyzerUpdate private constructor(
     val payload: String,
     val signature: String,
-    val release: Long,
-    val channel: String,
     val version: String,
     private val minAppVersion: Int,
-    private val maxAppVersion: Int,
     private val libraryHashes: Map<String, String>,
     private val textsHash: String,
 ) {
     val id: String = payload.toByteArray(Charsets.UTF_8).sha256Hex()
-    private val entryNames = libraryHashes.keys.map(::libraryPath) + TEXTS
+    val release: Long = requireNotNull(versionCode(version))
+    val channel: String = channelOf(version)
+    private val entryNames = libraryHashes.keys.map(::libraryPath) + TEXTS + MANIFEST + MANIFEST_SIGNATURE
 
-    fun isCompatible(): Boolean =
-        enabled && processAbi in libraryHashes && (channel == "stable" || BuildConfig.FLAVOR_minApi == "beta") &&
-            BuildConfig.EXTERA_ANALYZER_APP_VERSION_CODE in minAppVersion..maxAppVersion
+    fun isCompatible(): Boolean = incompatibility() == null
+
+    fun incompatibility(): String? = when {
+        !enabled -> "analyzer updates are unavailable in this build"
+        processAbi !in libraryHashes -> "no library for $processAbi"
+        !isChannelAllowed(channel) -> "$channel package on a ${BuildConfig.FLAVOR_minApi} build"
+        BuildConfig.EXTERA_ANALYZER_APP_VERSION_CODE < minAppVersion ->
+            "needs app $minAppVersion, this is ${BuildConfig.EXTERA_ANALYZER_APP_VERSION_CODE}"
+        else -> null
+    }
 
     fun archive(context: Context): File = File(directory(context), "$id.zip")
 
@@ -104,13 +110,19 @@ internal class AnalyzerUpdate private constructor(
         private const val ARMV7 = "armeabi-v7a"
         private const val LIBRARY = "libextera_analyzer.so"
         private const val TEXTS = "texts.json"
+        private const val MANIFEST = "manifest"
+        private const val MANIFEST_SIGNATURE = "manifest.sig"
+        private const val MAX_MANIFEST_BYTES = 512
         private const val MAX_LIBRARY_BYTES = 32 * 1024 * 1024
         private const val MAX_TEXTS_BYTES = 2 * 1024 * 1024
         const val MAX_ARCHIVE_BYTES = 68L * 1024 * 1024
         const val REPORT_SCHEMA = 1
+        private const val FORMAT = "4"
+        private const val STABLE_STAGE = 9999L
+        private const val JNI_VERSION = "1"
         private val HASH = Regex("[0-9a-f]{64}")
         private val SIGNATURE = Regex("[A-Za-z0-9+/]{1,100}={0,2}")
-        private val VERSION = Regex("[0-9]+(\\.[0-9]+){1,3}(-[0-9A-Za-z.]{1,16})?")
+        private val VERSION = Regex("(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})(?:-beta\\.([1-9][0-9]{0,3}))?")
 
         private val processAbi: String? by lazy {
             if (Process.is64Bit()) {
@@ -123,21 +135,57 @@ internal class AnalyzerUpdate private constructor(
         val enabled: Boolean
             get() = !BuildConfig.IS_PM_BUILD && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && processAbi != null
 
+        fun versionCode(version: String): Long? {
+            val match = VERSION.matchEntire(version) ?: return null
+            val (major, minor, patch, beta) = match.destructured
+            val stage = if (beta.isEmpty()) STABLE_STAGE else beta.toLong().takeIf { it < STABLE_STAGE } ?: return null
+            return ((major.toLong() * 10000 + minor.toLong()) * 10000 + patch.toLong()) * 10000 + stage
+        }
+
+        fun channelOf(version: String): String = if ("-beta." in version) "beta" else "stable"
+
+        fun isChannelAllowed(channel: String): Boolean = channel == "stable" || BuildConfig.FLAVOR_minApi == "beta"
+
         fun parse(payload: String, signature: String): AnalyzerUpdate? {
             if (!enabled || payload.length > 360 || !SIGNATURE.matches(signature)) return null
             val fields = payload.split('|')
-            if (fields.size != 12 || fields[0] != "extera-analyzer" || fields[1] != "3") return null
-            val release = fields[2].toLongOrNull()?.takeIf { it > 0 && it.toString() == fields[2] } ?: return null
-            val channel = fields[3]
-            val version = fields[4].takeIf { it.length <= 32 && VERSION.matches(it) } ?: return null
-            val minApp = fields[5].toIntOrNull()?.takeIf { it > 0 && it.toString() == fields[5] } ?: return null
-            val maxApp = fields[6].toIntOrNull()?.takeIf { it >= minApp && it.toString() == fields[6] } ?: return null
-            val hashes = mapOf(ARM64 to fields[9], ARMV7 to fields[10])
-            if (channel != "stable" && channel != "beta" || fields[7] != "1" || fields[8] != REPORT_SCHEMA.toString() ||
-                hashes.values.any { !HASH.matches(it) } || !HASH.matches(fields[11])
+            if (fields.size != 9 || fields[0] != "extera-analyzer" || fields[1] != FORMAT) return null
+            val version = fields[2].takeIf { versionCode(it) != null } ?: return null
+            val minApp = fields[3].toIntOrNull()?.takeIf { it > 0 && it.toString() == fields[3] } ?: return null
+            val hashes = mapOf(ARM64 to fields[6], ARMV7 to fields[7])
+            if (fields[4] != JNI_VERSION || fields[5] != REPORT_SCHEMA.toString() ||
+                hashes.values.any { !HASH.matches(it) } || !HASH.matches(fields[8])
             ) return null
             if (!SignedArtifact.verify(PUBLIC_KEY, payload, signature)) return null
-            return AnalyzerUpdate(payload, signature, release, channel, version, minApp, maxApp, hashes, fields[11])
+            return AnalyzerUpdate(payload, signature, version, minApp, hashes, fields[8])
+        }
+
+        fun read(file: File): AnalyzerUpdate? {
+            if (file.length() !in 1..MAX_ARCHIVE_BYTES) return null
+            return ZipFile(file).use { zip ->
+                val payload = zip.readSmall(MANIFEST) ?: return@use null
+                val signature = zip.readSmall(MANIFEST_SIGNATURE) ?: return@use null
+                parse(payload, signature.trim())
+            }
+        }
+
+        fun diagnose(file: File): String {
+            if (file.length() !in 1..MAX_ARCHIVE_BYTES) return "file is ${file.length()} bytes at ${file.path}"
+            return ZipFile(file).use { zip ->
+                val payload = zip.readSmall(MANIFEST) ?: return@use "no manifest"
+                val signature = zip.readSmall(MANIFEST_SIGNATURE)?.trim() ?: return@use "no manifest.sig"
+                when {
+                    !SIGNATURE.matches(signature) -> "malformed manifest.sig"
+                    !SignedArtifact.verify(PUBLIC_KEY, payload, signature) -> "manifest signature does not verify"
+                    else -> "manifest fields rejected: $payload"
+                }
+            }
+        }
+
+        private fun ZipFile.readSmall(name: String): String? {
+            val entry = getEntry(name) ?: return null
+            if (entry.size !in 1..MAX_MANIFEST_BYTES.toLong()) return null
+            return getInputStream(entry).use { it.readBounded(MAX_MANIFEST_BYTES) }.decodeToString()
         }
 
         fun directory(context: Context): File = File(context.noBackupFilesDir, "plugin_analyzer/updates")
@@ -149,7 +197,9 @@ internal class AnalyzerUpdateStore(private val context: Context) {
     private val ledger = AnalyzerUpdateLedger.open()
 
     private val bundledRelease = try {
-        context.assets.open("plugin_analyzer/release").use { it.readBounded(64).decodeToString().trim().toLongOrNull() } ?: 0
+        context.assets.open("plugin_analyzer/version").use {
+            AnalyzerUpdate.versionCode(it.readBounded(64).decodeToString().trim())
+        } ?: 0
     } catch (_: IOException) {
         0
     }
@@ -161,9 +211,19 @@ internal class AnalyzerUpdateStore(private val context: Context) {
         val floor = trust.floor
         return update.isCompatible() && update.release > bundledRelease &&
             (floor == null || update.release > floor.release || update.id == floor.id) &&
-            listOfNotNull(state.pending, state.active, state.previous).none { it.release >= update.release } &&
+            isNewer(update.release) &&
             update.id !in state.rejected
     }
+
+    fun canOffer(release: Long, includeRejected: Boolean): Boolean {
+        val floor = (ledger ?: return false).floor
+        val reinstall = floor != null && release == floor.release && state.active == null && state.pending == null
+        return release > bundledRelease && (floor == null || release > floor.release || reinstall) && isNewer(release) &&
+            (includeRejected || release !in state.rejectedReleases)
+    }
+
+    private fun isNewer(release: Long): Boolean =
+        listOfNotNull(state.pending, state.active, state.previous).none { it.release >= release }
 
     fun candidates(): List<AnalyzerUpdate> = listOfNotNull(state.pending, state.active)
         .filter { it.release > bundledRelease && it.isCompatible() }
@@ -191,9 +251,25 @@ internal class AnalyzerUpdateStore(private val context: Context) {
         trust.prune()
     }
 
-    fun reject(update: AnalyzerUpdate) = remove(update, state.rejected.plus(update.id).distinct().takeLast(16))
+    fun reject(update: AnalyzerUpdate) = remove(
+        update,
+        state.rejected.plus(update.id).distinct().takeLast(MAX_REJECTED),
+        state.rejectedReleases.plus(update.release).distinct().takeLast(MAX_REJECTED),
+    )
 
-    fun invalidate(update: AnalyzerUpdate) = remove(update, state.rejected)
+    fun isRejected(update: AnalyzerUpdate): Boolean = update.id in state.rejected
+
+    fun forgetRejection(update: AnalyzerUpdate) {
+        if (update.id in state.rejected || update.release in state.rejectedReleases || update.id in state.loadFailures) {
+            writeState(state.copy(
+                rejected = state.rejected - update.id,
+                rejectedReleases = state.rejectedReleases - update.release,
+                loadFailures = state.loadFailures - update.id,
+            ))
+        }
+    }
+
+    fun invalidate(update: AnalyzerUpdate) = remove(update, state.rejected, state.rejectedReleases)
 
     fun recordLoadFailure(update: AnalyzerUpdate): Boolean {
         if (update.id !in retainedIds()) return false
@@ -212,13 +288,14 @@ internal class AnalyzerUpdateStore(private val context: Context) {
         }
     }
 
-    private fun remove(update: AnalyzerUpdate, rejected: List<String>) {
+    private fun remove(update: AnalyzerUpdate, rejected: List<String>, rejectedReleases: List<Long>) {
         val active = state.active?.id == update.id
         writeState(state.copy(
             pending = state.pending?.takeUnless { it.id == update.id },
             active = if (active) state.previous else state.active,
             previous = state.previous?.takeUnless { active || it.id == update.id },
             rejected = rejected,
+            rejectedReleases = rejectedReleases,
         ))
     }
 
@@ -239,15 +316,18 @@ internal class AnalyzerUpdateStore(private val context: Context) {
             val active = data.update("active")
             val previous = data.update("previous")
             val rejected = data.optJSONArray("rejected")?.let { array ->
-                List(array.length().coerceAtMost(16)) { array.getString(it) }
+                List(array.length().coerceAtMost(MAX_REJECTED)) { array.getString(it) }
+            }.orEmpty()
+            val rejectedReleases = data.optJSONArray("rejected_releases")?.let { array ->
+                List(array.length().coerceAtMost(MAX_REJECTED)) { array.optLong(it) }.filter { it > 0 }
             }.orEmpty()
             val loadFailures = data.optJSONObject("load_failures")?.let { failures ->
                 failures.keys().asSequence().associateWith { failures.optInt(it) }.filterValues { it > 0 }
             }.orEmpty()
             if (savedFloor == floor) {
-                State(floor, pending, active, previous, rejected, loadFailures)
+                State(floor, pending, active, previous, rejected, rejectedReleases, loadFailures)
             } else if (floor != null && pending?.id == floor) {
-                State(floor, null, pending, active ?: previous, rejected, loadFailures)
+                State(floor, null, pending, active ?: previous, rejected, rejectedReleases, loadFailures)
             } else {
                 empty
             }
@@ -264,6 +344,7 @@ internal class AnalyzerUpdateStore(private val context: Context) {
         val keep = listOfNotNull(requested.active?.id, requested.pending?.id, requested.previous?.id)
         val next = requested.copy(loadFailures = requested.loadFailures.filterKeys { it in keep })
         val json = JSONObject().put("floor", next.floor.orEmpty()).put("rejected", JSONArray(next.rejected))
+        if (next.rejectedReleases.isNotEmpty()) json.put("rejected_releases", JSONArray(next.rejectedReleases))
         if (next.loadFailures.isNotEmpty()) json.put("load_failures", JSONObject(next.loadFailures))
         next.active?.let { json.put("active", it.toJson()) }
         next.pending?.let { json.put("approved_pending", it.toJson()) }
@@ -298,11 +379,13 @@ internal class AnalyzerUpdateStore(private val context: Context) {
         val active: AnalyzerUpdate? = null,
         val previous: AnalyzerUpdate? = null,
         val rejected: List<String> = emptyList(),
+        val rejectedReleases: List<Long> = emptyList(),
         val loadFailures: Map<String, Int> = emptyMap(),
     )
 
     private companion object {
         const val MAX_LOAD_FAILURES = 3
+        const val MAX_REJECTED = 16
     }
 }
 

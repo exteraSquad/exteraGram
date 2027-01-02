@@ -31,7 +31,7 @@ import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 import org.telegram.ui.ActionBar.AlertDialog;
@@ -52,11 +52,11 @@ public final class ExportUiHelper {
     private ExportUiHelper() {
     }
 
-    public static boolean canExportHistory(TLRPC.Chat chat, boolean topic) {
+    public static boolean canExportHistory(TLGen_Chat chat, boolean topic) {
         if (chat == null) {
             return !topic;
         }
-        if (chat instanceof TLRPC.TL_chatForbidden || chat instanceof TLRPC.TL_channelForbidden || chat.kicked) {
+        if (chat instanceof TLGen_Chat_chatForbidden || chat instanceof TLGen_Chat_channelForbidden || chat.kicked) {
             return false;
         }
         return !topic || ChatObject.isForum(chat) && !ChatObject.isMonoForum(chat);

@@ -51,6 +51,7 @@ import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
 import androidx.core.view.inputmethod.EditorInfoCompat;
 
 import com.exteragram.messenger.inline.InlineMathController;
+import com.exteragram.messenger.utils.system.SystemUtils;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.utils.code.highlight.CodeHighlighting;
@@ -1188,23 +1189,9 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
             @Override
             public boolean commitText(CharSequence text, int newCursorPosition) {
                 if (text != null && text.length() > 1) {
-                    try {
-                        ClipboardManager clipboard = (ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
-                        if (clipboard != null && clipboard.hasPrimaryClip() &&
-                                clipboard.getPrimaryClipDescription().hasMimeType("text/html")) {
-
-                            ClipData primaryClip = clipboard.getPrimaryClip();
-                            if (primaryClip != null && primaryClip.getItemCount() > 0) {
-                                CharSequence clipText = primaryClip.getItemAt(0).coerceToText(getContext());
-                                if (clipText != null && TextUtils.equals(text, clipText)) {
-                                    if (handleRichPaste(primaryClip)) {
-                                        return true;
-                                    }
-                                }
-                            }
-                        }
-                    } catch (Exception e) {
-                        FileLog.e(e);
+                    String html = SystemUtils.getCopiedHtmlForText(getContext(), text);
+                    if (html != null && handleRichHtml(html)) {
+                        return true;
                     }
                 }
                 return super.commitText(text, newCursorPosition);
@@ -1237,32 +1224,42 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
 
                 if (html == null) return false;
 
-                SpannableStringBuilder pasted = new SpannableStringBuilder(CopyUtilities.fromHTML(html));
-                Emoji.replaceEmoji(pasted, getPaint().getFontMetricsInt(), false, null);
-                AnimatedEmojiSpan[] spans = pasted.getSpans(0, pasted.length(), AnimatedEmojiSpan.class);
-                if (spans != null) {
-                    for (AnimatedEmojiSpan span : spans) {
-                        span.applyFontMetrics(getPaint().getFontMetricsInt(), AnimatedEmojiDrawable.getCacheTypeForEnterView());
-                    }
-                }
-                int start = Math.max(0, getSelectionStart());
-                int end = Math.min(getText().length(), getSelectionEnd());
-                QuoteSpan.QuoteStyleSpan[] quotesInSelection = getText().getSpans(start, end, QuoteSpan.QuoteStyleSpan.class);
-                if (quotesInSelection != null && quotesInSelection.length > 0) {
-                    QuoteSpan.QuoteStyleSpan[] quotesToDelete = pasted.getSpans(0, pasted.length(), QuoteSpan.QuoteStyleSpan.class);
-                    for (QuoteSpan.QuoteStyleSpan quoteStyleSpan : quotesToDelete) {
-                        pasted.removeSpan(quoteStyleSpan);
-                        pasted.removeSpan(quoteStyleSpan.span);
-                    }
-                } else {
-                    QuoteSpan.normalizeQuotes(pasted);
-                }
-                setText(getText().replace(start, end, pasted));
-                setSelection(start + pasted.length(), start + pasted.length());
-                return true;
+                return handleRichHtml(html);
             } catch (Exception e) {
                 FileLog.e(e);
             }
+        }
+        return false;
+    }
+
+    private boolean handleRichHtml(String html) {
+        if (html == null) return false;
+        try {
+            SpannableStringBuilder pasted = new SpannableStringBuilder(CopyUtilities.fromHTML(html));
+            Emoji.replaceEmoji(pasted, getPaint().getFontMetricsInt(), false, null);
+            AnimatedEmojiSpan[] spans = pasted.getSpans(0, pasted.length(), AnimatedEmojiSpan.class);
+            if (spans != null) {
+                for (AnimatedEmojiSpan span : spans) {
+                    span.applyFontMetrics(getPaint().getFontMetricsInt(), AnimatedEmojiDrawable.getCacheTypeForEnterView());
+                }
+            }
+            int start = Math.max(0, getSelectionStart());
+            int end = Math.min(getText().length(), getSelectionEnd());
+            QuoteSpan.QuoteStyleSpan[] quotesInSelection = getText().getSpans(start, end, QuoteSpan.QuoteStyleSpan.class);
+            if (quotesInSelection != null && quotesInSelection.length > 0) {
+                QuoteSpan.QuoteStyleSpan[] quotesToDelete = pasted.getSpans(0, pasted.length(), QuoteSpan.QuoteStyleSpan.class);
+                for (QuoteSpan.QuoteStyleSpan quoteStyleSpan : quotesToDelete) {
+                    pasted.removeSpan(quoteStyleSpan);
+                    pasted.removeSpan(quoteStyleSpan.span);
+                }
+            } else {
+                QuoteSpan.normalizeQuotes(pasted);
+            }
+            setText(getText().replace(start, end, pasted));
+            setSelection(start + pasted.length(), start + pasted.length());
+            return true;
+        } catch (Exception e) {
+            FileLog.e(e);
         }
         return false;
     }

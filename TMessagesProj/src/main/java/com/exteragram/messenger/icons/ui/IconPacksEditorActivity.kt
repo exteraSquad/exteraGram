@@ -196,6 +196,7 @@ open class IconPacksEditorActivity(private var iconPack: IconPack?) : BasePrefer
         isLoading = true
 
         Utilities.globalQueue.postRunnable {
+            IconManager.ensureSystemIconsLoaded()
             val systemIcons = HashMap(IconManager.systemIcons)
             if (systemIcons.isEmpty()) {
                 AndroidUtilities.runOnUIThread {

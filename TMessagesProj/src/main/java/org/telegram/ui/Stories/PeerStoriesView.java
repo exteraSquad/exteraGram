@@ -105,13 +105,13 @@ import org.telegram.messenger.Utilities;
 import org.telegram.messenger.VideoEditedInfo;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.messenger.camera.CameraView;
+import org.telegram.messenger.utils.tlutils.TLMessageMediaHelper;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.RequestDelegate;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
-import org.telegram.tgnet.tl.TL_phone;
 import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.ui.AccountFrozenAlert;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -152,7 +152,7 @@ import org.telegram.ui.Components.EditTextCaption;
 import org.telegram.ui.Components.EmojiPacksAlert;
 import org.telegram.ui.Components.HashtagActivity;
 import org.telegram.ui.Components.HintView;
-import org.telegram.ui.Components.InstantCameraView;
+import org.telegram.ui.Components.InstantCameraViewBase;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.LoadingDrawable;
@@ -288,7 +288,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
     ActionBarMenuSubItem editStoryItem;
     CustomPopupMenu popupMenu;
 
-    TL_stories.PeerStories userStories;
+    TLGen_PeerStories userStories;
     final ArrayList<TL_stories.StoryItem> storyItems;
     final ArrayList<StoriesController.UploadingStory> uploadingStories;
     final SharedResources sharedResources;
@@ -367,7 +367,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
     private boolean isRecording;
     private float animatingKeyboardHeight;
     private ChatAttachAlert chatAttachAlert;
-    private InstantCameraView instantCameraView;
+    private InstantCameraViewBase instantCameraView;
     private int enterViewBottomOffset;
     private boolean isLongPressed;
 
@@ -947,7 +947,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
             @Override
             public void onLinkClick(CharacterStyle span, View spoilersTextView) {
                 if (span instanceof URLSpanUserMention) {
-                    TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(Utilities.parseLong(((URLSpanUserMention) span).getURL()));
+                    TLGen_User user = MessagesController.getInstance(currentAccount).getUser(Utilities.parseLong(((URLSpanUserMention) span).getURL()));
                     if (user != null) {
                         MessagesController.getInstance(currentAccount).openChatOrProfileWith(user, null, storyViewer.fragment, 0, false);
                     }
@@ -1083,8 +1083,8 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                                 .show(true);
                         })
                         .add(R.drawable.msg_tone_add, getString(R.string.StoryAudioAddToProfile), () -> {
-                            final TLRPC.TL_account_saveMusic req = new TLRPC.TL_account_saveMusic();
-                            req.id = new TLRPC.TL_inputDocument();
+                            final TLMethod_account_saveMusic req = new TLMethod_account_saveMusic();
+                            req.id = new TLGen_InputDocument_inputDocument();
                             req.id.id = music.id;
                             req.id.access_hash = music.access_hash;
                             req.id.file_reference = music.file_reference;
@@ -1156,7 +1156,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                     return;
                 }
                 Bulletin bulletin = BulletinFactory.of(storyContainer, resourcesProvider).createContainsEmojiBulletin(document, BulletinFactory.CONTAINS_EMOJI_IN_STORY, set -> {
-                    ArrayList<TLRPC.InputStickerSet> inputSets = new ArrayList<>(1);
+                    ArrayList<TLGen_InputStickerSet> inputSets = new ArrayList<>(1);
                     inputSets.add(set);
                     EmojiPacksAlert alert = new EmojiPacksAlert(storyViewer.fragment, getContext(), resourcesProvider, inputSets);
                     if (delegate != null) {
@@ -1365,9 +1365,9 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
 
                 private void addViewStatistics(ActionBarPopupWindow.ActionBarPopupWindowLayout popupLayout, TL_stories.StoryItem storyItem) {
                     if (isChannel && storyItem != null && !(storyItem.media instanceof TLRPC.TL_messageMediaVideoStream)) {
-                        TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+                        TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
                         if (chat != null) {
-                            TLRPC.ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(chat.id);
+                            TLGen_ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(chat.id);
                             if (chatFull == null) {
                                 chatFull = MessagesStorage.getInstance(currentAccount).loadChatInfo(chat.id, true, new CountDownLatch(1), false, false);
                             }
@@ -1712,12 +1712,12 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                                                 whenDone.run(null);
                                             });
                                         } else {
-                                            TL_stories.TL_stories_getStoriesByID req = new TL_stories.TL_stories_getStoriesByID();
+                                            TLMethod_stories_getStoriesByID req = new TLMethod_stories_getStoriesByID();
                                             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(finalStoryItem.dialogId);
                                             req.id.add(finalStoryItem.id);
                                             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-                                                if (res instanceof TL_stories.TL_stories_stories) {
-                                                    TL_stories.TL_stories_stories stories = (TL_stories.TL_stories_stories) res;
+                                                if (res instanceof TLGen_stories_Stories) {
+                                                    TLGen_stories_Stories stories = (TLGen_stories_Stories) res;
                                                     MessagesController.getInstance(currentAccount).putUsers(stories.users, false);
                                                     MessagesController.getInstance(currentAccount).putChats(stories.chats, false);
                                                     for (int i = 0; i < stories.stories.size(); ++i) {
@@ -1912,18 +1912,18 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                                         MessagesController.getInstance(currentAccount).getStoriesController().updateStoriesPinned(dialogId, storyItems, keepInProfile, null);
                                     }
 
-                                    final TLRPC.InputGroupCall call;
+                                    final TLGen_InputGroupCall call;
                                     if (currentStory.storyItem != null && currentStory.storyItem.media instanceof TLRPC.TL_messageMediaVideoStream) {
                                         call = ((TLRPC.TL_messageMediaVideoStream) currentStory.storyItem.media).call;
                                     } else return;
 
-                                    final TL_phone.toggleGroupCallSettings req = new TL_phone.toggleGroupCallSettings();
+                                    final TLMethod_phone_toggleGroupCallSettings req = new TLMethod_phone_toggleGroupCallSettings();
                                     req.call = call;
                                     req.messages_enabled = allowComments;
                                     req.send_paid_messages_stars = (long) pricePerComment;
                                     ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> {
-                                        if (res instanceof TLRPC.Updates) {
-                                            MessagesController.getInstance(currentAccount).processUpdates((TLRPC.Updates) res, false);
+                                        if (res instanceof TLGen_Updates) {
+                                            MessagesController.getInstance(currentAccount).processUpdates((TLGen_Updates) res, false);
                                         }
                                         AndroidUtilities.runOnUIThread(() -> {
                                             sheet.dismiss();
@@ -1979,8 +1979,8 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
 
                         final String key = NotificationsController.getSharedPrefKey(dialogId, 0);
                         boolean muted = !NotificationsCustomSettingsActivity.areStoriesNotMuted(currentAccount, dialogId);
-                        TLRPC.User user = null;
-                        TLRPC.Chat chat = null;
+                        TLGen_User user = null;
+                        TLGen_Chat chat = null;
                         TLObject object;
                         if (dialogId > 0) {
                             object = user = MessagesController.getInstance(currentAccount).getUser(dialogId);
@@ -2192,7 +2192,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                              currentStory.storyItem.media.photo != null && currentStory.storyItem.media.photo.has_stickers
                         )
                     );
-                    ArrayList<TLRPC.InputStickerSet> setsFromCaption = getAnimatedEmojiSets(currentStory);
+                    ArrayList<TLGen_InputStickerSet> setsFromCaption = getAnimatedEmojiSets(currentStory);
                     final boolean hasEmojis = setsFromCaption != null && !setsFromCaption.isEmpty();
                     if (hasStickers || hasEmojis) {
                         ActionBarPopupWindow.GapView gap = new ActionBarPopupWindow.GapView(context, resourcesProvider, Theme.key_actionBarDefaultSubmenuSeparator);
@@ -2270,7 +2270,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                     privacyHint.setPadding(dp(8), 0, dp(8), 0);
                     storyContainer.addView(privacyHint, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 60, Gravity.FILL_HORIZONTAL | Gravity.TOP, 0, 52, 0, 0));
                 }
-                TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+                TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
                 if (user == null) {
                     return;
                 }
@@ -2333,7 +2333,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
             }
 
             @Override
-            protected TLRPC.Peer getDefaultSendAs() {
+            protected TLGen_Peer getDefaultSendAs() {
                 if (storyViewer.livePlayer != null) {
                     return storyViewer.livePlayer.getDefaultSendAs();
                 }
@@ -2610,7 +2610,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
         TLRPC.Reaction oldReaction = currentStory.storyItem.sent_reaction;
         if (currentStory.storyItem.sent_reaction == null || visibleReaction != null) {
             if (visibleReaction == null) {
-                TLRPC.TL_availableReaction reaction = MediaDataController.getInstance(currentAccount).getReactionsMap().get("\u2764");
+                TLGen_AvailableReaction reaction = MediaDataController.getInstance(currentAccount).getReactionsMap().get("\u2764");
                 if (reaction != null) {
                     drawAnimatedEmojiAsMovingReaction = false;
                     TLRPC.Document document = reaction.around_animation;
@@ -2652,7 +2652,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
         }
         if (isChannel && counterChanged) {
             if (currentStory.storyItem.views == null) {
-                currentStory.storyItem.views = new TL_stories.TL_storyViews();
+                currentStory.storyItem.views = new TLGen_StoryViews_storyViews();
             }
             currentStory.storyItem.views.reactions_count += added ? 1 : -1;
             if (currentStory.storyItem.views.reactions_count < 0) {
@@ -2682,20 +2682,20 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
         drawReactionEffect = false;
     }
 
-    private ArrayList<TLRPC.InputStickerSet> getAnimatedEmojiSets(StoryItemHolder storyHolder) {
+    private ArrayList<TLGen_InputStickerSet> getAnimatedEmojiSets(StoryItemHolder storyHolder) {
         if (storyHolder != null) {
             HashSet<Long> ids = new HashSet<>();
-            ArrayList<TLRPC.InputStickerSet> inputStickerSets = new ArrayList<>();
+            ArrayList<TLGen_InputStickerSet> inputStickerSets = new ArrayList<>();
             if (storyHolder.storyItem != null && storyHolder.storyItem.media_areas != null) {
                 for (int i = 0; i < storyHolder.storyItem.media_areas.size(); ++i) {
-                    TL_stories.MediaArea mediaArea = storyHolder.storyItem.media_areas.get(i);
-                    if (mediaArea instanceof TL_stories.TL_mediaAreaSuggestedReaction && mediaArea.reaction instanceof TLRPC.TL_reactionCustomEmoji) {
+                    TLGen_MediaArea mediaArea = storyHolder.storyItem.media_areas.get(i);
+                    if (mediaArea instanceof TLGen_MediaArea_mediaAreaSuggestedReaction && mediaArea.reaction instanceof TLRPC.TL_reactionCustomEmoji) {
                         long documentId = ((TLRPC.TL_reactionCustomEmoji) mediaArea.reaction).document_id;
                         TLRPC.Document document = AnimatedEmojiDrawable.findDocument(currentAccount, documentId);
                         if (document == null) {
                             continue;
                         }
-                        TLRPC.InputStickerSet set = MessageObject.getInputStickerSet(document);
+                        TLGen_InputStickerSet set = MessageObject.getInputStickerSet(document);
                         if (set == null) {
                             continue;
                         }
@@ -2720,7 +2720,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                     if (document == null) {
                         continue;
                     }
-                    TLRPC.InputStickerSet set = MessageObject.getInputStickerSet(document);
+                    TLGen_InputStickerSet set = MessageObject.getInputStickerSet(document);
                     if (ids.contains(set.id)) {
                         continue;
                     }
@@ -2737,7 +2737,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                             if (document == null) {
                                 continue;
                             }
-                            TLRPC.InputStickerSet set = MessageObject.getInputStickerSet(document);
+                            TLGen_InputStickerSet set = MessageObject.getInputStickerSet(document);
                             if (set == null) {
                                 continue;
                             }
@@ -2765,7 +2765,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                     if (document == null) {
                         continue;
                     }
-                    TLRPC.InputStickerSet set = MessageObject.getInputStickerSet(document);
+                    TLGen_InputStickerSet set = MessageObject.getInputStickerSet(document);
                     if (ids.contains(set.id)) {
                         continue;
                     }
@@ -2780,8 +2780,8 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
 
     private void toggleArchiveForStory(long dialogId) {
         boolean hide;
-        TLRPC.User user = null;
-        TLRPC.Chat chat = null;
+        TLGen_User user = null;
+        TLGen_Chat chat = null;
         TLObject object = null;
         String name = null;
         if (dialogId > 0) {
@@ -2952,7 +2952,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
         };
     }
 
-    private TL_stories.TL_premium_boostsStatus boostsStatus;
+    private TLGen_premium_BoostsStatus boostsStatus;
     private ChannelBoostsController.CanApplyBoost canApplyBoost;
 
     private long messageStars;
@@ -3080,8 +3080,8 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
         final long self = UserConfig.getInstance(currentAccount).getClientUserId();
         if (dialogId < 0 && storyViewer.livePlayer != null) {
             if (!messaging) return false;
-            final TLRPC.Peer send_as = storyViewer.livePlayer.getDefaultSendAs();
-            final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+            final TLGen_Peer send_as = storyViewer.livePlayer.getDefaultSendAs();
+            final TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
             if (storyViewer.livePlayer.isAdmin() || ChatObject.canManageCalls(chat)) {
                 if (send_as == null || dialogId == DialogObject.getPeerDialogId(send_as) || DialogObject.getPeerDialogId(send_as) == UserConfig.getInstance(currentAccount).getClientUserId())
                     return true;
@@ -3089,7 +3089,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
             return false;
         } else if (dialogId >= 0 && storyViewer != null && storyViewer.livePlayer != null && storyViewer.livePlayer.isAdmin()) {
             if (!messaging) return true;
-            final TLRPC.Peer send_as = storyViewer.livePlayer.getDefaultSendAs();
+            final TLGen_Peer send_as = storyViewer.livePlayer.getDefaultSendAs();
             if (send_as == null || dialogId == DialogObject.getPeerDialogId(send_as) || DialogObject.getPeerDialogId(send_as) == self || dialogId == self)
                 return true;
         }
@@ -3098,7 +3098,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
 
     private boolean isLiveStoryAdmin() {
         if (storyViewer != null && storyViewer.livePlayer != null && storyViewer.livePlayer.isAdmin()) {
-            final TLRPC.Peer send_as = storyViewer.livePlayer.getDefaultSendAs();
+            final TLGen_Peer send_as = storyViewer.livePlayer.getDefaultSendAs();
             if (send_as == null || dialogId == DialogObject.getPeerDialogId(send_as))
                 return true;
         }
@@ -3381,7 +3381,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
         chatActivityEnterView.setDelegate(new ChatActivityEnterView.ChatActivityEnterViewDelegate() {
 
             @Override
-            public TLRPC.TL_channels_sendAsPeers getSendAsPeers() {
+            public TLGen_channels_SendAsPeers getSendAsPeers() {
                 if (currentStory.isLive) {
                     if (storyViewer != null && storyViewer.livePlayer != null && storyViewer.livePlayer.sendAsDisabled()) {
                         return null;
@@ -3393,7 +3393,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
             }
 
             @Override
-            public TLRPC.Peer getDefaultSendAs() {
+            public TLGen_Peer getDefaultSendAs() {
                 if (storyViewer != null && storyViewer.livePlayer != null) {
                     if (storyViewer.livePlayer.sendAsDisabled()) {
                         return null;
@@ -3406,7 +3406,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
             @Override
             public boolean setDefaultSendAs(long dialogId, long newPeer) {
                 if (currentStory.storyItem != null && currentStory.storyItem.media instanceof TLRPC.TL_messageMediaVideoStream) {
-                    final TL_phone.saveDefaultSendAs req = new TL_phone.saveDefaultSendAs();
+                    final TLMethod_phone_saveDefaultSendAs req = new TLMethod_phone_saveDefaultSendAs();
                     req.call = ((TLRPC.TL_messageMediaVideoStream) currentStory.storyItem.media).call;
                     req.send_as = MessagesController.getInstance(currentAccount).getInputPeer(newPeer);
                     ConnectionsManager.getInstance(currentAccount).sendRequest(req, null);
@@ -3574,7 +3574,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                 if (dialogId >= 0) {
                     title = UserObject.getFirstName(MessagesController.getInstance(currentAccount).getUser(dialogId));
                 } else {
-                    TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+                    TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
                     title = chat != null ? chat.title : "";
                 }
                 mediaBanTooltip.setText(AndroidUtilities.replaceTags(LocaleController.formatString(chatActivityEnterView.isInVideoMode() ? R.string.VideoMessagesRestrictedByPrivacy : R.string.VoiceMessagesRestrictedByPrivacy, title)));
@@ -3608,7 +3608,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
 
             @Override
             public boolean onceVoiceAvailable() {
-                TLRPC.User user = null;
+                TLGen_User user = null;
                 if (dialogId >= 0) {
                     user = MessagesController.getInstance(currentAccount).getUser(dialogId);
                 } else {
@@ -3705,7 +3705,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
             }
 
             @Override
-            public void sendBotInlineResult(TLRPC.BotInlineResult result, boolean notify, int scheduleDate) {
+            public void sendBotInlineResult(TLGen_BotInlineResult result, boolean notify, int scheduleDate) {
                 AlertsCreator.ensurePaidMessageConfirmation(currentAccount, dialogId, 1, payStars -> {
                     long uid = mentionContainer.getAdapter().getContextBotId();
                     HashMap<String, String> params = new HashMap<>();
@@ -3974,7 +3974,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                         sparseIntArray.put(Theme.key_chat_messagePanelIcons, ColorUtils.blendARGB(Color.BLACK, Color.WHITE, 0.5f));
                     }
                 };
-                TLRPC.Chat chat = isChannel ? MessagesController.getInstance(currentAccount).getChat(-dialogId) : null;
+                TLGen_Chat chat = isChannel ? MessagesController.getInstance(currentAccount).getChat(-dialogId) : null;
                 final boolean canRepost = !DISABLE_STORY_REPOSTING && MessagesController.getInstance(currentAccount).storiesEnabled() && (!isChannel && !UserObject.isService(dialogId) || ChatObject.isPublic(chat));
                 shareAlert = new ShareAlert(storyViewer.fragment.getContext(), null, null, null, link, null, false, link, null, false, false, canRepost, null, shareResourceProvider) {
 
@@ -3990,7 +3990,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                     }
 
                     @Override
-                    protected void onSend(LongSparseArray<TLRPC.Dialog> dids, int count, TLRPC.TL_forumTopic topic, boolean showToast) {
+                    protected void onSend(LongSparseArray<TLGen_Dialog> dids, int count, TLRPC.TL_forumTopic topic, boolean showToast) {
                         if (!showToast) return;
                         super.onSend(dids, count, topic, showToast);
                         BulletinFactory bulletinFactory = BulletinFactory.of(storyContainer, resourcesProvider);
@@ -4000,10 +4000,10 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                                 if (did == UserConfig.getInstance(currentAccount).clientUserId) {
                                     bulletinFactory.createSimpleBulletin(R.raw.saved_messages, AndroidUtilities.replaceTags(LocaleController.formatString(R.string.StorySharedToSavedMessages)), Bulletin.DURATION_PROLONG).hideAfterBottomSheet(false).show();
                                 } else if (did < 0) {
-                                    TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
+                                    TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
                                     bulletinFactory.createSimpleBulletin(R.raw.forward, AndroidUtilities.replaceTags(LocaleController.formatString(R.string.StorySharedTo, topic != null ? topic.title : chat.title)), Bulletin.DURATION_PROLONG).hideAfterBottomSheet(false).show();
                                 } else {
-                                    TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(did);
+                                    TLGen_User user = MessagesController.getInstance(currentAccount).getUser(did);
                                     bulletinFactory.createSimpleBulletin(R.raw.forward, AndroidUtilities.replaceTags(LocaleController.formatString(R.string.StorySharedTo, user.first_name)), Bulletin.DURATION_PROLONG).hideAfterBottomSheet(false).show();
                                 }
                             } else {
@@ -4145,7 +4145,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
         if (currentStory.storyItem == null) {
             return;
         }
-        final TL_stories.TL_stories_exportStoryLink exportStoryLink = new TL_stories.TL_stories_exportStoryLink();
+        final TLMethod_stories_exportStoryLink exportStoryLink = new TLMethod_stories_exportStoryLink();
         exportStoryLink.id = currentStory.storyItem.id;
         exportStoryLink.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
         ConnectionsManager.getInstance(currentAccount).sendRequest(exportStoryLink, new RequestDelegate() {
@@ -4188,7 +4188,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                 headerView.titleView.setText(getString(R.string.SelfStoryTitle));
                 headerView.titleView.setRightDrawable(null);
             } else {
-                final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+                final TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
                 if (user != null && user.verified) {
                     Drawable verifyDrawable = ContextCompat.getDrawable(getContext(), R.drawable.verified_profile).mutate();
                     verifyDrawable.setAlpha(255);
@@ -4208,7 +4208,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                 }
             }
         } else {
-            final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+            final TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
             headerView.titleView.setText(AndroidUtilities.removeDiacritics(chat == null ? "" : chat.title));
             if (chat != null && chat.verified) {
                 Drawable verifyDrawable = ContextCompat.getDrawable(getContext(), R.drawable.verified_profile).mutate();
@@ -4231,8 +4231,8 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
         isGroup = false;
         if (dialogId >= 0) {
             isSelf = dialogId == UserConfig.getInstance(currentAccount).getClientUserId();
-            final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
-            final TL_account.RequirementToContact r = MessagesController.getInstance(currentAccount).isUserContactBlocked(dialogId);
+            final TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+            final TLGen_RequirementToContact r = MessagesController.getInstance(currentAccount).isUserContactBlocked(dialogId);
             isPremiumBlocked = !UserConfig.getInstance(currentAccount).isPremium() && DialogObject.isPremiumBlocked(r);
             starsPriceBlocked = DialogObject.getMessagesStarsPrice(r);
             avatarDrawable.setInfo(currentAccount, user);
@@ -4245,7 +4245,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
             if (storiesController.canEditStories(dialogId) || BuildVars.DEBUG_PRIVATE_VERSION) {
                 userCanSeeViews = true;
             }
-            final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+            final TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
             isGroup = !ChatObject.isChannelAndNotMegaGroup(chat);
             if (isGroup && MessagesController.getInstance(currentAccount).getChatFull(-dialogId) == null) {
                 MessagesStorage.getInstance(currentAccount).loadChatInfo(-dialogId, true, new CountDownLatch(1), false, false);
@@ -4274,7 +4274,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                 createEnterView();
             }
             if (chatActivityEnterView != null) {
-                TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+                TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
                 chatActivityEnterView.setVisibility(currentStory.isLive || !isBotsPreview() && isGroup && (ChatObject.canSendPlain(chat) || ChatObject.isPossibleRemoveChatRestrictionsByBoosts(chat)) ? View.VISIBLE : View.GONE);
                 chatActivityEnterView.setLiveComment(currentStory.isLive, disabledPaidFeatures(true));
                 chatActivityEnterView.setSuggestionButtonVisible(currentStory.isLive && !disabledPaidFeatures(true) && (keyboardVisible || chatActivityEnterView.emojiViewVisible), true);
@@ -4376,11 +4376,11 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                 chatActivityEnterView.setSuggestionButtonVisible(currentStory.isLive && !disabledPaidFeatures(true) && (keyboardVisible || chatActivityEnterView.emojiViewVisible), true);
                 chatActivityEnterView.getEditField().setText(storyViewer.getDraft(dialogId, currentStory.storyItem));
                 chatActivityEnterView.setDialogId(dialogId, currentAccount);
-                TLRPC.UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(dialogId);
+                TLGen_UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(dialogId);
                 if (userFull != null) {
                     chatActivityEnterView.updateRecordButton(null, userFull);
                 } else {
-                    TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+                    TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
                     MessagesController.getInstance(currentAccount).loadFullUser(user, classGuid, false);
                 }
             }
@@ -4627,7 +4627,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
         builder.setMessage(getString(isBotsPreview() ? R.string.DeleteBotPreviewSubtitle : R.string.DeleteStorySubtitle));
         builder.setPositiveButton(getString(R.string.Delete), (dialog, which) -> {
             if (currentStory.isLive && currentStory.storyItem != null && currentStory.storyItem.media instanceof TLRPC.TL_messageMediaVideoStream) {
-                final TLRPC.InputGroupCall call = ((TLRPC.TL_messageMediaVideoStream) currentStory.storyItem.media).call;
+                final TLGen_InputGroupCall call = ((TLRPC.TL_messageMediaVideoStream) currentStory.storyItem.media).call;
                 if (LivePlayer.recording != null && LivePlayer.recording.equals(call)) {
                     LivePlayer.recording.destroy();
                     if (LivePlayer.recording != null) {
@@ -4851,7 +4851,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
             final LimitReachedBottomSheet sheet = new LimitReachedBottomSheet(fragmentForLimit(), findActivity(), storyLimit.getLimitReachedType(), currentAccount, null);
             delegate.showDialog(sheet);
         } else if (id == NotificationCenter.userIsPremiumBlockedUpadted) {
-            final TL_account.RequirementToContact r = MessagesController.getInstance(currentAccount).isUserContactBlocked(dialogId);
+            final TLGen_RequirementToContact r = MessagesController.getInstance(currentAccount).isUserContactBlocked(dialogId);
             final boolean newPremiumBlocked = dialogId >= 0 && !UserConfig.getInstance(currentAccount).isPremium() && DialogObject.isPremiumBlocked(r);
             if (isPremiumBlocked != newPremiumBlocked || starsPriceBlocked != DialogObject.getMessagesStarsPrice(r)) {
                 isPremiumBlocked = newPremiumBlocked;
@@ -4860,8 +4860,8 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                 checkStealthMode(true);
             }
         } else if (id == NotificationCenter.chatInfoDidLoad) {
-            if (args[0] instanceof TLRPC.ChatFull) {
-                TLRPC.ChatFull chatInfo = (TLRPC.ChatFull) args[0];
+            if (args[0] instanceof TLGen_ChatFull) {
+                TLGen_ChatFull chatInfo = (TLGen_ChatFull) args[0];
                 if (dialogId == -chatInfo.id) {
                     updatePosition();
                 }
@@ -4889,7 +4889,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
         }
     }
 
-    private TLRPC.TL_channels_sendAsPeers sendAsPeersObj;
+    private TLGen_channels_SendAsPeers sendAsPeersObj;
 
     private void loadSendAsPeers(boolean animatedUpdate) {
         if (sendAsPeersObj != null) {
@@ -4911,7 +4911,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
             return;
         }
         AndroidUtilities.cancelRunOnUIThread(updateStealthModeTimer);
-        final TL_stories.TL_storiesStealthMode stealthMode = storiesController.getStealthMode();
+        final TLGen_StoriesStealthMode stealthMode = storiesController.getStealthMode();
         chatActivityEnterView.checkSendButton(true);
         if (isPremiumBlocked && !currentStory.isLive || areLiveCommentsDisabled) {
             stealthModeIsActive = false;
@@ -5037,7 +5037,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                 currentStory.editingSourceItem = storyItem;
                 allowShare = allowRepost = allowShareLink = false;
             } else {
-                boolean isVideo = storyItem.media != null && MessageObject.isVideoDocument(storyItem.media.getDocument());
+                boolean isVideo = storyItem.media != null && MessageObject.isVideoDocument(TLMessageMediaHelper.getDocument(storyItem.media));
                 Drawable thumbDrawable = null;
                 storyItem.dialogId = dialogId;
                 imageReceiver.setCrossfadeWithOldImage(wasEditing);
@@ -5051,7 +5051,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                     }
                     if (isVideo) {
                         if (storyItem.media != null) {
-                            thumbDrawable = ImageLoader.createStripedBitmap(storyItem.media.getDocument().thumbs);
+                            thumbDrawable = ImageLoader.createStripedBitmap(TLMessageMediaHelper.getDocument(storyItem.media).thumbs);
                         }
                         if (storyItem.firstFramePath != null && ImageLoader.getInstance().isInMemCache(ImageLocation.getForPath(storyItem.firstFramePath).getKey(null, null, false) + "@" + filter, false)) {
                             imageReceiver.setImage(null, null, ImageLocation.getForPath(storyItem.firstFramePath), filter, null, null, thumbDrawable, 0, null, null, 0);
@@ -5075,11 +5075,11 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                     }
                     storyItem.dialogId = dialogId;
                     if (isVideo) {
-                        TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(storyItem.media.getDocument().thumbs, 1000);
+                        TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(TLMessageMediaHelper.getDocument(storyItem.media).thumbs, 1000);
                         if (thumbDrawable == null) {
-                            thumbDrawable = ImageLoader.createStripedBitmap(storyItem.media.getDocument().thumbs);
+                            thumbDrawable = ImageLoader.createStripedBitmap(TLMessageMediaHelper.getDocument(storyItem.media).thumbs);
                         }
-                        imageReceiver.setImage(null, null, ImageLocation.getForDocument(StoriesController.getStoryVideoDocument(currentAccount, storyItem)), filter + "_pframe", ImageLocation.getForDocument(size, storyItem.media.getDocument()), filter, thumbDrawable, 0, null, storyItem, 0);
+                        imageReceiver.setImage(null, null, ImageLocation.getForDocument(StoriesController.getStoryVideoDocument(currentAccount, storyItem)), filter + "_pframe", ImageLocation.getForDocument(size, TLMessageMediaHelper.getDocument(storyItem.media)), filter, thumbDrawable, 0, null, storyItem, 0);
                     } else {
                         TLRPC.Photo photo = storyItem.media != null ? storyItem.media.photo : null;
                         if (photo != null && photo.sizes != null) {
@@ -5110,15 +5110,15 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                 }
                 allowRepost = allowShare;
                 if (allowRepost && isChannel) {
-                    final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+                    final TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
                     allowRepost = chat != null && ChatObject.isPublic(chat);
                 }
                 if (allowShareLink) {
                     if (isChannel) {
-                        final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+                        final TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
                         allowShareLink = chat != null && ChatObject.getPublicUsername(chat) != null;
                     } else {
-                        final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+                        final TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
                         allowShareLink = user != null && UserObject.getPublicUsername(user) != null && currentStory.storyItem.isPublic;
                     }
                 }
@@ -5243,11 +5243,11 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                         avatarStr.setSpan(avatar, 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                         ssb.append(avatarStr).append(" ");
                         if (panel.peerId > 0) {
-                            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(panel.peerId);
+                            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(panel.peerId);
                             avatar.setUser(user);
                             ssb.append(UserObject.getUserName(user));
                         } else {
-                            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-panel.peerId);
+                            TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-panel.peerId);
                             avatar.setChat(chat);
                             if (chat != null) {
                                 ssb.append(chat.title);
@@ -5295,11 +5295,11 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                     ssb.append(avatarStr).append(" ");
                     final long peerId = DialogObject.getPeerDialogId(currentStory.storyItem.from_id);
                     if (peerId > 0) {
-                        TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(peerId);
+                        TLGen_User user = MessagesController.getInstance(currentAccount).getUser(peerId);
                         avatar.setUser(user);
                         ssb.append(UserObject.getUserName(user));
                     } else {
-                        TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-peerId);
+                        TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-peerId);
                         avatar.setChat(chat);
                         if (chat != null) {
                             ssb.append(chat.title);
@@ -5407,7 +5407,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                 bottomActionsLinearLayout.setVisibility(View.VISIBLE);
             }
         } else {
-            TLRPC.Chat chat = dialogId < 0 ? MessagesController.getInstance(currentAccount).getChat(-dialogId) : null;
+            TLGen_Chat chat = dialogId < 0 ? MessagesController.getInstance(currentAccount).getChat(-dialogId) : null;
             if (currentStory.isLive) {
                 if (chatActivityEnterView == null) {
                     createEnterView();
@@ -5680,7 +5680,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
 
     private boolean isEditBotsPreview() {
         if (!isBotsPreview()) return false;
-        TLRPC.User bot = MessagesController.getInstance(currentAccount).getUser(storyViewer.storiesList.dialogId);
+        TLGen_User bot = MessagesController.getInstance(currentAccount).getUser(storyViewer.storiesList.dialogId);
         return bot != null && bot.bot && bot.bot_can_edit;
     }
 
@@ -5702,7 +5702,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
 
         final TLRPC.TL_textWithEntities text = chatActivityEnterView.getTextWithEntities();
         long send_as = UserConfig.getInstance(currentAccount).getClientUserId();
-        final TLRPC.Peer sendAsPeer = storyViewer.livePlayer.getDefaultSendAs();
+        final TLGen_Peer sendAsPeer = storyViewer.livePlayer.getDefaultSendAs();
         if (sendAsPeer != null)
             send_as = DialogObject.getPeerDialogId(sendAsPeer);
         HighlightMessageSheet.open(getContext(), currentAccount, send_as, DialogObject.getShortName(currentAccount, dialogId), text, getMessageMinPrice(), messageStars, stars -> {
@@ -5786,7 +5786,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                 storyItem.dialogId = dialogId;
                 setStoryImage(storyItem, imageReceiver, filter);
 
-                boolean isVideo = storyItem.media != null && MessageObject.isVideoDocument(storyItem.media.getDocument());
+                boolean isVideo = storyItem.media != null && MessageObject.isVideoDocument(TLMessageMediaHelper.getDocument(storyItem.media));
                 if (isVideo) {
                     TLRPC.Document document = StoriesController.getStoryVideoDocument(currentAccount, storyItem);
                     if (storyItem.fileReference == 0) {
@@ -5818,8 +5818,8 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
 
                 if (storyItem.media_areas != null) {
                     for (int k = 0; k < storyItem.media_areas.size(); k++) {
-                        if (storyItem.media_areas.get(k) instanceof TL_stories.TL_mediaAreaSuggestedReaction) {
-                            TL_stories.TL_mediaAreaSuggestedReaction reaction = (TL_stories.TL_mediaAreaSuggestedReaction) storyItem.media_areas.get(k);
+                        if (storyItem.media_areas.get(k) instanceof TLGen_MediaArea_mediaAreaSuggestedReaction) {
+                            TLGen_MediaArea_mediaAreaSuggestedReaction reaction = (TLGen_MediaArea_mediaAreaSuggestedReaction) storyItem.media_areas.get(k);
                             ReactionImageHolder reactionImageHolder = new ReactionImageHolder(this);
                             reactionImageHolder.setVisibleReaction(ReactionsLayoutInBubble.VisibleReaction.fromTL(reaction.reaction));
                             reactionImageHolder.onAttachedToWindow(attachedToWindow);
@@ -5841,7 +5841,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
             setStoryImage(editingStory, imageReceiver, filter);
             return;
         }
-        boolean isVideo = storyItem.media != null && MessageObject.isVideoDocument(storyItem.media.getDocument());
+        boolean isVideo = storyItem.media != null && MessageObject.isVideoDocument(TLMessageMediaHelper.getDocument(storyItem.media));
 
         if (storyItem.attachPath != null) {
             if (storyItem.media == null) {
@@ -5854,8 +5854,8 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
             }
         } else {
             if (isVideo) {
-                TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(storyItem.media.getDocument().thumbs, 1000);
-                imageReceiver.setImage(ImageLocation.getForDocument(StoriesController.getStoryVideoDocument(currentAccount, storyItem)), filter + "_pframe", ImageLocation.getForDocument(size, storyItem.media.getDocument()), filter, null, null, null, 0, null, storyItem, 0);
+                TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(TLMessageMediaHelper.getDocument(storyItem.media).thumbs, 1000);
+                imageReceiver.setImage(ImageLocation.getForDocument(StoriesController.getStoryVideoDocument(currentAccount, storyItem)), filter + "_pframe", ImageLocation.getForDocument(size, TLMessageMediaHelper.getDocument(storyItem.media)), filter, null, null, null, 0, null, storyItem, 0);
             } else {
                 TLRPC.Photo photo = storyItem.media != null ? storyItem.media.photo : null;
                 if (photo != null && photo.sizes != null) {
@@ -5903,7 +5903,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
         if (storyItem != null) {
             if (isChannel) {
                 if (storyItem.views == null) {
-                    storyItem.views = new TL_stories.TL_storyViews();
+                    storyItem.views = new TLGen_StoryViews_storyViews();
                 }
                 if (storyItem.views.views_count <= 0) {
                     storyItem.views.views_count = 1;
@@ -5926,7 +5926,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                         repostCounterProgress.set(repostCounterVisible ? 1f : 0, true);
                     }
                 }
-                TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+                TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
                 if (!(isGroup && (ChatObject.canSendPlain(chat) || ChatObject.isPossibleRemoveChatRestrictionsByBoosts(chat))) && storyItem.views.views_count > 0) {
                     selfStatusView.setText(storyViewer.storiesList == null ? getString(R.string.NobodyViews) : getString(R.string.NobodyViewsArchived));
                     selfStatusView.setTranslationX(AndroidUtilities.dp(16));
@@ -6169,6 +6169,17 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
 
     public int getSelectedPosition() {
         return selectedPosition;
+    }
+
+    public boolean hasKeyboardOrEmojiToClose() {
+        return likesReactionShowing
+            || storyCaptionView.textSelectionHelper.isInSelectionMode()
+            || storyEditCaptionView != null && (storyEditCaptionView.editText.emojiExpanded || storyEditCaptionView.editText.isPopupShowing() || storyEditCaptionView.editText.isKeyboardVisible())
+            || popupMenu != null && popupMenu.isShowing()
+            || chatActivityEnterView != null && (chatActivityEnterView.isRecordLocked() || chatActivityEnterView.isPopupShowing())
+            || reactionsContainerLayout != null && reactionsContainerLayout.getReactionsWindow() != null && reactionsContainerLayout.getReactionsWindow().isShowing()
+            || getKeyboardHeight() >= AndroidUtilities.dp(20)
+            || storyCaptionView.getVisibility() == View.VISIBLE && storyCaptionView.getProgressToBlackout() > 0;
     }
 
     public boolean closeKeyboardOrEmoji() {
@@ -6852,7 +6863,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
 
         void setAllowTouchesByViewPager(boolean b);
 
-        void requestPlayer(TL_stories.StoryItem storyItem, long dialogId, int storyId, boolean rtmp_stream, TLRPC.InputGroupCall call, VideoPlayerSharedScope scope);
+        void requestPlayer(TL_stories.StoryItem storyItem, long dialogId, int storyId, boolean rtmp_stream, TLGen_InputGroupCall call, VideoPlayerSharedScope scope);
 
         void requestPlayer(TLRPC.Document document, Uri uri, long t, VideoPlayerSharedScope scope);
 
@@ -6952,7 +6963,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                 caption = currentStory.uploadingStory.entry.caption;
                 caption = Emoji.replaceEmoji(caption, storyCaptionView.captionTextview.getPaint().getFontMetricsInt(), false);
                 SpannableStringBuilder spannableStringBuilder = caption == null ? new SpannableStringBuilder() : SpannableStringBuilder.valueOf(caption);
-                TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+                TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
                 if (dialogId < 0 || MessagesController.getInstance(currentAccount).storyEntitiesAllowed(user)) {
                     MessageObject.addLinks(true, spannableStringBuilder);
                 }
@@ -6966,7 +6977,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                         SpannableStringBuilder spannableStringBuilder = new SpannableStringBuilder(text.text);
                         spannableStringBuilder = SpannableStringBuilder.valueOf(MessageObject.replaceAnimatedEmoji(spannableStringBuilder, text.entities, storyCaptionView.captionTextview.getPaint().getFontMetricsInt(), false));
                         SpannableStringBuilder.valueOf(Emoji.replaceEmoji(spannableStringBuilder, storyCaptionView.captionTextview.getPaint().getFontMetricsInt(), false));
-                        TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+                        TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
                         final boolean entitiesAllowed = dialogId < 0 || MessagesController.getInstance(currentAccount).storyEntitiesAllowed(user);
                         if (entitiesAllowed) {
                             MessageObject.addLinks(true, spannableStringBuilder);
@@ -6981,7 +6992,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                         SpannableStringBuilder spannableStringBuilder = new SpannableStringBuilder(currentStory.storyItem.caption);
                         spannableStringBuilder = SpannableStringBuilder.valueOf(MessageObject.replaceAnimatedEmoji(spannableStringBuilder, currentStory.storyItem.entities, storyCaptionView.captionTextview.getPaint().getFontMetricsInt(), false));
                         SpannableStringBuilder.valueOf(Emoji.replaceEmoji(spannableStringBuilder, storyCaptionView.captionTextview.getPaint().getFontMetricsInt(), false));
-                        TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+                        TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
                         final boolean entitiesAllowed = dialogId < 0 || MessagesController.getInstance(currentAccount).storyEntitiesAllowed(user);
                         if (entitiesAllowed) {
                             MessageObject.addLinks(true, spannableStringBuilder);
@@ -7014,8 +7025,8 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
             if (uploadingStory != null) {
                 return uploadingStory.isVideo;
             }
-            if (storyItem != null && storyItem.media != null && storyItem.media.getDocument() != null) {
-                final TLRPC.Document document = storyItem.media.getDocument();
+            if (storyItem != null && storyItem.media != null && TLMessageMediaHelper.getDocument(storyItem.media) != null) {
+                final TLRPC.Document document = TLMessageMediaHelper.getDocument(storyItem.media);
                 if (MessageObject.isVideoDocument(document)) {
                     return true;
                 }
@@ -7060,11 +7071,11 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
         }
 
         public void checkSendView() {
-            TL_stories.PeerStories userStories = PeerStoriesView.this.userStories;
+            TLGen_PeerStories userStories = PeerStoriesView.this.userStories;
             if (userStories == null) {
                 userStories = storiesController.getStories(dialogId);
                 if (userStories == null) {
-                    TLRPC.UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(dialogId);
+                    TLGen_UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(dialogId);
                     if (userFull != null) {
                         userStories = userFull.stories;
                     }
@@ -7105,7 +7116,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                 return false;
             }
             TLRPC.Document document;
-            if (storyItem != null && storyItem.media != null && (document = storyItem.media.getDocument()) != null) {
+            if (storyItem != null && storyItem.media != null && (document = TLMessageMediaHelper.getDocument(storyItem.media)) != null) {
                 for (int i = 0; i < document.attributes.size(); i++) {
                     TLRPC.DocumentAttribute attribute = document.attributes.get(i);
                     if (attribute instanceof TLRPC.TL_documentAttributeVideo && attribute.nosound) {
@@ -7124,7 +7135,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                 return null;
             }
             if (dialogId > 0) {
-                TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+                TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
                 if (UserObject.getPublicUsername(user) == null) {
                     return null;
                 }
@@ -7133,7 +7144,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                 }
                 return String.format(Locale.US, "https://t.me/%1$s/s/%2$s", UserObject.getPublicUsername(user), currentStory.storyItem.id);
             } else {
-                TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+                TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
                 if (ChatObject.getPublicUsername(chat) == null) {
                     return null;
                 }
@@ -7149,8 +7160,22 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                 return new File(getLocalPath());
             }
             if (storyItem != null) {
-                if (storyItem.media != null && storyItem.media.getDocument() != null) {
-                    return FileLoader.getInstance(currentAccount).getPathToAttach(storyItem.media.getDocument());
+                if (storyItem.media != null && TLMessageMediaHelper.getDocument(storyItem.media) != null) {
+                    // the viewer may have loaded the original or another quality: use whichever is on disk
+                    FileLoader fileLoader = FileLoader.getInstance(currentAccount);
+                    File file = fileLoader.getPathToAttach(StoriesController.getStoryVideoDocument(currentAccount, storyItem));
+                    if (file.exists()) {
+                        return file;
+                    }
+                    if (storyItem.media.document != null && (file = fileLoader.getPathToAttach(storyItem.media.document)).exists()) {
+                        return file;
+                    }
+                    for (TLRPC.Document document : storyItem.media.alt_documents) {
+                        if (document != null && (file = fileLoader.getPathToAttach(document)).exists()) {
+                            return file;
+                        }
+                    }
+                    return fileLoader.getPathToAttach(TLMessageMediaHelper.getDocument(storyItem.media));
                 } else if (storyItem.media != null && storyItem.media.photo != null) {
                     TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(storyItem.media.photo.sizes, Integer.MAX_VALUE);
                     File file = FileLoader.getInstance(currentAccount).getPathToAttach(size, true);
@@ -7169,7 +7194,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                     return uploadingStory.entry.privacy.isCloseFriends();
                 } else if (uploadingStory.entry.privacyRules != null) {
                     for (int i = 0; i < uploadingStory.entry.privacyRules.size(); ++i) {
-                        if (uploadingStory.entry.privacyRules.get(i) instanceof TLRPC.TL_inputPrivacyValueAllowCloseFriends) {
+                        if (uploadingStory.entry.privacyRules.get(i) instanceof TLGen_InputPrivacyRule_inputPrivacyValueAllowCloseFriends) {
                             return true;
                         }
                     }
@@ -7189,7 +7214,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                 }
                 if (storyItem.pinned) {
                     final long did = storyItem.dialogId;
-                    final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
+                    final TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
                     if (chat != null && chat.noforwards) {
                         return false;
                     }
@@ -7806,7 +7831,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
         if (instantCameraView != null || !CameraView.isCameraAllowed()) {
             return;
         }
-        instantCameraView = new InstantCameraView(getContext(), new InstantCameraView.Delegate() {
+        instantCameraView = InstantCameraViewBase.create(getContext(), new InstantCameraViewBase.Delegate() {
             @Override
             public View getFragmentView() {
                 return PeerStoriesView.this;
@@ -7882,7 +7907,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
         } else {
             bundle.putLong("user_id", dialogId);
         }
-        TLRPC.Dialog dialog = MessagesController.getInstance(currentAccount).getDialog(dialogId);
+        TLGen_Dialog dialog = MessagesController.getInstance(currentAccount).getDialog(dialogId);
         if (dialog != null) {
             bundle.putInt("message_id", dialog.top_message);
         }
@@ -8084,7 +8109,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                             reactionMoveDrawable = new AnimatedEmojiDrawable(AnimatedEmojiDrawable.CACHE_TYPE_KEYBOARD, currentAccount, visibleReaction.documentId);
                             reactionMoveDrawable.addView(PeerStoriesView.this);
                         } else if (visibleReaction.emojicon != null) {
-                            TLRPC.TL_availableReaction availableReaction = MediaDataController.getInstance(currentAccount).getReactionsMap().get(visibleReaction.emojicon);
+                            TLGen_AvailableReaction availableReaction = MediaDataController.getInstance(currentAccount).getReactionsMap().get(visibleReaction.emojicon);
                             if (availableReaction != null) {
                                 TLRPC.Document document = availableReaction.select_animation;//availableReaction.appear_animation;
                                 reactionMoveImageReceiver.setImage(null, null, ImageLocation.getForDocument(document), "60_60", null, null, null, 0, null, null, 0);
@@ -8099,7 +8124,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                         storiesLikeButton.setReaction(visibleReaction);
                         if (isChannel && currentStory.storyItem.sent_reaction == null) {
                             if (currentStory.storyItem.views == null) {
-                                currentStory.storyItem.views = new TL_stories.TL_storyViews();
+                                currentStory.storyItem.views = new TLGen_StoryViews_storyViews();
                             }
                             currentStory.storyItem.views.reactions_count++;
                             ReactionsUtils.applyForStoryViews(null, currentStory.storyItem.sent_reaction, currentStory.storyItem.views);
@@ -8299,7 +8324,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
 //            .allowSmallChats(false)
             .isEdit(true)
             .whenSelectedRules((privacy, allowComments, a, b, isRtmpStream, sendAs, pricePerComment, whenDone, cancelled) -> {
-                TL_stories.TL_stories_editStory editStory = new TL_stories.TL_stories_editStory();
+                TLMethod_stories_editStory editStory = new TLMethod_stories_editStory();
                 editStory.peer = MessagesController.getInstance(currentAccount).getInputPeer(storyItem.dialogId);
                 editStory.id = storyItem.id;
                 editStory.flags |= 4;

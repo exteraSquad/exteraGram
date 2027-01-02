@@ -16,6 +16,8 @@ import android.view.WindowManager;
 import android.widget.FrameLayout;
 
 import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.messagemenu.appearance.MessageMenuWindow;
+import com.exteragram.messenger.messagemenu.motion.MessageMenuReactionMove;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ChatObject;
@@ -29,6 +31,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ChatActionCell;
@@ -87,6 +90,7 @@ public class ReactionsEffectOverlay {
     private boolean wasScrolled;
     private View cell;
     private boolean useWindow;
+    private MessageMenuReactionMove menuMove;
     private ViewGroup decorView;
     private static long lastHapticTime;
     ArrayList<AvatarParticle> avatars = new ArrayList<>();
@@ -138,15 +142,15 @@ public class ReactionsEffectOverlay {
 
         if (animationType == SHORT_ANIMATION) {
             Random random = new Random();
-            ArrayList<TLRPC.MessagePeerReaction> recentReactions = null;
+            ArrayList<TLGen_MessagePeerReaction> recentReactions = null;
             if (messageObject != null && messageObject.messageOwner.reactions != null) {
                 recentReactions = messageObject.messageOwner.reactions.recent_reactions;
             }
             if (recentReactions != null && chatActivity != null && chatActivity.getDialogId() < 0) {
                 for (int i = 0; i < recentReactions.size(); i++) {
                     if (reaction.equals(recentReactions.get(i).reaction) && recentReactions.get(i).unread) {
-                        TLRPC.User user;
-                        TLRPC.Chat chat;
+                        TLGen_User user;
+                        TLGen_Chat chat;
 
                         AvatarDrawable avatarDrawable = new AvatarDrawable();
                         ImageReceiver imageReceiver = new ImageReceiver();
@@ -212,11 +216,21 @@ public class ReactionsEffectOverlay {
         }
 
         boolean fromHolder = holderView != null || (x != 0 && y != 0);
-        if (fromAnimationView != null) {
-            fromAnimationView.getLocationOnScreen(loc);
+        View sourceView = fromAnimationView;
+        float sourceParentScale = 1f;
+        if (fromAnimationView instanceof ReactionsContainerLayout.ReactionHolderView reactionHolder) {
+            final View icon = reactionHolder.loopImageView.getVisibility() == View.VISIBLE
+                    ? reactionHolder.loopImageView : reactionHolder.enterImageView;
+            if (icon.getWidth() > 0) {
+                sourceView = icon;
+                sourceParentScale = reactionHolder.getScaleX();
+            }
+        }
+        if (sourceView != null) {
+            sourceView.getLocationOnScreen(loc);
             float viewX = loc[0];
             float viewY = loc[1];
-            float viewSize = fromAnimationView.getWidth() * fromAnimationView.getScaleX();
+            float viewSize = sourceView.getWidth() * sourceView.getScaleX() * sourceParentScale;
 
             if (fromAnimationView instanceof SelectAnimatedEmojiDialog.ImageViewEmoji) {
                 SelectAnimatedEmojiDialog.ImageViewEmoji imageViewEmoji = (SelectAnimatedEmojiDialog.ImageViewEmoji) fromAnimationView;
@@ -324,7 +338,11 @@ public class ReactionsEffectOverlay {
                     toH = AndroidUtilities.dp(14);
                 }
                 if (drawingCell != null) {
-                    drawingCell.getLocationInWindow(loc);
+                    if (menuMove != null) {
+                        drawingCell.getLocationOnScreen(loc);
+                    } else {
+                        drawingCell.getLocationInWindow(loc);
+                    }
 
                     toX = loc[0];
                     toY = loc[1];
@@ -350,14 +368,30 @@ public class ReactionsEffectOverlay {
                     if (chatActivity != null) {
                         toY += chatActivity.drawingChatListViewYoffset;
                     }
-                    lastDrawnToX = toX;
-                    lastDrawnToY = toY;
+                    if (menuMove == null || reactionButton != null && menuMove.updateTarget(reactionButton.drawingImageRect)) {
+                        lastDrawnToX = toX;
+                        lastDrawnToY = toY;
+                    }
                 } else if (isStories) {
                     toX = getMeasuredWidth() / 2f - toH / 2f;
                     toY = getMeasuredHeight() / 2f - toH / 2f;
                 } else {
                     toX = lastDrawnToX;
                     toY = lastDrawnToY;
+                }
+
+                final boolean waitingForMenuTarget = menuMove != null && menuMove.getTargetSize() == 0;
+                if (waitingForMenuTarget) {
+                    if (menuMove.hasTimedOut()) {
+                        abandonMenuMove();
+                        return;
+                    }
+                    toX = fromX;
+                    toY = fromY;
+                } else if (menuMove != null) {
+                    toX = lastDrawnToX;
+                    toY = lastDrawnToY;
+                    toH = menuMove.getTargetSize();
                 }
 
                 if (fragment != null && fragment.getParentActivity() != null && fragment.getFragmentView() != null && fragment.getFragmentView().getParent() != null && fragment.getFragmentView().getVisibility() == View.VISIBLE && fragment.getFragmentView() != null) {
@@ -424,6 +458,11 @@ public class ReactionsEffectOverlay {
                 }
 
 
+                if (menuMove != null) {
+                    getLocationOnScreen(loc);
+                    x -= loc[0];
+                    y -= loc[1];
+                }
                 effectImageView.setTranslationX(x);
                 effectImageView.setTranslationY(y);
                 effectImageView.setAlpha((1f - animateOutProgress));
@@ -434,6 +473,10 @@ public class ReactionsEffectOverlay {
                     scale = fromScale * (1f - animateInProgressX) + toScale * animateInProgressX;
                     x = fromX * (1f - animateInProgressX) + toX * animateInProgressX;
                     y = fromY * (1f - animateInProgressY) + toY * animateInProgressY;
+                    if (menuMove != null) {
+                        x -= loc[0];
+                        y -= loc[1];
+                    }
                 } else {
                     if (animateOutProgress != 0) {
                         scale = scale * (1f - animateOutProgress) + toScale * animateOutProgress;
@@ -461,6 +504,11 @@ public class ReactionsEffectOverlay {
 
                 super.dispatchDraw(canvas);
 
+                if (waitingForMenuTarget) {
+                    invalidate();
+                    return;
+                }
+
                 if ((animationType == SHORT_ANIMATION || emojiImageView.wasPlaying) && animateInProgress != 1f) {
                     if (fromHolder) {
                         animateInProgress += 16f / 350f;
@@ -479,7 +527,7 @@ public class ReactionsEffectOverlay {
                             ReactionsEffectOverlay.this.animateOutProgress = 1f;
                         } else {
                             float duration = animationType == ONLY_MOVE_ANIMATION ? 350f : 220f;
-                            ReactionsEffectOverlay.this.animateOutProgress += 16f / duration;
+                            ReactionsEffectOverlay.this.animateOutProgress += (menuMove == null ? 16f : menuMove.nextFrameTime()) / duration;
                         }
                         if (ReactionsEffectOverlay.this.animateOutProgress > 0.7f) {
                             if (isStories && animationType == ONLY_MOVE_ANIMATION) {
@@ -628,7 +676,7 @@ public class ReactionsEffectOverlay {
         effectImageView = new AnimationView(context);
         emojiImageView = new AnimationView(context);
         emojiStaticImageView = new AnimationView(context);
-        TLRPC.TL_availableReaction availableReaction = null;
+        TLGen_AvailableReaction availableReaction = null;
         if (visibleReaction.emojicon != null) {
             availableReaction = MediaDataController.getInstance(currentAccount).getReactionsMap().get(reaction.emojicon);
         }
@@ -762,6 +810,23 @@ public class ReactionsEffectOverlay {
         }
     }
 
+    private void abandonMenuMove() {
+        dismissed = true;
+        if (holderView != null) {
+            holderView.enterImageView.setAlpha(1f);
+            holderView.pressedBackupImageView.setAlpha(1f);
+        }
+        if (currentOverlay == this) {
+            currentOverlay = null;
+            final ReactionsEffectOverlay shortOverlay = currentShortOverlay;
+            if (shortOverlay != null && shortOverlay.cell == cell && reaction.equals(shortOverlay.reaction) && !shortOverlay.started) {
+                currentShortOverlay = null;
+                AndroidUtilities.runOnUIThread(shortOverlay::removeCurrentView);
+            }
+        }
+        windowView.invalidate();
+    }
+
     public static void show(BaseFragment baseFragment, ReactionsContainerLayout reactionsLayout, View cell, View fromAnimationView, float x, float y, ReactionsLayoutInBubble.VisibleReaction visibleReaction, int currentAccount, int animationType) {
         if (cell == null || visibleReaction == null || baseFragment == null || baseFragment.getParentActivity() == null) {
             return;
@@ -793,19 +858,31 @@ public class ReactionsEffectOverlay {
         }
 
         boolean useWindow = false;
+        boolean useElevatedWindow = false;
         if (baseFragment instanceof ChatActivity) {
             ChatActivity chatActivity = (ChatActivity) baseFragment;
-            if ((animationType == LONG_ANIMATION || animationType == ONLY_MOVE_ANIMATION) && chatActivity.scrimPopupWindow != null && chatActivity.scrimPopupWindow.isShowing()) {
-                useWindow = true;
+            if (animationType == LONG_ANIMATION || animationType == ONLY_MOVE_ANIMATION) {
+                if (chatActivity.scrimPopupWindow != null && chatActivity.scrimPopupWindow.isShowing()) {
+                    useWindow = true;
+                } else if (chatActivity.isMessageMenuShowing()) {
+                    useWindow = true;
+                    useElevatedWindow = true;
+                }
             }
         }
 
         reactionsEffectOverlay.useWindow = useWindow;
+        if (useElevatedWindow && animationType == ONLY_MOVE_ANIMATION) {
+            reactionsEffectOverlay.menuMove = new MessageMenuReactionMove();
+        }
         if (useWindow) {
             WindowManager.LayoutParams lp = new WindowManager.LayoutParams();
             lp.width = lp.height = WindowManager.LayoutParams.MATCH_PARENT;
-            lp.type = WindowManager.LayoutParams.TYPE_APPLICATION_PANEL;
+            lp.type = useElevatedWindow ? WindowManager.LayoutParams.LAST_APPLICATION_WINDOW : WindowManager.LayoutParams.TYPE_APPLICATION_PANEL;
             lp.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_LAYOUT_INSET_DECOR;
+            if (useElevatedWindow) {
+                MessageMenuWindow.configureReactionOverlay(baseFragment.getParentActivity().getWindow(), reactionsEffectOverlay.windowView, lp);
+            }
             lp.format = PixelFormat.TRANSLUCENT;
 
             reactionsEffectOverlay.windowManager = baseFragment.getParentActivity().getWindowManager();

@@ -25,10 +25,10 @@ import androidx.collection.LongSparseArray;
 import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.ai.AiConfig;
 import com.exteragram.messenger.ai.network.backend.OnDeviceAvailability;
+import com.exteragram.messenger.debug.DebugConfig;
 import com.exteragram.messenger.pillstack.core.PillStackConfig;
 import com.exteragram.messenger.pillstack.custom.CustomPillStore;
 import com.exteragram.messenger.plugins.PluginsController;
-import com.exteragram.messenger.translator.TranslationProviders;
 import com.exteragram.messenger.utils.chats.ChatUtils;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -49,6 +49,7 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.INavigationLayout;
 import org.telegram.ui.ActionBar.Theme;
@@ -67,6 +68,9 @@ import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.IntPredicate;
+import java.util.function.LongPredicate;
+import java.util.function.Predicate;
 
 public class PreferencesUtils {
 
@@ -74,80 +78,41 @@ public class PreferencesUtils {
     private static final String MAIN_CONFIG = "mainconfig";
     private static final int MAX_STRING_LENGTH = 1024 * 1024;
     private static final long MAX_BACKUP_FILE_SIZE = 4 * 1024 * 1024;
-    private static final Set<String> excludedExteraKeys = Set.of(
-            "pluginsUnknownSources",
-            "pluginsDevMode",
-            "pluginsSafeMode",
-            "pluginsStaticAnalysis",
-            "pluginsDisableArtOpts",
-            "editingIconPackId",
-            "iconPacksLayout",
-            "iconPacksHidden",
-            "updateScheduleTimestamp",
-            "sdkUpdateScheduleTimestamp",
-            "selectedService",
-            "selectedServiceId",
-            "lastActivePillId",
-            "customWeatherLocation",
-            "customWeatherAddress",
-            "debugCameraMetrics",
-            "forceCompactSavedMusic",
-            "disableApiRequests",
-            "disableChatFadeWallpaperBlend",
-            "chatFadeUseWhiteBackground",
-            "heapMonitorEnabled",
-            "heapMonitorLimitMb",
-            "loadMonitorEnabled",
-            "loadMonitorCpuPercent",
-            "freezeMonitorEnabled",
-            "freezeMonitorThresholdMs"
-    );
+    private static final Gson gson = new GsonBuilder().setPrettyPrinting().create();
+    private static volatile boolean configsLoaded;
+
     private static final BackupItem[] extraExteraKeys = new BackupItem[]{
-            new BackupItem("bottomNavigationBarMode", Integer.class),
-            new BackupItem("mainMenuLayout", String.class),
-            new BackupItem("mainMenuHiddenItems", String.class),
-            new BackupItem("targetLangSend", String.class),
-            new BackupItem("pluginsEngine", Boolean.class),
-            new BackupItem("pinnedPlugins", Set.class),
-            new BackupItem("hideStickerTime", Boolean.class),
-            new BackupItem("tabCounter", Boolean.class),
-            new BackupItem("springAnimations", Boolean.class),
-            new BackupItem("aospTransitions", Boolean.class),
-            new BackupItem("stickerCornerRoundness", Integer.class),
+            BackupItem.ofIntRange("bottomNavigationBarMode", 0, 2),
+            BackupItem.ofString("mainMenuLayout", value -> isExpectedMainMenuLayout(value, true)),
+            BackupItem.ofString("mainMenuHiddenItems", value -> isExpectedMainMenuLayout(value, false)),
+            BackupItem.ofString("targetLangSend", ExteraConfig::isValidLanguageCode),
+            BackupItem.ofBoolean("pluginsEngine"),
+            BackupItem.ofIntRange("stickerCornerRoundness", 0, 3),
 
-            new BackupItem("saveHistory", Boolean.class),
-            new BackupItem("responseStreaming", Boolean.class),
-            new BackupItem("temperature", Integer.class),
-            new BackupItem("showResponseOnly", Boolean.class),
-            new BackupItem("insertAsQuote", Boolean.class),
-            new BackupItem("onDeviceReasoning", Boolean.class),
-            new BackupItem("onDevicePreviewModel", Boolean.class),
-            new BackupItem("onDeviceFastModel", Boolean.class),
-            new BackupItem("replaceTelegramEditor", Boolean.class),
-            new BackupItem("replaceTelegramSummaries", Boolean.class),
-            new BackupItem("selectedRole", String.class),
-
-            new BackupItem("infiniteScrolling", Boolean.class),
-            new BackupItem("useCurrentLocation", Boolean.class),
-            new BackupItem("gramTargetCurrency", String.class),
-            new BackupItem("btcTargetCurrency", String.class),
-            new BackupItem("usdTargetCurrency", String.class),
+            BackupItem.ofBoolean("hideStickerTime"),
+            BackupItem.ofBoolean("tabCounter"),
+            BackupItem.ofBoolean("useSystemFonts"),
+            BackupItem.ofBoolean("hideKeyboardOnScroll"),
+            BackupItem.ofBoolean("glassMessageMenu"),
+            BackupItem.ofBoolean("groupMessageMenu"),
+            BackupItem.ofBoolean("springAnimations"),
+            BackupItem.ofBoolean("aospTransitions"),
     };
     private static final BackupItem[] aiConfigKeys = new BackupItem[]{
-            new BackupItem("roles", String.class),
+            BackupItem.ofString("roles", PreferencesUtils::isExpectedRoles),
     };
     private static final BackupItem[] pillStackConfigKeys = new BackupItem[]{
-            new BackupItem("activePills", String.class),
-            new BackupItem("hiddenPills", String.class),
+            BackupItem.ofString("activePills", PreferencesUtils::isExpectedPillsLayout),
+            BackupItem.ofString("hiddenPills", PreferencesUtils::isExpectedPillsLayout),
     };
     private static final BackupItem[] customPillsKeys = new BackupItem[]{
-            new BackupItem(CustomPillStore.KEY_PILLS, String.class),
+            BackupItem.ofString(CustomPillStore.KEY_PILLS, PreferencesUtils::isExpectedCustomPills),
     };
     private static final BackupItem[] mainConfigKeys = new BackupItem[]{
-            new BackupItem("ChatSwipeAction", Integer.class),
-            new BackupItem("mediaColumnsCount", Integer.class),
-            new BackupItem("bubbleRadius", Integer.class),
-            new BackupItem("fons_size", Integer.class),
+            BackupItem.ofIntRange("ChatSwipeAction", 0, 5),
+            BackupItem.ofIntRange("mediaColumnsCount", 2, 9),
+            BackupItem.ofIntRange("bubbleRadius", 0, 17),
+            BackupItem.ofIntRange("fons_size", 12, 30),
     };
     private final static String[] configs = new String[]{
             ExteraConfig.CONFIG_NAME,
@@ -157,7 +122,6 @@ public class PreferencesUtils {
             MAIN_CONFIG,
     };
     private static PreferencesUtils instance;
-    private final Gson gson = new GsonBuilder().setPrettyPrinting().create();
 
     public static PreferencesUtils getInstance() {
         if (instance == null) {
@@ -195,41 +159,33 @@ public class PreferencesUtils {
         return name != null && name.toLowerCase(Locale.ROOT).endsWith(EXTENSION);
     }
 
+    private static void ensureConfigsLoaded() {
+        if (configsLoaded) {
+            return;
+        }
+        ExteraConfig.loadConfig();
+        AiConfig.ensureConfigMigrated();
+        PillStackConfig.loadConfig();
+        DebugConfig.getDebugCameraMetrics();
+        configsLoaded = true;
+    }
+
     private BackupItem findBackupItem(String config, String key) {
         if (TextUtils.isEmpty(config) || TextUtils.isEmpty(key)) {
             return null;
         }
-        switch (config) {
+        return switch (config) {
             case ExteraConfig.CONFIG_NAME -> {
-                for (BackupItem item : extraExteraKeys) {
-                    if (item.key.equals(key)) {
-                        return item;
-                    }
-                }
-                if (excludedExteraKeys.contains(key)) {
-                    return null;
-                }
-                for (BackupItem item : ExteraConfig.getBackupKeys()) {
-                    if (item.key.equals(key)) {
-                        return item;
-                    }
-                }
-                return null;
+                ensureConfigsLoaded();
+                BackupItem item = findBackupItem(extraExteraKeys, key);
+                yield item != null ? item : findBackupItem(ExteraConfig.getBackupKeys(), key);
             }
-            case AiConfig.CONFIG_NAME -> {
-                return findBackupItem(aiConfigKeys, key);
-            }
-            case PillStackConfig.CONFIG_NAME -> {
-                return findBackupItem(pillStackConfigKeys, key);
-            }
-            case CustomPillStore.CONFIG_NAME -> {
-                return findBackupItem(customPillsKeys, key);
-            }
-            case MAIN_CONFIG -> {
-                return findBackupItem(mainConfigKeys, key);
-            }
-        }
-        return null;
+            case AiConfig.CONFIG_NAME -> findBackupItem(aiConfigKeys, key);
+            case PillStackConfig.CONFIG_NAME -> findBackupItem(pillStackConfigKeys, key);
+            case CustomPillStore.CONFIG_NAME -> findBackupItem(customPillsKeys, key);
+            case MAIN_CONFIG -> findBackupItem(mainConfigKeys, key);
+            default -> null;
+        };
     }
 
     private BackupItem findBackupItem(BackupItem[] items, String key) {
@@ -242,45 +198,25 @@ public class PreferencesUtils {
     }
 
     private boolean isExpectedValue(String config, String key, Object value) {
-        BackupItem item = findBackupItem(config, key);
+        return isExpectedValue(findBackupItem(config, key), value);
+    }
+
+    private boolean isExpectedValue(BackupItem item, Object value) {
         if (item == null || value == null) {
             return false;
         }
-
-        JsonElement element = value instanceof JsonElement
-                ? (JsonElement) value
-                : gson.toJsonTree(value);
-
         try {
-            if (item.clazz.equals(Boolean.class)) {
-                return element.isJsonPrimitive() && element.getAsJsonPrimitive().isBoolean();
-            }
-            if (item.clazz.equals(Float.class)) {
-                return element.isJsonPrimitive()
-                        && element.getAsJsonPrimitive().isNumber()
-                        && isExpectedFloat(key, element.getAsFloat());
-            }
-            if (item.clazz.equals(String.class)) {
-                return element.isJsonPrimitive()
-                        && element.getAsJsonPrimitive().isString()
-                        && isExpectedString(config, key, element.getAsString());
-            }
-            if (item.clazz.equals(Set.class)) {
-                return isExpectedStringSet(key, element);
-            }
-            if (item.clazz.equals(Long.class)) {
-                return false;
-            }
-
-            Integer number = getExactInteger(element);
-            return number != null && isExpectedInteger(key, number);
+            JsonElement element = value instanceof JsonElement
+                    ? (JsonElement) value
+                    : gson.toJsonTree(value);
+            return item.isExpected(element);
         } catch (Exception e) {
             FileLog.e(e);
             return false;
         }
     }
 
-    private Integer getExactInteger(JsonElement element) {
+    private static Integer getExactInteger(JsonElement element) {
         if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isNumber()) {
             return null;
         }
@@ -291,7 +227,7 @@ public class PreferencesUtils {
         }
     }
 
-    private Long getExactLong(JsonElement element) {
+    private static Long getExactLong(JsonElement element) {
         if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isNumber()) {
             return null;
         }
@@ -302,102 +238,7 @@ public class PreferencesUtils {
         }
     }
 
-    private boolean isExpectedFloat(String key, float f) {
-        if (!Float.isFinite(f)) {
-            return false;
-        }
-        return switch (key) {
-            case "avatarCorners" -> f >= 0 && f <= 28f;
-            case "sectionRadius" -> f >= 0 && f <= ExteraConfig.SECTION_RADIUS_MAX_DP;
-            case "stickerSize" -> f >= 4 && f <= 20f;
-            case "predictiveBackIntensity" -> f >= 0 && f <= 5f;
-            case "flashWarmth", "flashIntensity" -> f >= 0 && f <= 1;
-            default -> false;
-        };
-    }
-
-    private boolean isExpectedInteger(String key, int n) {
-        return switch (key) {
-            case "tabIcons", "tabletMode", "downloadSpeedBoost", "showIdAndDc", "stickerShape", "bottomButton",
-                 "videoMessagesCamera", "cameraType", "iconPack", "bottomNavigationBarMode",
-                 "dividerStyle", "glassOutlineStyle", "stickerTimeMode", "transitionAnimation" ->
-                    n >= 0 && n <= 2;
-            case "translationProvider" -> n >= 0 && n <= TranslationProviders.getLastIndex();
-            case "titleText", "doubleTapSeekDuration", "stickerCornerRoundness" -> n >= 0 && n <= 3;
-            case "eventType" -> n >= 0 && n <= 4;
-            case "ChatSwipeAction" -> n >= 0 && n <= 5;
-            case "doNotUseProxy" -> n >= 0 && n <= 7;
-            case "doubleTapAction" -> n >= 0 && n <= 8;
-            case "doubleTapActionOutOwner" -> n >= 0 && n <= 9;
-            case "temperature" -> n >= 0 && n <= 20;
-            case "mediaColumnsCount" -> n >= 2 && n <= 9;
-            case "bubbleRadius" -> n >= 0 && n <= 17;
-            case "fons_size" -> n >= 12 && n <= 30;
-            default -> false;
-        };
-    }
-
-    private boolean isExpectedString(String config, String key, String value) {
-        if (value == null || value.length() > MAX_STRING_LENGTH) {
-            return false;
-        }
-        switch (key) {
-            case "targetLang", "targetLangSend" -> {
-                return value.equalsIgnoreCase("app")
-                        || value.matches("^[a-zA-Z]{1,8}(-[a-zA-Z0-9]{1,8})*$");
-            }
-            case "swipeActions" -> {
-                return value.isEmpty() || value.matches("^\\d{1,2}(,\\d{1,2})*$");
-            }
-            case "customSavePath" -> {
-                return value.matches("^(?!\\.{1,2}$)[A-Za-z0-9._ -]{1,255}$");
-            }
-            case "selectedRole" -> {
-                return !TextUtils.isEmpty(value) && value.length() <= 256;
-            }
-            case "mainMenuLayout" -> {
-                return isExpectedMainMenuLayout(value, true);
-            }
-            case "mainMenuHiddenItems" -> {
-                return isExpectedMainMenuLayout(value, false);
-            }
-        }
-        if (AiConfig.CONFIG_NAME.equals(config) && key.equals("roles")) {
-            return isExpectedRoles(value);
-        }
-        if (PillStackConfig.CONFIG_NAME.equals(config)
-                && (key.equals("activePills") || key.equals("hiddenPills"))) {
-            return isExpectedPillsLayout(value);
-        }
-        if (CustomPillStore.CONFIG_NAME.equals(config) && key.equals(CustomPillStore.KEY_PILLS)) {
-            return isExpectedCustomPills(value);
-        }
-        if (key.equals("gramTargetCurrency")
-                || key.equals("btcTargetCurrency")
-                || key.equals("usdTargetCurrency")) {
-            return value.matches("^[A-Z]{3,5}$");
-        }
-        return !TextUtils.isEmpty(value);
-    }
-
-    private boolean isExpectedStringSet(String key, JsonElement element) {
-        if (!key.equals("pinnedPlugins") || !element.isJsonArray() || element.getAsJsonArray().size() > 1000) {
-            return false;
-        }
-        HashSet<String> values = new HashSet<>();
-        for (JsonElement entry : element.getAsJsonArray()) {
-            if (!entry.isJsonPrimitive() || !entry.getAsJsonPrimitive().isString()) {
-                return false;
-            }
-            String value = entry.getAsString();
-            if (TextUtils.isEmpty(value) || value.length() > 255 || !values.add(value)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private boolean isExpectedMainMenuLayout(String value, boolean allowDividers) {
+    private static boolean isExpectedMainMenuLayout(String value, boolean allowDividers) {
         JsonElement element = gson.fromJson(value, JsonElement.class);
         if (element == null || !element.isJsonArray() || element.getAsJsonArray().size() > 100) {
             return false;
@@ -419,7 +260,7 @@ public class PreferencesUtils {
         return true;
     }
 
-    private boolean isExpectedRoles(String value) {
+    private static boolean isExpectedRoles(String value) {
         JsonElement element = gson.fromJson(value, JsonElement.class);
         if (element == null || !element.isJsonArray() || element.getAsJsonArray().size() > 100) {
             return false;
@@ -448,7 +289,7 @@ public class PreferencesUtils {
         return true;
     }
 
-    private boolean isRequiredString(JsonObject object, String key, int maxLength) {
+    private static boolean isRequiredString(JsonObject object, String key, int maxLength) {
         return object.has(key)
                 && !object.get(key).isJsonNull()
                 && object.get(key).isJsonPrimitive()
@@ -457,7 +298,7 @@ public class PreferencesUtils {
                 && object.get(key).getAsString().length() <= maxLength;
     }
 
-    private boolean isExpectedCustomPills(String value) {
+    private static boolean isExpectedCustomPills(String value) {
         JsonElement element = gson.fromJson(value, JsonElement.class);
         if (element == null || !element.isJsonArray() || element.getAsJsonArray().size() > CustomPillStore.MAX_PILLS) {
             return false;
@@ -465,7 +306,7 @@ public class PreferencesUtils {
         return CustomPillStore.parseList(value).size() == element.getAsJsonArray().size();
     }
 
-    private boolean isExpectedPillsLayout(String value) {
+    private static boolean isExpectedPillsLayout(String value) {
         if (value.length() > 4096 || TextUtils.isEmpty(value)) {
             return TextUtils.isEmpty(value);
         }
@@ -499,7 +340,7 @@ public class PreferencesUtils {
 
             fragment.showDialog(new ShareAlert(fragment.getParentActivity(), null, null, file.getAbsolutePath(), null, null, false, null, null, false, false, false, null, null) {
                 @Override
-                protected void onSend(LongSparseArray<TLRPC.Dialog> dids, int count, TLRPC.TL_forumTopic topic, boolean showToast) {
+                protected void onSend(LongSparseArray<TLGen_Dialog> dids, int count, TLRPC.TL_forumTopic topic, boolean showToast) {
                     if (showToast) {
                         AndroidUtilities.runOnUIThread(() -> BulletinFactory.of(fragment).createSimpleBulletin(R.raw.contact_check, LocaleController.getString(R.string.SettingsSaved)).show(), 250);
                     }
@@ -511,7 +352,7 @@ public class PreferencesUtils {
     }
 
     public String getBackup(boolean encrypt) {
-        AiConfig.ensureConfigMigrated();
+        ensureConfigsLoaded();
         JsonObject jsonPrefs = new JsonObject();
 
         for (String config : configs) {
@@ -536,22 +377,38 @@ public class PreferencesUtils {
         for (Map.Entry<String, ?> entry : map.entrySet()) {
             String key = entry.getKey();
             Object value = entry.getValue();
-            if (isExpectedValue(config, key, value)) {
+            BackupItem item = findBackupItem(config, key);
+            if (item == null || value == null) {
+                continue;
+            }
+            try {
                 JsonElement jsonValue = gson.toJsonTree(value);
-                jsonObject.add(key, jsonValue);
+                if (item.isExpected(jsonValue)) {
+                    jsonObject.add(key, jsonValue);
+                }
+            } catch (Exception e) {
+                FileLog.e(e);
             }
         }
 
         return jsonObject;
     }
 
-    public void importSettings(File backupFile, Activity activity, INavigationLayout parentLayout) {
-        if (!isBackup(backupFile)) {
-            return;
+    public boolean importSettings(File backupFile, Activity activity, INavigationLayout parentLayout) {
+        if (backupFile == null || !isBackupFile(backupFile.getName())) {
+            return false;
         }
+        return importSettings(getJsonObject(backupFile), activity, parentLayout);
+    }
 
-        AiConfig.ensureConfigMigrated();
-        JsonObject jsonObject = getJsonObject(backupFile);
+    public boolean importSettings(JsonObject jsonObject, Activity activity, INavigationLayout parentLayout) {
+        if (jsonObject == null || activity == null || parentLayout == null) {
+            return false;
+        }
+        ensureConfigsLoaded();
+        if (!checkKeys(jsonObject)) {
+            return false;
+        }
 
         for (String config : configs) {
             importConfig(jsonObject, config);
@@ -575,6 +432,7 @@ public class PreferencesUtils {
         currentAccount.postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_CHAT);
         currentAccount.postNotificationName(NotificationCenter.mainUserInfoChanged);
         currentAccount.postNotificationName(NotificationCenter.dialogFiltersUpdated);
+        return true;
     }
 
     private void importConfig(JsonObject jsonObject, String configType) {
@@ -584,7 +442,7 @@ public class PreferencesUtils {
             for (String key : configObject.keySet()) {
                 JsonElement value = configObject.get(key);
                 BackupItem item = findBackupItem(configType, key);
-                if (item == null || !isExpectedValue(configType, key, value)) {
+                if (!isExpectedValue(item, value)) {
                     continue;
                 }
                 if (item.clazz.equals(Boolean.class)) {
@@ -599,6 +457,8 @@ public class PreferencesUtils {
                         values.add(entry.getAsString());
                     }
                     editor.putStringSet(key, values);
+                } else if (item.clazz.equals(Long.class)) {
+                    editor.putLong(key, value.getAsLong());
                 } else {
                     editor.putInt(key, value.getAsInt());
                 }
@@ -686,7 +546,37 @@ public class PreferencesUtils {
             return false;
         }
         JsonObject jsonObject = getJsonObject(file);
-        return jsonObject != null && checkKeys(jsonObject);
+        if (jsonObject == null) {
+            return false;
+        }
+        ensureConfigsLoaded();
+        return checkKeys(jsonObject);
+    }
+
+    @Nullable
+    public BackupSnapshot loadBackupSnapshot(File file) {
+        if (file == null || !isBackupFile(file.getName())) {
+            return null;
+        }
+        JsonObject jsonObject = getJsonObject(file);
+        if (jsonObject == null) {
+            return null;
+        }
+        ensureConfigsLoaded();
+        if (!checkKeys(jsonObject)) {
+            return null;
+        }
+        return new BackupSnapshot(jsonObject, getDiff(jsonObject));
+    }
+
+    public static final class BackupSnapshot {
+        public final JsonObject json;
+        public final int diff;
+
+        public BackupSnapshot(JsonObject json, int diff) {
+            this.json = json;
+            this.diff = diff;
+        }
     }
 
     public int getDiff(File file) {
@@ -731,17 +621,85 @@ public class PreferencesUtils {
         return differenceCount;
     }
 
+    public interface FloatPredicate {
+        boolean test(float value);
+    }
+
     public static class BackupItem {
-        public String key;
-        public Class<?> clazz;
+        public final String key;
+        public final Class<?> clazz;
+        private final Predicate<JsonElement> validator;
 
-        public BackupItem(String key) {
-            this(key, Boolean.class);
-        }
-
-        public BackupItem(String key, Class<?> clazz) {
+        private BackupItem(String key, Class<?> clazz, Predicate<JsonElement> validator) {
             this.key = key;
             this.clazz = clazz;
+            this.validator = validator;
+        }
+
+        public boolean isExpected(JsonElement element) {
+            return element != null && validator.test(element);
+        }
+
+        public static BackupItem ofBoolean(String key) {
+            return new BackupItem(key, Boolean.class,
+                    element -> element.isJsonPrimitive() && element.getAsJsonPrimitive().isBoolean());
+        }
+
+        public static BackupItem ofInt(String key, IntPredicate validator) {
+            return new BackupItem(key, Integer.class, element -> {
+                Integer value = getExactInteger(element);
+                return value != null && validator.test(value);
+            });
+        }
+
+        public static BackupItem ofIntRange(String key, int min, int max) {
+            return ofInt(key, value -> value >= min && value <= max);
+        }
+
+        public static BackupItem ofFloat(String key, FloatPredicate validator) {
+            return new BackupItem(key, Float.class, element -> {
+                if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isNumber()) {
+                    return false;
+                }
+                float value = element.getAsFloat();
+                return Float.isFinite(value) && validator.test(value);
+            });
+        }
+
+        public static BackupItem ofLong(String key, LongPredicate validator) {
+            return new BackupItem(key, Long.class, element -> {
+                Long value = getExactLong(element);
+                return value != null && validator.test(value);
+            });
+        }
+
+        public static BackupItem ofString(String key, Predicate<String> validator) {
+            return new BackupItem(key, String.class, element -> {
+                if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString()) {
+                    return false;
+                }
+                String value = element.getAsString();
+                return value.length() <= MAX_STRING_LENGTH && validator.test(value);
+            });
+        }
+
+        public static BackupItem ofStringSet(String key, Predicate<Set<String>> validator) {
+            return new BackupItem(key, Set.class, element -> {
+                if (!element.isJsonArray()) {
+                    return false;
+                }
+                HashSet<String> values = new HashSet<>();
+                for (JsonElement entry : element.getAsJsonArray()) {
+                    if (!entry.isJsonPrimitive() || !entry.getAsJsonPrimitive().isString()) {
+                        return false;
+                    }
+                    String value = entry.getAsString();
+                    if (value.length() > MAX_STRING_LENGTH || !values.add(value)) {
+                        return false;
+                    }
+                }
+                return validator.test(values);
+            });
         }
 
         @Override

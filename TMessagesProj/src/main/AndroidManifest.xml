@@ -63,6 +63,7 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.READ_PHONE_NUMBERS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS"/>
 
     <uses-permission android:name="com.sec.android.provider.badge.permission.READ"/>
     <uses-permission android:name="com.sec.android.provider.badge.permission.WRITE"/>
@@ -115,9 +116,15 @@
         android:requestLegacyExternalStorage="true"
         android:preserveLegacyExternalStorage="true"
         android:allowAudioPlaybackCapture="true"
+        android:zygotePreloadName="org.telegram.utils.twidget.WidgetEnginePreload"
         tools:replace="android:supportsRtl"
         android:usesCleartextTraffic="true"
         android:enableOnBackInvokedCallback="true">
+
+        <activity
+            android:name="androidx.media3.session.BluetoothValidationActivity"
+            tools:node="remove" />
+
 
         <meta-data
             android:name="com.google.android.maps.v2.API_KEY"
@@ -262,7 +269,15 @@
             android:documentLaunchMode="always"
             android:resizeableActivity="true"/>
         <!-- Development: widget-sandbox's conformance set on the widget renderer, launched by adb.
-             Finishes at once outside internal (DEBUG_PRIVATE_VERSION) builds. -->
+             Finishes at once outside internal (DEBUG_PRIVATE_VERSION) builds. Its extras switch the engine's
+             isolation off, so only a caller with DUMP may start it: adb's shell has it, no installed app can. -->
+        <activity
+            android:name="org.telegram.ui.WidgetConformanceActivity"
+            android:exported="true"
+            android:permission="android.permission.DUMP"
+            android:launchMode="singleTask"
+            android:hardwareAccelerated="true"
+            android:taskAffinity="org.telegram.widget.conformance"/>
         <activity
             android:name="org.telegram.ui.ShareActivity"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|uiMode"
@@ -376,7 +391,8 @@
 
         <receiver
             android:name=".SmsReceiver"
-            android:exported="true">
+            android:exported="true"
+            android:permission="com.google.android.gms.auth.api.phone.permission.SEND">
             <intent-filter>
                 <action android:name="com.google.android.gms.auth.api.phone.SMS_RETRIEVED"/>
             </intent-filter>
@@ -394,6 +410,16 @@
             android:process=":widgets"
             android:isolatedProcess="true"
             android:exported="false" />
+
+        <!-- The same, its processes forked from the app zygote, which has the engine's library and bundles loaded
+             (WidgetEnginePreload). Android 10+; the client binds the one above where this does not come up. -->
+        <service
+            android:name="org.telegram.utils.twidget.WidgetEngineService$Forked"
+            android:process=":widgets"
+            android:isolatedProcess="true"
+            android:useAppZygote="true"
+            android:exported="false"
+            tools:targetApi="29" />
 
         <service
             android:name=".AuthenticatorService"
@@ -460,6 +486,11 @@
             android:name=".ImportingService"
             android:enabled="true"
             android:exported="true"
+            android:foregroundServiceType="dataSync"
+        />
+        <service
+            android:name="com.exteragram.messenger.notifications.LiveTransferService"
+            android:exported="false"
             android:foregroundServiceType="dataSync"
         />
         <service

@@ -74,6 +74,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.utils.GradientProtectionDrawable;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Adapters.FiltersView;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.BackupImageView;
@@ -230,6 +231,7 @@ public class ActionBarMenuItem extends FrameLayout {
     private boolean longClickEnabled;
     private boolean longClickSet;
     private boolean opensMenuOnClick;
+    private boolean longClickedInGesture;
     private boolean animateClear = true;
     private boolean measurePopup = true;
     private boolean forceSmoothKeyboard;
@@ -367,6 +369,7 @@ public class ActionBarMenuItem extends FrameLayout {
         final boolean menuOnClick = opensMenuOnClick && isEnabled();
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
             subMenuOpenedByGesture = false;
+            longClickedInGesture = false;
             if ((longClickEnabled || overlayMenu || !longClickSet && !isLongClickable()) && (hasSubMenu() || menuOnClick) && !popupShown && !overlayShown) {
                 cancelShowMenuByLongPress();
                 showMenuRunnable = () -> {
@@ -383,7 +386,7 @@ public class ActionBarMenuItem extends FrameLayout {
                 cancelShowMenuByLongPress();
             }
             if (showSubmenuByMove && (hasSubMenu() || menuOnClick) && !popupShown && !overlayShown) {
-                if (event.getY() > getHeight()) {
+                if (!longClickedInGesture && event.getY() > getHeight()) {
                     openMenuByGesture();
                     return true;
                 }
@@ -410,7 +413,7 @@ public class ActionBarMenuItem extends FrameLayout {
                             popupWindow.dismiss(allowCloseAnimation);
                         }
                     }
-                } else if (!(tag instanceof Integer)) {
+                } else if (!(tag instanceof Integer) || overlayShown && overlay.getContent() != popupLayout) {
                     // a row with an action of its own, e.g. opening a nested page of the menu, which stays open
                     selected.performClick();
                 } else {
@@ -452,6 +455,16 @@ public class ActionBarMenuItem extends FrameLayout {
         return super.onTouchEvent(event);
     }
 
+    @Override
+    public boolean performLongClick() {
+        final boolean handled = super.performLongClick();
+        if (handled) {
+            longClickedInGesture = true;
+            cancelShowMenuByLongPress();
+        }
+        return handled;
+    }
+
     private void openMenuByGesture() {
         cancelShowMenuByLongPress();
         if (getParent() != null) {
@@ -475,7 +488,7 @@ public class ActionBarMenuItem extends FrameLayout {
     public void showOptions(ItemOptions options) {
         final MenuOverlayHost host = getSubMenuOverlayHost();
         final SimpleActionBarMenuOverlay overlay = host != null ? getSubMenuOverlay() : null;
-        if (overlay == null || !isLaidOut() || !canOpenSubMenuOverlay() || !(options.getLayout() instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout layout)) {
+        if (overlay == null || !isAttachedToWindow() || getWidth() <= 0 || !canOpenSubMenuOverlay() || !(options.getLayout() instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout layout)) {
             options.show();
             return;
         }
@@ -525,14 +538,14 @@ public class ActionBarMenuItem extends FrameLayout {
 
     /** Presses the item of the open sub menu under the finger of a gesture on this button. */
     private void selectMenuViewUnder(MotionEvent event) {
-        getLocationOnScreen(location);
-        final float screenX = event.getX() + location[0];
-        final float screenY = event.getY() + location[1];
         selectedMenuView = null;
         final ActionBarPopupWindow.ActionBarPopupWindowLayout layout = getGestureMenuLayout();
         if (layout == null) {
             return;
         }
+        getLocationOnScreen(location);
+        final float screenX = event.getX() + location[0];
+        final float screenY = event.getY() + location[1];
         for (int a = 0; a < layout.getItemsCount(); a++) {
             View child = layout.getItemAt(a);
             Object tag = child.getTag();
@@ -1070,8 +1083,23 @@ public class ActionBarMenuItem extends FrameLayout {
         return true;
     }
 
+    /** The overlay showing this item's sub menu out of another button, see {@link SimpleActionBar#openMenu}. */
+    @Nullable
+    private SimpleActionBarMenuOverlay lentOverlay;
+    @Nullable
+    private ActionBarMenuItem lentTo;
+
+    void lendSubMenu(SimpleActionBarMenuOverlay overlay, ActionBarMenuItem item) {
+        lentOverlay = overlay;
+        lentTo = item;
+        processedPopupClick = false;
+    }
+
     @Nullable
     private SimpleActionBarMenuOverlay getShownSubMenuOverlay() {
+        if (lentOverlay != null && lentOverlay.isShown(lentTo)) {
+            return lentOverlay;
+        }
         final MenuOverlayHost host = getSubMenuOverlayHost();
         final SimpleActionBarMenuOverlay overlay = host != null ? host.getOpenMenuOverlay() : null;
         return overlay != null && overlay.isShown(this) ? overlay : null;
@@ -1136,7 +1164,7 @@ public class ActionBarMenuItem extends FrameLayout {
             }
             if (topView instanceof ActionBarMenuSubItem || topView instanceof LinearLayout) {
                 if (popupLayout.getGlassBackgroundFactory() != null) {
-                    frameLayout.setBackground(GlassMenuHelper.createPanelBackground(popupLayout.getGlassBackgroundFactory(), resourcesProvider, frameLayout));
+                    frameLayout.setBackground(GlassMenuHelper.createCompactPanelBackground(popupLayout.getGlassBackgroundFactory(), resourcesProvider, frameLayout));
                 } else {
                     Drawable drawable = ContextCompat.getDrawable(getContext(), R.drawable.popup_fixed_alert2).mutate();
                     drawable.setColorFilter(new PorterDuffColorFilter(popupLayout.getBackgroundColor(), PorterDuff.Mode.MULTIPLY));
@@ -2606,7 +2634,6 @@ public class ActionBarMenuItem extends FrameLayout {
 
             titleView = new TextView(context);
             titleView.setSingleLine();
-            titleView.setTypeface(AndroidUtilities.regular());
             titleView.setEllipsize(TextUtils.TruncateAt.END);
             titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             addView(titleView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL, 38, 0, 12, 0));
@@ -2727,8 +2754,8 @@ public class ActionBarMenuItem extends FrameLayout {
             Theme.setCombinedDrawableColor(thumbDrawable, getThemedColor(Theme.key_featuredStickers_addButton), false);
             Theme.setCombinedDrawableColor(thumbDrawable, getThemedColor(Theme.key_featuredStickers_buttonText), true);
             if (data.filterType == FiltersView.FILTER_TYPE_CHAT) {
-                if (data.chat instanceof TLRPC.User) {
-                    TLRPC.User user = (TLRPC.User) data.chat;
+                if (data.chat instanceof TLGen_User) {
+                    TLGen_User user = (TLGen_User) data.chat;
                     if (UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser().id == user.id) {
                         CombinedDrawable combinedDrawable = Theme.createCircleDrawableWithIcon(AndroidUtilities.dp(32), R.drawable.chats_saved);
                         combinedDrawable.setIconSize(AndroidUtilities.dp(16), AndroidUtilities.dp(16));
@@ -2739,8 +2766,8 @@ public class ActionBarMenuItem extends FrameLayout {
                         avatarImageView.getImageReceiver().setRoundRadius(ExteraConfig.getAvatarCorners(32));
                         avatarImageView.getImageReceiver().setForUserOrChat(user, thumbDrawable);
                     }
-                } else if (data.chat instanceof TLRPC.Chat) {
-                    TLRPC.Chat chat = (TLRPC.Chat) data.chat;
+                } else if (data.chat instanceof TLGen_Chat) {
+                    TLGen_Chat chat = (TLGen_Chat) data.chat;
                     isCommunity = ChatObject.isCommunity(chat);
                     avatarImageView.getImageReceiver().setRoundRadius(mBackgroundRadius = ExteraConfig.getAvatarCorners(
                             32, false, isCommunity ? AvatarCornerType.COMMUNITY : AvatarCornerType.DEFAULT));

@@ -57,6 +57,8 @@ public class PopupSwipeBackLayout extends FrameLayout {
     private ValueAnimator foregroundAnimator;
 
     private int currentForegroundIndex = -1;
+    private int initialMenuWidth;
+    private int initialMenuHeight;
     private AnimationNotificationsLocker notificationsLocker = new AnimationNotificationsLocker();
     Theme.ResourcesProvider resourcesProvider;
 
@@ -129,6 +131,15 @@ public class PopupSwipeBackLayout extends FrameLayout {
      */
     public void addOnSwipeBackProgressListener(OnSwipeBackProgressListener onSwipeBackProgressListener) {
         onSwipeBackProgressListeners.add(onSwipeBackProgressListener);
+    }
+
+    private int cornerRadius = -1;
+
+    public void setCornerRadius(int radius) {
+        if (cornerRadius != radius) {
+            cornerRadius = radius;
+            invalidate();
+        }
     }
 
     /**
@@ -381,6 +392,35 @@ public class PopupSwipeBackLayout extends FrameLayout {
         isSwipeDisallowed = false;
     }
 
+    void deferForegroundResize() {
+        initialMenuWidth = getMeasuredWidth();
+        initialMenuHeight = getMeasuredHeight();
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+        if (getChildCount() <= 1 || (initialMenuWidth == 0 && initialMenuHeight == 0)) {
+            return;
+        }
+        View menu = getChildAt(0);
+        int width = getMeasuredWidthAndState();
+        int height = getMeasuredHeightAndState();
+        if (initialMenuWidth > 0 && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.EXACTLY) {
+            int menuWidth = Math.max(initialMenuWidth, menu.getMeasuredWidth() + getPaddingLeft() + getPaddingRight());
+            if (menuWidth < getMeasuredWidth()) {
+                width = menuWidth;
+            }
+        }
+        if (initialMenuHeight > 0 && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY) {
+            int menuHeight = Math.max(initialMenuHeight, menu.getMeasuredHeight() + getPaddingTop() + getPaddingBottom());
+            if (menuHeight < getMeasuredHeight()) {
+                height = menuHeight;
+            }
+        }
+        setMeasuredDimension(width, height);
+    }
+
     /**
      * Opens up foreground
      */
@@ -389,6 +429,11 @@ public class PopupSwipeBackLayout extends FrameLayout {
             return;
         }
         currentForegroundIndex = viewIndex;
+        if (initialMenuWidth > 0 || initialMenuHeight > 0) {
+            initialMenuWidth = 0;
+            initialMenuHeight = 0;
+            requestLayout();
+        }
         overrideForegroundHeight = overrideHeightIndex.get(viewIndex);
         animateToState(1, 0);
     }
@@ -485,7 +530,7 @@ public class PopupSwipeBackLayout extends FrameLayout {
 
         int s = canvas.save();
         mPath.rewind();
-        int rad = AndroidUtilities.dp(12);
+        int rad = cornerRadius >= 0 ? cornerRadius : AndroidUtilities.dp(12);
         if (stickToRight) {
             mRect.set(getWidth() - w, y, getWidth(), y + h);
         } else if (stickToCenterHorizontal) {

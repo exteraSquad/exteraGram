@@ -23,6 +23,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.RichMessageLayout;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Cells.TextSelectionHelper;
 import org.telegram.ui.Components.TextStyleSpan;
 import org.telegram.ui.Components.spoilers.SpoilerEffect;
@@ -52,6 +53,7 @@ final class HiddenText {
     }
 
     private final ArrayList<Range> ranges = new ArrayList<>();
+    private final ArrayList<Range> revealedRich = new ArrayList<>();
     private int operation;
 
     boolean hide(MessageObject message, boolean caption, int start, int end) {
@@ -133,6 +135,7 @@ final class HiddenText {
                 if (from < until && text instanceof Spanned && processSpans((Spanned) text, from, until, reveal)) {
                     found[0] = true;
                     if (reveal) {
+                        revealedRich.add(new Range(message, false, blockIndex, textIndex, from, until, operation));
                         refreshRichSpoilers(block);
                     }
                     return !reveal;
@@ -182,7 +185,7 @@ final class HiddenText {
 
     private void refreshSpoilers(MessageObject message, boolean caption) {
         if (!isRich(message) && !caption && message.messageText != null) {
-            TLRPC.User fromUser = message.isFromUser() ? MessagesController.getInstance(message.currentAccount).getUser(message.messageOwner.from_id.user_id) : null;
+            TLGen_User fromUser = message.isFromUser() ? MessagesController.getInstance(message.currentAccount).getUser(message.messageOwner.from_id.user_id) : null;
             message.generateLayout(fromUser);
         }
         message.forceUpdate = true;
@@ -213,11 +216,18 @@ final class HiddenText {
     }
 
     void ensure(MessageObject message) {
+        ensure(message, message);
+    }
+
+    void ensure(MessageObject target, MessageObject source) {
         for (int i = 0; i < ranges.size(); i++) {
-            if (ranges.get(i).message == message) {
-                apply(message, false);
-                return;
+            if (ranges.get(i).message == source) {
+                apply(target, source, false);
+                break;
             }
+        }
+        if (isRich(target)) {
+            applyRevealedRich(target, source);
         }
     }
 
@@ -237,14 +247,18 @@ final class HiddenText {
     }
 
     private void apply(MessageObject message, boolean force) {
+        apply(message, message, force);
+    }
+
+    private void apply(MessageObject message, MessageObject source, boolean force) {
         boolean changed;
         if (isRich(message)) {
-            changed = applyRich(message, force);
+            changed = applyRich(message, source, force);
         } else {
-            boolean textChanged = applyPlain(message, false, force);
-            changed = applyPlain(message, true, force) | textChanged;
+            boolean textChanged = applyPlain(message, source, false, force);
+            changed = applyPlain(message, source, true, force) | textChanged;
             if (textChanged && message.messageText != null) {
-                TLRPC.User fromUser = message.isFromUser() ? MessagesController.getInstance(message.currentAccount).getUser(message.messageOwner.from_id.user_id) : null;
+                TLGen_User fromUser = message.isFromUser() ? MessagesController.getInstance(message.currentAccount).getUser(message.messageOwner.from_id.user_id) : null;
                 message.generateLayout(fromUser);
             }
         }
@@ -253,7 +267,7 @@ final class HiddenText {
         }
     }
 
-    private boolean applyPlain(MessageObject message, boolean caption, boolean force) {
+    private boolean applyPlain(MessageObject message, MessageObject source, boolean caption, boolean force) {
         CharSequence text = caption ? message.caption : message.messageText;
         if (text == null) {
             return false;
@@ -261,7 +275,7 @@ final class HiddenText {
         int expected = 0;
         for (int i = 0; i < ranges.size(); i++) {
             Range range = ranges.get(i);
-            if (range.message == message && range.richBlock < 0 && range.caption == caption) {
+            if (range.message == source && range.richBlock < 0 && range.caption == caption) {
                 expected++;
             }
         }
@@ -285,14 +299,14 @@ final class HiddenText {
         }
         for (int i = 0; i < ranges.size(); i++) {
             Range range = ranges.get(i);
-            if (range.message == message && range.richBlock < 0 && range.caption == caption && range.end <= spannable.length()) {
+            if (range.message == source && range.richBlock < 0 && range.caption == caption && range.end <= spannable.length()) {
                 spannable.setSpan(new HiddenTextSpan(), range.start, range.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
         }
         return true;
     }
 
-    private boolean applyRich(MessageObject message, boolean force) {
+    private boolean applyRich(MessageObject message, MessageObject source, boolean force) {
         boolean[] changed = new boolean[1];
         forEachRichText(message.richLayout, (blockIndex, textIndex, offset, block) -> {
             Layout layout = block.getLayout();
@@ -302,7 +316,7 @@ final class HiddenText {
             int expected = 0;
             for (int i = 0; i < ranges.size(); i++) {
                 Range range = ranges.get(i);
-                if (range.message == message && range.richBlock == blockIndex && range.richText == textIndex) {
+                if (range.message == source && range.richBlock == blockIndex && range.richText == textIndex) {
                     expected++;
                 }
             }
@@ -315,7 +329,7 @@ final class HiddenText {
             }
             for (int i = 0; i < ranges.size(); i++) {
                 Range range = ranges.get(i);
-                if (range.message == message && range.richBlock == blockIndex && range.richText == textIndex && range.end <= text.length()) {
+                if (range.message == source && range.richBlock == blockIndex && range.richText == textIndex && range.end <= text.length()) {
                     text.setSpan(new HiddenTextSpan(), range.start, range.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 }
             }
@@ -324,6 +338,40 @@ final class HiddenText {
             return false;
         });
         return changed[0];
+    }
+
+    private void applyRevealedRich(MessageObject message, MessageObject source) {
+        boolean hasRevealed = false;
+        for (int i = 0; i < revealedRich.size(); i++) {
+            if (revealedRich.get(i).message == source) {
+                hasRevealed = true;
+                break;
+            }
+        }
+        if (!hasRevealed) {
+            return;
+        }
+        forEachRichText(message.richLayout, (blockIndex, textIndex, offset, block) -> {
+            CharSequence text = block.getLayout().getText();
+            if (!(text instanceof Spanned spanned)) {
+                return false;
+            }
+            boolean changed = false;
+            for (int i = 0; i < revealedRich.size(); i++) {
+                Range range = revealedRich.get(i);
+                if (range.message == source && range.richBlock == blockIndex && range.richText == textIndex) {
+                    int from = Math.max(0, range.start);
+                    int until = Math.min(range.end, spanned.length());
+                    if (from < until && processSpans(spanned, from, until, true)) {
+                        changed = true;
+                    }
+                }
+            }
+            if (changed) {
+                refreshRichSpoilers(block);
+            }
+            return false;
+        });
     }
 
     private static boolean isRich(MessageObject message) {

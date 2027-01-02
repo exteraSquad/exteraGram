@@ -78,6 +78,7 @@ import org.telegram.ui.Components.DialogsActivityTopPanelLayout;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.PlayPauseDrawable;
 import org.telegram.ui.Components.RLottieImageView;
+import org.telegram.ui.PhotoViewer;
 
 import java.util.function.Predicate;
 
@@ -319,12 +320,27 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
                 waveSpring.cancel();
                 waveFactor = playing ? 1f : 0f;
                 lastWaveFrame = 0;
+                swipeSpring.cancel();
+                collapseSpring.cancel();
+                resetSwipeTracking();
+                if (surfaceAnimator != null) {
+                    surfaceAnimator.cancel();
+                    surfaceAnimator = null;
+                }
+                accentWait.cancel();
             }
         });
 
         observeColors(host.isAttachedToWindow());
         setOwnViewsVisible(false);
         updateColors();
+    }
+
+    public void onWindowFocusChanged(boolean hasFocus) {
+        if (hasFocus && active && host.isShown()) {
+            lastWaveFrame = 0;
+            host.invalidate();
+        }
     }
 
     private void observeColors(boolean observe) {
@@ -917,6 +933,12 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
         }
     }
 
+    public boolean canAnimateProgress() {
+        return host.isShown()
+                && host.hasWindowFocus()
+                && !(PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible());
+    }
+
     public void drawProgress(Canvas canvas, MessageObject playingMessageObject) {
         if (playingMessageObject != null) {
             lastProgress = playingMessageObject.audioProgress;
@@ -939,7 +961,8 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
             }
         }
         displayedProgress = Math.max(target, resetValue);
-        if (resetStart != 0 && host.isShown()) {
+        final boolean canAnimate = canAnimateProgress();
+        if (resetStart != 0 && canAnimate) {
             host.postInvalidateOnAnimation();
         }
         if (playButton.getVisibility() != View.VISIBLE || playButton.getWidth() == 0) {
@@ -995,8 +1018,10 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
             }
             canvas.drawPath(wavePath, ringPaint);
         }
-        if (moving && host.isShown()) {
+        if (moving && canAnimate) {
             host.postInvalidateDelayed(Math.max(0, now + WAVE_MIN_FRAME_GAP_MS - SystemClock.uptimeMillis()));
+        } else if (!canAnimate) {
+            lastWaveFrame = 0;
         }
     }
 

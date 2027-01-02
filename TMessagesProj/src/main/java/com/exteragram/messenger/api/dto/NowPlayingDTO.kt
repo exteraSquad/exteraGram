@@ -14,15 +14,29 @@
 
 package com.exteragram.messenger.api.dto
 
+import com.google.gson.annotations.SerializedName
+
 data class NowPlayingDTO(
+    @SerializedName("trackName")
     val trackName: String,
+    @SerializedName("artists")
     val artists: List<String>?,
+    @SerializedName("albumName")
     val albumName: String?,
+    @SerializedName("coverUrl")
     val coverUrl: String?,
+    @SerializedName("previewUrl")
     val previewUrl: String?,
+    @SerializedName("songUrl")
     val songUrl: String?,
+    @SerializedName("isPlaying")
     val isPlaying: Boolean,
+    @SerializedName("deviceName")
     val deviceName: String?,
+    @SerializedName("platform")
     val platform: String?,
-    val duration: Long?
+    @SerializedName("duration")
+    val duration: Long?,
+    @SerializedName("service")
+    val service: String? = null
 )

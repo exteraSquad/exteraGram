@@ -111,8 +111,11 @@ public class AnimatedTextView extends View {
                 if (drawAlpha == 0) {
                     return;
                 }
+                final int oldAlpha = textPaint.getAlpha();
                 // Composite opacity after spans draw: their colors can override paint alpha.
-                textPaint.setAlpha(255);
+                if (oldAlpha != 255) {
+                    textPaint.setAlpha(255);
+                }
                 if (shadowed) {
                     textPaint.setShadowLayer(shadowRadius, shadowDx, shadowDy, shadowColor);
                 }
@@ -122,6 +125,9 @@ public class AnimatedTextView extends View {
                 AnimatedEmojiSpan.drawAnimatedEmojis(canvas, layout, emoji, 0, null, 0, 0, 0, 1f, emojiColorFilter);
                 if (saveCount != -1) {
                     canvas.restoreToCount(saveCount);
+                }
+                if (oldAlpha != 255) {
+                    textPaint.setAlpha(oldAlpha);
                 }
             }
         }
@@ -165,6 +171,8 @@ public class AnimatedTextView extends View {
         private TimeInterpolator animateInterpolator = CubicBezierInterpolator.EASE_OUT_QUINT;
         private float animateWave = -1;
         private float moveAmplitude = .3f;
+        /** [DICTATION] changed parts fade out fully before the new ones fade in (no overlapping, ghosted text). */
+        public boolean sequentialFade;
 
         private float scaleAmplitude = 0;
 
@@ -255,6 +263,28 @@ public class AnimatedTextView extends View {
                 return t;
             }
 
+            if (startEndDiff) {
+                // the wave runs over the changed middle only, from where it starts: measured from the line's start, a
+                // change near the end began late — after the kept parts (they move on the plain t) had made its room
+                float start = Float.MAX_VALUE, end = 0;
+                if (currentParts != null) {
+                    for (Part p : currentParts) {
+                        if (p.toOppositeIndex >= 0) continue;
+                        start = Math.min(start, p.offset);
+                        end = Math.max(end, p.offset + p.width);
+                    }
+                }
+                if (oldParts != null) {
+                    for (Part p : oldParts) {
+                        if (p.toOppositeIndex >= 0) continue;
+                        start = Math.min(start, p.offset);
+                        end = Math.max(end, p.offset + p.width);
+                    }
+                }
+                if (end <= start) return t;
+                return interpolate(AndroidUtilities.cascade(rawT, Math.max(0, part.offset - start), end - start, waveWidth));
+            }
+
             // Place both texts in the same horizontal space, matching draw()'s alignment.
             final boolean rtl = isRTL && !ignoreRTL;
             final float widthDifference = totalWidth - textWidth;
@@ -330,7 +360,7 @@ public class AnimatedTextView extends View {
                         final float s = snapScaleToIdentity(lerp(1f - scaleAmplitude, 1f, localT));
                         canvas.scale(s, s, current.width / 2f, current.layout.getHeight() / 2f);
                     }
-                    current.draw(canvas, j >= 0 ? 1f : localT);
+                    current.draw(canvas, j >= 0 ? 1f : sequentialFade ? Math.max(0f, localT * 2f - 1f) : localT); // [DICTATION]
                     canvas.restore();
                 }
                 for (int i = 0; i < oldParts.length; ++i) {
@@ -362,7 +392,7 @@ public class AnimatedTextView extends View {
                         final float s = snapScaleToIdentity(lerp(1f, 1f - scaleAmplitude, localT));
                         canvas.scale(s, s, old.width / 2f, old.layout.getHeight() / 2f);
                     }
-                    old.draw(canvas, 1f - localT);
+                    old.draw(canvas, sequentialFade ? Math.max(0f, 1f - localT * 2f) : 1f - localT); // [DICTATION]
                     canvas.restore();
                 }
             } else {
@@ -1060,9 +1090,18 @@ public class AnimatedTextView extends View {
             return textPaint.getTextSize();
         }
 
-        public void setTextColor(int color) {
+        private void applyTextColor(int color) {
             textPaint.setColor(color);
             alpha = Color.alpha(color);
+        }
+
+        public void setTextColor(int color) {
+            if (colorAnimator != null) {
+                ValueAnimator prev = colorAnimator;
+                colorAnimator = null;
+                prev.cancel();
+            }
+            applyTextColor(color);
         }
 
         private boolean shadowed = false;
@@ -1078,30 +1117,41 @@ public class AnimatedTextView extends View {
         }
 
         private ValueAnimator colorAnimator;
+        private int colorAnimatorTarget;
         public void setTextColor(int color, boolean animated) {
-            if (colorAnimator != null) {
-                colorAnimator.cancel();
-                colorAnimator = null;
+            if (animated && colorAnimator != null && colorAnimator.isStarted() && colorAnimatorTarget == color) {
+                return;
             }
-            if (!animated) {
-                setTextColor(color);
+            if (colorAnimator != null) {
+                ValueAnimator prev = colorAnimator;
+                colorAnimator = null;
+                prev.cancel();
+            }
+            if (!animated || getTextColor() == color) {
+                applyTextColor(color);
             } else {
                 final int from = getTextColor();
                 final int to = color;
-                colorAnimator = ValueAnimator.ofFloat(0, 1);
-                colorAnimator.addUpdateListener(anm -> {
-                    setTextColor(ColorUtils.blendARGB(from, to, (float) anm.getAnimatedValue()));
+                colorAnimatorTarget = to;
+                final ValueAnimator anim = ValueAnimator.ofFloat(0, 1);
+                colorAnimator = anim;
+                anim.addUpdateListener(anm -> {
+                    applyTextColor(ColorUtils.blendARGB(from, to, (float) anm.getAnimatedValue()));
                     invalidateSelf();
                 });
-                colorAnimator.addListener(new AnimatorListenerAdapter() {
+                anim.addListener(new AnimatorListenerAdapter() {
                     @Override
                     public void onAnimationEnd(Animator animation) {
-                        setTextColor(to);
+                        if (colorAnimator == animation) {
+                            colorAnimator = null;
+                            applyTextColor(to);
+                            invalidateSelf();
+                        }
                     }
                 });
-                colorAnimator.setDuration(240);
-                colorAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-                colorAnimator.start();
+                anim.setDuration(240);
+                anim.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+                anim.start();
             }
         }
 
@@ -1282,7 +1332,6 @@ public class AnimatedTextView extends View {
                 toSetMoveDown = false;
             }
         });
-        setTypeface(AndroidUtilities.regular());
     }
 
     public void setMaxWidth(int width) {

@@ -24,7 +24,7 @@ import org.telegram.tgnet.OutputSerializedData;
 import org.telegram.tgnet.SerializedData;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.AnimatedFileDrawable;
 import org.telegram.ui.Components.Paint.PaintTypeface;
 import org.telegram.ui.Components.Paint.Views.LinkPreview;
@@ -61,11 +61,13 @@ public class VideoEditedInfo {
     public long estimatedSize;
     public long estimatedDuration;
     public boolean roundVideo;
+    /** How a round video message is shown; sent with its document, never serialized here. */
+    public TLGen_VideoMessageDisplayMetadata displayMetadata;
     public boolean muted;
     public float volume = 1f;
     public long originalDuration;
-    public TLRPC.InputFile file;
-    public TLRPC.InputEncryptedFile encryptedFile;
+    public TLGen_InputFile file;
+    public TLGen_InputEncryptedFile encryptedFile;
     public byte[] key;
     public byte[] iv;
     public MediaController.SavedFilterState filterState;
@@ -92,9 +94,10 @@ public class VideoEditedInfo {
 
     public boolean alreadyScheduledConverting;
 
-    public boolean canceled;
+    // Volatile: read by the converter's threads.
+    public volatile boolean canceled;
     public boolean videoConvertFirstWrite;
-    public boolean needUpdateProgress = false;
+    public volatile boolean needUpdateProgress = false;
     public boolean shouldLimitFps = true;
     public boolean fromCamera;
 
@@ -142,6 +145,8 @@ public class VideoEditedInfo {
         public static final byte TYPE_LINK = 7;
         public static final byte TYPE_WEATHER = 8;
         public static final byte TYPE_VIDEO = 9;
+        public static final byte TYPE_CAPTION = 11; // a text shown from captionStart to captionEnd (ms of the video)
+        private static final byte TYPE_CAPTION_NO_WORDS = 10; // as first saved, without its words: read as TYPE_CAPTION
 
         public byte type;
         public byte subType;
@@ -188,7 +193,7 @@ public class VideoEditedInfo {
         public Canvas roundRadiusCanvas;
         public boolean firstSeek;
 
-        public TL_stories.MediaArea mediaArea;
+        public TLGen_MediaArea mediaArea;
         public TLRPC.MessageMedia media;
         public Weather.State weather;
         public float density;
@@ -197,6 +202,10 @@ public class VideoEditedInfo {
         public long roundLeft;
         public long roundRight;
         public long roundDuration;
+
+        public long captionStart;
+        public long captionEnd;
+        public int[] captionWords; // 4 ints a word: char start, char end (in text), start ms, end ms (of the video)
 
         public int W, H;
         public ReactionsLayoutInBubble.VisibleReaction visibleReaction;
@@ -239,7 +248,7 @@ public class VideoEditedInfo {
             textViewY = data.readFloat(exception);
             if (full) {
                 int magic = data.readInt32(exception);
-                if (magic == TLRPC.TL_null.constructor) {
+                if (magic == TLGen_Null.constructor) {
                     document = null;
                 } else {
                     document = TLRPC.Document.TLdeserialize(data, magic, exception);
@@ -247,7 +256,7 @@ public class VideoEditedInfo {
             }
             if (type == TYPE_LOCATION) {
                 density = data.readFloat(exception);
-                mediaArea = TL_stories.MediaArea.TLdeserialize(data, data.readInt32(exception), exception);
+                mediaArea = TLGen_MediaArea.TLdeserialize(data, data.readInt32(exception), exception);
                 media = TLRPC.MessageMedia.TLdeserialize(data, data.readInt32(exception), exception);
                 if (data.remaining() > 0) {
                     int magic = data.readInt32(exception);
@@ -260,15 +269,26 @@ public class VideoEditedInfo {
                 }
             } else if (type == TYPE_LINK) {
                 density = data.readFloat(exception);
-                mediaArea = TL_stories.MediaArea.TLdeserialize(data, data.readInt32(exception), exception);
+                mediaArea = TLGen_MediaArea.TLdeserialize(data, data.readInt32(exception), exception);
                 linkSettings = LinkPreview.WebPagePreview.TLdeserialize(data, data.readInt32(exception), exception);
             } else if (type == TYPE_REACTION) {
-                mediaArea = TL_stories.MediaArea.TLdeserialize(data, data.readInt32(exception), exception);
+                mediaArea = TLGen_MediaArea.TLdeserialize(data, data.readInt32(exception), exception);
             } else if (type == TYPE_ROUND) {
                 roundOffset = data.readInt64(exception);
                 roundLeft = data.readInt64(exception);
                 roundRight = data.readInt64(exception);
                 roundDuration = data.readInt64(exception);
+            } else if (type == TYPE_CAPTION || type == TYPE_CAPTION_NO_WORDS) {
+                captionStart = data.readInt64(exception);
+                captionEnd = data.readInt64(exception);
+                if (type == TYPE_CAPTION) {
+                    final int wordsCount = data.readInt32(exception);
+                    if (wordsCount > 0 && wordsCount <= 4096) {
+                        captionWords = new int[wordsCount];
+                        for (int i = 0; i < wordsCount; ++i) captionWords[i] = data.readInt32(exception);
+                    }
+                }
+                type = TYPE_CAPTION;
             } else if (type == TYPE_PHOTO) {
                 segmentedPath = data.readString(exception);
                 int magic = data.readInt32(exception);
@@ -310,7 +330,7 @@ public class VideoEditedInfo {
             data.writeFloat(textViewY);
             if (full) {
                 if (document == null) {
-                    data.writeInt32(TLRPC.TL_null.constructor);
+                    data.writeInt32(TLGen_Null.constructor);
                 } else {
                     document.serializeToStream(data);
                 }
@@ -332,7 +352,7 @@ public class VideoEditedInfo {
                     data.writeInt32(0xdeadbeef);
                     data.writeString(((TLRPC.TL_messageMediaVenue) media).emoji);
                 } else {
-                    data.writeInt32(TLRPC.TL_null.constructor);
+                    data.writeInt32(TLGen_Null.constructor);
                 }
             } else if (type == TYPE_LINK) {
                 data.writeFloat(density);
@@ -345,12 +365,18 @@ public class VideoEditedInfo {
                 data.writeInt64(roundLeft);
                 data.writeInt64(roundRight);
                 data.writeInt64(roundDuration);
+            } else if (type == TYPE_CAPTION) {
+                data.writeInt64(captionStart);
+                data.writeInt64(captionEnd);
+                final int wordsCount = captionWords == null || captionWords.length > 4096 ? 0 : captionWords.length;
+                data.writeInt32(wordsCount);
+                for (int i = 0; i < wordsCount; ++i) data.writeInt32(captionWords[i]);
             } else if (type == TYPE_PHOTO) {
                 data.writeString(segmentedPath);
                 if (crop != null) {
                     crop.serializeToStream(data);
                 } else {
-                    data.writeInt32(TLRPC.TL_null.constructor);
+                    data.writeInt32(TLGen_Null.constructor);
                 }
             } else if (type == TYPE_WEATHER) {
                 if (weather == null) {
@@ -410,6 +436,9 @@ public class VideoEditedInfo {
             entity.roundDuration = roundDuration;
             entity.roundLeft = roundLeft;
             entity.roundRight = roundRight;
+            entity.captionStart = captionStart;
+            entity.captionEnd = captionEnd;
+            entity.captionWords = captionWords;
             entity.linkSettings = linkSettings;
             entity.weather = weather;
             return entity;
@@ -538,7 +567,7 @@ public class VideoEditedInfo {
                     collageParts.get(i).serializeToStream(serializedData);
                 }
             } else {
-                serializedData.writeInt32(TLRPC.TL_null.constructor);
+                serializedData.writeInt32(TLGen_Null.constructor);
             }
             filters = Utilities.bytesToHex(serializedData.toByteArray());
             serializedData.cleanup();

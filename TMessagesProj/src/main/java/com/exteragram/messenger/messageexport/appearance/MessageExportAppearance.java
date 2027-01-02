@@ -14,16 +14,19 @@
 
 package com.exteragram.messenger.messageexport.appearance;
 
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.util.SparseIntArray;
 
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MediaDataController;
+import org.telegram.messenger.SharedConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.EmojiThemes;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.ChatThemeBottomSheet;
-import org.telegram.ui.Components.MotionBackgroundDrawable;
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -38,6 +41,7 @@ public final class MessageExportAppearance {
     private final Theme.ResourcesProvider chatProvider;
     private final Drawable chatWallpaper;
     private final boolean chatDark;
+    private final boolean chatCompact;
     private final EmojiThemes chatPreset;
     private final boolean chatMatchesApp;
     private final String appEmoticon;
@@ -49,7 +53,9 @@ public final class MessageExportAppearance {
     private EmojiThemes preset;
     private boolean dark;
 
+    private SparseIntArray resolvedColors;
     private Theme.ResourcesProvider provider;
+    private Theme.ResourcesProvider bubbleProvider;
     private int servicePeriod;
     private MessageExportBackground background;
 
@@ -61,6 +67,7 @@ public final class MessageExportAppearance {
         this.chatMatchesApp = this.chatPreset == null && chatMatchesApp;
         this.appEmoticon = findAppEmoticon(account);
         this.chatDark = chatProvider != null ? chatProvider.isDark() : Theme.isCurrentThemeDark();
+        this.chatCompact = chatProvider != null ? chatProvider.isCompactMode() : SharedConfig.compactMode;
         this.dark = chatDark;
     }
 
@@ -74,6 +81,10 @@ public final class MessageExportAppearance {
 
     public boolean isChatDark() {
         return chatDark;
+    }
+
+    public boolean isCompact() {
+        return chatCompact && isChatSelected();
     }
 
     public EmojiThemes getHomePreset() {
@@ -134,7 +145,7 @@ public final class MessageExportAppearance {
         if (index >= theme.items.size()) {
             return false;
         }
-        TLRPC.WallPaper wallpaper = theme.getWallpaper(index);
+        TLGen_WallPaper wallpaper = theme.getWallpaper(index);
         return wallpaper == null || wallpaper.pattern || wallpaper.document == null;
     }
 
@@ -154,7 +165,9 @@ public final class MessageExportAppearance {
         if (this.preset != preset || this.dark != dark) {
             this.preset = preset;
             this.dark = dark;
+            resolvedColors = null;
             provider = null;
+            bubbleProvider = null;
             background = null;
         }
     }
@@ -164,11 +177,30 @@ public final class MessageExportAppearance {
         if (provider instanceof MessageExportThemeProvider themeProvider) {
             themeProvider.setServicePeriod(period);
         }
+        if (bubbleProvider instanceof MessageExportThemeProvider themeProvider) {
+            themeProvider.setServicePeriod(period);
+        }
     }
 
     public Theme.ResourcesProvider getProvider() {
         resolve();
         return provider;
+    }
+
+    public Theme.ResourcesProvider getBubbleProvider() {
+        resolve();
+        if (!isCompact()) {
+            return provider;
+        }
+        if (bubbleProvider == null) {
+            SparseIntArray bubbleColors = resolvedColors.clone();
+            MessageExportThemeProvider.applyCompactServiceColors(bubbleColors, provider, true);
+            MessageExportThemeProvider themeProvider = new MessageExportThemeProvider(bubbleColors, dark, false);
+            themeProvider.init(background);
+            themeProvider.setServicePeriod(servicePeriod);
+            bubbleProvider = themeProvider;
+        }
+        return bubbleProvider;
     }
 
     public MessageExportBackground getBackground() {
@@ -181,6 +213,16 @@ public final class MessageExportAppearance {
             return getBackground().createPreviewDrawable();
         }
         EmojiThemes alias = getChatAlias();
+        if (chatCompact) {
+            int color;
+            if (dark != chatDark && alias != null && !alias.showAsDefaultStub && canRender(alias, dark)) {
+                SparseIntArray colors = alias.createColors(account, dark ? 1 : 0);
+                color = colors.get(Theme.key_chat_compact_background, dark ? 0xff141414 : 0xffffffff);
+            } else {
+                color = chatProvider != null ? chatProvider.getColor(Theme.key_chat_compact_background) : Theme.getColor(Theme.key_chat_compact_background);
+            }
+            return new ColorDrawable(color | 0xff000000);
+        }
         if (dark != chatDark && alias != null && canRender(alias, dark)) {
             return createPresetPreviewDrawable(alias);
         }
@@ -210,14 +252,22 @@ public final class MessageExportAppearance {
         if (provider != null) {
             return;
         }
+        boolean compact = isCompact();
         SparseIntArray colors;
         boolean appWallpaper;
         if (preset == null && dark == chatDark) {
             colors = new SparseIntArray(Theme.colorsCount);
-            for (int key = 0; key < Theme.colorsCount; key++) {
-                colors.put(key, chatProvider != null ? chatProvider.getColor(key) : Theme.getColor(key));
+            SharedConfig.pushBubbles();
+            try {
+                for (int key = 0; key < Theme.colorsCount; key++) {
+                    colors.put(key, chatProvider != null ? chatProvider.getColor(key) : Theme.getColor(key));
+                }
+            } finally {
+                SharedConfig.popBubbles();
             }
-            background = MessageExportBackground.fromChat(chatWallpaper, chatProvider);
+            if (!compact) {
+                background = MessageExportBackground.fromChat(chatWallpaper, chatProvider);
+            }
             appWallpaper = false;
         } else if (preset != null && !preset.showAsDefaultStub) {
             colors = preset.createColors(account, dark ? 1 : 0);
@@ -229,7 +279,11 @@ public final class MessageExportAppearance {
             colors = getStandardColors(dark).clone();
             appWallpaper = true;
         }
-        MessageExportThemeProvider themeProvider = new MessageExportThemeProvider(colors, dark);
+        resolvedColors = colors;
+        MessageExportThemeProvider themeProvider = new MessageExportThemeProvider(colors.clone(), dark, compact);
+        if (compact) {
+            background = MessageExportBackground.fromColor(themeProvider.getColor(Theme.key_chat_compact_background));
+        }
         if (background == null && appWallpaper) {
             background = appBackground(dark, themeProvider);
         }
@@ -323,14 +377,14 @@ public final class MessageExportAppearance {
             return null;
         }
         Theme.ThemeAccent accent = info.getAccent(false);
-        File file = accent != null ? accent.getPathToWallpaper() : null;
+        String patternSlug = accent != null ? accent.patternSlug : null;
         int intensity = accent != null ? (int) (accent.patternIntensity * 100) : info.patternIntensity;
         if (info.overrideWallpaper != null) {
             intensity = (int) (info.overrideWallpaper.intensity * 100);
         }
         boolean defaultTheme = info.firstAccentIsDefault && info.currentAccentId == Theme.DEFALT_THEME_ACCENT_ID;
         try {
-            Theme.BackgroundDrawableSettings settings = Theme.createBackgroundDrawable(info, info.overrideWallpaper, colors, file, null, -1, intensity, 0, defaultTheme, false, false, accent != null && accent.patternMotion, null, true);
+            Theme.BackgroundDrawableSettings settings = Theme.createBackgroundDrawable(info, info.overrideWallpaper, colors, patternSlug, null, -1, intensity, 0, defaultTheme, false, false, accent != null && accent.patternMotion, null, true);
             if (settings.wallpaper != null) {
                 return MessageExportBackground.fromChat(settings.wallpaper, provider);
             }

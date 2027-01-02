@@ -28,12 +28,8 @@ import androidx.camera.core.CameraSelector;
 import androidx.camera.lifecycle.ProcessCameraProvider;
 
 import org.telegram.messenger.FileLog;
-import org.telegram.messenger.camera.Camera2Session;
-import org.telegram.messenger.camera.CameraController;
-import org.telegram.messenger.camera.CameraSession;
 import org.telegram.messenger.camera.Size;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
@@ -155,21 +151,6 @@ public final class CameraDebugUtils {
         }
     }
 
-    public static String getLegacyCameraList() {
-        ArrayList<org.telegram.messenger.camera.CameraInfo> cameras = CameraController.getInstance().getCameras();
-        if (cameras == null || cameras.isEmpty()) {
-            return "none";
-        }
-        StringBuilder text = new StringBuilder();
-        for (org.telegram.messenger.camera.CameraInfo info : cameras) {
-            if (text.length() > 0) {
-                text.append(", ");
-            }
-            text.append(info.isFrontface() ? 'f' : 'b').append(info.getCameraId());
-        }
-        return text.toString();
-    }
-
     @OptIn(markerClass = ExperimentalCamera2Interop.class)
     public static String getCameraXSupportedFpsRanges(CameraXSession session) {
         if (session == null) {
@@ -213,32 +194,6 @@ public final class CameraDebugUtils {
             }
             return formatCamera2FpsRanges(cameraManager.getCameraCharacteristics(cameraId)
                     .get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES));
-        } catch (Exception e) {
-            FileLog.e(e);
-            return "error=" + e.getClass().getSimpleName();
-        }
-    }
-
-    public static String getCamera2SupportedFpsRanges(Camera2Session session) {
-        if (session == null) {
-            return "none";
-        }
-        try {
-            return formatCamera2FpsRanges(session.getAvailableFpsRanges());
-        } catch (Exception e) {
-            FileLog.e(e);
-            return "error=" + e.getClass().getSimpleName();
-        }
-    }
-
-    @SuppressWarnings("deprecation")
-    public static String getLegacySupportedFpsRanges(CameraSession session) {
-        if (session == null || session.cameraInfo == null || session.cameraInfo.getCamera() == null) {
-            return "none";
-        }
-        try {
-            List<int[]> ranges = session.cameraInfo.getCamera().getParameters().getSupportedPreviewFpsRange();
-            return formatLegacyFpsRanges(ranges);
         } catch (Exception e) {
             FileLog.e(e);
             return "error=" + e.getClass().getSimpleName();
@@ -349,23 +304,6 @@ public final class CameraDebugUtils {
                 text.append(", ");
             }
             text.append(formatFpsRange(range.getLower(), range.getUpper(), false));
-        }
-        return text.length() == 0 ? "none" : text.toString();
-    }
-
-    private static String formatLegacyFpsRanges(List<int[]> ranges) {
-        if (ranges == null || ranges.isEmpty()) {
-            return "none";
-        }
-        StringBuilder text = new StringBuilder();
-        for (int[] range : ranges) {
-            if (range == null || range.length < 2) {
-                continue;
-            }
-            if (text.length() > 0) {
-                text.append(", ");
-            }
-            text.append(formatFpsRange(range[0], range[1], true));
         }
         return text.length() == 0 ? "none" : text.toString();
     }

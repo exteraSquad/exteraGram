@@ -37,6 +37,7 @@ import android.widget.ImageView;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
+import org.telegram.messenger.GalleryPhotoPool;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MessageObject;
@@ -49,6 +50,9 @@ import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.PhotoViewer;
+import org.telegram.utils.gallery.GalleryItem;
+import org.telegram.utils.gallery.GallerySnapshot;
+import org.telegram.utils.gallery.GalleryStore;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -153,8 +157,8 @@ public class QuickAttachMenu extends QuickTilesMenu {
 
     @Override
     protected void load() {
-        MediaController.AlbumEntry album = MediaController.allPhotosAlbumEntry;
-        ArrayList<MediaController.PhotoEntry> cached = album == null ? null : new ArrayList<>(album.photos.subList(0, Math.min(slots - 1, album.photos.size())));
+        GallerySnapshot gallery = GalleryStore.getInstance().snapshot();
+        ArrayList<MediaController.PhotoEntry> cached = gallery == null ? null : recentGalleryPhotos(gallery, slots - 1);
         File thumbFile = new File(ApplicationLoader.getFilesDirFixed(), "cthumb.jpg");
         long thumbModified = thumbFile.lastModified();
         Bitmap knownThumb = thumbModified == cameraThumbModified ? cameraThumbCache : null;
@@ -162,7 +166,7 @@ public class QuickAttachMenu extends QuickTilesMenu {
             showContent(knownThumb, cached);
             return;
         }
-        if (album == null && !galleryRequested) {
+        if (gallery == null && !galleryRequested) {
             galleryRequested = true;
             MediaController.loadGalleryPhotosAlbums(0);
         }
@@ -186,6 +190,15 @@ public class QuickAttachMenu extends QuickTilesMenu {
                 }
             });
         });
+    }
+
+    private static ArrayList<MediaController.PhotoEntry> recentGalleryPhotos(GallerySnapshot gallery, int count) {
+        GalleryItem[] items = gallery.allPhotos != null ? gallery.allPhotos.items : new GalleryItem[0];
+        ArrayList<MediaController.PhotoEntry> photos = new ArrayList<>();
+        for (int i = 0; i < Math.min(count, items.length); i++) {
+            photos.add(GalleryPhotoPool.newEntry(items[i]));
+        }
+        return photos;
     }
 
     private void showContent(Bitmap cameraThumb, ArrayList<MediaController.PhotoEntry> photos) {

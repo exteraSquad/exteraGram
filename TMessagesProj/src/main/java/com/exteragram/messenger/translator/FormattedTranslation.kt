@@ -90,8 +90,9 @@ object FormattedTranslation {
     ) {
         val job = Job(TranslationScope(account, dialogId, purpose))
         synchronized(jobsLock) { jobs.add(job) }
+        val generation = ChatTranslator.cacheGeneration
         AndroidUtilities.runOnUIThread {
-            if (isCancelled(job)) {
+            if (isCancelled(job) || generation != ChatTranslator.cacheGeneration) {
                 finish(job, List(input.size) { null }, TranslationError.Cancelled, callback)
                 return@runOnUIThread
             }
@@ -119,7 +120,7 @@ object FormattedTranslation {
                     }
                     ChatTranslator.translate(
                         account, dialogId, purpose, if (useHtml) parts.map { it.html } else sources.map { it.text ?: "" },
-                        toLang, translator, fromLang, useHtml, priority
+                        toLang, translator, fromLang, useHtml, priority, generation
                     ) { results, error ->
                         Utilities.globalQueue.postRunnable {
                             var failure = error

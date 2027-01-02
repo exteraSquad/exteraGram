@@ -23,6 +23,8 @@ import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.os.SystemClock;
 import android.text.Layout;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -54,7 +56,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -62,11 +64,13 @@ import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.CheckBox2;
+import org.telegram.ui.Components.ColoredImageSpan;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.Forum.ForumUtilities;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.Premium.PremiumGradient;
 import org.telegram.ui.Components.RLottieDrawable;
+import org.telegram.ui.Components.ScamDrawable;
 import org.telegram.ui.Components.Text;
 import org.telegram.ui.Stars.StarsIntroActivity;
 
@@ -78,7 +82,7 @@ public class ShareDialogCell extends FrameLayout implements NotificationCenter.N
     private final CheckBox2 checkBox;
     private final AvatarDrawable avatarDrawable;
     private RepostStoryDrawable repostStoryDrawable;
-    private TLRPC.User user;
+    private TLGen_User user;
     private final int currentType;
 
     private float onlineProgress;
@@ -188,7 +192,7 @@ public class ShareDialogCell extends FrameLayout implements NotificationCenter.N
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.userIsPremiumBlockedUpadted) {
-            final TL_account.RequirementToContact r = user != null ? MessagesController.getInstance(currentAccount).isUserContactBlocked(user.id) : null;
+            final TLGen_RequirementToContact r = user != null ? MessagesController.getInstance(currentAccount).isUserContactBlocked(user.id) : null;
             final long starsPrice = currentDialog < 0 ? MessagesController.getInstance(currentAccount).getSendPaidMessagesStars(currentDialog) : DialogObject.getMessagesStarsPrice(r);
             if (premiumBlocked != DialogObject.isPremiumBlocked(r) || starsPriceBlocked != starsPrice) {
                 premiumBlocked = DialogObject.isPremiumBlocked(r);
@@ -208,6 +212,18 @@ public class ShareDialogCell extends FrameLayout implements NotificationCenter.N
         return LocaleController.getString(R.string.FwdMyStory);
     }
 
+    // a private chat the server marked as spam gets the SPAM badge after the name, as in the chat list
+    private CharSequence withSpamBadge(CharSequence name) {
+        final ScamDrawable drawable = new ScamDrawable(11, ScamDrawable.TYPE_SPAM);
+        drawable.setColor(Theme.getColor(Theme.key_chats_draft, resourcesProvider));
+        final ColoredImageSpan span = new ColoredImageSpan(drawable, ColoredImageSpan.ALIGN_CENTER);
+        span.recolorDrawable = false;
+        final SpannableStringBuilder sb = new SpannableStringBuilder(name);
+        sb.append("  ");
+        sb.setSpan(span, sb.length() - 1, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return sb;
+    }
+
     public void setDialog(long uid, boolean checked, CharSequence name) {
         avatarDrawable.setScaleSize(1f);
         if (uid == Long.MAX_VALUE) {
@@ -218,7 +234,7 @@ public class ShareDialogCell extends FrameLayout implements NotificationCenter.N
             imageView.setImage(null, null, repostStoryDrawable, null);
         } else if (DialogObject.isUserDialog(uid)) {
             user = MessagesController.getInstance(currentAccount).getUser(uid);
-            final TL_account.RequirementToContact r = MessagesController.getInstance(currentAccount).isUserContactBlocked(uid);
+            final TLGen_RequirementToContact r = MessagesController.getInstance(currentAccount).isUserContactBlocked(uid);
             premiumBlocked = DialogObject.isPremiumBlocked(r);
             starsPriceBlocked = DialogObject.getMessagesStarsPrice(r);
             ThemeBind.textColor(nameTextView, premiumBlocked ? Theme.key_windowBackgroundWhiteGrayText5 : Theme.key_dialogTextBlack, resourcesProvider);
@@ -235,13 +251,18 @@ public class ShareDialogCell extends FrameLayout implements NotificationCenter.N
                 avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_SAVED);
                 imageView.setImage(null, null, avatarDrawable, user);
             } else {
+                CharSequence userName;
                 if (name != null) {
-                    nameTextView.setText(name);
+                    userName = name;
                 } else if (user != null) {
-                    nameTextView.setText(ContactsController.formatName(user.first_name, user.last_name));
+                    userName = ContactsController.formatName(user.first_name, user.last_name);
                 } else {
-                    nameTextView.setText("");
+                    userName = "";
                 }
+                if (user != null && MessagesController.getInstance(currentAccount).isDialogSpam(uid)) {
+                    userName = withSpamBadge(userName);
+                }
+                nameTextView.setText(userName);
                 imageView.setForUserOrChat(user, avatarDrawable);
             }
             imageView.setRoundRadius(ExteraConfig.getAvatarCorners(56));
@@ -251,7 +272,7 @@ public class ShareDialogCell extends FrameLayout implements NotificationCenter.N
             premiumBlockedT.force(0);
             starsPriceBlocked = MessagesController.getInstance(currentAccount).getSendPaidMessagesStars(uid);
             starsBlockedT.force(false);
-            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-uid);
+            TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-uid);
             if (name != null) {
                 nameTextView.setText(name);
             } else if (chat != null) {

@@ -21,7 +21,7 @@ import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -35,6 +35,7 @@ final class FeedUnreadTracker {
 
     private final LongSparseArray<Integer> readInboxMaxByDialog = new LongSparseArray<>();
     private final LongSparseArray<Integer> pendingMaxReadId = new LongSparseArray<>();
+    private final LongSparseArray<HashSet<Integer>> deferredSeenIds = new LongSparseArray<>();
     private boolean flushScheduled;
     private final Runnable flushRunnable = this::flush;
 
@@ -71,7 +72,13 @@ final class FeedUnreadTracker {
         if (msg == null || msg.isSponsored()) {
             return false;
         }
-        return msg.getRealId() > getEffectiveReadInboxMax(msg.getDialogId());
+        long dialogId = msg.getDialogId();
+        int realId = msg.getRealId();
+        if (realId <= getEffectiveReadInboxMax(dialogId)) {
+            return false;
+        }
+        HashSet<Integer> deferred = deferredSeenIds.get(dialogId);
+        return deferred == null || !deferred.contains(realId);
     }
 
     private int getEffectiveReadInboxMax(long dialogId) {
@@ -108,9 +115,28 @@ final class FeedUnreadTracker {
         return count;
     }
 
+    void deferPostSeen(long dialogId, int realId) {
+        if (dialogId == 0 || realId <= 0 || realId <= getEffectiveReadInboxMax(dialogId)) {
+            return;
+        }
+        HashSet<Integer> deferred = deferredSeenIds.get(dialogId);
+        if (deferred == null) {
+            deferred = new HashSet<>();
+            deferredSeenIds.put(dialogId, deferred);
+        }
+        deferred.add(realId);
+    }
+
     void onPostSeen(long dialogId, int realId) {
         if (dialogId == 0 || realId <= 0) {
             return;
+        }
+        HashSet<Integer> deferred = deferredSeenIds.get(dialogId);
+        if (deferred != null) {
+            deferredSeenIds.remove(dialogId);
+            for (int deferredId : deferred) {
+                realId = Math.max(realId, deferredId);
+            }
         }
         if (realId <= getEffectiveReadInboxMax(dialogId)) {
             return;
@@ -170,7 +196,7 @@ final class FeedUnreadTracker {
     void markAllRead() {
         MessagesController messagesController = MessagesController.getInstance(currentAccount);
         HashSet<Long> covered = new HashSet<>();
-        for (TLRPC.Dialog dialog : collectUnreadFeedDialogs()) {
+        for (TLGen_Dialog dialog : collectUnreadFeedDialogs()) {
             messagesController.markMentionsAsRead(dialog.id, 0);
             messagesController.markDialogAsRead(dialog.id, dialog.top_message, dialog.top_message, dialog.last_message_date, false, 0, 0, true, 0);
             readInboxMaxByDialog.put(dialog.id, dialog.top_message);
@@ -188,7 +214,7 @@ final class FeedUnreadTracker {
                 continue;
             }
             if (!includeArchived) {
-                TLRPC.Dialog dialog = messagesController.dialogs_dict.get(dialogId);
+                TLGen_Dialog dialog = messagesController.dialogs_dict.get(dialogId);
                 if (dialog != null && dialog.folder_id == 1) {
                     continue;
                 }
@@ -201,6 +227,7 @@ final class FeedUnreadTracker {
         }
         for (Long dialogId : covered) {
             pendingMaxReadId.remove(dialogId);
+            deferredSeenIds.remove(dialogId);
         }
         if (pendingMaxReadId.isEmpty() && flushScheduled) {
             AndroidUtilities.cancelRunOnUIThread(flushRunnable);
@@ -209,21 +236,43 @@ final class FeedUnreadTracker {
     }
 
     int getUnreadCount() {
+        return computeUnreadCount(currentAccount);
+    }
+
+    static int computeUnreadCount(int currentAccount) {
+        MessagesController messagesController = MessagesController.getInstance(currentAccount);
+        FeedConfig config = FeedConfig.getInstance(currentAccount);
+        boolean includeArchived = config.isIncludeArchived();
+        LongSparseArray<TLGen_Dialog> dialogs = messagesController.dialogs_dict;
         int total = 0;
-        for (TLRPC.Dialog dialog : collectUnreadFeedDialogs()) {
+        for (int i = 0; i < dialogs.size(); i++) {
+            TLGen_Dialog dialog = dialogs.valueAt(i);
+            if (dialog == null || dialog.unread_count <= 0) {
+                continue;
+            }
+            long dialogId = dialog.id;
+            if (!DialogObject.isChatDialog(dialogId) || !config.isShownInFeed(dialogId)) {
+                continue;
+            }
+            if (!includeArchived && dialog.folder_id == 1) {
+                continue;
+            }
+            if (!FeedController.isEligibleChannel(messagesController.getChat(-dialogId))) {
+                continue;
+            }
             total += dialog.unread_count;
         }
         return total;
     }
 
-    private ArrayList<TLRPC.Dialog> collectUnreadFeedDialogs() {
+    private ArrayList<TLGen_Dialog> collectUnreadFeedDialogs() {
         MessagesController messagesController = MessagesController.getInstance(currentAccount);
         FeedConfig config = FeedConfig.getInstance(currentAccount);
         boolean includeArchived = config.isIncludeArchived();
-        LongSparseArray<TLRPC.Dialog> dialogs = messagesController.dialogs_dict;
-        ArrayList<TLRPC.Dialog> result = new ArrayList<>();
+        LongSparseArray<TLGen_Dialog> dialogs = messagesController.dialogs_dict;
+        ArrayList<TLGen_Dialog> result = new ArrayList<>();
         for (int i = 0; i < dialogs.size(); i++) {
-            TLRPC.Dialog dialog = dialogs.valueAt(i);
+            TLGen_Dialog dialog = dialogs.valueAt(i);
             if (dialog == null || dialog.unread_count <= 0) {
                 continue;
             }

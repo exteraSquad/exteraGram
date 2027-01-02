@@ -15,8 +15,11 @@
 package com.exteragram.messenger.api.dto
 
 import com.exteragram.messenger.api.model.NowPlayingServiceType
+import com.google.gson.annotations.SerializedName
 
 data class NowPlayingInfoDTO(
-    val serviceType: NowPlayingServiceType,
-    var username: String?,
+    @SerializedName("serviceType")
+    val serviceType: NowPlayingServiceType? = null,
+    @SerializedName("username")
+    var username: String? = null,
 )

@@ -113,7 +113,6 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
         textView.setEllipsize(TextUtils.TruncateAt.END);
         textView.setTextColor(textColor);
         textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-        textView.setTypeface(AndroidUtilities.regular());
         addView(textView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL));
 
         checkViewLeft = LocaleController.isRTL;
@@ -143,10 +142,34 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(dp(itemHeight + extraHeightOverride), View.MeasureSpec.EXACTLY));
+        final int insets = edgeInsetTop + edgeInsetBottom;
+        super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(dp(itemHeight + extraHeightOverride) + insets, View.MeasureSpec.EXACTLY));
         if (expandIfMultiline && textView.getLayout().getLineCount() > 1) {
-            super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(dp(itemHeight + extraHeightOverride + 8), View.MeasureSpec.EXACTLY));
+            super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(dp(itemHeight + extraHeightOverride + 8) + insets, View.MeasureSpec.EXACTLY));
         }
+    }
+
+    private int edgeInsetTop, edgeInsetBottom;
+
+    /**
+     * A row at the top or bottom edge of a menu grows by these and is padded by them: its ripple reaches the menu's
+     * edge, its content stays where it was.
+     */
+    public void setEdgeInsets(int top, int bottom) {
+        if (edgeInsetTop == top && edgeInsetBottom == bottom) {
+            return;
+        }
+        final int paddingTop = getPaddingTop() - edgeInsetTop;
+        final int paddingBottom = getPaddingBottom() - edgeInsetBottom;
+        edgeInsetTop = top;
+        edgeInsetBottom = bottom;
+        super.setPadding(getPaddingLeft(), paddingTop + top, getPaddingRight(), paddingBottom + bottom);
+        requestLayout();
+    }
+
+    @Override
+    public void setPadding(int left, int top, int right, int bottom) {
+        super.setPadding(left, top + edgeInsetTop, right, bottom + edgeInsetBottom);
     }
 
     public void setItemHeight(int itemHeight) {
@@ -422,6 +445,10 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
         subtextView.setText(text);
     }
 
+    public TextView getSubtextView() {
+        return subtextView;
+    }
+
     public AnimatedEmojiSpan.TextViewEmojis getTextView() {
         return textView;
     }
@@ -507,10 +534,6 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
 
     public ImageView getRightIcon() {
         return rightIcon;
-    }
-
-    public TextView getSubtextView() {
-        return subtextView;
     }
 
     @Override

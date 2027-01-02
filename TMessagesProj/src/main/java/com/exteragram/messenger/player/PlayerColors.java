@@ -52,9 +52,16 @@ public final class PlayerColors {
     private static final float SETTINGS_MIN_TONE_DELTA = 5f;
     private static final float SETTINGS_SWITCH_TRACK_TONE_LIGHT = 78f;
     private static final double SETTINGS_SWITCH_TRACK_CHROMA = 12.0;
+    private static final float UNDO_BG_TONE_DARK = 22f;
+    private static final float UNDO_BG_TONE_LIGHT = 20f;
+    private static final double UNDO_BG_CHROMA_DARK = 8.0;
+    private static final double UNDO_BG_CHROMA_LIGHT = 6.0;
+    private static final float UNDO_INFO_TONE_LIGHT = 95f;
+    private static final double UNDO_INFO_CHROMA = 4.0;
 
     public int background;
     public int surfaceContainer;
+    public int surfaceOverlay;
     public int text;
     public int textSecondary;
     public int icon;
@@ -79,6 +86,7 @@ public final class PlayerColors {
     public void set(PlayerColors o) {
         background = o.background;
         surfaceContainer = o.surfaceContainer;
+        surfaceOverlay = o.surfaceOverlay;
         text = o.text;
         textSecondary = o.textSecondary;
         icon = o.icon;
@@ -98,6 +106,7 @@ public final class PlayerColors {
     public void blend(PlayerColors from, PlayerColors to, float t) {
         background = ColorUtils.blendARGB(from.background, to.background, t);
         surfaceContainer = ColorUtils.blendARGB(from.surfaceContainer, to.surfaceContainer, t);
+        surfaceOverlay = ColorUtils.blendARGB(from.surfaceOverlay, to.surfaceOverlay, t);
         text = ColorUtils.blendARGB(from.text, to.text, t);
         textSecondary = ColorUtils.blendARGB(from.textSecondary, to.textSecondary, t);
         icon = ColorUtils.blendARGB(from.icon, to.icon, t);
@@ -117,10 +126,10 @@ public final class PlayerColors {
     }
 
     public boolean equalsTo(PlayerColors o) {
-        return o != null && background == o.background && surfaceContainer == o.surfaceContainer && text == o.text
+        return o != null && background == o.background && surfaceContainer == o.surfaceContainer && surfaceOverlay == o.surfaceOverlay && text == o.text
                 && textSecondary == o.textSecondary && icon == o.icon && accent == o.accent && onAccent == o.onAccent
                 && tonal == o.tonal && onTonal == o.onTonal && wave == o.wave && track == o.track && buffer == o.buffer
-                && divider == o.divider && Arrays.equals(glow, o.glow) && dark == o.dark;
+                && divider == o.divider && Arrays.equals(glow, o.glow) && dark == o.dark && fromCover == o.fromCover;
     }
 
     public static PlayerColors fromTheme(Theme.ResourcesProvider resourcesProvider) {
@@ -144,6 +153,7 @@ public final class PlayerColors {
         c.track = Theme.getColor(Theme.key_player_progressBackground, resourcesProvider);
         c.buffer = ColorUtils.blendARGB(c.track, c.wave, 0.35f);
         c.surfaceContainer = withTone(c.background, c.dark ? 16f : 94f, 8.0);
+        c.surfaceOverlay = ColorUtils.setAlphaComponent(c.text, c.dark ? 0x18 : 0x12);
         c.divider = ColorUtils.setAlphaComponent(c.textSecondary, 0x24);
         c.setGlow(c.accent);
         return c;
@@ -157,6 +167,7 @@ public final class PlayerColors {
         c.background = withTone(seed, dark ? 10f : 98f, 6.0);
         c.surfaceContainer = withTone(seed, dark ? 17f : 93f, 8.0);
         c.text = withTone(seed, dark ? 93f : 10f, 4.0);
+        c.surfaceOverlay = ColorUtils.setAlphaComponent(c.text, dark ? 0x18 : 0x12);
         c.textSecondary = withTone(seed, dark ? 70f : 44f, 10.0);
         c.icon = withTone(seed, dark ? 90f : 14f, 8.0);
         c.accent = roles.getAccent();
@@ -239,18 +250,20 @@ public final class PlayerColors {
         if (!fromCover) {
             return base;
         }
-        return new CoverResourcesProvider(base, buildOverrides(), dark);
+        return new CoverResourcesProvider(base, buildOverrides(), dark, true);
     }
 
     public Theme.ResourcesProvider wrapSettings(Theme.ResourcesProvider base) {
         if (!fromCover) {
-            return new CoverResourcesProvider(base, new SparseIntArray(), dark);
+            return new CoverResourcesProvider(base, new SparseIntArray(), dark, false);
         }
         final SparseIntArray overrides = buildOverrides();
         final int basePage = Theme.getColor(Theme.key_windowBackgroundGray, base);
-        final float baseCardTone = ColorTones.getTone(Theme.getColor(Theme.key_windowBackgroundWhite, base));
-        final float basePageTone = ColorTones.getTone(basePage);
-        final boolean black = dark && basePage == Color.BLACK;
+        final int baseCard = Theme.getColor(Theme.key_windowBackgroundWhite, base);
+        final boolean baseDark = !ColorTones.isLightSurface(baseCard);
+        final float baseCardTone = baseDark == dark ? ColorTones.getTone(baseCard) : ColorTones.getTone(surfaceContainer);
+        final float basePageTone = baseDark == dark ? ColorTones.getTone(basePage) : ColorTones.getTone(background);
+        final boolean black = dark && baseDark && basePage == Color.BLACK;
         final float cardTone = dark ? Math.max(baseCardTone, basePageTone + SETTINGS_MIN_TONE_DELTA) : baseCardTone;
         final float pageTone = dark ? basePageTone : Math.min(basePageTone, baseCardTone - SETTINGS_MIN_TONE_DELTA);
         final int container = withTone(background, cardTone, SETTINGS_SURFACE_CHROMA);
@@ -274,7 +287,7 @@ public final class PlayerColors {
         overrides.put(Theme.key_switchTrackBlueSelectorChecked, ColorUtils.setAlphaComponent(accent, 0x24));
         overrides.put(Theme.key_settings_listSelector, ColorUtils.setAlphaComponent(text, 0x14));
         overrides.put(Theme.key_sheet_scrollUp, ColorUtils.setAlphaComponent(textSecondary, 0x60));
-        return new CoverResourcesProvider(base, overrides, dark);
+        return new CoverResourcesProvider(base, overrides, dark, true);
     }
 
     private SparseIntArray buildOverrides() {
@@ -326,6 +339,9 @@ public final class PlayerColors {
         overrides.put(Theme.key_dialog_inlineProgress, accent);
         overrides.put(Theme.key_dialog_inlineProgressBackground, surfaceContainer);
         overrides.put(Theme.key_windowBackgroundWhiteBlueText, accent);
+        overrides.put(Theme.key_undo_background, withTone(accent, dark ? UNDO_BG_TONE_DARK : UNDO_BG_TONE_LIGHT, dark ? UNDO_BG_CHROMA_DARK : UNDO_BG_CHROMA_LIGHT));
+        overrides.put(Theme.key_undo_infoColor, dark ? text : withTone(accent, UNDO_INFO_TONE_LIGHT, UNDO_INFO_CHROMA));
+        overrides.put(Theme.key_undo_cancelColor, dark ? accent : MaterialColors.getColorRoles(accent, false).getAccent());
         final int error = withTone(ERROR_SEED, dark ? ERROR_TONE_DARK : ERROR_TONE_LIGHT, ERROR_MAX_CHROMA);
         overrides.put(Theme.key_text_RedRegular, error);
         overrides.put(Theme.key_text_RedBold, error);
@@ -336,12 +352,14 @@ public final class PlayerColors {
 
         private final Theme.ResourcesProvider base;
         private final boolean dark;
+        private final boolean monet;
         private final Paint dividerPaint = new Paint();
 
-        CoverResourcesProvider(Theme.ResourcesProvider base, SparseIntArray overrides, boolean dark) {
+        CoverResourcesProvider(Theme.ResourcesProvider base, SparseIntArray overrides, boolean dark, boolean monet) {
             super(base);
             this.base = base;
             this.dark = dark;
+            this.monet = monet;
             sparseIntArray = overrides;
         }
 
@@ -373,7 +391,7 @@ public final class PlayerColors {
 
         @Override
         public boolean isMonet() {
-            return base != null ? base.isMonet() : Theme.isCurrentThemeMonet();
+            return monet || (base != null ? base.isMonet() : Theme.isCurrentThemeMonet());
         }
     }
 }

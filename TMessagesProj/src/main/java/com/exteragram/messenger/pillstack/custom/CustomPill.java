@@ -19,7 +19,10 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.drawable.Drawable;
+import android.os.SystemClock;
 import android.text.TextUtils;
+import android.util.SparseArray;
+import android.util.SparseIntArray;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -31,6 +34,7 @@ import com.exteragram.messenger.pillstack.custom.ui.CustomPillEditorActivity;
 import com.exteragram.messenger.pillstack.ui.PillStackPreferencesActivity;
 import com.exteragram.messenger.pillstack.ui.pills.BasePill;
 import com.exteragram.messenger.pillstack.ui.pills.crypto.utils.ColoredBackground;
+import com.exteragram.messenger.utils.ui.MonetUtils;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.Emoji;
@@ -56,6 +60,18 @@ public class CustomPill extends BasePill implements NotificationCenter.Notificat
     private static final int MIN_TEXT_WIDTH_DP = 60;
     private static final int MAX_DETAIL_WIDTH_DP = 280;
     private static final int CHROME_WIDTH_DP = 36;
+    private static final long MIN_ERROR_BACKOFF_MS = 30_000L;
+    private static final long MAX_ERROR_BACKOFF_MS = 15 * 60_000L;
+
+    private static final SparseArray<Long> errorBackoffUntil = new SparseArray<>();
+    private static final SparseIntArray errorStreak = new SparseIntArray();
+    private static final SparseArray<CustomPillResult> lastErrorResults = new SparseArray<>();
+
+    public static void clearErrorBackoff(int pillId) {
+        errorStreak.delete(pillId);
+        errorBackoffUntil.remove(pillId);
+        lastErrorResults.remove(pillId);
+    }
 
     private final int pillId;
     private int textMaxWidth;
@@ -148,6 +164,18 @@ public class CustomPill extends BasePill implements NotificationCenter.Notificat
         return CustomPillResult.usesClock(spec) ? 60 * 1000L : 0;
     }
 
+    @Override
+    protected long getHiddenRefreshInterval() {
+        if (previewSpec != null) {
+            return 0;
+        }
+        CustomPillSpec spec = getSpec();
+        if (spec == null || !spec.http) {
+            return 0;
+        }
+        return super.getHiddenRefreshInterval();
+    }
+
     public void setPreview(@Nullable CustomPillResult result, boolean loading, boolean animated) {
         if (loading) {
             if (!this.loading) {
@@ -186,6 +214,24 @@ public class CustomPill extends BasePill implements NotificationCenter.Notificat
             showSecretRequired();
             return;
         }
+        if (force) {
+            clearErrorBackoff(pillId);
+        } else {
+            Long backoffUntil = errorBackoffUntil.get(pillId);
+            long now = SystemClock.elapsedRealtime();
+            if (backoffUntil != null && backoffUntil > now) {
+                if (!contentVisible) {
+                    CustomPillResult lastError = lastErrorResults.get(pillId);
+                    if (lastError != null) {
+                        setResult(lastError, false);
+                    }
+                }
+                if (contentVisible) {
+                    scheduleRefreshIn(backoffUntil - now);
+                    return;
+                }
+            }
+        }
         CustomPillResult cached = CustomPillStore.getResult(pillId);
         boolean due = spec.refresh > 0 && isRefreshDue();
         if (!force && cached != null && !due) {
@@ -212,9 +258,19 @@ public class CustomPill extends BasePill implements NotificationCenter.Notificat
             }
             CustomPillResult newResult = CustomPillResult.build(current, response);
             if (newResult.state == CustomPillResult.STATE_DATA) {
+                clearErrorBackoff(pillId);
                 CustomPillStore.putResponse(pillId, response);
                 CustomPillStore.putResult(pillId, newResult);
                 markDataUpdated();
+            } else {
+                int streak = errorStreak.get(pillId, 0) + 1;
+                errorStreak.put(pillId, streak);
+                lastErrorResults.put(pillId, newResult);
+                long base = Math.max(getRefreshInterval(), MIN_ERROR_BACKOFF_MS);
+                long maxBackoff = Math.max(MAX_ERROR_BACKOFF_MS, base);
+                long backoffMs = Math.min(maxBackoff, base * (1L << Math.min(streak - 1, 5)));
+                errorBackoffUntil.put(pillId, SystemClock.elapsedRealtime() + backoffMs);
+                scheduleRefreshIn(backoffMs);
             }
             setResult(newResult, true);
         });
@@ -271,16 +327,50 @@ public class CustomPill extends BasePill implements NotificationCenter.Notificat
     }
 
     @Override
+    public void onPillWillShow() {
+        super.onPillWillShow();
+        if (previewSpec != null) {
+            return;
+        }
+        CustomPillSpec spec = getSpec();
+        if (spec != null && (!spec.http || !contentVisible)) {
+            onUpdateData(false);
+        }
+    }
+
+    private void checkInitialOrPendingLoad() {
+        if (previewSpec != null || !isAttachedToWindow()) {
+            return;
+        }
+        if (isActive()) {
+            boolean force = PillStackConfig.checkAndClearPendingUpdate(pillId);
+            if (!requestInFlight && (force || CustomPillStore.getResult(pillId) == null || !contentVisible)) {
+                onUpdateData(force);
+            }
+            return;
+        }
+        if (isStackVisible() && !requestInFlight && CustomPillStore.getResult(pillId) == null && !contentVisible) {
+            CustomPillSpec spec = getSpec();
+            if (spec != null && !spec.http) {
+                onUpdateData(false);
+            }
+        }
+    }
+
+    @Override
+    public void onPillSelected() {
+        super.onPillSelected();
+        checkInitialOrPendingLoad();
+    }
+
+    @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         if (previewSpec != null) {
             return;
         }
         NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.pillStackSettingsChanged);
-        boolean force = PillStackConfig.checkAndClearPendingUpdate(pillId);
-        if (!requestInFlight && (force || CustomPillStore.getResult(pillId) == null || !contentVisible)) {
-            onUpdateData(true);
-        }
+        checkInitialOrPendingLoad();
     }
 
     @Override
@@ -294,7 +384,7 @@ public class CustomPill extends BasePill implements NotificationCenter.Notificat
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.pillStackSettingsChanged) {
-            if (!PillStackConfig.shouldUpdatePill(args, pillId)) {
+            if (!PillStackConfig.shouldUpdatePill(args, pillId) || !isActive() || !isAttachedToWindow()) {
                 return;
             }
             PillStackConfig.checkAndClearPendingUpdate(pillId);
@@ -505,7 +595,7 @@ public class CustomPill extends BasePill implements NotificationCenter.Notificat
             background = Theme.createSimpleSelectorRoundRectDrawable(dp(14), Theme.multAlpha(textColor, 0.14f), Theme.multAlpha(textColor, 0.2f));
         } else {
             textColor = getThemedColor(Theme.key_windowBackgroundWhiteBlackText, 0.75f);
-            int backgroundColor = Theme.isCurrentThemeDark() ? getThemedColor(Theme.key_windowBackgroundWhite) : Theme.multAlpha(textColor, 0.09f);
+            int backgroundColor = Theme.isCurrentThemeDark() ? getThemedColor(MonetUtils.dialogsBackgroundKey()) : Theme.multAlpha(textColor, 0.09f);
             background = Theme.createSimpleSelectorRoundRectDrawable(dp(14), backgroundColor, Theme.multAlpha(textColor, 0.1f));
         }
         layout.setBackground(background);

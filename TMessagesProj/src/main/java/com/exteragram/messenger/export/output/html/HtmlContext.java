@@ -22,8 +22,9 @@ import com.exteragram.messenger.export.api.ExportParser;
 import com.exteragram.messenger.export.output.OutputFile;
 import com.exteragram.messenger.export.output.Result;
 
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -257,6 +258,9 @@ final class HtmlContext {
     }
 
     static String formatText(List<ExportData.TextPart> data, String internalLinksDomain, String relativeLinkBase) {
+        if (ExportParser.hasOverlaps(data)) {
+            return formatOverlappingText(data, internalLinksDomain, relativeLinkBase);
+        }
         StringBuilder result = new StringBuilder();
         for (ExportData.TextPart part : data) {
             String text = serializeString(part.text);
@@ -284,6 +288,153 @@ final class HtmlContext {
             });
         }
         return result.toString();
+    }
+
+    private static String formatOverlappingText(List<ExportData.TextPart> data, String internalLinksDomain, String relativeLinkBase) {
+        String fullText = ExportParser.plainText(data);
+        int textLength = fullText.length();
+        if (textLength == 0) {
+            return "";
+        }
+        ArrayList<ExportData.TextPart> styled = new ArrayList<>();
+        ArrayList<Integer> boundaries = new ArrayList<>();
+        boundaries.add(0);
+        boundaries.add(textLength);
+        for (ExportData.TextPart part : data) {
+            if (part.length <= 0 || part.offset < 0 || part.offset + part.length > textLength) {
+                continue;
+            }
+            if (!openTag(part, internalLinksDomain, relativeLinkBase).isEmpty()) {
+                styled.add(part);
+                boundaries.add(part.offset);
+                boundaries.add(part.offset + part.length);
+            }
+        }
+        if (styled.isEmpty()) {
+            return serializeString(fullText);
+        }
+        styled.sort((a, b) -> {
+            int c = Integer.compare(a.offset, b.offset);
+            if (c != 0) return c;
+            c = Integer.compare(b.length, a.length);
+            if (c != 0) return c;
+            return Integer.compare(nestingRank(a.type), nestingRank(b.type));
+        });
+        boundaries.sort(Integer::compareTo);
+        StringBuilder result = new StringBuilder();
+        ArrayList<ExportData.TextPart> openStack = new ArrayList<>();
+        int prevBoundary = 0;
+        for (int b = 1; b < boundaries.size(); b++) {
+            int segEnd = boundaries.get(b);
+            if (segEnd == prevBoundary) {
+                continue;
+            }
+            int segStart = prevBoundary;
+            prevBoundary = segEnd;
+            ArrayList<ExportData.TextPart> active = new ArrayList<>();
+            int anchorIndex = -1;
+            for (ExportData.TextPart part : styled) {
+                if (part.offset <= segStart && part.offset + part.length >= segEnd) {
+                    if (isAnchorType(part.type)) {
+                        if (anchorIndex >= 0) {
+                            active.set(anchorIndex, part);
+                        } else {
+                            anchorIndex = active.size();
+                            active.add(part);
+                        }
+                    } else {
+                        active.add(part);
+                    }
+                }
+            }
+            int common = 0;
+            while (common < openStack.size() && common < active.size() && openStack.get(common) == active.get(common)) {
+                common++;
+            }
+            for (int i = openStack.size() - 1; i >= common; i--) {
+                result.append(closeTag(openStack.get(i).type));
+            }
+            for (int i = common; i < active.size(); i++) {
+                result.append(openTag(active.get(i), internalLinksDomain, relativeLinkBase));
+            }
+            openStack = active;
+            result.append(serializeString(fullText.substring(segStart, segEnd)));
+        }
+        for (int i = openStack.size() - 1; i >= 0; i--) {
+            result.append(closeTag(openStack.get(i).type));
+        }
+        return result.toString();
+    }
+
+    private static int nestingRank(ExportData.TextPart.Type type) {
+        return switch (type) {
+            case Blockquote, Pre -> 0;
+            case Spoiler -> 1;
+            case Bold, Italic, Underline, Strike, Code -> 2;
+            default -> 3;
+        };
+    }
+
+    private static boolean isAnchorType(ExportData.TextPart.Type type) {
+        return switch (type) {
+            case Mention, Hashtag, BotCommand, Url, Email, TextUrl, MentionName, Phone, Cashtag, CustomEmoji -> true;
+            default -> false;
+        };
+    }
+
+    private static String openTag(ExportData.TextPart part, String internalLinksDomain, String relativeLinkBase) {
+        String text = serializeString(part.text);
+        String tail = text.length() > 1 ? text.substring(1) : "";
+        return switch (part.type) {
+            case Text, Unknown, BankCard -> "";
+            case Mention -> "<a href=\"" + internalLinksDomain + tail + "\">";
+            case Hashtag -> "<a href=\"\" onclick=\"return ShowHashtag(" + serializeString("\"" + tail + "\"") + ")\">";
+            case BotCommand -> "<a href=\"\" onclick=\"return ShowBotCommand(" + serializeString("\"" + tail + "\"") + ")\">";
+            case Url -> {
+                String href = safeHref(part.text);
+                yield href != null ? "<a href=\"" + serializeString(href) + "\">" : "";
+            }
+            case Email -> "<a href=\"mailto:" + text + "\">";
+            case Bold -> "<strong>";
+            case Italic -> "<em>";
+            case Code -> "<code>";
+            case Pre -> "<pre>";
+            case TextUrl -> {
+                String href = safeHref(part.additional);
+                yield href != null ? "<a href=\"" + serializeString(href) + "\">" : "";
+            }
+            case MentionName -> "<a href=\"\" onclick=\"return ShowMentionName()\">";
+            case Phone -> "<a href=\"tel:" + text + "\">";
+            case Cashtag -> "<a href=\"\" onclick=\"return ShowCashtag(" + serializeString("\"" + tail + "\"") + ")\">";
+            case Underline -> "<u>";
+            case Strike -> "<s>";
+            case Blockquote -> "<blockquote>";
+            case Spoiler -> "<span class=\"spoiler hidden\" onclick=\"ShowSpoiler(this)\"><span aria-hidden=\"true\">";
+            case CustomEmoji -> {
+                if (part.additional.isEmpty()) {
+                    yield "<a href=\"\" onclick=\"return ShowNotLoadedEmoji();\">";
+                } else if (part.additional.equals(ExportData.TextPart.UNAVAILABLE_EMOJI)) {
+                    yield "<a href=\"\" onclick=\"return ShowNotAvailableEmoji();\">";
+                } else {
+                    yield "<a href=\"" + serializeString(relativeLinkBase + part.additional) + "\">";
+                }
+            }
+        };
+    }
+
+    private static String closeTag(ExportData.TextPart.Type type) {
+        return switch (type) {
+            case Text, Unknown, BankCard -> "";
+            case Bold -> "</strong>";
+            case Italic -> "</em>";
+            case Code -> "</code>";
+            case Pre -> "</pre>";
+            case Underline -> "</u>";
+            case Strike -> "</s>";
+            case Blockquote -> "</blockquote>";
+            case Spoiler -> "</span></span>";
+            default -> "</a>";
+        };
     }
 
     static String noFileDescription(ExportData.File.SkipReason reason) {
@@ -376,21 +527,32 @@ final class HtmlContext {
         Result result = file.writeBlock((file.empty() ? composedStart : "") + block);
         if (!result.isSuccess()) {
             closed = true;
+            file.close();
         }
         return result;
     }
 
     Result close() {
-        if (closed || file.empty()) {
-            closed = true;
+        if (closed) {
             return Result.SUCCESS;
         }
         closed = true;
+        if (file.empty()) {
+            file.close();
+            return Result.SUCCESS;
+        }
         StringBuilder block = new StringBuilder();
         while (!tags.isEmpty()) {
             block.append(popTag());
         }
-        return file.writeBlock(block.toString().getBytes(StandardCharsets.UTF_8));
+        Result result = file.writeBlock(block.toString().getBytes(StandardCharsets.UTF_8));
+        Result finishResult = file.finish();
+        return result.isSuccess() ? finishResult : result;
+    }
+
+    void closeQuietly() {
+        closed = true;
+        file.close();
     }
 
     String pushUserpic(UserpicData userpic) {
@@ -814,7 +976,7 @@ final class HtmlContext {
 
     private MediaData prepareMediaData(ExportData.Message message, HtmlPeers peers, String internalLinksDomain) {
         MediaData result = new MediaData();
-        if (message.action instanceof TLRPC.TL_messageActionConferenceCall call) {
+        if (message.action instanceof TLGen_MessageAction_messageActionConferenceCall call) {
             result.classes = "media_call";
             result.title = "Group call";
             result.status = call.active ? "Ongoing" : call.missed ? "Missed" : message.out ? "Outgoing" : "Incoming";
@@ -823,11 +985,11 @@ final class HtmlContext {
                 result.status += " (" + call.duration + " seconds)";
             }
             return result;
-        } else if (message.action instanceof TLRPC.TL_messageActionPhoneCall call) {
+        } else if (message.action instanceof TLGen_MessageAction_messageActionPhoneCall call) {
             result.classes = "media_call";
             result.title = peers.peer(message.out ? message.peerId : message.selfId).name();
-            boolean missed = call.reason instanceof TLRPC.TL_phoneCallDiscardReasonMissed;
-            boolean busy = call.reason instanceof TLRPC.TL_phoneCallDiscardReasonBusy;
+            boolean missed = call.reason instanceof TLGen_PhoneCallDiscardReason_phoneCallDiscardReasonMissed;
+            boolean busy = call.reason instanceof TLGen_PhoneCallDiscardReason_phoneCallDiscardReasonBusy;
             result.status = message.out
                     ? (missed ? "Cancelled" : "Outgoing")
                     : missed ? "Missed" : busy ? "Declined" : "Incoming";
@@ -858,7 +1020,7 @@ final class HtmlContext {
                 return result;
             } else if (document.isVideoMessage) {
                 result.title = "Video message";
-                result.status = ExportFormat.duration(document.duration);
+                result.status = AndroidUtilities.formatDuration(document.duration, false);
                 if (!hasFile) {
                     result.status += ", " + ExportFormat.fileSize(document.file.size);
                 }
@@ -866,7 +1028,7 @@ final class HtmlContext {
                 result.classes = "media_video";
             } else if (document.isVoiceMessage) {
                 result.title = "Voice message";
-                result.status = ExportFormat.duration(document.duration);
+                result.status = AndroidUtilities.formatDuration(document.duration, false);
                 if (!hasFile) {
                     result.status += ", " + ExportFormat.fileSize(document.file.size);
                 }
@@ -875,7 +1037,7 @@ final class HtmlContext {
                 result.title = document.songPerformer.isEmpty() || document.songTitle.isEmpty()
                         ? "Audio file"
                         : document.songPerformer + " – " + document.songTitle;
-                result.status = ExportFormat.duration(document.duration);
+                result.status = AndroidUtilities.formatDuration(document.duration, false);
                 if (!hasFile) {
                     result.status += ", " + ExportFormat.fileSize(document.file.size);
                 }
@@ -1038,7 +1200,7 @@ final class HtmlContext {
         if (data.thumb.file.relativePath.isEmpty() || data.file.relativePath.isEmpty() || size.isEmpty()) {
             MediaData generic = new MediaData();
             generic.title = "Video file";
-            generic.status = ExportFormat.duration(data.duration);
+            generic.status = AndroidUtilities.formatDuration(data.duration, false);
             if (data.file.relativePath.isEmpty()) {
                 generic.status += ", " + ExportFormat.fileSize(data.file.size);
             } else {
@@ -1051,7 +1213,7 @@ final class HtmlContext {
         return pushDiv("media_wrap clearfix")
                 + pushTag("a", "class", "video_file_wrap clearfix pull_left", "href", relativePath(data.file.relativePath))
                 + pushDiv("video_play_bg") + pushDiv("video_play") + popTag() + popTag()
-                + pushDiv("video_duration") + ExportFormat.duration(data.duration) + popTag()
+                + pushDiv("video_duration") + AndroidUtilities.formatDuration(data.duration, false) + popTag()
                 + pushTag("img", "class", "video_file", "style", sizeStyle(size.width() / 2, size.height() / 2), "src", relativePath(data.thumb.file.relativePath), "empty", "")
                 + popTag()
                 + popTag();

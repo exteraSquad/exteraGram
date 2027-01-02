@@ -31,7 +31,7 @@ import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 
-public class CustomPhoneKeyboardView extends ViewGroup {
+public class CustomPhoneKeyboardView extends ViewGroup implements Theme.Colorable {
     public final static int KEYBOARD_HEIGHT_DP = 230;
 
     private final static int SIDE_PADDING = 10, BUTTON_PADDING = 6;
@@ -161,6 +161,8 @@ public class CustomPhoneKeyboardView extends ViewGroup {
         backButton.setOnClickListener(v -> {});
         addView(views[11] = backButton);
 
+        lastButtonsDefaultColor = getButtonDefaultColor();
+        lastButtonsPressedColor = getButtonPressedColor();
         for (int a = 0; a < views.length; a++) {
             final View v = views[a];
             if (v == null) continue;
@@ -252,14 +254,25 @@ public class CustomPhoneKeyboardView extends ViewGroup {
         }
     }
 
+    private static int getButtonDefaultColor() {
+        if (Theme.isCurrentThemeMonet() && !Theme.isCurrentThemeDark()) {
+            return Theme.getColor(Theme.key_windowBackgroundGray);
+        }
+        return Theme.getColor(Theme.key_listSelector);
+    }
+
+    private static int getButtonPressedColor() {
+        return ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_listSelector), 30);
+    }
+
     private static Drawable getButtonDrawable(int index) {
         final boolean isTop = index < 3;        // 0 1 2
         final boolean isLeft = index % 3 == 0;  // 0 3 6 9
         final boolean isRight = index % 3 == 2; // 2 5 8 11
         final boolean isBottom = index > 8;     // 9 10 11
 
-        final int defaultColor = Theme.getColor(Theme.key_listSelector);
-        final int pressedColor = ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_listSelector), 30);
+        final int defaultColor = getButtonDefaultColor();
+        final int pressedColor = getButtonPressedColor();
 
         return Theme.createSimpleSelectorRoundRectDrawable(
             dp(isLeft && isTop ? 24 : 12),
@@ -269,24 +282,24 @@ public class CustomPhoneKeyboardView extends ViewGroup {
             defaultColor, pressedColor, pressedColor);
     }
 
-    // background recolored in place on theme changes (content: listSelector, ripple: listSelector with alpha 30)
     private static void setButtonBackground(View v, int index) {
-        ThemeBind.selectorBackground(v, getButtonDrawable(index), ThemeBind.of(Theme.key_listSelector), ThemeBind.alpha(Theme.key_listSelector, 30));
+        v.setBackground(getButtonDrawable(index));
     }
 
-    private int lastBackButtonColor, lastButtonsSelectorColor;
+    private int lastBackButtonColor, lastButtonsDefaultColor, lastButtonsPressedColor;
 
-    // called from LoginActivity.updateColors (every theme frame): recolor in place, no allocations
+    @Override
     public void updateColors() {
         final int backColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
         if (backColor != lastBackButtonColor || backButton.getColorFilter() == null) {
             lastBackButtonColor = backColor;
             backButton.setColorFilter(backColor, PorterDuff.Mode.SRC_ATOP);
         }
-        final int defaultColor = Theme.getColor(Theme.key_listSelector);
-        final int pressedColor = ColorUtils.setAlphaComponent(defaultColor, 30);
-        final boolean selectorChanged = defaultColor != lastButtonsSelectorColor;
-        lastButtonsSelectorColor = defaultColor;
+        final int defaultColor = getButtonDefaultColor();
+        final int pressedColor = getButtonPressedColor();
+        final boolean selectorChanged = defaultColor != lastButtonsDefaultColor || pressedColor != lastButtonsPressedColor;
+        lastButtonsDefaultColor = defaultColor;
+        lastButtonsPressedColor = pressedColor;
         for (int a = 0; a < views.length; a++) {
             View v = views[a];
             if (v != null) {

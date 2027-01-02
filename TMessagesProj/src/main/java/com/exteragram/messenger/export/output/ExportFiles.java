@@ -79,7 +79,9 @@ public final class ExportFiles {
 
     public static Result copyAssets(String path, OutputFile.Stats stats) {
         AssetManager assets = ApplicationLoader.applicationContext.getAssets();
-        new OutputFile(path + "images/.nomedia", null).writeBlock(new byte[0]);
+        try (OutputFile nomedia = new OutputFile(path + "images/.nomedia", null)) {
+            nomedia.writeBlock(new byte[0]);
+        }
         for (String folder : ASSET_FOLDERS) {
             String[] names;
             try {
@@ -92,15 +94,20 @@ public final class ExportFiles {
                 continue;
             }
             for (String name : names) {
-                OutputFile output = new OutputFile(path + folder + "/" + name, stats);
-                try (InputStream input = assets.open(ASSETS_ROOT + "/" + folder + "/" + name)) {
+                String targetPath = path + folder + "/" + name;
+                try (OutputFile output = new OutputFile(targetPath, stats);
+                     InputStream input = assets.open(ASSETS_ROOT + "/" + folder + "/" + name)) {
                     Result result = output.writeBlock(readAll(input));
+                    if (!result.isSuccess()) {
+                        return result;
+                    }
+                    result = output.finish();
                     if (!result.isSuccess()) {
                         return result;
                     }
                 } catch (IOException e) {
                     FileLog.e(e);
-                    return Result.error(output.file().getAbsolutePath());
+                    return Result.error(new File(targetPath).getAbsolutePath());
                 }
             }
         }

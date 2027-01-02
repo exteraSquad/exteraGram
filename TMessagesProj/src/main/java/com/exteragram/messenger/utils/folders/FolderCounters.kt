@@ -26,7 +26,7 @@ import org.telegram.messenger.MessagesController.DialogFilter
 import org.telegram.messenger.MessagesStorage
 import org.telegram.messenger.UserConfig
 import org.telegram.messenger.support.LongSparseIntArray
-import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*
 
 class FolderCounters private constructor(private val account: Int) {
 
@@ -36,7 +36,7 @@ class FolderCounters private constructor(private val account: Int) {
         val weight: Int,
         val archived: Boolean,
         val muted: Boolean,
-        val chat: TLRPC.Chat?
+        val chat: TLGen_Chat?
     )
 
     private var mainCount = 0
@@ -52,10 +52,10 @@ class FolderCounters private constructor(private val account: Int) {
 
     fun update(
         filters: List<DialogFilter>,
-        usersDict: LongSparseArray<TLRPC.User>,
-        encUsersDict: LongSparseArray<TLRPC.User>,
+        usersDict: LongSparseArray<TLGen_User>,
+        encUsersDict: LongSparseArray<TLGen_User>,
         encryptedChatsByUsersCount: LongSparseIntArray,
-        chatsDict: LongSparseArray<TLRPC.Chat>,
+        chatsDict: LongSparseArray<TLGen_Chat>,
         mutedDialogs: LongSparseArray<Boolean>,
         archivedDialogs: LongSparseArray<Boolean>,
         dialogsWithMentions: LongSparseArray<Int>

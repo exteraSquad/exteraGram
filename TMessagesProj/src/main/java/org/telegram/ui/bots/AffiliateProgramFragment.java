@@ -31,9 +31,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.browser.Browser;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_bots;
-import org.telegram.tgnet.tl.TL_payments;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.INavigationLayout;
@@ -137,7 +135,7 @@ public class AffiliateProgramFragment extends GradientHeaderActivity implements 
             final FrameLayout layout = new FrameLayout(context);
             final TableView tableView = new TableView(context, resourceProvider);
             final Runnable send = () -> {
-                TL_bots.updateStarRefProgram req = new TL_bots.updateStarRefProgram();
+                TLMethod_bots_updateStarRefProgram req = new TLMethod_bots_updateStarRefProgram();
                 req.bot = getMessagesController().getInputUser(bot_id);
                 req.commission_permille = program.commission_permille;
                 req.duration_months = program.duration_months;
@@ -152,9 +150,9 @@ public class AffiliateProgramFragment extends GradientHeaderActivity implements 
                 progressDialog.showDelayed(150);
                 getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                     progressDialog.dismiss();
-                    if (res instanceof TL_payments.starRefProgram) {
-                        TL_payments.starRefProgram newProgram = (TL_payments.starRefProgram) res;
-                        TLRPC.UserFull userFull = getMessagesController().getUserFull(bot_id);
+                    if (res instanceof TLGen_StarRefProgram) {
+                        TLGen_StarRefProgram newProgram = (TLGen_StarRefProgram) res;
+                        TLGen_UserFull userFull = getMessagesController().getUserFull(bot_id);
                         if (userFull != null) {
                             userFull.starref_program = newProgram;
                             getMessagesStorage().updateUserInfo(userFull, false);
@@ -322,16 +320,16 @@ public class AffiliateProgramFragment extends GradientHeaderActivity implements 
 //            .setMessage(AndroidUtilities.replaceTags(getString(R.string.AffiliateProgramStopText)))
             .setView(layout)
             .setPositiveButton(getString(R.string.AffiliateProgramStopButton), (d, w) -> {
-                TL_bots.updateStarRefProgram req = new TL_bots.updateStarRefProgram();
+                TLMethod_bots_updateStarRefProgram req = new TLMethod_bots_updateStarRefProgram();
                 req.bot = getMessagesController().getInputUser(bot_id);
                 req.commission_permille = 0;
                 final AlertDialog progressDialog = new AlertDialog(getContext(), AlertDialog.ALERT_TYPE_SPINNER);
                 progressDialog.showDelayed(150);
                 getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                     progressDialog.dismiss();
-                    if (res instanceof TL_payments.starRefProgram) {
-                        TL_payments.starRefProgram newProgram = (TL_payments.starRefProgram) res;
-                        TLRPC.UserFull userFull = getMessagesController().getUserFull(bot_id);
+                    if (res instanceof TLGen_StarRefProgram) {
+                        TLGen_StarRefProgram newProgram = (TLGen_StarRefProgram) res;
+                        TLGen_UserFull userFull = getMessagesController().getUserFull(bot_id);
                         if (userFull != null) {
                             program.flags |= 2;
                             program.end_date = getConnectionsManager().getCurrentTime() + (getConnectionsManager().isTestBackend() ? 300 : 86400);
@@ -351,15 +349,15 @@ public class AffiliateProgramFragment extends GradientHeaderActivity implements 
     }
 
     private boolean new_program;
-    private TL_payments.starRefProgram initialProgram;
-    private TL_payments.starRefProgram program;
+    private TLGen_StarRefProgram initialProgram;
+    private TLGen_StarRefProgram program;
 
     private String[] durationTexts = null;
     private final List<Integer> durationValues = Arrays.asList(1, 3, 6, 12, 24, 36, 0);
 
-    public TL_payments.starRefProgram getDefaultProgram() {
-        final TL_payments.starRefProgram program = new TL_payments.starRefProgram();
-        program.commission_permille = Utilities.clamp(50, getMessagesController().starrefMaxCommissionPermille, getMessagesController().starrefMinCommissionPermille);
+    public TLGen_StarRefProgram getDefaultProgram() {
+        final TLGen_StarRefProgram program = new TLGen_StarRefProgram();
+        program.commission_permille = Utilities.clamp(50, getMessagesController().config.starrefMaxCommissionPermille.get(), getMessagesController().config.starrefMinCommissionPermille.get());
         program.duration_months = 1;
         return program;
     }
@@ -381,7 +379,7 @@ public class AffiliateProgramFragment extends GradientHeaderActivity implements 
         items.add(UItem.asHeader(getString(R.string.AffiliateProgramCommission)));
         items.add(UItem.asIntSlideView(
             1,
-            getMessagesController().starrefMinCommissionPermille, program.commission_permille, getMessagesController().starrefMaxCommissionPermille,
+            getMessagesController().config.starrefMinCommissionPermille.get(), program.commission_permille, getMessagesController().config.starrefMaxCommissionPermille.get(),
             val -> String.format(Locale.US, "%.1f%%", val / 10.0f),
             val -> { program.commission_permille = val; updateEnabled(); }
         ).setMinSliderValue(initialProgram == null ? -1 : initialProgram.commission_permille));
@@ -464,7 +462,7 @@ public class AffiliateProgramFragment extends GradientHeaderActivity implements 
         new_program = true;
         program = getDefaultProgram();
         initialProgram = null;
-        TLRPC.UserFull userFull = getMessagesController().getUserFull(bot_id);
+        TLGen_UserFull userFull = getMessagesController().getUserFull(bot_id);
         if (userFull != null) {
             new_program = false;
             program = userFull.starref_program;
@@ -473,12 +471,12 @@ public class AffiliateProgramFragment extends GradientHeaderActivity implements 
                 program = getDefaultProgram();
                 initialProgram = null;
             } else {
-                initialProgram = new TL_payments.starRefProgram();
+                initialProgram = new TLGen_StarRefProgram();
                 initialProgram.commission_permille = program.commission_permille;
                 initialProgram.duration_months = program.duration_months;
             }
         } else {
-            TLRPC.User user = getMessagesController().getUser(bot_id);
+            TLGen_User user = getMessagesController().getUser(bot_id);
             if (user != null) {
                 getMessagesController().loadFullUser(user, getClassGuid(), true, info -> AndroidUtilities.runOnUIThread(() -> {
                     if (info != null) {
@@ -489,7 +487,7 @@ public class AffiliateProgramFragment extends GradientHeaderActivity implements 
                             program = getDefaultProgram();
                             initialProgram = null;
                         } else {
-                            initialProgram = new TL_payments.starRefProgram();
+                            initialProgram = new TLGen_StarRefProgram();
                             initialProgram.commission_permille = program.commission_permille;
                             initialProgram.duration_months = program.duration_months;
                         }

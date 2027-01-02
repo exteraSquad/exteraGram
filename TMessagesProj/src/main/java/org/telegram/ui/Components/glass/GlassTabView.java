@@ -32,6 +32,7 @@ import androidx.dynamicanimation.animation.SpringAnimation;
 import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.IconPackType;
 import com.exteragram.messenger.icons.IconManager;
+import com.exteragram.messenger.utils.ui.material.FloatingToolbarItem;
 import com.exteragram.messenger.utils.ui.tabs.MainTabsUiHelper;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -44,6 +45,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedTextView;
 import org.telegram.ui.Components.AvatarDrawable;
@@ -114,9 +116,10 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     private SpringAnimation colorSpring;
     private float indicatorSizeProgress;
     private float colorProgress;
+    private FloatingToolbarItem toolbarItem;
 
     private TabAnimation tabAnimation;
-    private TLRPC.TL_attachMenuBot tabAnimationBot;
+    private TLGen_AttachMenuBot tabAnimationBot;
 
     private final TextPaint defaultTextPaint;
 
@@ -196,7 +199,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         final float viewWidth = hasVisualWidth ? visualWidth : getWidth();
         final float selectedFactor = hasGestureSelectedOverride ? gestureSelectedOverride : isSelectedAnimator.getFloatValue();
         final float indicatorFactor = useMainTabSelectedIndicator ? indicatorSizeProgress : selectedFactor;
-        if (indicatorFactor > 0 && !skipDrawSelector) {
+        if (indicatorFactor > 0 && !skipDrawSelector && toolbarItem == null) {
             final float scale;
             if (useMainTabSelectedIndicator) {
                 paintCounterBackground.setColor(MainTabsUiHelper.getMainTabSelectedIndicatorColor(colorSelected, MathUtils.clamp(indicatorFactor, 0, 1)));
@@ -228,8 +231,8 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
             canvas.save();
 
             final float gap = dpf2(1.33f);
-            final float cx = viewWidth / 2f + dpf2(11);
-            final float cy = MainTabsUiHelper.getMainTabCounterCenterY(mainNavigationTab);
+            final float cx = toolbarItem != null ? toolbarItem.getCounterCenterX() : viewWidth / 2f + dpf2(11);
+            final float cy = toolbarItem != null ? toolbarItem.getCounterCenterY() : MainTabsUiHelper.getMainTabCounterCenterY(mainNavigationTab);
             final float height = dpf2(16);
             final float width = Math.max(height, counter.getCurrentWidth() + dp(8));
             final float rOuter = dpf2(9.333f);
@@ -317,6 +320,12 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     }
 
     public void setSelected(boolean selected, boolean animated) {
+        if (toolbarItem != null) {
+            isSelectedAnimator.setValue(selected, false);
+            toolbarItem.setSelected(selected, animated);
+            checkPlayAnimation(animated);
+            return;
+        }
         if (useMainTabSelectedIndicator) {
             isSelectedAnimator.setValue(selected, false);
             final float target = selected ? 1f : 0f;
@@ -356,7 +365,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     private boolean needUpdateBackupViewColor;
 
     private void applyColors() {
-        final float factor = useMainTabSelectedIndicator ? colorProgress : isSelectedAnimator.getFloatValue();
+        final float factor = toolbarItem != null ? toolbarItem.getColorProgress() : useMainTabSelectedIndicator ? colorProgress : isSelectedAnimator.getFloatValue();
         final int color = ColorUtils.blendARGB(colorDefault, colorSelected, factor);
         final int colorText = ColorUtils.blendARGB(colorDefault, colorSelectedText, factor);
 
@@ -378,6 +387,12 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     @Override
     public void updateColors() {
         // every theme frame: applyColors allocates a color filter, so only when a color changed
+        if (toolbarItem != null) {
+            if (toolbarItem.updateColors()) {
+                updateColorsLottie();
+            }
+            return;
+        }
         if (colorDefault != Theme.getColor(Theme.key_glass_tabUnselected, resourcesProvider) ||
             colorSelected != Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider) ||
             colorSelectedText != Theme.getColor(Theme.key_glass_tabSelectedText, resourcesProvider)) {
@@ -387,6 +402,10 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     @Override
     public void addColorKeys(java.util.HashSet<Integer> colors) {
+        if (toolbarItem != null) {
+            toolbarItem.addColorKeys(colors);
+            return;
+        }
         colors.add(Theme.key_glass_tabUnselected);
         colors.add(Theme.key_glass_tabSelected);
         colors.add(Theme.key_glass_tabSelectedText);
@@ -396,6 +415,9 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         colorDefault = Theme.getColor(Theme.key_glass_tabUnselected, resourcesProvider);
         colorSelected = Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider);
         colorSelectedText = Theme.getColor(Theme.key_glass_tabSelectedText, resourcesProvider);
+        if (toolbarItem != null) {
+            colorSelected = colorSelectedText = toolbarItem.getSelectedContentColor();
+        }
         applyColors();
         invalidate();
     }
@@ -407,13 +429,21 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     private CrossfadeDrawable staticIconDrawable;
     private Drawable staticIconOutline;
     private Drawable staticIconFilled;
+    /**
+     * The attach strip's tabs (views that are rebound and re-attached): a state set without an animation shows its
+     * final frame at once and never plays, also when the view is attached again.
+     */
+    private boolean iconJumpsWithoutAnimation;
+    /** The icon rests at the final frame of the selected state {@code restingSelected} (see showIconStateNow). */
+    private boolean iconAtRest;
+    private boolean restingSelected;
 
     private void checkPlayAnimation(boolean animated) {
         final boolean isSelected = isSelectedAnimator.getValue();
 
         if (tabAnimationBot !=  null) {
             boolean animatedIcon = true;
-            TLRPC.TL_attachMenuBotIcon icon = MediaDataController.getAnimatedAttachMenuBotIcon(tabAnimationBot, isSelected);
+            TLGen_AttachMenuBotIcon icon = MediaDataController.getAnimatedAttachMenuBotIcon(tabAnimationBot, isSelected);
             if (icon == null) {
                 icon = MediaDataController.getStaticAttachMenuBotIcon(tabAnimationBot);
                 animatedIcon = false;
@@ -461,6 +491,12 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
             applyColors();
             return;
         }
+
+        if (!animated && iconJumpsWithoutAnimation) {
+            showIconStateNow(isSelected);
+            return;
+        }
+        iconAtRest = false;
 
         final int animationToSet = isSelected ?
             tabAnimation.iconToFilled : tabAnimation.iconToOutline;
@@ -543,6 +579,46 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         }
     }
 
+    /**
+     * The icon at the final frame of {@code selected}'s state, at once: a running animation stops, nothing plays (also
+     * not when the view is attached again). Only the state shown decides the frame, never what the view showed before.
+     */
+    private void showIconStateNow(boolean selected) {
+        final RLottieDrawable shown = imageView.getAnimatedDrawable();
+        if (iconAtRest && restingSelected == selected && shown != null && !shown.isRunning()) {
+            imageView.stopAnimation();
+            return;
+        }
+        final int res = selected ? tabAnimation.iconToFilled : tabAnimation.iconToOutline;
+        // a new drawable: no frame of an animation that ran on the old one can land after this
+        imageView.clearAnimationDrawable();
+        imageView.setAnimation(res, 24, 24);
+        imageView.stopAnimation();
+        final RLottieDrawable drawable = imageView.getAnimatedDrawable();
+        if (drawable != null) {
+            final int end = (int) (drawable.getFramesCount() * 0.99f);
+            final int frame;
+            if (tabAnimation.endFrameMid != -1) {
+                frame = selected ? tabAnimation.endFrameMid : 0;
+            } else if (tabAnimation.iconToFilled != tabAnimation.iconToOutline) {
+                // each file ends at its state
+                frame = end;
+            } else {
+                frame = selected ? end : 0;
+            }
+            drawable.setPlayInDirectionOfCustomEndFrame(false);
+            drawable.setCustomEndFrame(frame);
+            if (frame > 0) {
+                drawable.setCurrentFrame(frame, false);
+            }
+        }
+        lastIconAnimationRaw = res;
+        lastIsSelected = selected;
+        iconAtRest = true;
+        restingSelected = selected;
+        applyColors();
+    }
+
     public static GlassTabView createMainTab(Context context, Theme.ResourcesProvider resourcesProvider, TabAnimation tabAnimation, @StringRes int stringRes) {
         GlassTabView tab = new GlassTabView(context);
         tab.resourcesProvider = resourcesProvider;
@@ -557,6 +633,13 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         return tab;
     }
 
+    public void setTitle(CharSequence title) {
+        textView.setText(title);
+        if (labelHidden) {
+            setContentDescription(title);
+        }
+    }
+
     public static GlassTabView createMainNavigationTab(Context context, Theme.ResourcesProvider resourcesProvider, TabAnimation tabAnimation, @StringRes int stringRes) {
         GlassTabView tab = createMainTab(context, resourcesProvider, tabAnimation, stringRes);
         tab.setMainTabStyle();
@@ -568,7 +651,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         tab.textView.setText(LocaleController.getString(stringRes));
         tab.imageView.setVisibility(GONE);
 
-        TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
+        TLGen_User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
         AvatarDrawable avatarDrawable = new AvatarDrawable(user);
 
         BackupImageView backupImageView = new BackupImageView(context);
@@ -615,7 +698,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     }
 
     public void updateUserAvatar(int currentAccount) {
-        TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
+        TLGen_User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
         AvatarDrawable avatarDrawable = new AvatarDrawable(user);
         backupImageView.setForUserOrChat(user, avatarDrawable);
     }
@@ -623,6 +706,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     public static GlassTabView createAttachTab(Context context, Theme.ResourcesProvider resourcesProvider) {
         GlassTabView tab = new GlassTabView(context);
         tab.resourcesProvider = resourcesProvider;
+        tab.iconJumpsWithoutAnimation = true;
         tab.selfMeasure = true;
         tab.textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
         tab.textView.setPadding(dp(8), 0, dp(8), 0);
@@ -652,6 +736,16 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         return tab;
     }
 
+    public void setToolbarStyle() {
+        toolbarItem = new FloatingToolbarItem(this, textView, resourcesProvider, this::applyColors);
+        colorSelected = colorSelectedText = toolbarItem.getSelectedContentColor();
+        applyColors();
+    }
+
+    public FloatingToolbarItem getToolbarItem() {
+        return toolbarItem;
+    }
+
     public BackupImageView getBackupImageView() {
         return backupImageView;
     }
@@ -665,6 +759,9 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     }
 
     public float measureAttachTabWidth() {
+        if (toolbarItem != null) {
+            return toolbarItem.getWidth();
+        }
         final float textWidth = measureTextWidth();
         final float padding = lerp(dpf2(16), dp(8), MathUtils.clamp((textWidth - dp(40)) / dp(16), 0, 1));
         return Math.min(dp(84), (int) (textWidth + padding * 2));
@@ -681,6 +778,9 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
             backupImageView.setScaleY(scale);
         }
         attachScale = scale;
+        if (toolbarItem != null) {
+            toolbarItem.setAttachScale(scale);
+        }
         invalidate();
     }
 
@@ -691,6 +791,14 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
             super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), heightMeasureSpec);
         } else {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+        }
+    }
+
+    @Override
+    protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        if (toolbarItem != null) {
+            toolbarItem.layout(imageView, backupImageView);
         }
     }
 
@@ -732,6 +840,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         CALLS(R.raw.tab_calls, R.drawable.tabs_calls_active_24, R.drawable.tabs_calls_24, -1, -1),
         CHATS(R.raw.tab_chats, R.drawable.tabs_chats_active_24, R.drawable.tabs_chats_24, -1, -1),
         SETTINGS(R.raw.tab_settings, R.drawable.filled_profile_settings, R.drawable.outline_profile_settings, -1, -1),
+        NEWS(R.raw.tab_news, R.drawable.ic_feed_filled, R.drawable.ic_feed, -1, -1),
         FEED(0, R.drawable.ic_feed_filled, R.drawable.ic_feed, -1, -1),
 
         CHECKLIST(R.raw.tab_checklist, R.raw.tab_checklist_reverse),
@@ -826,7 +935,10 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         tabAnimationBot = null;
         lastIconAnimationRaw = 0;
         lastBotIconId = 0;
+        lastIsSelected = false;
         staticIconDrawable = null;
+        imageView.stopAnimation();
+        iconAtRest = false;
         imageView.clearAnimationDrawable();
         checkPlayAnimation(false);
     }
@@ -838,7 +950,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     private AvatarDrawable avatarDrawable;
 
-    public void setAttachBot(TLRPC.User user, TLRPC.TL_attachMenuBot bot, int currentAccount) {
+    public void setAttachBot(TLGen_User user, TLGen_AttachMenuBot bot, int currentAccount) {
         if (user == null || bot == null) {
             return;
         }
@@ -857,7 +969,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         invalidate();
     }
 
-    public void setAttachBotUser(TLRPC.User user, int currentAccount) {
+    public void setAttachBotUser(TLGen_User user, int currentAccount) {
         if (user == null) {
             return;
         }

@@ -12,14 +12,14 @@ import android.widget.FrameLayout;
 
 import org.telegram.messenger.Emoji;
 import org.telegram.messenger.SharedConfig;
-import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.LayoutHelper;
 
 public class RichTableCellHost extends FrameLayout {
 
     public final RichEditText editText;
-    public TL_iv.pageTableCell cell;
+    public TLGen_PageTableCell cell;
 
     public RichTableCellHost(Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context);
@@ -61,7 +61,7 @@ public class RichTableCellHost extends FrameLayout {
         return super.dispatchTouchEvent(ev);
     }
 
-    public void bind(TL_iv.pageTableCell cell) {
+    public void bind(TLGen_PageTableCell cell) {
         this.cell = cell;
         applyAlignment();
         final CharSequence rawStyled = TableModel.readStyledText(cell);
@@ -115,6 +115,6 @@ public class RichTableCellHost extends FrameLayout {
         else if (cell.align_center) textGravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
         editText.setGravity(textGravity);
         // Highlighting applies a real bold span so the user can remove bold from any range.
-        editText.setTypeface(AndroidUtilities.regular());
+        editText.setTypeface(null);
     }
 }

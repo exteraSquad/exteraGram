@@ -26,6 +26,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.CustomTabsCopyReceiver;
+import org.telegram.messenger.FeedReports;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
@@ -40,11 +41,9 @@ import org.telegram.messenger.support.customtabs.CustomTabsIntent;
 import org.telegram.messenger.support.customtabs.CustomTabsServiceConnection;
 import org.telegram.messenger.support.customtabs.CustomTabsSession;
 import org.telegram.messenger.support.customtabsclient.shared.CustomTabsHelper;
-import org.telegram.messenger.support.customtabsclient.shared.ServiceConnection;
-import org.telegram.messenger.support.customtabsclient.shared.ServiceConnectionCallback;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarLayout;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -63,37 +62,70 @@ import java.util.regex.Pattern;
 
 public class Browser {
 
-    private static WeakReference<CustomTabsSession> customTabsCurrentSession;
-    private static CustomTabsSession customTabsSession;
-    private static CustomTabsClient customTabsClient;
+    private static final Object customTabsLock = new Object();
+    private static volatile CustomTabsClient customTabsClient;
     private static CustomTabsServiceConnection customTabsServiceConnection;
     private static String customTabsPackageToBind;
+    private static CustomTabsSession customTabsSession;
+    private static boolean customTabsSessionPending;
     private static WeakReference<Activity> currentCustomTabsActivity;
 
-    private static CustomTabsSession getCurrentSession() {
-        return customTabsCurrentSession == null ? null : customTabsCurrentSession.get();
-    }
-
-    private static void setCurrentSession(CustomTabsSession session) {
-        customTabsCurrentSession = new WeakReference<>(session);
-    }
-
-    private static CustomTabsSession getSession() {
-        if (customTabsClient == null) {
+    private static void setCustomTabsClient(CustomTabsClient client) {
+        synchronized (customTabsLock) {
+            customTabsClient = client;
             customTabsSession = null;
-        } else if (customTabsSession == null) {
-            customTabsSession = customTabsClient.newSession(new NavigationCallback());
-            setCurrentSession(customTabsSession);
+            customTabsSessionPending = false;
         }
-        return customTabsSession;
+    }
+
+    private static CustomTabsSession getOrRequestCustomTabsSession() {
+        synchronized (customTabsLock) {
+            final CustomTabsClient client = customTabsClient;
+            if (client == null || customTabsSession != null || customTabsSessionPending) {
+                return customTabsSession;
+            }
+            customTabsSessionPending = Utilities.externalNetworkQueue.postRunnable(() -> {
+                synchronized (customTabsLock) {
+                    if (client != customTabsClient) {
+                        return;
+                    }
+                }
+                try {
+                    client.warmup(0);
+                } catch (Exception e) {
+                    FileLog.e(e);
+                }
+                synchronized (customTabsLock) {
+                    if (client != customTabsClient) {
+                        return;
+                    }
+                }
+                CustomTabsSession session = null;
+                try {
+                    session = client.newSession(new NavigationCallback());
+                } catch (Exception e) {
+                    FileLog.e(e);
+                }
+                synchronized (customTabsLock) {
+                    if (client == customTabsClient) {
+                        customTabsSession = session;
+                        customTabsSessionPending = false;
+                    }
+                }
+            });
+            return null;
+        }
     }
 
     public static void bindCustomTabsService(Activity activity) {
+        if (activity == null) {
+            return;
+        }
         Activity currentActivity = currentCustomTabsActivity == null ? null : currentCustomTabsActivity.get();
-        if (currentActivity != null && currentActivity != activity) {
+        if (currentActivity != activity && customTabsServiceConnection != null) {
             unbindCustomTabsService(currentActivity);
         }
-        if (customTabsClient != null) {
+        if (customTabsServiceConnection != null) {
             return;
         }
         currentCustomTabsActivity = new WeakReference<>(activity);
@@ -104,32 +136,49 @@ public class Browser {
                     return;
                 }
             }
-            customTabsServiceConnection = new ServiceConnection(new ServiceConnectionCallback() {
+            customTabsServiceConnection = new CustomTabsServiceConnection() {
                 @Override
-                public void onServiceConnected(CustomTabsClient client) {
-                    customTabsClient = client;
+                public void onCustomTabsServiceConnected(ComponentName name, CustomTabsClient client) {
+                    if (this != customTabsServiceConnection) {
+                        return;
+                    }
+                    setCustomTabsClient(client);
                     if (MessagesController.getInstance(UserConfig.selectedAccount).isWebBrowserUseCustomTabs()) {
-                        if (client != null) {
-                            Utilities.externalNetworkQueue.postRunnable(() -> {
-                                try {
-                                    client.warmup(0);
-                                } catch (Exception e) {
-                                    FileLog.e(e);
-                                }
-                            });
-                        }
+                        getOrRequestCustomTabsSession();
                     }
                 }
 
                 @Override
-                public void onServiceDisconnected() {
-                    customTabsClient = null;
+                public void onServiceDisconnected(ComponentName name) {
+                    if (this == customTabsServiceConnection) {
+                        setCustomTabsClient(null);
+                    }
                 }
-            });
+
+                @Override
+                public void onBindingDied(ComponentName name) {
+                    if (this != customTabsServiceConnection) {
+                        return;
+                    }
+                    Activity owner = currentCustomTabsActivity == null ? null : currentCustomTabsActivity.get();
+                    unbindCustomTabsService(owner);
+                    if (owner != null && !owner.isFinishing() && !owner.isDestroyed()) {
+                        bindCustomTabsService(owner);
+                    }
+                }
+
+                @Override
+                public void onNullBinding(ComponentName name) {
+                    if (this == customTabsServiceConnection) {
+                        unbindCustomTabsService(currentCustomTabsActivity == null ? null : currentCustomTabsActivity.get());
+                    }
+                }
+            };
             if (!CustomTabsClient.bindCustomTabsService(activity, customTabsPackageToBind, customTabsServiceConnection)) {
-                customTabsServiceConnection = null;
+                unbindCustomTabsService(activity);
             }
         } catch (Exception e) {
+            unbindCustomTabsService(activity);
             FileLog.e(e);
         }
     }
@@ -139,16 +188,21 @@ public class Browser {
             return;
         }
         Activity currentActivity = currentCustomTabsActivity == null ? null : currentCustomTabsActivity.get();
-        if (currentActivity == activity) {
+        if (currentActivity != activity) {
+            return;
+        }
+        CustomTabsServiceConnection connection = customTabsServiceConnection;
+        if (currentCustomTabsActivity != null) {
             currentCustomTabsActivity.clear();
         }
-        try {
-            activity.unbindService(customTabsServiceConnection);
-        } catch (Exception ignore) {
-
+        customTabsServiceConnection = null;
+        setCustomTabsClient(null);
+        if (activity != null) {
+            try {
+                activity.unbindService(connection);
+            } catch (Exception ignore) {
+            }
         }
-        customTabsClient = null;
-        customTabsSession = null;
     }
 
     private static class NavigationCallback extends CustomTabsCallback {
@@ -369,6 +423,7 @@ public class Browser {
         if (context == null || uri == null) {
             return;
         }
+        FeedReports.pendingLink.opened(uri.toString()); // a chat's open_link, sent at the open
         if (!keepWebAuthTokens) {
             uri = withoutWebAuthTokens(uri);
         }
@@ -390,7 +445,7 @@ public class Browser {
                     };
 
                     Uri finalUri = uri;
-                    TL_account.getWebPagePreview req = new TL_account.getWebPagePreview();
+                    TLMethod_messages_getWebPagePreview req = new TLMethod_messages_getWebPagePreview();
                     req.message = uri.toString();
                     final int reqId = ConnectionsManager.getInstance(UserConfig.selectedAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                         if (inCaseLoading != null) {
@@ -403,23 +458,25 @@ public class Browser {
                         }
 
                         boolean ok = false;
-                        if (response instanceof TL_account.webPagePreview) {
-                            final TL_account.webPagePreview preview = (TL_account.webPagePreview) response;
+                        if (response instanceof TLGen_messages_WebPagePreview) {
+                            final TLGen_messages_WebPagePreview preview = (TLGen_messages_WebPagePreview) response;
                             MessagesController.getInstance(currentAccount).putUsers(preview.users, false);
                             MessagesController.getInstance(currentAccount).putChats(preview.chats, false);
                             if (preview.media instanceof TLRPC.TL_messageMediaWebPage) {
                                 TLRPC.TL_messageMediaWebPage webPage = (TLRPC.TL_messageMediaWebPage) preview.media;
-                                if (webPage.webpage instanceof TLRPC.TL_webPage && webPage.webpage.cached_page != null) {
+                                if (webPage.webpage instanceof TLGen_WebPage_webPage && webPage.webpage.cached_page != null) {
                                     NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.openArticle, webPage.webpage, finalUri.toString());
                                     ok = true;
                                 }
                             }
                         }
+                        FeedReports.instantViewAnswered(finalUri.toString(), ok); // News's open_iv of this link: a fallback is external
                         if (!ok) {
                             openUrl(context, finalUri, allowCustom, false);
                         }
                     }));
                     if (inCaseLoading != null) {
+                        inCaseLoading.onCancel(() -> ConnectionsManager.getInstance(UserConfig.selectedAccount).cancelRequest(reqId, true));
                         inCaseLoading.init();
                     } else {
                         AndroidUtilities.runOnUIThread(() -> {
@@ -450,7 +507,7 @@ public class Browser {
                 }
             }
             String host = AndroidUtilities.getHostAuthority(uri.toString().toLowerCase());
-            if (AccountInstance.getInstance(currentAccount).getMessagesController().autologinDomains.contains(host)) {
+            if (AccountInstance.getInstance(currentAccount).getMessagesController().config.autologinDomains.get().contains(host)) {
                 final String autologin_token = URLEncoder.encode(AccountInstance.getInstance(UserConfig.selectedAccount).getMessagesController().autologinToken, "UTF-8");
                 uri = uri.buildUpon()
                     .appendQueryParameter("autologin_token", autologin_token)
@@ -458,7 +515,7 @@ public class Browser {
             }
             if (allowCustom && !(uri != null && MessagesController.getInstance(currentAccount).isWebBrowserOpenInApp(uri.toString())) && MessagesController.getInstance(currentAccount).isWebBrowserUseCustomTabs() && !internalUri && !scheme.equals("tel") && !isTonsite(uri.toString())) {
                 if (forceBrowser[0] || !openInExternalApp(context, uri.toString(), false) || !hasAppToOpen(context, uri.toString())) {
-                    if (MessagesController.getInstance(currentAccount).authDomains.contains(host)) {
+                    if (MessagesController.getInstance(currentAccount).config.authDomains.get().contains(host)) {
                         Intent intent = new Intent(Intent.ACTION_VIEW, uri);
                         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                         ApplicationLoader.applicationContext.startActivity(intent);
@@ -470,7 +527,8 @@ public class Browser {
 
                     PendingIntent copy = PendingIntent.getBroadcast(ApplicationLoader.applicationContext, 0, new Intent(ApplicationLoader.applicationContext, CustomTabsCopyReceiver.class), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 
-                    CustomTabsIntent.Builder builder = new CustomTabsIntent.Builder(getSession());
+                    final CustomTabsSession session = getOrRequestCustomTabsSession();
+                    CustomTabsIntent.Builder builder = new CustomTabsIntent.Builder(session);
 
                     builder.addMenuItem(LocaleController.getString(R.string.CopyLink), copy);
 
@@ -479,6 +537,9 @@ public class Browser {
                     builder.setActionButton(BitmapFactory.decodeResource(context.getResources(), R.drawable.msg_filled_shareout), LocaleController.getString(R.string.ShareFile), PendingIntent.getBroadcast(ApplicationLoader.applicationContext, 0, share, PendingIntent.FLAG_MUTABLE ), true);
 
                     CustomTabsIntent intent = builder.build();
+                    if (session == null && customTabsClient != null && customTabsPackageToBind != null) {
+                        intent.intent.setPackage(customTabsPackageToBind);
+                    }
                     intent.setUseNewTask();
                     intent.launchUrl(context, uri);
                     return;
@@ -554,6 +615,7 @@ public class Browser {
     }
 
     public static boolean openInTelegramBrowser(Context context, String url, Browser.Progress progress) {
+        FeedReports.pendingLink.opened(url); // a chat's open_link, sent at the open
         if (LaunchActivity.instance != null) {
             BottomSheetTabs tabs = LaunchActivity.instance.getBottomSheetTabs();
             if (tabs != null && tabs.tryReopenTab(url) != null) {
@@ -578,6 +640,7 @@ public class Browser {
     }
     public static boolean openInExternalBrowser(Context context, String url, boolean allowIntent, String browser) {
         if (url == null) return false;
+        FeedReports.pendingLink.opened(url); // a chat's open_link, sent at the open
         try {
             Uri uri = Uri.parse(url);
             final boolean isIntentScheme = uri.getScheme() != null && uri.getScheme().equalsIgnoreCase("intent");
@@ -764,7 +827,7 @@ public class Browser {
         String host = AndroidUtilities.getHostAuthority(uri);
         host = host != null ? host.toLowerCase() : "";
 
-        if (MessagesController.getInstance(UserConfig.selectedAccount).authDomains.contains(host)) {
+        if (MessagesController.getInstance(UserConfig.selectedAccount).config.authDomains.get().contains(host)) {
             if (forceBrowser != null) {
                 forceBrowser[0] = true;
             }

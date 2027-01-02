@@ -38,7 +38,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.voip.VideoCapturerDevice;
 import org.telegram.messenger.voip.VoIPService;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BlobDrawable;
@@ -174,7 +174,7 @@ public class GroupCallPipContent implements PipContent {
         if (peerId == selfId || call.participants.get(peerId) == null) {
             return false;
         }
-        final TLRPC.TL_groupCallParticipantVideo stream = video.presentation ? video.participant.presentation : video.participant.video;
+        final TLGen_GroupCallParticipantVideo stream = video.presentation ? video.participant.presentation : video.participant.video;
         return stream != null && keyOf(video) != null;
     }
 
@@ -188,9 +188,9 @@ public class GroupCallPipContent implements PipContent {
         long best = 0;
         long bestTime = 0;
         for (int i = 0; i < call.currentSpeakingPeers.size(); i++) {
-            final TLRPC.GroupCallParticipant participant = call.currentSpeakingPeers.valueAt(i);
+            final TLGen_GroupCallParticipant participant = call.currentSpeakingPeers.valueAt(i);
             final long peerId = call.currentSpeakingPeers.keyAt(i);
-            if (participant == null || peerId == selfId) {
+            if (participant == null || peerId == selfId || VoIPService.isMutedForMe(call, peerId)) {
                 continue;
             }
             if (best == 0 || participant.lastSpeakTime > bestTime) {
@@ -199,6 +199,17 @@ public class GroupCallPipContent implements PipContent {
             }
         }
         return best;
+    }
+
+    /** The first participant other than us, or us. */
+    private static long pickParticipant(@NonNull ChatObject.Call call, long selfId) {
+        for (int i = 0; i < call.sortedParticipants.size(); i++) {
+            final long peerId = MessageObject.getPeerId(call.sortedParticipants.get(i).peer);
+            if (peerId != selfId) {
+                return peerId;
+            }
+        }
+        return selfId;
     }
 
     private void planAspect() {
@@ -611,10 +622,13 @@ public class GroupCallPipContent implements PipContent {
             final long avatarPeerId;
             if (speakerId != 0) {
                 avatarPeerId = speakerId;
-            } else if (lastSpeakerId != 0 && call.participants.get(lastSpeakerId) != null) {
+            } else if (lastSpeakerId != 0 && call.participants.get(lastSpeakerId) != null && !VoIPService.isMutedForMe(call, lastSpeakerId)) {
                 avatarPeerId = lastSpeakerId;
-            } else {
+            } else if (service.getChat() != null) {
                 avatarPeerId = -service.getChat().id;
+            } else {
+                // a conference call has no chat: someone else in the call, else us
+                avatarPeerId = pickParticipant(call, selfId);
             }
             for (Tile tile : tiles) {
                 tile.updateState(service, call, now, avatarPeerId);
@@ -950,7 +964,7 @@ public class GroupCallPipContent implements PipContent {
         private static final long FIRST_FRAME_WAIT_MS = 1200;
 
         private boolean isStreamPaused(@NonNull ChatObject.VideoParticipant video) {
-            final TLRPC.TL_groupCallParticipantVideo stream = video.presentation ? video.participant.presentation : video.participant.video;
+            final TLGen_GroupCallParticipantVideo stream = video.presentation ? video.participant.presentation : video.participant.video;
             return stream == null || stream.paused;
         }
 
@@ -963,7 +977,7 @@ public class GroupCallPipContent implements PipContent {
         private final RectF borderRect = new RectF();
 
         // what is actually subscribed: VideoParticipant objects are reused with new participants
-        private @Nullable TLRPC.GroupCallParticipant subscribedParticipant;
+        private @Nullable TLGen_GroupCallParticipant subscribedParticipant;
         private boolean subscribedPresentation;
         private volatile long lastFrameTime;
         private volatile int frameWidth, frameHeight;
@@ -1120,8 +1134,8 @@ public class GroupCallPipContent implements PipContent {
                 shownPeerId = peerId;
                 showPeer(service.getAccount(), peerId);
             }
-            final TLRPC.GroupCallParticipant participant = call.participants.get(peerId);
-            final boolean isSpeaking = participant != null && call.currentSpeakingPeers.get(peerId, null) != null;
+            final TLGen_GroupCallParticipant participant = call.participants.get(peerId);
+            final boolean isSpeaking = participant != null && call.currentSpeakingPeers.get(peerId, null) != null && !VoIPService.isMutedForMe(call, peerId);
             avatarView.setSpeaking(isSpeaking, isSpeaking ? participant.amplitude : 0f);
             if (speaking != isSpeaking) {
                 speaking = isSpeaking;
@@ -1147,11 +1161,11 @@ public class GroupCallPipContent implements PipContent {
             final TLObject object;
             final String name;
             if (DialogObject.isUserDialog(peerId)) {
-                final TLRPC.User user = controller.getUser(peerId);
+                final TLGen_User user = controller.getUser(peerId);
                 object = user;
                 name = UserObject.getUserName(user);
             } else {
-                final TLRPC.Chat chat = controller.getChat(-peerId);
+                final TLGen_Chat chat = controller.getChat(-peerId);
                 object = chat;
                 name = chat != null ? chat.title : "";
             }

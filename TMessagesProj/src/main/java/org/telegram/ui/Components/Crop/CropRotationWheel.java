@@ -16,6 +16,7 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 
 import com.exteragram.messenger.utils.system.VibratorUtils;
+import com.exteragram.messenger.utils.ui.MonetUtils;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
@@ -52,9 +53,15 @@ public class CropRotationWheel extends FrameLayout {
     private float prevX;
 
     private RotationWheelListener rotationListener;
+    private final Theme.ResourcesProvider resourcesProvider;
 
     public CropRotationWheel(Context context) {
+        this(context, MonetUtils.DARK_SURFACE_RESOURCES_PROVIDER);
+    }
+
+    public CropRotationWheel(Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context);
+        this.resourcesProvider = resourcesProvider;
 
         tempRect = new RectF(0, 0, 0, 0);
 
@@ -125,11 +132,11 @@ public class CropRotationWheel extends FrameLayout {
     }
 
     public void setMirrored(boolean value) {
-        mirrorButton.setColorFilter(value ? new PorterDuffColorFilter(Theme.getColor(Theme.key_chat_editMediaButton), PorterDuff.Mode.MULTIPLY) : null);
+        mirrorButton.setColorFilter(value ? new PorterDuffColorFilter(Theme.getColor(Theme.key_chat_editMediaButton, resourcesProvider), PorterDuff.Mode.MULTIPLY) : null);
     }
 
     public void setRotated(boolean value) {
-        rotation90Button.setColorFilter(value ? new PorterDuffColorFilter(Theme.getColor(Theme.key_chat_editMediaButton), PorterDuff.Mode.MULTIPLY) : null);
+        rotation90Button.setColorFilter(value ? new PorterDuffColorFilter(Theme.getColor(Theme.key_chat_editMediaButton, resourcesProvider), PorterDuff.Mode.MULTIPLY) : null);
     }
 
     @Override

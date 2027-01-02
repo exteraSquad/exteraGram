@@ -84,6 +84,11 @@ object SupporterWelcomeController : NotificationCenter.NotificationCenterDelegat
             ready -= userId
             return
         }
+        val detector = ForegroundDetector.getInstance()
+        if (detector != null && detector.isBackground) {
+            cancelRetry()
+            return
+        }
         val fragment = LaunchActivity.getSafeLastFragment()
         if (ApplicationLoader.mainInterfacePaused || SharedConfig.isWaitingForPasscodeEnter || fragment == null || fragment.parentActivity == null || fragment.currentAccount != account || fragment.visibleDialog != null || fragment.hasShownSheet() || PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible()) {
             scheduleRetry()
@@ -104,7 +109,9 @@ object SupporterWelcomeController : NotificationCenter.NotificationCenterDelegat
                 scheduleRetry()
             }
 
-            override fun onBecameBackground() {}
+            override fun onBecameBackground() {
+                cancelRetry()
+            }
         })
     }
 
@@ -115,9 +122,16 @@ object SupporterWelcomeController : NotificationCenter.NotificationCenterDelegat
     }
 
     private fun scheduleRetry() {
-        if (retryScheduled || ready.isEmpty()) return
+        val detector = ForegroundDetector.getInstance()
+        if (retryScheduled || ready.isEmpty() || (detector != null && detector.isBackground)) return
         retryScheduled = true
         AndroidUtilities.runOnUIThread(retryRunnable, RETRY_DELAY)
+    }
+
+    private fun cancelRetry() {
+        if (!retryScheduled) return
+        retryScheduled = false
+        AndroidUtilities.cancelRunOnUIThread(retryRunnable)
     }
 
     private fun markShown(account: Int, userId: Long) {

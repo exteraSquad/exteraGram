@@ -27,8 +27,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_update;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Components.BulletinFactory;
 
@@ -220,7 +219,7 @@ public class FeedChatIntegration {
         if (!initialScrollApplied) {
             initialScrollApplied = true;
             FeedController feedController = FeedController.getInstance(currentAccount);
-            boolean initialUnreadScroll = feedController.consumeInitialUnreadScroll();
+            boolean initialUnreadScroll = !feedController.isShowingRecommendations() && feedController.consumeInitialUnreadScroll();
             FeedController.SavedScrollPosition savedPosition = restoreDrawerScrollPosition || restoreSavedScrollPosition
                     ? feedController.getSavedScrollPosition() : null;
             restoreSavedScrollPosition = false;
@@ -346,15 +345,15 @@ public class FeedChatIntegration {
             return;
         }
         for (int i = 0; i < pendingReactionIds.size(); i++) {
-            TLRPC.TL_messages_getMessagesReactions req = new TLRPC.TL_messages_getMessagesReactions();
+            TLMethod_messages_getMessagesReactions req = new TLMethod_messages_getMessagesReactions();
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(pendingReactionIds.keyAt(i));
             req.id.addAll(pendingReactionIds.valueAt(i));
             int requestId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
-                if (!(response instanceof TLRPC.Updates updates)) {
+                if (!(response instanceof TLGen_Updates updates)) {
                     return;
                 }
                 for (int j = 0; j < updates.updates.size(); j++) {
-                    if (updates.updates.get(j) instanceof TL_update.TL_updateMessageReactions update) {
+                    if (updates.updates.get(j) instanceof TLGen_Update_updateMessageReactions update) {
                         update.updateUnreadState = false;
                     }
                 }
@@ -826,7 +825,9 @@ public class FeedChatIntegration {
         }
 
         boolean changed = removals > 0 || inserted;
-        changed |= normalizeDateHeaders(messages);
+        if (!FeedController.getInstance(currentAccount).isShowingRecommendations()) {
+            changed |= normalizeDateHeaders(messages);
+        }
         if (!changed) {
             return;
         }

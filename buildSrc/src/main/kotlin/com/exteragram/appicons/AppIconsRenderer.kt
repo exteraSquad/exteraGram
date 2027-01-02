@@ -28,6 +28,14 @@ internal class AppIconsRenderer(
         else -> scale(natural(source), size)
     }
 
+    fun limitSize(source: File, size: Int): Int {
+        if (source.extension.equals("svg", true)) {
+            return size
+        }
+        val image = natural(source)
+        return minOf(size, image.width, image.height)
+    }
+
     fun emit(source: File, size: Int, target: File, lossless: Boolean) {
         target.parentFile.mkdirs()
         if (source.extension.equals("webp", true)) {
@@ -44,7 +52,7 @@ internal class AppIconsRenderer(
         encode(render(source, size), target, lossless, layerQuality)
     }
 
-    fun encode(image: BufferedImage, target: File, lossless: Boolean, quality: Int = 95) {
+    fun encode(image: BufferedImage, target: File, lossless: Boolean, quality: Int = 95, alphaQuality: Int = 100) {
         target.parentFile.mkdirs()
         val png = temp("png")
         ImageIO.write(image, "png", png)
@@ -58,7 +66,7 @@ internal class AppIconsRenderer(
 
         val lossyFile = temp("webp")
         val tuning = if (quality < 95) arrayOf("-m", "6", "-sharp_yuv") else emptyArray()
-        run("cwebp", "webp", "-quiet", "-q", quality.toString(), *tuning, "-alpha_q", "100", png.absolutePath, "-o", lossyFile.absolutePath)
+        run("cwebp", "webp", "-quiet", "-q", quality.toString(), *tuning, "-alpha_q", alphaQuality.toString(), png.absolutePath, "-o", lossyFile.absolutePath)
         val best = if (lossyFile.length() < losslessFile.length()) lossyFile else losslessFile
         best.copyTo(target, overwrite = true)
     }
@@ -153,8 +161,17 @@ internal class AppIconsRenderer(
             if (!file.canExecute()) throw GradleException("appicons.$tool points at $path, which is not executable")
             return file
         }
+        val isWindows = System.getProperty("os.name").lowercase().contains("win")
+        val extensions = if (isWindows) {
+            val pathExt = System.getenv("PATHEXT") ?: ".EXE;.BAT;.CMD"
+            listOf("") + pathExt.split(";").filter { it.isNotBlank() }.map { it.lowercase() }
+        } else {
+            listOf("")
+        }
         val candidates = (System.getenv("PATH") ?: "").split(File.pathSeparatorChar) + listOf("/opt/homebrew/bin", "/usr/local/bin")
-        val found = candidates.map { File(it, tool) }.firstOrNull { it.isFile && it.canExecute() }
+        val found = candidates.flatMap { dir ->
+            extensions.map { ext -> File(dir, "$tool$ext") }
+        }.firstOrNull { it.isFile && it.canExecute() }
         return found ?: throw GradleException(
             "$tool not found in PATH. Install it with \"brew install $brewPackage\" (or \"apt install $brewPackage\"), " +
                 "or point at it with -Pappicons.$tool=/path/to/$tool"

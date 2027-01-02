@@ -18,12 +18,23 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 
 import androidx.annotation.Nullable;
 
+import com.exteragram.messenger.config.BottomNavigationBar;
+
 public final class HideOnScrollTracker {
 
     private static final int HIDE_DISTANCE_DP = 16;
     private static final int SHOW_DISTANCE_DP = 48;
 
     private int distance;
+    private boolean tabsHidden;
+
+    public boolean isTabsHidden() {
+        return tabsHidden;
+    }
+
+    public void setTabsHidden(boolean hide) {
+        tabsHidden = hide && BottomNavigationBar.floating();
+    }
 
     @Nullable
     public Boolean onScrolled(int dy, boolean atBottom) {
@@ -49,5 +60,6 @@ public final class HideOnScrollTracker {
 
     public void reset() {
         distance = 0;
+        tabsHidden = false;
     }
 }

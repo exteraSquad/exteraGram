@@ -67,11 +67,17 @@ object ChatTranslationBridge {
         }
     }
 
-    private fun translate(dialogId: Long, sources: List<TLRPC.TL_textWithEntities>, toLang: String, onDone: (List<TLRPC.TL_textWithEntities?>?, Boolean) -> Unit) =
-        translate(UserConfig.selectedAccount, dialogId, sources, toLang, onDone)
+    internal fun translate(
+        dialogId: Long,
+        sources: List<TLRPC.TL_textWithEntities>,
+        toLang: String,
+        noticeKey: Long = dialogId,
+        onDone: (List<TLRPC.TL_textWithEntities?>?, Boolean) -> Unit
+    ) = translate(UserConfig.selectedAccount, dialogId, sources, toLang, noticeKey, onDone)
 
     private fun translate(
         account: Int, dialogId: Long, sources: List<TLRPC.TL_textWithEntities>, toLang: String,
+        noticeKey: Long = dialogId,
         onDone: (List<TLRPC.TL_textWithEntities?>?, Boolean) -> Unit
     ) {
         val translator = TranslatorUtils.getCurrentTranslator() as? HttpTranslator
@@ -86,14 +92,14 @@ object ChatTranslationBridge {
             }
             onDone(translated, cancelled)
             if (error != null && !cancelled) {
-                notifyFailure(account, dialogId, error)
+                notifyFailure(account, noticeKey, error)
             }
         }
     }
 
-    private fun notifyFailure(account: Int, dialogId: Long, error: TranslationError) {
+    private fun notifyFailure(account: Int, noticeKey: Long, error: TranslationError) {
         val now = SystemClock.elapsedRealtime()
-        val key = "$account:$dialogId"
+        val key = "$account:$noticeKey"
         val last = lastFailureNotice[key]
         if (last != null && now - last < FAILURE_NOTICE_INTERVAL) {
             return

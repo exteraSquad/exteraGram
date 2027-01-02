@@ -48,6 +48,7 @@ import org.telegram.messenger.XiaomiUtilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -386,16 +387,14 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
         translatedLoading = true;
 
         if (summarized && dialogId != 0 && messageId != 0) {
-            final TLRPC.TL_messages_summarizeText req = new TLRPC.TL_messages_summarizeText();
+            final TLMethod_messages_summarizeText req = new TLMethod_messages_summarizeText();
 
-            req.flags |= TLObject.FLAG_0;
             req.to_lang = to_lang;
 
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
             req.id = messageId;
 
             if (tone != 1) {
-                req.flags |= TLObject.FLAG_2;
                 req.tone = tones[tone];
             }
 
@@ -418,7 +417,7 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
             });
         } else {
 
-            final TLRPC.TL_messages_translateText req = new TLRPC.TL_messages_translateText();
+            final TLMethod_messages_translateText req = new TLMethod_messages_translateText();
             req.to_lang = to_lang;
 
             if (dialogId != 0 && messageId != 0) {
@@ -431,7 +430,6 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
             }
 
             if (tone != 1) {
-                req.flags |= TLObject.FLAG_2;
                 req.tone = tones[tone];
             }
 
@@ -729,10 +727,23 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
 
             moreView = new TextView(context);
             moreView.setText(getString(R.string.DescriptionMore));
-            moreView.setPadding(dp(8), 0, dp(8), 0);
+            // [AI-ALWAYS] "more" pill: label optically centred in its 18dp pill (x-height centre on the pill centre, no font
+            // padding), and the pill centred on the x-height of the 16sp line it continues
+            moreView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+            moreView.setIncludeFontPadding(false);
             moreView.setGravity(Gravity.CENTER);
+            final android.graphics.Rect xb = new android.graphics.Rect();
+            final Paint.FontMetrics mfm = moreView.getPaint().getFontMetrics();
+            moreView.getPaint().getTextBounds("x", 0, 1, xb);
+            // baseline coords, y down: x-height centre vs line-box centre; > 0 = the label sits low -> pad the bottom
+            final float delta = xb.top / 2f - (mfm.ascent + mfm.descent) / 2f;
+            final int vPad = Math.round(Math.abs(delta) * 2);
+            moreView.setPadding(dp(8), delta < 0 ? vPad : 0, dp(8), delta > 0 ? vPad : 0);
             ScaleStateListAnimator.apply(moreView);
-            addView(moreView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 18, Gravity.RIGHT | Gravity.TOP, 0, 1, 0, 0));
+            final Paint.FontMetrics sfm = shortTextView.getPaint().getFontMetrics();
+            shortTextView.getPaint().getTextBounds("x", 0, 1, xb);
+            final float lineXCentre = (shortTextView.getIncludeFontPadding() ? -sfm.top : -sfm.ascent) + xb.top / 2f; // px from the row top
+            addView(moreView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 18, Gravity.RIGHT | Gravity.TOP, 0, Math.max(0, (lineXCentre - dp(9)) / AndroidUtilities.density), 0, 0));
 
             textView = new SpoilersTextView(context) {
                 @Override
@@ -809,14 +820,17 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
                     final int start = text.getSpanStart(spans[i]);
                     final int end = text.getSpanEnd(spans[i]);
                     text.removeSpan(spans[i]);
-                    text.setSpan(
-                        new LoadingSpan(textView, spans[i].size, spans[i].yOffset)
-                            .setHeight(spans[i].height)
-                            .setAlpha(spans[i].alpha)
-                            .setFullWidth(spans[i].fullWidth),
-                        start, end,
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                    );
+                    final LoadingSpan ns = new LoadingSpan(textView, spans[i].size, spans[i].yOffset)
+                        .setHeight(spans[i].height)
+                        .setAlpha(spans[i].alpha)
+                        .setFullWidth(spans[i].fullWidth);
+                    // [AI-ALWAYS] AI Editor skeleton lines (full width) in Night: a slight lightening of the island -
+                    // white ~7 % bars with a ~11.5 % white shimmer (span alpha divided out); Day keeps the text-colour tints
+                    if (spans[i].fullWidth && androidx.core.graphics.ColorUtils.calculateLuminance(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider)) > .5f) {
+                        final float a = Math.max(.05f, spans[i].alpha);
+                        ns.setColors(Theme.multAlpha(0xFFFFFFFF, Math.min(1f, .07f / a)), Theme.multAlpha(0xFFFFFFFF, Math.min(1f, .115f / a)));
+                    }
+                    text.setSpan(ns, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 }
             }
 

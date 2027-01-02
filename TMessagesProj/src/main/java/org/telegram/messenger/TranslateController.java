@@ -17,6 +17,7 @@ import androidx.annotation.Nullable;
 import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.ai.AiController;
 import com.exteragram.messenger.ai.TelegramAiReplacement;
+import com.exteragram.messenger.feed.FeedTranslationHelper;
 import com.exteragram.messenger.translator.ChatTranslationBridge;
 import com.exteragram.messenger.translator.ChatTranslator;
 import com.exteragram.messenger.translator.providers.TelegramTranslator;
@@ -37,8 +38,8 @@ import org.telegram.tgnet.OutputSerializedData;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.Vector;
-import org.telegram.tgnet.tl.TL_iv;
 import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Components.Bulletin;
 import org.telegram.ui.Components.BulletinFactory;
@@ -59,12 +60,22 @@ import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
 public class TranslateController extends BaseController implements NotificationCenter.NotificationCenterDelegate {
 
     public static final String UNKNOWN_LANGUAGE = "und";
+
+    public void resetFeedTranslatableIfIdle() {
+        synchronized (this) {
+            if (!translatingDialogs.get(FeedTranslationHelper.FEED_DIALOG_ID, false)) {
+                translatableDialogs.remove(FeedTranslationHelper.FEED_DIALOG_ID);
+                translatableDialogMessages.remove(FeedTranslationHelper.FEED_DIALOG_ID);
+            }
+        }
+    }
 
     private static final int REQUIRED_TOTAL_MESSAGES_CHECKED = 6;
     private static final int REQUIRED_TOTAL_MESSAGES_CHECKED_AUTOTRANSLATE = 2;
@@ -107,7 +118,15 @@ public class TranslateController extends BaseController implements NotificationC
     }
 
     public boolean isFeatureAvailable(long dialogId) {
-        return isChatTranslateEnabled() && TranslationProviders.isChatTranslationUnlocked(currentAccount, dialogId);
+        if (!isChatTranslateEnabled()) {
+            return false;
+        }
+        return hasDialogAccess(dialogId);
+    }
+
+    public boolean hasDialogAccess(long dialogId) {
+        if (TranslationProviders.isChatTranslationUnlocked(currentAccount, dialogId)) return true;
+        return newsDialogs.contains(dialogId) && getMessagesController().newsNeighborsTranslationAllowed();
     }
 
     private Boolean chatTranslateEnabled;
@@ -211,11 +230,14 @@ public class TranslateController extends BaseController implements NotificationC
         if (hideTranslateDialogs.contains(dialogId)) {
             return true;
         }
-        TLRPC.ChatFull chatFull = getMessagesController().getChatFull(-dialogId);
+        if (FeedTranslationHelper.isFeedDialog(dialogId)) {
+            return false;
+        }
+        TLGen_ChatFull chatFull = getMessagesController().getChatFull(-dialogId);
         if (chatFull != null) {
             return chatFull.translations_disabled;
         }
-        TLRPC.UserFull userFull = getMessagesController().getUserFull(dialogId);
+        TLGen_UserFull userFull = getMessagesController().getUserFull(dialogId);
         if (userFull != null) {
             return userFull.translations_disabled;
         }
@@ -223,10 +245,13 @@ public class TranslateController extends BaseController implements NotificationC
     }
 
     private boolean isChatAutoTranslated(long dialogId) {
+        if (FeedTranslationHelper.isFeedDialog(dialogId)) {
+            return false;
+        }
         if (!isDialogTranslatable(dialogId)) {
             return false;
         }
-        final TLRPC.Chat chat = getMessagesController().getChat(-dialogId);
+        final TLGen_Chat chat = getMessagesController().getChat(-dialogId);
         return chat != null && chat.autotranslation;
     }
 
@@ -252,6 +277,110 @@ public class TranslateController extends BaseController implements NotificationC
         }
         saveTranslatingDialogsCache();
         return notified;
+    }
+
+    // MARK: [NEWS-TRANSLATE] a post opened from News translated
+
+    private static class NewsTranslation {
+        int editDate;
+        String from, to;
+        TLRPC.TL_textWithEntities text;
+    }
+
+    /** News's translations of the posts opened from it, by dialog and message: their chat shows them without asking again */
+    private final java.util.LinkedHashMap<String, NewsTranslation> newsTranslations = new java.util.LinkedHashMap<String, NewsTranslation>(16, .75f, true) {
+        @Override
+        protected boolean removeEldestEntry(java.util.Map.Entry<String, NewsTranslation> eldest) {
+            return size() > 100;
+        }
+    };
+
+    /** Channels opened from News translated, this session: translated without Premium too, their requests marked as News's. Any thread. */
+    private final Set<Long> newsDialogs = java.util.Collections.synchronizedSet(new HashSet<>());
+    /** the ref of messages.translateText and translateRichMessage for these channels, for statistics only */
+    private static final String NEWS_REF = "news";
+
+    /**
+     * A post News shows translated (from → to) is opened, or previewed, in its chat: its translation is kept for the
+     * chat's copies of the message, and a channel with no translation choice of its own (never turned on or off, never
+     * hidden) is translated, as long as Translate Entire Chats is on and the language isn't on Do Not Translate. Premium's, or
+     * feed_translations_neighbors_nopremium's (then for this session: hasDialogAccess).
+     */
+    public void openedNewsTranslation(MessageObject post, String from, String to) {
+        android.util.Log.d("NEWSTR", "opened " + (post == null ? null : post.getDialogId() + "_" + post.getId()) + " " + from + ">" + to + " text=" + (post != null && post.messageOwner.translatedText != null) + " tlang=" + (post == null ? null : post.messageOwner.translatedToLanguage) + " edit=" + (post == null ? 0 : post.messageOwner.edit_date));
+        if (post == null || post.messageOwner == null || TextUtils.isEmpty(from) || TextUtils.isEmpty(to) || from.equals(to)) return;
+        final TLRPC.Message m = post.messageOwner;
+        if (m.translatedText == null || TextUtils.isEmpty(m.translatedText.text) || !to.equals(m.translatedToLanguage)) return;
+        final long dialogId = post.getDialogId();
+        final NewsTranslation t = new NewsTranslation();
+        t.editDate = m.edit_date;
+        t.from = from;
+        t.to = to;
+        t.text = m.translatedText;
+        synchronized (newsTranslations) {
+            newsTranslations.put(dialogId + "_" + m.id, t);
+        }
+        android.util.Log.d("NEWSTR", "premium=" + getUserConfig().isPremium() + " chatTr=" + isChatTranslateEnabled() + " avail=" + isFeatureAvailable(dialogId) + " hasSetting=" + translatingDialogs.indexOfKey(dialogId) + " hidden=" + isTranslateDialogHidden(dialogId) + " restricted=" + isLanguageRestricted(from) + " chatTo=" + getDialogTranslateTo(dialogId));
+        if ((!TranslationProviders.isChatTranslationUnlocked(currentAccount) && !getMessagesController().newsNeighborsTranslationAllowed()) || !isChatTranslateEnabled()) return;
+        if (isTranslateDialogHidden(dialogId) || isLanguageRestricted(from)) return;
+        final boolean wasTranslating = isTranslatingDialog(dialogId);
+        newsDialogs.add(dialogId);
+        if (translatingDialogs.indexOfKey(dialogId) >= 0) {
+            if (!wasTranslating && isTranslatingDialog(dialogId)) {
+                NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.dialogTranslate, dialogId, true);
+            }
+            return;
+        }
+        synchronized (this) {
+            translatableDialogs.add(dialogId);
+            detectedDialogLanguage.put(dialogId, from);
+            // the chat goes on in the language News translated it into
+            if (!to.equals(getDialogTranslateTo(dialogId))) translateDialogLanguage.put(dialogId, to);
+            translatingDialogs.put(dialogId, true);
+        }
+        saveTranslatingDialogsCache();
+        // the chat's list preview, if it is this post
+        ArrayList<MessageObject> dialogMessages = messagesController.dialogMessage.get(dialogId);
+        if (dialogMessages != null) {
+            for (MessageObject dialogMessage : dialogMessages) {
+                if (dialogMessage != null && applyNewsTranslation(dialogMessage.messageOwner) && dialogMessage.updateTranslation()) {
+                    NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.updateInterfaces, 0);
+                }
+            }
+        }
+        NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.dialogTranslate, dialogId, true);
+    }
+
+    /**
+     * A copy of a post opened from News translated (not edited since) takes News's translation when its chat is
+     * translated into the same language, kept with the message; whether it took it. Any thread.
+     */
+    public boolean applyNewsTranslation(TLRPC.Message m) {
+        if (m == null || m.id <= 0) return false;
+        final NewsTranslation t;
+        synchronized (newsTranslations) {
+            if (newsTranslations.isEmpty()) return false;
+            t = newsTranslations.get(MessageObject.getDialogId(m) + "_" + m.id);
+        }
+        android.util.Log.d("NEWSTR", "apply " + MessageObject.getDialogId(m) + "_" + m.id + " found=" + (t != null) + " edit=" + m.edit_date + "/" + (t == null ? 0 : t.editDate) + " has=" + (m.translatedText != null) + " tlang=" + m.translatedToLanguage + " chatTo=" + getDialogTranslateTo(MessageObject.getDialogId(m)) + " translating=" + isTranslatingDialog(MessageObject.getDialogId(m)));
+        if (t == null || t.editDate != m.edit_date) return false;
+        if (m.translatedText != null && t.to.equals(m.translatedToLanguage)) return false;
+        // only into the language the chat is translated into
+        if (!t.to.equals(getDialogTranslateTo(MessageObject.getDialogId(m)))) return false;
+        m.translatedText = t.text;
+        m.translatedToLanguage = t.to;
+        m.translatedPoll = null;
+        if (m.originalLanguage == null) m.originalLanguage = t.from;
+        getMessagesStorage().updateMessageCustomParams(MessageObject.getDialogId(m), m);
+        return true;
+    }
+
+    /** debug: the News translation kept for this message, if any */
+    public TLRPC.TL_textWithEntities newsTranslationText(TLRPC.Message m) {
+        synchronized (newsTranslations) {
+            NewsTranslation t = newsTranslations.get(MessageObject.getDialogId(m) + "_" + m.id);
+            return t == null ? null : t.text;
+        }
     }
 
     private int hash(MessageObject messageObject) {
@@ -321,11 +450,11 @@ public class TranslateController extends BaseController implements NotificationC
         final boolean wasHidden = hideTranslateDialogs.contains(dialogId);
 
         boolean hidden = false;
-        TLRPC.ChatFull chatFull = getMessagesController().getChatFull(-dialogId);
+        TLGen_ChatFull chatFull = getMessagesController().getChatFull(-dialogId);
         if (chatFull != null) {
             hidden = chatFull.translations_disabled;
         } else {
-            TLRPC.UserFull userFull = getMessagesController().getUserFull(dialogId);
+            TLGen_UserFull userFull = getMessagesController().getUserFull(dialogId);
             if (userFull != null) {
                 hidden = userFull.translations_disabled;
             }
@@ -351,20 +480,22 @@ public class TranslateController extends BaseController implements NotificationC
     }
 
     public void setHideTranslateDialog(long dialogId, boolean hide, boolean doNotNotify) {
-        TLRPC.TL_messages_togglePeerTranslations req = new TLRPC.TL_messages_togglePeerTranslations();
-        req.peer = getMessagesController().getInputPeer(dialogId);
-        req.disabled = hide;
-        getConnectionsManager().sendRequest(req, null);
+        if (!FeedTranslationHelper.isFeedDialog(dialogId)) {
+            TLMethod_messages_togglePeerTranslations req = new TLMethod_messages_togglePeerTranslations();
+            req.peer = getMessagesController().getInputPeer(dialogId);
+            req.disabled = hide;
+            getConnectionsManager().sendRequest(req, null);
 
-        TLRPC.ChatFull chatFull = getMessagesController().getChatFull(-dialogId);
-        if (chatFull != null) {
-            chatFull.translations_disabled = hide;
-            getMessagesStorage().updateChatInfo(chatFull, true);
-        }
-        TLRPC.UserFull userFull = getMessagesController().getUserFull(dialogId);
-        if (userFull != null) {
-            userFull.translations_disabled = hide;
-            getMessagesStorage().updateUserInfo(userFull, true);
+            TLGen_ChatFull chatFull = getMessagesController().getChatFull(-dialogId);
+            if (chatFull != null) {
+                chatFull.translations_disabled = hide;
+                getMessagesStorage().updateChatInfo(chatFull, true);
+            }
+            TLGen_UserFull userFull = getMessagesController().getUserFull(dialogId);
+            if (userFull != null) {
+                userFull.translations_disabled = hide;
+                getMessagesStorage().updateUserInfo(userFull, true);
+            }
         }
 
         synchronized (this) {
@@ -374,6 +505,9 @@ public class TranslateController extends BaseController implements NotificationC
             } else {
                 hideTranslateDialogs.remove(dialogId);
             }
+        }
+        if (hide) {
+            cancelTranslations(dialogId);
         }
         saveTranslatingDialogsCache();
 
@@ -595,6 +729,8 @@ public class TranslateController extends BaseController implements NotificationC
     public void checkRestrictedLanguagesUpdate() {
         synchronized (this) {
             translatableDialogMessages.clear();
+            boolean hadFeed = translatableDialogs.contains(FeedTranslationHelper.FEED_DIALOG_ID);
+            boolean feedTranslating = translatingDialogs.get(FeedTranslationHelper.FEED_DIALOG_ID, false);
 
             ArrayList<Long> toNotify = new ArrayList<>();
             for (long dialogId : translatableDialogs) {
@@ -606,10 +742,16 @@ public class TranslateController extends BaseController implements NotificationC
                 }
             }
             translatableDialogs.clear();
+            if (feedTranslating) {
+                translatableDialogs.add(FeedTranslationHelper.FEED_DIALOG_ID);
+            }
             saveTranslatingDialogsCache();
 
             for (long dialogId : toNotify) {
                 NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.dialogTranslate, dialogId, false);
+            }
+            if (hadFeed || feedTranslating) {
+                NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.dialogTranslate, FeedTranslationHelper.FEED_DIALOG_ID, feedTranslating);
             }
         }
     }
@@ -620,10 +762,10 @@ public class TranslateController extends BaseController implements NotificationC
     }
 
     public void checkTranslation(MessageObject messageObject, boolean onScreen) {
-        checkTranslation(messageObject, onScreen, false);
+        checkTranslation(messageObject, onScreen, false, FeedTranslationHelper.getDialogIdForMessage(messageObject));
     }
 
-    private void checkTranslation(MessageObject messageObject, boolean onScreen, boolean keepReply) {
+    private void checkTranslation(MessageObject messageObject, boolean onScreen, boolean keepReply, long translateDialogId) {
         if (messageObject == null || messageObject.messageOwner == null) {
             return;
         }
@@ -633,8 +775,10 @@ public class TranslateController extends BaseController implements NotificationC
             invalidateAutoTranslations(dialogId, messageObject.getId());
             return;
         }
+        final boolean translatingForMessage = isTranslatingDialog(translateDialogId)
+                && !FeedTranslationHelper.isMessageTranslationSkipped(this, messageObject, translateDialogId);
 
-        if (onScreen && messageObject.messageOwner.summarizedOpen && messageObject.messageOwner.summaryText == null && !isTranslatingDialog(messageObject.getDialogId())) {
+        if (onScreen && messageObject.messageOwner.summarizedOpen && messageObject.messageOwner.summaryText == null && !translatingForMessage) {
             final MessageObject finalMessageObject = messageObject;
             pushToSummarize(finalMessageObject, null, (text) -> {
                 finalMessageObject.messageOwner.summaryText = text;
@@ -647,28 +791,38 @@ public class TranslateController extends BaseController implements NotificationC
             });
         }
 
-        if (!isFeatureAvailable(dialogId)) {
+        if (!isFeatureAvailable(translateDialogId)) {
             return;
         }
 
         if (!keepReply && messageObject.replyMessageObject != null) {
-            checkTranslation(messageObject.replyMessageObject, onScreen, true);
+            checkTranslation(messageObject.replyMessageObject, onScreen, true, translateDialogId);
         }
 
         if (!isTranslatable(messageObject)) {
             return;
         }
 
-        if (!isTranslatingDialog(dialogId)) {
-            checkLanguage(messageObject);
+        if (!isTranslatingDialog(translateDialogId)) {
+            checkLanguage(messageObject, translateDialogId, false, keepReply);
             return;
         }
 
-        if (isTranslateDialogHidden(dialogId)) {
+        if (isTranslateDialogHidden(translateDialogId)) {
             return;
         }
 
-        final String language = TranslatorUtils.normalizeLanguageCode(getDialogTranslateTo(dialogId));
+        if (FeedTranslationHelper.isFeedDialog(translateDialogId)) {
+            if (FeedTranslationHelper.isMessageTranslationSkipped(this, messageObject, translateDialogId)) {
+                return;
+            }
+            if (onScreen && messageObject.messageOwner.originalLanguage == null && LanguageDetector.hasSupport() && !TextUtils.isEmpty(getDetectLanguageText(messageObject))) {
+                checkLanguage(messageObject, translateDialogId, true, keepReply);
+                return;
+            }
+        }
+
+        final String language = TranslatorUtils.normalizeLanguageCode(getDialogTranslateTo(translateDialogId));
         MessageObject potentialReplyMessageObject;
         if (!keepReply && messageObject.type != MessageObject.TYPE_ARTICLE && (
                 (messageObject.messageOwner.voiceTranscriptionOpen && messageObject.messageOwner.voiceTranscriptionFinal ? messageObject.messageOwner.translatedVoiceTranscription : messageObject.messageOwner.translatedText) == null && messageObject.messageOwner.translatedPoll == null ||
@@ -685,7 +839,7 @@ public class TranslateController extends BaseController implements NotificationC
             messageObject = potentialReplyMessageObject;
         }
 
-        if (onScreen && isTranslatingDialog(dialogId)) {
+        if (onScreen && isTranslatingDialog(translateDialogId)) {
             final MessageObject finalMessageObject = messageObject;
             final String originalPayloadVersion = com.exteragram.messenger.translator.InlineTranslationController.originalPayloadVersion(finalMessageObject);
             if (finalMessageObject.type == MessageObject.TYPE_ARTICLE) {
@@ -704,15 +858,16 @@ public class TranslateController extends BaseController implements NotificationC
                             keepReplyMessage(finalMessageObject);
                         }
 
-                        getMessagesStorage().updateMessageCustomParams(dialogId, finalMessageObject.messageOwner);
+                        updateMessageCustomParams(dialogId, finalMessageObject);
                         NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.messageTranslated, finalMessageObject);
 
                         ArrayList<MessageObject> dialogMessages = messagesController.dialogMessage.get(dialogId);
                         if (dialogMessages != null) {
                             for (int i = 0; i < dialogMessages.size(); ++i) {
                                 MessageObject dialogMessage = dialogMessages.get(i);
-                                if (dialogMessage != null && !dialogMessage.deleted && dialogMessage.getId() == finalMessageObject.getId() &&
-                                    TextUtils.equals(originalPayloadVersion, com.exteragram.messenger.translator.InlineTranslationController.originalPayloadVersion(dialogMessage))) {
+                                if (dialogMessage != null && !dialogMessage.deleted && (dialogMessage.getId() == finalMessageObject.getFeedRealId() ||
+                                    dialogMessage.getId() == finalMessageObject.getId() &&
+                                    TextUtils.equals(originalPayloadVersion, com.exteragram.messenger.translator.InlineTranslationController.originalPayloadVersion(dialogMessage)))) {
                                     dialogMessage.messageOwner.translatedToLanguage = lang;
                                     dialogMessage.messageOwner.translatedRichMessage = rich;
                                     if (dialogMessage.updateTranslation()) {
@@ -722,7 +877,7 @@ public class TranslateController extends BaseController implements NotificationC
                                 }
                             }
                         }
-                    });
+                    }, translateDialogId);
                 }
             } else if (finalMessageObject.messageOwner.summarizedOpen) {
                 if (finalMessageObject.messageOwner.translatedSummaryText == null || !TextUtils.equals(language, finalMessageObject.messageOwner.translatedSummaryLanguage)) {
@@ -754,6 +909,7 @@ public class TranslateController extends BaseController implements NotificationC
                         finalMessageObject.messageOwner.translatedText = null;
                         finalMessageObject.messageOwner.translatedVoiceTranscription = null;
                         finalMessageObject.messageOwner.translatedPoll = poll;
+                        finalMessageObject.translationRevision++;
                         if (keepReply) {
                             keepReplyMessage(finalMessageObject);
                         }
@@ -765,8 +921,9 @@ public class TranslateController extends BaseController implements NotificationC
                         if (dialogMessages != null) {
                             for (int i = 0; i < dialogMessages.size(); ++i) {
                                 MessageObject dialogMessage = dialogMessages.get(i);
-                                if (dialogMessage != null && !dialogMessage.deleted && dialogMessage.getId() == finalMessageObject.getId() &&
-                                    TextUtils.equals(originalPayloadVersion, com.exteragram.messenger.translator.InlineTranslationController.originalPayloadVersion(dialogMessage))) {
+                                if (dialogMessage != null && !dialogMessage.deleted && (dialogMessage.getId() == finalMessageObject.getFeedRealId() ||
+                                    dialogMessage.getId() == finalMessageObject.getId() &&
+                                    TextUtils.equals(originalPayloadVersion, com.exteragram.messenger.translator.InlineTranslationController.originalPayloadVersion(dialogMessage)))) {
                                     dialogMessage.messageOwner.translatedToLanguage = normalizedLang;
                                     dialogMessage.messageOwner.translatedText = null;
                                     dialogMessage.messageOwner.translatedVoiceTranscription = null;
@@ -778,7 +935,13 @@ public class TranslateController extends BaseController implements NotificationC
                                 }
                             }
                         }
-                    });
+                    }, translateDialogId);
+                } else if (!(finalMessageObject.messageOwner.voiceTranscriptionOpen && finalMessageObject.messageOwner.voiceTranscriptionFinal) && applyNewsTranslation(finalMessageObject.messageOwner)) {
+                    // [NEWS-TRANSLATE] News has this post translated already
+                    if (keepReply) {
+                        keepReplyMessage(finalMessageObject);
+                    }
+                    NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.messageTranslated, finalMessageObject);
                 } else {
                     pushToTranslate(finalMessageObject, language, (isTranscription, id, text, lang) -> {
                         if (finalMessageObject.getId() != id) {
@@ -803,8 +966,9 @@ public class TranslateController extends BaseController implements NotificationC
                         if (dialogMessages != null) {
                             for (int i = 0; i < dialogMessages.size(); ++i) {
                                 MessageObject dialogMessage = dialogMessages.get(i);
-                                if (dialogMessage != null && !dialogMessage.deleted && dialogMessage.getId() == finalMessageObject.getId() &&
-                                    TextUtils.equals(originalPayloadVersion, com.exteragram.messenger.translator.InlineTranslationController.originalPayloadVersion(dialogMessage))) {
+                                if (dialogMessage != null && !dialogMessage.deleted && (dialogMessage.getId() == finalMessageObject.getFeedRealId() ||
+                                    dialogMessage.getId() == finalMessageObject.getId() &&
+                                    TextUtils.equals(originalPayloadVersion, com.exteragram.messenger.translator.InlineTranslationController.originalPayloadVersion(dialogMessage)))) {
                                     dialogMessage.messageOwner.translatedToLanguage = normalizedLang;
                                     if (isTranscription) {
                                         dialogMessage.messageOwner.translatedVoiceTranscription = text;
@@ -819,7 +983,7 @@ public class TranslateController extends BaseController implements NotificationC
                                 }
                             }
                         }
-                    });
+                    }, translateDialogId);
                 }
             } else if (keepReply) {
                 keepReplyMessage(messageObject);
@@ -833,7 +997,8 @@ public class TranslateController extends BaseController implements NotificationC
         }
         final long dialogId = messageObject.getDialogId();
         invalidateAutoTranslations(dialogId, messageObject.getId());
-        if (!isFeatureAvailable(dialogId)) {
+        final long translateDialogId = FeedTranslationHelper.getDialogIdForMessage(messageObject);
+        if (!isFeatureAvailable(translateDialogId)) {
             return;
         }
         messageObject.messageOwner.translatedToLanguage = null;
@@ -846,7 +1011,7 @@ public class TranslateController extends BaseController implements NotificationC
         messageObject.messageOwner.translatedSummaryLanguage = null;
         updateMessageCustomParams(dialogId, messageObject);
         AndroidUtilities.runOnUIThread(() -> {
-            NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.messageTranslated, messageObject, false, isTranslatingDialog(dialogId));
+            NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.messageTranslated, messageObject, false, isTranslatingDialog(translateDialogId));
         });
     }
 
@@ -910,8 +1075,10 @@ public class TranslateController extends BaseController implements NotificationC
         detectedDialogLanguage.clear();
         keptReplyMessageObjects.clear();
         hideTranslateDialogs.clear();
+        newsDialogs.clear();
         loadingTranslations.clear();
         loadingTranscriptionTranslations.clear();
+        pendingFeedOnScreenChecks.clear();
     }
 
     public void clearTranslationCache() {
@@ -949,8 +1116,18 @@ public class TranslateController extends BaseController implements NotificationC
         if (messageObject == null || messageObject.messageOwner == null) {
             return null;
         }
+        if (messageObject.messageOwner.voiceTranscriptionOpen && messageObject.messageOwner.voiceTranscriptionFinal && !TextUtils.isEmpty(messageObject.messageOwner.voiceTranscription)) {
+            return messageObject.messageOwner.voiceTranscription;
+        }
         if (!TextUtils.isEmpty(messageObject.messageOwner.message)) {
             return messageObject.messageOwner.message;
+        }
+        TLRPC.MessageMedia media = MessageObject.getMedia(messageObject);
+        if (media instanceof TLRPC.TL_messageMediaPoll) {
+            TLRPC.TL_messageMediaPoll mediaPoll = (TLRPC.TL_messageMediaPoll) media;
+            if (mediaPoll.poll != null && mediaPoll.poll.question != null && !TextUtils.isEmpty(mediaPoll.poll.question.text)) {
+                return mediaPoll.poll.question.text;
+            }
         }
         if (messageObject.type == MessageObject.TYPE_ARTICLE && !TextUtils.isEmpty(messageObject.messageText)) {
             return messageObject.messageText.toString();
@@ -959,7 +1136,8 @@ public class TranslateController extends BaseController implements NotificationC
     }
 
     private ArrayList<Integer> pendingLanguageChecks = new ArrayList<>();
-    private void checkLanguage(MessageObject messageObject) {
+    private final HashMap<Integer, Boolean> pendingFeedOnScreenChecks = new HashMap<>();
+    private void checkLanguage(MessageObject messageObject, long translateDialogId, boolean onScreenAfterDetect, boolean keepReply) {
         if (!LanguageDetector.hasSupport()) {
             return;
         }
@@ -968,14 +1146,20 @@ public class TranslateController extends BaseController implements NotificationC
             return;
         }
         if (messageObject.messageOwner.originalLanguage != null) {
-            checkDialogTranslatable(messageObject);
+            checkDialogTranslatable(messageObject, translateDialogId);
+            if (onScreenAfterDetect && isTranslatingDialog(translateDialogId)) {
+                checkTranslation(messageObject, true, keepReply, translateDialogId);
+            }
             return;
         }
 
         final long dialogId = messageObject.getDialogId();
         final int hash = hash(messageObject);
-        if (isDialogTranslatable(dialogId)) {
+        if (!onScreenAfterDetect && isDialogTranslatable(translateDialogId)) {
             return;
+        }
+        if (onScreenAfterDetect && FeedTranslationHelper.isFeedDialog(translateDialogId)) {
+            pendingFeedOnScreenChecks.put(hash, keepReply);
         }
         if (pendingLanguageChecks.contains(hash)) {
             return;
@@ -992,24 +1176,26 @@ public class TranslateController extends BaseController implements NotificationC
                 messageObject.messageOwner.originalLanguage = detectedLanguage;
                 updateMessageCustomParams(dialogId, messageObject);
                 pendingLanguageChecks.remove((Integer) hash);
-                checkDialogTranslatable(messageObject);
+                checkDialogTranslatable(messageObject, translateDialogId);
+                Boolean pendingKeepReply = pendingFeedOnScreenChecks.remove(hash);
+                if (pendingKeepReply != null && isTranslatingDialog(FeedTranslationHelper.FEED_DIALOG_ID)) {
+                    checkTranslation(messageObject, true, pendingKeepReply, FeedTranslationHelper.FEED_DIALOG_ID);
+                }
             }), err -> AndroidUtilities.runOnUIThread(() -> {
                 messageObject.messageOwner.originalLanguage = UNKNOWN_LANGUAGE;
                 updateMessageCustomParams(dialogId, messageObject);
                 pendingLanguageChecks.remove((Integer) hash);
+                Boolean pendingKeepReply = pendingFeedOnScreenChecks.remove(hash);
+                if (pendingKeepReply != null && isTranslatingDialog(FeedTranslationHelper.FEED_DIALOG_ID)) {
+                    checkTranslation(messageObject, true, pendingKeepReply, FeedTranslationHelper.FEED_DIALOG_ID);
+                }
             }));
         });
     }
 
-    private void checkDialogTranslatable(MessageObject messageObject) {
+    private void checkDialogTranslatable(MessageObject messageObject, long translateDialogId) {
         if (messageObject == null || messageObject.messageOwner == null) {
             return;
-        }
-
-        final long dialogId = messageObject.getDialogId();
-        TranslatableDecision translatableMessages = translatableDialogMessages.get(dialogId);
-        if (translatableMessages == null) {
-            translatableDialogMessages.put(dialogId, translatableMessages = new TranslatableDecision());
         }
 
         final boolean isUnknown = isTranslatable(messageObject) && (
@@ -1022,6 +1208,22 @@ public class TranslateController extends BaseController implements NotificationC
             !UNKNOWN_LANGUAGE.equals(messageObject.messageOwner.originalLanguage) &&
             !isLanguageRestricted(messageObject.messageOwner.originalLanguage)
         );
+
+        if (FeedTranslationHelper.isFeedDialog(translateDialogId)) {
+            if (translatable && !translatableDialogs.contains(translateDialogId)) {
+                translatableDialogs.add(translateDialogId);
+                AndroidUtilities.runOnUIThread(() -> {
+                    NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.dialogIsTranslatable, translateDialogId);
+                }, 450);
+            }
+            return;
+        }
+
+        final long dialogId = translateDialogId;
+        TranslatableDecision translatableMessages = translatableDialogMessages.get(dialogId);
+        if (translatableMessages == null) {
+            translatableDialogMessages.put(dialogId, translatableMessages = new TranslatableDecision());
+        }
 
         if (isUnknown) {
             translatableMessages.unknown.add(messageObject.getId());
@@ -1054,8 +1256,8 @@ public class TranslateController extends BaseController implements NotificationC
         }
     }
 
-    private final Set<Integer> loadingTranslations = new HashSet<>();
-    private final Set<Integer> loadingTranscriptionTranslations = new HashSet<>();
+    private final HashMap<Long, HashSet<Integer>> loadingTranslations = new HashMap<>();
+    private final HashMap<Long, HashSet<Integer>> loadingTranscriptionTranslations = new HashMap<>();
     private final HashMap<Long, ArrayList<PendingTranslation>> pendingTranslations = new HashMap<>();
     private final HashMap<Long, ArrayList<PendingTranslation>> pendingTranscriptionsTranslations = new HashMap<>();
 
@@ -1265,17 +1467,17 @@ public class TranslateController extends BaseController implements NotificationC
             return;
         }
 
-        final TLRPC.TL_messages_summarizeText req = new TLRPC.TL_messages_summarizeText();
+        final TLMethod_messages_summarizeText req = new TLMethod_messages_summarizeText();
         req.peer = MessagesController.getInstance(currentAccount).getInputPeer(message.getDialogId());
-        req.id = messageId;
+        req.id = message.getFeedRealId();
         if (language != null) {
-            req.flags |= TLObject.FLAG_0;
             req.to_lang = normalizeLanguage(language);
         }
-        ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> {
+        getConnectionsManager().sendRequestOnUIThread(req, (res, err) -> {
+            loadingSummarizations.remove(id);
             if (!isCurrentAutoTranslation(request)) { finishAutoTranslation(request); return; }
-            if (res != null) {
-                callback.run(res);
+            if (res instanceof TLRPC.TL_textWithEntities text) {
+                callback.run(text);
             } else {
                 if (err != null && "SUMMARY_FLOOD_PREMIUM".equalsIgnoreCase(err.text)) {
                     final BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
@@ -1293,20 +1495,69 @@ public class TranslateController extends BaseController implements NotificationC
         });
     }
 
+    private boolean isLoadingTranslationLocked(HashMap<Long, HashSet<Integer>> loadingMap, long dialogId, int messageId) {
+        HashSet<Integer> ids = loadingMap.get(dialogId);
+        return ids != null && ids.contains(messageId);
+    }
 
+    private void addLoadingTranslationLocked(HashMap<Long, HashSet<Integer>> loadingMap, long dialogId, int messageId) {
+        HashSet<Integer> ids = loadingMap.get(dialogId);
+        if (ids == null) {
+            loadingMap.put(dialogId, ids = new HashSet<>());
+        }
+        ids.add(messageId);
+    }
 
-    private static class PendingTranslation {
+    private void releaseLoadingTranslationLocked(HashMap<Long, HashSet<Integer>> loadingMap, long dialogId, int messageId) {
+        HashSet<Integer> ids = loadingMap.get(dialogId);
+        if (ids != null) {
+            ids.remove(messageId);
+            if (ids.isEmpty()) {
+                loadingMap.remove(dialogId);
+            }
+        }
+    }
+
+    private void releaseLoadingTranslationsLocked(HashMap<Long, HashSet<Integer>> loadingMap, long dialogId, ArrayList<Integer> messageIds) {
+        HashSet<Integer> ids = loadingMap.get(dialogId);
+        if (ids != null) {
+            for (int i = 0; i < messageIds.size(); ++i) {
+                ids.remove(messageIds.get(i));
+            }
+            if (ids.isEmpty()) {
+                loadingMap.remove(dialogId);
+            }
+        }
+    }
+
+    private void releaseLoadingTranslation(long dialogId, int messageId, HashMap<Long, HashSet<Integer>> loadingMap) {
+        synchronized (this) {
+            releaseLoadingTranslationLocked(loadingMap, dialogId, messageId);
+        }
+    }
+
+    private void releaseLoadingTranslations(long dialogId, ArrayList<Integer> ids, HashMap<Long, HashSet<Integer>> loadingMap) {
+        synchronized (this) {
+            releaseLoadingTranslationsLocked(loadingMap, dialogId, ids);
+        }
+    }
+
+    private abstract static class BasePendingTranslation {
         Runnable runnable;
         ArrayList<AutoTranslationRequest> requests = new ArrayList<>();
+        long stateDialogId;
+        final int provider = ExteraConfig.getTranslationProvider();
         ArrayList<Integer> messageIds = new ArrayList<>();
+        String language;
+        int delay = GROUPING_TRANSLATIONS_TIMEOUT;
+        int reqId = -1;
+    }
+
+    private static class PendingTranslation extends BasePendingTranslation {
+        ArrayList<Integer> realMessageIds = new ArrayList<>();
         ArrayList<TLRPC.TL_textWithEntities> messageTexts = new ArrayList<>();
         ArrayList<Utilities.Callback4<Boolean, Integer, TLRPC.TL_textWithEntities, String>> callbacks = new ArrayList<>();
-        String language;
-
-        int delay = GROUPING_TRANSLATIONS_TIMEOUT;
         int symbolsCount;
-
-        int reqId = -1;
     }
 
     private void pushToTranslate(
@@ -1317,12 +1568,13 @@ public class TranslateController extends BaseController implements NotificationC
         if (message == null || message.messageOwner == null || message.getId() < 0 || onComplete == null) {
             return;
         }
+        final long stateDialogId = FeedTranslationHelper.getDialogIdForMessage(message);
 
         final boolean isTranscription = message.messageOwner.voiceTranscription != null && message.messageOwner.voiceTranscriptionFinal && message.messageOwner.voiceTranscriptionOpen;
         final long dialogId = message.getDialogId();
 
         final HashMap<Long, ArrayList<PendingTranslation>> pendingTranslations = isTranscription ? pendingTranscriptionsTranslations : this.pendingTranslations;
-        final Set<Integer> loadingTranslations = isTranscription ? loadingTranscriptionTranslations : this.loadingTranslations;
+        final HashMap<Long, HashSet<Integer>> loadingTranslations = isTranscription ? loadingTranscriptionTranslations : this.loadingTranslations;
 
         final TLRPC.TL_textWithEntities source = new TLRPC.TL_textWithEntities();
         if (isTranscription) {
@@ -1346,6 +1598,9 @@ public class TranslateController extends BaseController implements NotificationC
 
         PendingTranslation pendingTranslation;
         synchronized (this) {
+            if (isLoadingTranslationLocked(loadingTranslations, dialogId, message.getId())) {
+                return;
+            }
             ArrayList<PendingTranslation> dialogPendingTranslations = pendingTranslations.get(dialogId);
             if (dialogPendingTranslations == null) {
                 pendingTranslations.put(dialogId, dialogPendingTranslations = new ArrayList<>());
@@ -1353,8 +1608,13 @@ public class TranslateController extends BaseController implements NotificationC
 
             if (dialogPendingTranslations.isEmpty()) {
                 dialogPendingTranslations.add(pendingTranslation = new PendingTranslation());
+                pendingTranslation.stateDialogId = stateDialogId;
             } else {
                 pendingTranslation = dialogPendingTranslations.get(dialogPendingTranslations.size() - 1);
+                if (pendingTranslation.stateDialogId != stateDialogId || pendingTranslation.provider != ExteraConfig.getTranslationProvider() || (pendingTranslation.language != null && !TextUtils.equals(pendingTranslation.language, language))) {
+                    dialogPendingTranslations.add(pendingTranslation = new PendingTranslation());
+                    pendingTranslation.stateDialogId = stateDialogId;
+                }
             }
 
             if (pendingTranslation.messageIds.contains(message.getId())) {
@@ -1376,15 +1636,17 @@ public class TranslateController extends BaseController implements NotificationC
                 pendingTranslation.symbolsCount + messageSymbolsCount >= MAX_SYMBOLS_PER_REQUEST ||
                 pendingTranslation.messageIds.size() + 1 >= MAX_MESSAGES_PER_REQUEST) {
                 AndroidUtilities.cancelRunOnUIThread(pendingTranslation.runnable);
-                AndroidUtilities.runOnUIThread(pendingTranslation.runnable); // without timeout
+                AndroidUtilities.runOnUIThread(pendingTranslation.runnable);
                 dialogPendingTranslations.add(pendingTranslation = new PendingTranslation());
+                pendingTranslation.stateDialogId = stateDialogId;
             }
 
             if (pendingTranslation.runnable != null) {
                 AndroidUtilities.cancelRunOnUIThread(pendingTranslation.runnable);
             }
-            loadingTranslations.add(message.getId());
+            addLoadingTranslationLocked(loadingTranslations, dialogId, message.getId());
             pendingTranslation.messageIds.add(message.getId());
+            pendingTranslation.realMessageIds.add(message.getFeedRealId());
             FileLog.d("pending translation +" + message.getId() + " message");
             pendingTranslation.messageTexts.add(source);
             pendingTranslation.callbacks.add(callback);
@@ -1403,22 +1665,26 @@ public class TranslateController extends BaseController implements NotificationC
                     }
                 }
 
-                if (!hasCurrentAutoTranslations(pendingTranslation1.requests)) {
+                if (!hasCurrentAutoTranslations(pendingTranslation1.requests) || pendingTranslation1.provider != ExteraConfig.getTranslationProvider()) {
                     finishAutoTranslations(pendingTranslation1.requests);
+                    releaseLoadingTranslations(dialogId, pendingTranslation1.messageIds, loadingTranslations);
                     return;
                 }
 
                 if (TranslatorUtils.isAlternativeProvider()) {
                     ChatTranslationBridge.translateMessages(
-                        currentAccount, dialogId, isTranscription,
+                        currentAccount, pendingTranslation1.stateDialogId, isTranscription,
                         pendingTranslation1.messageIds, pendingTranslation1.messageTexts, pendingTranslation1.callbacks,
                         normalizeLanguage(pendingTranslation1.language),
-                        () -> finishAutoTranslations(pendingTranslation1.requests)
+                        () -> {
+                            finishAutoTranslations(pendingTranslation1.requests);
+                            releaseLoadingTranslations(dialogId, pendingTranslation1.messageIds, loadingTranslations);
+                        }
                     );
                     return;
                 }
 
-                final String method = getMessagesController().translationsAutoEnabled;
+                final String method = getMessagesController().config.translationsAutoEnabled.get();
                 if ("alternative".equals(method) || "system".equals(method)) {
                     final String toLanguage = pendingTranslation1.language;
                     for (int i = 0; i < pendingTranslation1.messageIds.size(); ++i) {
@@ -1433,9 +1699,10 @@ public class TranslateController extends BaseController implements NotificationC
                                 resultWithEntities.text = result;
                                 _callback.run(isTranscription, id, resultWithEntities, toLanguage);
                             } else {
-                                toggleTranslatingDialog(dialogId, false);
+                                toggleTranslatingDialog(pendingTranslation1.stateDialogId, false);
                                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, getString(rateLimit ? R.string.TranslationFailedAlert1 : R.string.TranslationFailedAlert2));
                             }
+                            releaseLoadingTranslation(dialogId, id, loadingTranslations);
                         });
                     }
                     return;
@@ -1459,20 +1726,22 @@ public class TranslateController extends BaseController implements NotificationC
                     return;
                 }*/
 
-                final TLRPC.TL_messages_translateText req = new TLRPC.TL_messages_translateText();
+                final TLMethod_messages_translateText req = new TLMethod_messages_translateText();
                 if (isTranscription) {
                     req.flags |= 2;
                     req.text.addAll(pendingTranslation1.messageTexts);
                 } else {
                     req.flags |= 1;
                     req.peer = getMessagesController().getInputPeer(dialogId);
-                    req.id = pendingTranslation1.messageIds;
+                    req.id = new ArrayList<>(pendingTranslation1.realMessageIds);
                 }
+                if (newsDialogs.contains(dialogId)) req.ref = NEWS_REF;
                 req.to_lang = normalizeLanguage(pendingTranslation1.language);
 
-                final int reqId = getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+                final int reqId = getConnectionsManager().sendRequestOnUIThread(req, (res, err) -> {
                     if (!hasCurrentAutoTranslations(pendingTranslation1.requests)) {
                         finishAutoTranslations(pendingTranslation1.requests);
+                        releaseLoadingTranslations(dialogId, pendingTranslation1.messageIds, loadingTranslations);
                         return;
                     }
                     final ArrayList<Integer> ids;
@@ -1485,8 +1754,12 @@ public class TranslateController extends BaseController implements NotificationC
                         texts = pendingTranslation1.messageTexts;
                         toLanguage = pendingTranslation1.language;
                     }
-                    if (res instanceof TLRPC.TL_messages_translateResult) {
-                        ArrayList<TLRPC.TL_textWithEntities> translated = ((TLRPC.TL_messages_translateResult) res).result;
+                    if (pendingTranslation1.provider != ExteraConfig.getTranslationProvider()) {
+                        releaseLoadingTranslations(dialogId, ids, loadingTranslations);
+                        return;
+                    }
+                    if (res instanceof TLGen_messages_TranslatedText) {
+                        ArrayList<TLRPC.TL_textWithEntities> translated = ((TLGen_messages_TranslatedText) res).result;
                         final int count = Math.min(callbacks.size(), translated.size());
                         for (int i = 0; i < count; ++i) {
                             callbacks.get(i).run(isTranscription, ids.get(i), TranslateAlert2.preprocess(texts.get(i), translated.get(i)), toLanguage);
@@ -1504,14 +1777,15 @@ public class TranslateController extends BaseController implements NotificationC
                                     resultWithEntities.text = result;
                                     _callback.run(isTranscription, id, resultWithEntities, toLanguage);
                                 } else {
-                                    toggleTranslatingDialog(dialogId, false);
+                                    toggleTranslatingDialog(pendingTranslation1.stateDialogId, false);
                                     NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, getString(rateLimit ? R.string.TranslationFailedAlert1 : R.string.TranslationFailedAlert2));
                                 }
+                                releaseLoadingTranslation(dialogId, id, loadingTranslations);
                             });
                         }
                         return; // Alternative callbacks retain ownership until they finish.
                     } else if (err != null && "TO_LANG_INVALID".equals(err.text)) {
-                        toggleTranslatingDialog(dialogId, false);
+                        toggleTranslatingDialog(pendingTranslation1.stateDialogId, false);
                         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, getString(R.string.TranslationFailedAlert2));
                     } else {
                         if (err != null && "QUOTA_EXCEEDED".equals(err.text)) {
@@ -1522,7 +1796,8 @@ public class TranslateController extends BaseController implements NotificationC
                         }
                     }
                     finishAutoTranslations(pendingTranslation1.requests);
-                }));
+                    releaseLoadingTranslations(dialogId, ids, loadingTranslations);
+                });
                 synchronized (TranslateController.this) {
                     pendingTranslation1.reqId = reqId;
                 }
@@ -1631,18 +1906,10 @@ public class TranslateController extends BaseController implements NotificationC
 
     private final HashMap<Long, ArrayList<PendingPollTranslation>> pendingPollTranslations = new HashMap<>();
 
-    private static class PendingPollTranslation {
-        Runnable runnable;
-        ArrayList<AutoTranslationRequest> requests = new ArrayList<>();
-        ArrayList<Integer> messageIds = new ArrayList<>();
+    private static class PendingPollTranslation extends BasePendingTranslation {
         ArrayList<Pair<PollText, PollText>> messageTexts = new ArrayList<>();
         ArrayList<Utilities.Callback3<Integer, PollText, String>> callbacks = new ArrayList<>();
-        String language;
-
-        int delay = GROUPING_TRANSLATIONS_TIMEOUT;
         int symbolsCount;
-
-        int reqId = -1;
     }
 
     private void pushPollToTranslate(
@@ -1654,6 +1921,7 @@ public class TranslateController extends BaseController implements NotificationC
             !(MessageObject.getMedia(message) instanceof TLRPC.TL_messageMediaPoll)) {
             return;
         }
+        final long stateDialogId = FeedTranslationHelper.getDialogIdForMessage(message);
 
         long dialogId = message.getDialogId();
 
@@ -1670,6 +1938,9 @@ public class TranslateController extends BaseController implements NotificationC
 
         PendingPollTranslation pendingTranslation;
         synchronized (this) {
+            if (isLoadingTranslationLocked(loadingTranslations, dialogId, message.getId())) {
+                return;
+            }
             ArrayList<PendingPollTranslation> dialogPendingTranslations = pendingPollTranslations.get(dialogId);
             if (dialogPendingTranslations == null) {
                 pendingPollTranslations.put(dialogId, dialogPendingTranslations = new ArrayList<>());
@@ -1677,8 +1948,13 @@ public class TranslateController extends BaseController implements NotificationC
 
             if (dialogPendingTranslations.isEmpty()) {
                 dialogPendingTranslations.add(pendingTranslation = new PendingPollTranslation());
+                pendingTranslation.stateDialogId = stateDialogId;
             } else {
                 pendingTranslation = dialogPendingTranslations.get(dialogPendingTranslations.size() - 1);
+                if (pendingTranslation.stateDialogId != stateDialogId || pendingTranslation.provider != ExteraConfig.getTranslationProvider() || (pendingTranslation.language != null && !TextUtils.equals(pendingTranslation.language, language))) {
+                    dialogPendingTranslations.add(pendingTranslation = new PendingPollTranslation());
+                    pendingTranslation.stateDialogId = stateDialogId;
+                }
             }
 
             if (pendingTranslation.messageIds.contains(message.getId())) {
@@ -1699,14 +1975,15 @@ public class TranslateController extends BaseController implements NotificationC
                 pendingTranslation.symbolsCount + messageSymbolsCount >= MAX_SYMBOLS_PER_REQUEST ||
                     pendingTranslation.messageIds.size() + 1 >= MAX_MESSAGES_PER_REQUEST) {
                 AndroidUtilities.cancelRunOnUIThread(pendingTranslation.runnable);
-                AndroidUtilities.runOnUIThread(pendingTranslation.runnable); // without timeout
+                AndroidUtilities.runOnUIThread(pendingTranslation.runnable);
                 dialogPendingTranslations.add(pendingTranslation = new PendingPollTranslation());
+                pendingTranslation.stateDialogId = stateDialogId;
             }
 
             if (pendingTranslation.runnable != null) {
                 AndroidUtilities.cancelRunOnUIThread(pendingTranslation.runnable);
             }
-            loadingTranslations.add(message.getId());
+            addLoadingTranslationLocked(loadingTranslations, dialogId, message.getId());
             pendingTranslation.messageIds.add(message.getId());
             FileLog.d("pending translation +" + message.getId() + " poll message");
             pendingTranslation.messageTexts.add(new Pair<>(pollText, translatedText));
@@ -1726,15 +2003,16 @@ public class TranslateController extends BaseController implements NotificationC
                     }
                 }
 
-                if (!hasCurrentAutoTranslations(pendingTranslation1.requests)) {
+                if (!hasCurrentAutoTranslations(pendingTranslation1.requests) || pendingTranslation1.provider != ExteraConfig.getTranslationProvider()) {
                     finishAutoTranslations(pendingTranslation1.requests);
+                    releaseLoadingTranslations(dialogId, pendingTranslation1.messageIds, loadingTranslations);
                     return;
                 }
 
                 final ArrayList<TLRPC.TL_textWithEntities> pollSources = collectPollSources(pendingTranslation1);
 
                 if (TranslatorUtils.isAlternativeProvider()) {
-                    ChatTranslationBridge.translateTexts(currentAccount, dialogId, pollSources, normalizeLanguage(pendingTranslation1.language), translated -> {
+                    ChatTranslationBridge.translateTexts(currentAccount, pendingTranslation1.stateDialogId, pollSources, normalizeLanguage(pendingTranslation1.language), translated -> {
                         if (translated != null) {
                             applyPollTranslations(pendingTranslation1, new ArrayList<>(translated));
                         } else {
@@ -1743,18 +2021,21 @@ public class TranslateController extends BaseController implements NotificationC
                             }
                         }
                         finishAutoTranslations(pendingTranslation1.requests);
+                        releaseLoadingTranslations(dialogId, pendingTranslation1.messageIds, loadingTranslations);
                     });
                     return;
                 }
 
-                final TLRPC.TL_messages_translateText req = new TLRPC.TL_messages_translateText();
+                final TLMethod_messages_translateText req = new TLMethod_messages_translateText();
                 req.flags |= 2;
                 req.text = pollSources;
+                if (newsDialogs.contains(dialogId)) req.ref = NEWS_REF;
                 req.to_lang = normalizeLanguage(pendingTranslation1.language);
 
-                final int reqId = getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+                final int reqId = getConnectionsManager().sendRequestOnUIThread(req, (res, err) -> {
                     if (!hasCurrentAutoTranslations(pendingTranslation1.requests)) {
                         finishAutoTranslations(pendingTranslation1.requests);
+                        releaseLoadingTranslations(dialogId, pendingTranslation1.messageIds, loadingTranslations);
                         return;
                     }
                     final ArrayList<Integer> ids;
@@ -1763,10 +2044,14 @@ public class TranslateController extends BaseController implements NotificationC
                         ids = pendingTranslation1.messageIds;
                         callbacks = pendingTranslation1.callbacks;
                     }
-                    if (res instanceof TLRPC.TL_messages_translateResult) {
-                        applyPollTranslations(pendingTranslation1, ((TLRPC.TL_messages_translateResult) res).result);
+                    if (pendingTranslation1.provider != ExteraConfig.getTranslationProvider()) {
+                        releaseLoadingTranslations(dialogId, ids, loadingTranslations);
+                        return;
+                    }
+                    if (res instanceof TLGen_messages_TranslatedText) {
+                        applyPollTranslations(pendingTranslation1, ((TLGen_messages_TranslatedText) res).result);
                     } else if (err != null && "TO_LANG_INVALID".equals(err.text)) {
-                        toggleTranslatingDialog(dialogId, false);
+                        toggleTranslatingDialog(pendingTranslation1.stateDialogId, false);
                         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, getString(R.string.TranslationFailedAlert2));
                     } else {
                         if (err != null && "QUOTA_EXCEEDED".equals(err.text)) {
@@ -1777,7 +2062,8 @@ public class TranslateController extends BaseController implements NotificationC
                         }
                     }
                     finishAutoTranslations(pendingTranslation1.requests);
-                }));
+                    releaseLoadingTranslations(dialogId, ids, loadingTranslations);
+                });
                 synchronized (TranslateController.this) {
                     pendingTranslation1.reqId = reqId;
                 }
@@ -1858,26 +2144,20 @@ public class TranslateController extends BaseController implements NotificationC
 
     private final HashMap<Long, ArrayList<PendingRichTranslation>> pendingRichTranslations = new HashMap<>();
 
-    private static class PendingRichTranslation {
-        Runnable runnable;
-        ArrayList<AutoTranslationRequest> requests = new ArrayList<>();
-        ArrayList<Integer> messageIds = new ArrayList<>();
-        ArrayList<Utilities.Callback3<Integer, TL_iv.RichMessage, String>> callbacks = new ArrayList<>();
-        String language;
-
-        int delay = GROUPING_TRANSLATIONS_TIMEOUT;
-
-        int reqId = -1;
+    private static class PendingRichTranslation extends BasePendingTranslation {
+        ArrayList<Integer> realMessageIds = new ArrayList<>();
+        ArrayList<Utilities.Callback3<Integer, TLGen_RichMessage, String>> callbacks = new ArrayList<>();
     }
 
     private void pushRichMessageToTranslate(
         MessageObject message,
         String language,
-        Utilities.Callback3<Integer, TL_iv.RichMessage, String> onComplete
+        Utilities.Callback3<Integer, TLGen_RichMessage, String> onComplete
     ) {
         if (message == null || message.messageOwner == null || message.getId() < 0 || onComplete == null) {
             return;
         }
+        final long stateDialogId = FeedTranslationHelper.getDialogIdForMessage(message);
         if (message.messageOwner.rich_message == null) {
             return;
         }
@@ -1889,7 +2169,7 @@ public class TranslateController extends BaseController implements NotificationC
 
         final AutoTranslationRequest request = beginAutoTranslation(message, language, AUTO_MESSAGE);
         if (request == null) return;
-        final Utilities.Callback3<Integer, TL_iv.RichMessage, String> callback = (id, rich, lang) -> AndroidUtilities.runOnUIThread(() -> {
+        final Utilities.Callback3<Integer, TLGen_RichMessage, String> callback = (id, rich, lang) -> AndroidUtilities.runOnUIThread(() -> {
             try {
                 if (id == request.messageId && TextUtils.equals(request.language, TranslatorUtils.normalizeLanguageCode(lang)) &&
                     isCurrentAutoTranslation(request)) onComplete.run(id, rich, lang);
@@ -1900,6 +2180,9 @@ public class TranslateController extends BaseController implements NotificationC
 
         PendingRichTranslation pendingTranslation;
         synchronized (this) {
+            if (isLoadingTranslationLocked(loadingTranslations, dialogId, message.getId())) {
+                return;
+            }
             ArrayList<PendingRichTranslation> dialogPendingTranslations = pendingRichTranslations.get(dialogId);
             if (dialogPendingTranslations == null) {
                 pendingRichTranslations.put(dialogId, dialogPendingTranslations = new ArrayList<>());
@@ -1907,8 +2190,13 @@ public class TranslateController extends BaseController implements NotificationC
 
             if (dialogPendingTranslations.isEmpty()) {
                 dialogPendingTranslations.add(pendingTranslation = new PendingRichTranslation());
+                pendingTranslation.stateDialogId = stateDialogId;
             } else {
                 pendingTranslation = dialogPendingTranslations.get(dialogPendingTranslations.size() - 1);
+                if (pendingTranslation.stateDialogId != stateDialogId || pendingTranslation.provider != ExteraConfig.getTranslationProvider() || (pendingTranslation.language != null && !TextUtils.equals(pendingTranslation.language, language))) {
+                    dialogPendingTranslations.add(pendingTranslation = new PendingRichTranslation());
+                    pendingTranslation.stateDialogId = stateDialogId;
+                }
             }
 
             if (pendingTranslation.messageIds.contains(message.getId())) {
@@ -1917,15 +2205,17 @@ public class TranslateController extends BaseController implements NotificationC
 
             if (!canBatchAutoTranslations(pendingTranslation.requests, request) || pendingTranslation.messageIds.size() + 1 >= MAX_MESSAGES_PER_REQUEST) {
                 AndroidUtilities.cancelRunOnUIThread(pendingTranslation.runnable);
-                AndroidUtilities.runOnUIThread(pendingTranslation.runnable); // without timeout
+                AndroidUtilities.runOnUIThread(pendingTranslation.runnable);
                 dialogPendingTranslations.add(pendingTranslation = new PendingRichTranslation());
+                pendingTranslation.stateDialogId = stateDialogId;
             }
 
             if (pendingTranslation.runnable != null) {
                 AndroidUtilities.cancelRunOnUIThread(pendingTranslation.runnable);
             }
-            loadingTranslations.add(message.getId());
+            addLoadingTranslationLocked(loadingTranslations, dialogId, message.getId());
             pendingTranslation.messageIds.add(message.getId());
+            pendingTranslation.realMessageIds.add(message.getFeedRealId());
             FileLog.d("pending translation +" + message.getId() + " rich message");
             pendingTranslation.callbacks.add(callback);
             pendingTranslation.requests.add(request);
@@ -1942,36 +2232,43 @@ public class TranslateController extends BaseController implements NotificationC
                     }
                 }
 
-                if (!hasCurrentAutoTranslations(pendingTranslation1.requests)) {
+                if (!hasCurrentAutoTranslations(pendingTranslation1.requests) || pendingTranslation1.provider != ExteraConfig.getTranslationProvider()) {
                     finishAutoTranslations(pendingTranslation1.requests);
+                    releaseLoadingTranslations(dialogId, pendingTranslation1.messageIds, loadingTranslations);
                     return;
                 }
 
-                final TLRPC.TL_messages_translateRichMessage req = new TLRPC.TL_messages_translateRichMessage();
+                final TLMethod_messages_translateRichMessage req = new TLMethod_messages_translateRichMessage();
                 req.flags |= TLObject.FLAG_0;
                 req.peer = getMessagesController().getInputPeer(dialogId);
-                req.id = pendingTranslation1.messageIds;
+                req.id = new ArrayList<>(pendingTranslation1.realMessageIds);
+                if (newsDialogs.contains(dialogId)) req.ref = NEWS_REF;
                 req.to_lang = normalizeLanguage(pendingTranslation1.language);
 
-                final int reqId = getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+                final int reqId = getConnectionsManager().sendRequestOnUIThread(req, (res, err) -> {
                     if (!hasCurrentAutoTranslations(pendingTranslation1.requests)) {
                         finishAutoTranslations(pendingTranslation1.requests);
+                        releaseLoadingTranslations(dialogId, pendingTranslation1.messageIds, loadingTranslations);
                         return;
                     }
                     final ArrayList<Integer> ids;
-                    final ArrayList<Utilities.Callback3<Integer, TL_iv.RichMessage, String>> callbacks;
+                    final ArrayList<Utilities.Callback3<Integer, TLGen_RichMessage, String>> callbacks;
                     synchronized (TranslateController.this) {
                         ids = pendingTranslation1.messageIds;
                         callbacks = pendingTranslation1.callbacks;
                     }
-                    if (res instanceof TLRPC.TL_messages_translatedRichMessage) {
-                        final ArrayList<TL_iv.RichMessage> translated = ((TLRPC.TL_messages_translatedRichMessage) res).result;
+                    if (pendingTranslation1.provider != ExteraConfig.getTranslationProvider()) {
+                        releaseLoadingTranslations(dialogId, ids, loadingTranslations);
+                        return;
+                    }
+                    if (res instanceof TLGen_messages_TranslatedRichMessage) {
+                        final ArrayList<TLGen_RichMessage> translated = ((TLGen_messages_TranslatedRichMessage) res).result;
                         final int count = Math.min(callbacks.size(), translated.size());
                         for (int i = 0; i < count; ++i) {
                             callbacks.get(i).run(ids.get(i), translated.get(i), pendingTranslation1.language);
                         }
                     } else if (err != null && "TO_LANG_INVALID".equals(err.text)) {
-                        toggleTranslatingDialog(dialogId, false);
+                        toggleTranslatingDialog(pendingTranslation1.stateDialogId, false);
                         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, getString(R.string.TranslationFailedAlert2));
                     } else {
                         if (err != null && "QUOTA_EXCEEDED".equals(err.text)) {
@@ -1982,7 +2279,8 @@ public class TranslateController extends BaseController implements NotificationC
                         }
                     }
                     finishAutoTranslations(pendingTranslation1.requests);
-                }));
+                    releaseLoadingTranslations(dialogId, ids, loadingTranslations);
+                });
                 synchronized (TranslateController.this) {
                     pendingTranslation1.reqId = reqId;
                 }
@@ -1993,16 +2291,23 @@ public class TranslateController extends BaseController implements NotificationC
     }
 
     public boolean isTranslating(MessageObject messageObject) {
-        if (messageObject != null && messageObject.messageOwner != null && messageObject.messageOwner.summarizedOpen)
-            return loadingSummarizations.contains(Objects.hash(messageObject.getDialogId(), messageObject.getId(), isTranslatingDialog(messageObject.getDialogId()) ? 1 : 0));
+        final long translateDialogId = FeedTranslationHelper.getDialogIdForMessage(messageObject);
+        if (messageObject != null && messageObject.messageOwner != null && messageObject.messageOwner.summarizedOpen) {
+            final boolean translatingSummary = isTranslatingDialog(translateDialogId)
+                    && !FeedTranslationHelper.isMessageTranslationSkipped(this, messageObject, translateDialogId);
+            return loadingSummarizations.contains(Objects.hash(messageObject.getDialogId(), messageObject.getId(), translatingSummary ? 1 : 0));
+        }
         synchronized (this) {
             return (
                 messageObject != null &&
                 messageObject.messageOwner != null &&
-                (messageObject.messageOwner.voiceTranscriptionOpen && messageObject.messageOwner.voiceTranscriptionFinal ?
-                    loadingTranscriptionTranslations : loadingTranslations
-                ).contains(messageObject.getId()) &&
-                isTranslatingDialog(messageObject.getDialogId())
+                isLoadingTranslationLocked(
+                    messageObject.messageOwner.voiceTranscriptionOpen && messageObject.messageOwner.voiceTranscriptionFinal ?
+                        loadingTranscriptionTranslations : loadingTranslations,
+                    messageObject.getDialogId(),
+                    messageObject.getId()
+                ) &&
+                isTranslatingDialog(translateDialogId)
             );
         }
     }
@@ -2011,17 +2316,18 @@ public class TranslateController extends BaseController implements NotificationC
         if (messageObject == null) {
             return false;
         }
-        if (!isTranslatingDialog(messageObject.getDialogId())) {
+        if (!isTranslatingDialog(FeedTranslationHelper.getDialogIdForMessage(messageObject))) {
             return false;
         }
         final boolean isTranscription = messageObject.messageOwner != null && messageObject.messageOwner.voiceTranscriptionOpen && messageObject.messageOwner.voiceTranscriptionFinal;
+        final HashMap<Long, HashSet<Integer>> loadingMap = isTranscription ? loadingTranscriptionTranslations : loadingTranslations;
         synchronized (this) {
-            if ((isTranscription ? loadingTranscriptionTranslations : loadingTranslations).contains(messageObject.getId())) {
+            if (isLoadingTranslationLocked(loadingMap, messageObject.getDialogId(), messageObject.getId())) {
                 return true;
             }
             if (group != null) {
                 for (MessageObject message : group.messages) {
-                    if ((isTranscription ? loadingTranscriptionTranslations : loadingTranslations).contains(message.getId())) {
+                    if (isLoadingTranslationLocked(loadingMap, message.getDialogId(), message.getId())) {
                         return true;
                     }
                 }
@@ -2030,69 +2336,40 @@ public class TranslateController extends BaseController implements NotificationC
         return false;
     }
 
+    public void onTranslationSettingsChanged(boolean providerChanged) {
+        HashSet<Long> dialogs = new HashSet<>();
+        synchronized (this) {
+            for (int i = 0; i < translatingDialogs.size(); i++) {
+                long dialogId = translatingDialogs.keyAt(i);
+                if (translatingDialogs.valueAt(i) && (providerChanged || translateDialogLanguage.get(dialogId) == null)) {
+                    dialogs.add(dialogId);
+                }
+            }
+            for (long dialogId : dialogs) {
+                cancelPendingLocked(pendingTranslations, loadingTranslations, dialogId);
+                cancelPendingLocked(pendingTranscriptionsTranslations, loadingTranscriptionTranslations, dialogId);
+                cancelPendingLocked(pendingPollTranslations, loadingTranslations, dialogId);
+                cancelPendingLocked(pendingRichTranslations, loadingTranslations, dialogId);
+            }
+        }
+        if (providerChanged) {
+            ChatTranslator.clearCache();
+        }
+        for (long dialogId : dialogs) {
+            ChatTranslator.cancel(dialogId);
+            getNotificationCenter().postNotificationName(NotificationCenter.dialogTranslate, dialogId, isTranslatingDialog(dialogId));
+        }
+    }
+
     public void cancelAllTranslations() {
         synchronized (this) {
             ++autoTranslationLifecycle;
             autoTranslationRequests.clear();
             loadingSummarizations.clear();
-            loadingTranslations.clear();
-            loadingTranscriptionTranslations.clear();
-            for (ArrayList<PendingTranslation> translations : pendingTranslations.values()) {
-                if (translations != null) {
-                    for (PendingTranslation pendingTranslation : translations) {
-                        AndroidUtilities.cancelRunOnUIThread(pendingTranslation.runnable);
-                        if (pendingTranslation.reqId != -1) {
-                            getConnectionsManager().cancelRequest(pendingTranslation.reqId, true);
-                            for (Integer messageId : pendingTranslation.messageIds) {
-                                loadingTranslations.remove(messageId);
-                            }
-                        }
-                    }
-                }
-            }
-            for (ArrayList<PendingTranslation> translations : pendingTranscriptionsTranslations.values()) {
-                if (translations != null) {
-                    for (PendingTranslation pendingTranslation : translations) {
-                        AndroidUtilities.cancelRunOnUIThread(pendingTranslation.runnable);
-                        if (pendingTranslation.reqId != -1) {
-                            getConnectionsManager().cancelRequest(pendingTranslation.reqId, true);
-                            for (Integer messageId : pendingTranslation.messageIds) {
-                                loadingTranscriptionTranslations.remove(messageId);
-                            }
-                        }
-                    }
-                }
-            }
-            for (ArrayList<PendingPollTranslation> translations : pendingPollTranslations.values()) {
-                if (translations != null) {
-                    for (PendingPollTranslation pendingTranslation : translations) {
-                        AndroidUtilities.cancelRunOnUIThread(pendingTranslation.runnable);
-                        if (pendingTranslation.reqId != -1) {
-                            getConnectionsManager().cancelRequest(pendingTranslation.reqId, true);
-                            for (Integer messageId : pendingTranslation.messageIds) {
-                                loadingTranslations.remove(messageId);
-                            }
-                        }
-                    }
-                }
-            }
-            for (ArrayList<PendingRichTranslation> translations : pendingRichTranslations.values()) {
-                if (translations != null) {
-                    for (PendingRichTranslation pendingTranslation : translations) {
-                        AndroidUtilities.cancelRunOnUIThread(pendingTranslation.runnable);
-                        if (pendingTranslation.reqId != -1) {
-                            getConnectionsManager().cancelRequest(pendingTranslation.reqId, true);
-                            for (Integer messageId : pendingTranslation.messageIds) {
-                                loadingTranslations.remove(messageId);
-                            }
-                        }
-                    }
-                }
-            }
-            pendingTranslations.clear();
-            pendingTranscriptionsTranslations.clear();
-            pendingPollTranslations.clear();
-            pendingRichTranslations.clear();
+            cancelAllPendingLocked(pendingTranslations, loadingTranslations);
+            cancelAllPendingLocked(pendingTranscriptionsTranslations, loadingTranscriptionTranslations);
+            cancelAllPendingLocked(pendingPollTranslations, loadingTranslations);
+            cancelAllPendingLocked(pendingRichTranslations, loadingTranslations);
         }
         ChatTranslator.cancelAutoAccount(currentAccount);
     }
@@ -2101,61 +2378,74 @@ public class TranslateController extends BaseController implements NotificationC
         invalidateAutoTranslations(dialogId);
         ChatTranslator.cancelAuto(currentAccount, dialogId);
         synchronized (this) {
-            ArrayList<PendingTranslation> translations = pendingTranslations.get(dialogId);
-            if (translations != null) {
-                for (PendingTranslation pendingTranslation : translations) {
-                    AndroidUtilities.cancelRunOnUIThread(pendingTranslation.runnable);
-                    if (pendingTranslation.reqId != -1) {
-                        getConnectionsManager().cancelRequest(pendingTranslation.reqId, true);
-                        for (Integer messageId : pendingTranslation.messageIds) {
-                            loadingTranslations.remove(messageId);
-                        }
-                    }
-                }
-                pendingTranslations.remove((Long) dialogId);
-            }
-            translations = pendingTranscriptionsTranslations.get(dialogId);
-            if (translations != null) {
-                for (PendingTranslation pendingTranslation : translations) {
-                    AndroidUtilities.cancelRunOnUIThread(pendingTranslation.runnable);
-                    if (pendingTranslation.reqId != -1) {
-                        getConnectionsManager().cancelRequest(pendingTranslation.reqId, true);
-                        for (Integer messageId : pendingTranslation.messageIds) {
-                            loadingTranscriptionTranslations.remove(messageId);
-                        }
-                    }
-                }
-                pendingTranscriptionsTranslations.remove((Long) dialogId);
-            }
+            cancelPendingLocked(pendingTranslations, loadingTranslations, dialogId);
+            cancelPendingLocked(pendingTranscriptionsTranslations, loadingTranscriptionTranslations, dialogId);
+            cancelPendingLocked(pendingPollTranslations, loadingTranslations, dialogId);
+            cancelPendingLocked(pendingRichTranslations, loadingTranslations, dialogId);
+        }
+    }
 
-            ArrayList<PendingPollTranslation> pollTranslations = pendingPollTranslations.get(dialogId);
-            if (pollTranslations != null) {
-                for (PendingPollTranslation pendingTranslation : pollTranslations) {
-                    AndroidUtilities.cancelRunOnUIThread(pendingTranslation.runnable);
-                    if (pendingTranslation.reqId != -1) {
-                        getConnectionsManager().cancelRequest(pendingTranslation.reqId, true);
-                        for (Integer messageId : pendingTranslation.messageIds) {
-                            loadingTranslations.remove(messageId);
-                        }
-                    }
+    private <T extends BasePendingTranslation> void cancelAllPendingLocked(HashMap<Long, ArrayList<T>> map, HashMap<Long, HashSet<Integer>> loading) {
+        for (Map.Entry<Long, ArrayList<T>> entry : map.entrySet()) {
+            ArrayList<T> translations = entry.getValue();
+            if (translations != null) {
+                long entryDialogId = entry.getKey();
+                for (T pendingTranslation : translations) {
+                    cancelPendingItemLocked(entryDialogId, pendingTranslation, loading);
                 }
-                pendingPollTranslations.remove((Long) dialogId);
-            }
-
-            ArrayList<PendingRichTranslation> richTranslations = pendingRichTranslations.get(dialogId);
-            if (richTranslations != null) {
-                for (PendingRichTranslation pendingTranslation : richTranslations) {
-                    AndroidUtilities.cancelRunOnUIThread(pendingTranslation.runnable);
-                    if (pendingTranslation.reqId != -1) {
-                        getConnectionsManager().cancelRequest(pendingTranslation.reqId, true);
-                        for (Integer messageId : pendingTranslation.messageIds) {
-                            loadingTranslations.remove(messageId);
-                        }
-                    }
-                }
-                pendingRichTranslations.remove((Long) dialogId);
             }
         }
+        map.clear();
+    }
+
+    private <T extends BasePendingTranslation> void cancelPendingLocked(HashMap<Long, ArrayList<T>> map, HashMap<Long, HashSet<Integer>> loading, long dialogId) {
+        if (FeedTranslationHelper.isFeedDialog(dialogId)) {
+            Iterator<Map.Entry<Long, ArrayList<T>>> entryIt = map.entrySet().iterator();
+            while (entryIt.hasNext()) {
+                Map.Entry<Long, ArrayList<T>> entry = entryIt.next();
+                ArrayList<T> list = entry.getValue();
+                if (list == null) {
+                    entryIt.remove();
+                    continue;
+                }
+                long entryDialogId = entry.getKey();
+                Iterator<T> it = list.iterator();
+                while (it.hasNext()) {
+                    T pendingTranslation = it.next();
+                    if (pendingTranslation.stateDialogId == dialogId) {
+                        cancelPendingItemLocked(entryDialogId, pendingTranslation, loading);
+                        it.remove();
+                    }
+                }
+                if (list.isEmpty()) {
+                    entryIt.remove();
+                }
+            }
+            return;
+        }
+        ArrayList<T> list = map.get(dialogId);
+        if (list == null) {
+            return;
+        }
+        Iterator<T> it = list.iterator();
+        while (it.hasNext()) {
+            T pendingTranslation = it.next();
+            if (pendingTranslation.stateDialogId == dialogId) {
+                cancelPendingItemLocked(dialogId, pendingTranslation, loading);
+                it.remove();
+            }
+        }
+        if (list.isEmpty()) {
+            map.remove((Long) dialogId);
+        }
+    }
+
+    private void cancelPendingItemLocked(long entryDialogId, BasePendingTranslation pendingTranslation, HashMap<Long, HashSet<Integer>> loading) {
+        AndroidUtilities.cancelRunOnUIThread(pendingTranslation.runnable);
+        if (pendingTranslation.reqId != -1) {
+            getConnectionsManager().cancelRequest(pendingTranslation.reqId, true);
+        }
+        releaseLoadingTranslationsLocked(loading, entryDialogId, pendingTranslation.messageIds);
     }
 
     private void keepReplyMessage(MessageObject messageObject) {
@@ -2210,7 +2500,15 @@ public class TranslateController extends BaseController implements NotificationC
             }
             if ("null".equals(from)) from = null;
             if ("null".equals(to)) to = null;
-            if (from != null) {
+            if (FeedTranslationHelper.isFeedDialog(did)) {
+                translatingDialogs.put(did, !disabled);
+                if (!disabled) {
+                    translatableDialogs.add(did);
+                }
+                if (to != null) {
+                    translateDialogLanguage.put(did, to);
+                }
+            } else if (from != null) {
                 detectedDialogLanguage.put(did, from);
                 if (!isLanguageRestricted(from)) {
                     translatingDialogs.put(did, !disabled);
@@ -2232,6 +2530,9 @@ public class TranslateController extends BaseController implements NotificationC
                     FileLog.e(e);
                 }
             }
+        }
+        if (translatingDialogs.get(FeedTranslationHelper.FEED_DIALOG_ID, false)) {
+            NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.dialogTranslate, FeedTranslationHelper.FEED_DIALOG_ID, true);
         }
     }
 
@@ -2336,7 +2637,7 @@ public class TranslateController extends BaseController implements NotificationC
 
         translatingStories.add(key);
 
-        final TLRPC.TL_messages_translateText req = new TLRPC.TL_messages_translateText();
+        final TLMethod_messages_translateText req = new TLMethod_messages_translateText();
         req.flags |= 2;
         final TLRPC.TL_textWithEntities text = new TLRPC.TL_textWithEntities();
         text.text = storyItem.caption;
@@ -2344,8 +2645,8 @@ public class TranslateController extends BaseController implements NotificationC
         req.text.add(text);
         req.to_lang = normalizeLanguage(toLang);
         getConnectionsManager().sendRequest(req, (res, err) -> {
-            if (res instanceof TLRPC.TL_messages_translateResult) {
-                ArrayList<TLRPC.TL_textWithEntities> result = ((TLRPC.TL_messages_translateResult) res).result;
+            if (res instanceof TLGen_messages_TranslatedText) {
+                ArrayList<TLRPC.TL_textWithEntities> result = ((TLGen_messages_TranslatedText) res).result;
                 if (result.size() <= 0) {
                     AndroidUtilities.runOnUIThread(() -> {
                         storyItem.translatedLng = toLang;
@@ -2470,7 +2771,7 @@ public class TranslateController extends BaseController implements NotificationC
 
         translatingPhotos.add(key);
 
-        final TLRPC.TL_messages_translateText req = new TLRPC.TL_messages_translateText();
+        final TLMethod_messages_translateText req = new TLMethod_messages_translateText();
         req.flags |= 2;
         final TLRPC.TL_textWithEntities text = new TLRPC.TL_textWithEntities();
         text.text = messageObject.messageOwner.message;
@@ -2482,8 +2783,8 @@ public class TranslateController extends BaseController implements NotificationC
         req.to_lang = normalizeLanguage(toLang);
         final long start = System.currentTimeMillis();
         getConnectionsManager().sendRequest(req, (res, err) -> {
-            if (res instanceof TLRPC.TL_messages_translateResult) {
-                ArrayList<TLRPC.TL_textWithEntities> result = ((TLRPC.TL_messages_translateResult) res).result;
+            if (res instanceof TLGen_messages_TranslatedText) {
+                ArrayList<TLRPC.TL_textWithEntities> result = ((TLGen_messages_TranslatedText) res).result;
                 if (result.size() <= 0) {
                     AndroidUtilities.runOnUIThread(() -> {
                         messageObject.messageOwner.translatedToLanguage = TranslatorUtils.normalizeLanguageCode(toLang);
@@ -2617,7 +2918,7 @@ public class TranslateController extends BaseController implements NotificationC
         }
 
         public static PollText fromPoll(TLRPC.TL_messageMediaPoll mediaPoll) {
-            final TLRPC.Poll poll = mediaPoll.poll;
+            final TLGen_Poll poll = mediaPoll.poll;
             final PollText pollText = new PollText();
             pollText.question = poll.question;
             for (int i = 0; i < poll.answers.size(); ++i) {

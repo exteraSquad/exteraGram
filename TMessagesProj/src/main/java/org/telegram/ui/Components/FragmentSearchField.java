@@ -51,6 +51,7 @@ import com.exteragram.messenger.pillstack.core.PillRegistry;
 import com.exteragram.messenger.pillstack.ui.PillStackView;
 import com.exteragram.messenger.pillstack.ui.pills.BasePill;
 import com.exteragram.messenger.pillstack.core.PillStackConfig;
+import com.exteragram.messenger.utils.ui.GlassUiHelper;
 
 import java.util.ArrayList;
 
@@ -88,7 +89,7 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.pillStackLayoutChanged);
-        updatePillStack(false);
+        updatePillStack(false, false);
     }
 
     @Override
@@ -100,7 +101,7 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.pillStackLayoutChanged) {
-            updatePillStack(true);
+            updatePillStack(true, true);
         }
     }
 
@@ -138,7 +139,6 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
             }
         };
         editText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-        editText.setTypeface(AndroidUtilities.regular());
         editText.setCursorWidth(1.5f);
         editText.setInputType(editText.getInputType() | InputType.TYPE_TEXT_VARIATION_FILTER);
         editText.setSingleLine(true);
@@ -356,10 +356,9 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
 
     @Override
     public void updateColors() {
-        final boolean isDark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
         bg = isSectionBackground ?
             Theme.createRoundRectDrawableShadowed(dp(20), getThemedColor(Theme.key_windowBackgroundWhite)) :
-            Theme.createRoundRectDrawable(dp(20), isWhiteBackground ? getThemedColor(Theme.key_windowBackgroundWhite) : getThemedColor(Theme.key_windowBackgroundWhiteBlackText, isDark ? 0.07f : 0.05f));
+            Theme.createRoundRectDrawable(dp(20), isWhiteBackground ? getThemedColor(Theme.key_windowBackgroundWhite) : GlassUiHelper.searchFieldOverlayColor(resourcesProvider));
         searchIcon.setColorFilter(getThemedColor(Theme.key_windowBackgroundWhiteBlackText, 0.6f), PorterDuff.Mode.MULTIPLY);
         closeIcon.setColorFilter(getThemedColor(Theme.key_windowBackgroundWhiteBlackText, 0.6f), PorterDuff.Mode.MULTIPLY);
         closeIcon.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), 1, dp(17)));
@@ -422,10 +421,10 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
 
     public void showPillStack() {
         this.showPillStack = true;
-        updatePillStack(true);
+        updatePillStack(true, true);
     }
 
-    private void updatePillStack(boolean animate) {
+    private void updatePillStack(boolean animate, boolean rebuild) {
         if (showPillStack && !PillStackConfig.getActivePills().isEmpty()) {
             boolean justCreated = false;
             if (pillStackView == null) {
@@ -455,17 +454,15 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
                 }
             }
 
-            view.clearPills();
-            int indexToSelect = 0;
-            for (int i = 0; i < PillStackConfig.getActivePills().size(); i++) {
-                Integer pillId = PillStackConfig.getActivePills().get(i);
-                BasePill pill = getPill(pillId);
-                if (pill != null) {
-                    view.addPill(pill);
-                    if (pillId == PillStackConfig.getLastActivePillId()) {
-                        indexToSelect = view.getPillsCount() - 1;
-                    }
+            final ArrayList<PillRegistry.PillInfo> sources = new ArrayList<>();
+            for (Integer pillId : PillStackConfig.getActivePills()) {
+                PillRegistry.PillInfo info = PillRegistry.getPillInfo(pillId);
+                if (info != null && info.creator() != null) {
+                    sources.add(info);
                 }
+            }
+            if (rebuild || !view.isBuiltFrom(sources)) {
+                view.setPills(sources, getContext(), resourcesProvider, PillStackConfig.getLastActivePillId());
             }
 
             if (view.getPillsCount() == 0) {
@@ -482,7 +479,7 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
                     removeView(view);
                 }
             } else {
-                view.setCurrentIndex(indexToSelect);
+                view.selectPill(PillStackConfig.getLastActivePillId());
             }
         } else if (pillStackView != null) {
             final PillStackView view = pillStackView;
@@ -499,17 +496,20 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
         }
     }
 
-    @Nullable
-    private BasePill getPill(Integer pillId) {
-        PillRegistry.PillInfo info = PillRegistry.getPillInfo(pillId);
-        if (info != null && info.creator() != null) {
-            return info.creator().create(getContext(), resourcesProvider);
-        }
-        return null;
+    private long closeButtonHideDuration = -1;
+
+    /** A quicker fade for the clear button when it hides (e.g. as search closes); showing keeps the usual timing. */
+    public void setCloseButtonHideDuration(long duration) {
+        closeButtonHideDuration = duration;
     }
 
     private void checkCloseButtonVisible() {
-        animatorCloseIconVisible.setValue(closeButtonForcedVisible || editText.length() > 0, true);
+        final boolean visible = closeButtonForcedVisible || editText.length() > 0;
+        if (closeButtonHideDuration > 0 && visible != animatorCloseIconVisible.getValue()) {
+            animatorCloseIconVisible.setDuration(visible ? 380 : closeButtonHideDuration);
+            animatorCloseIconVisible.setInterpolator(visible ? CubicBezierInterpolator.EASE_OUT_QUINT : CubicBezierInterpolator.EASE_OUT);
+        }
+        animatorCloseIconVisible.setValue(visible, true);
     }
 
     @Override

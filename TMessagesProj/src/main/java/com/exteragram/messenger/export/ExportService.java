@@ -42,12 +42,14 @@ public class ExportService extends Service implements NotificationCenter.Notific
     private static final int RESULT_NOTIFICATION_ID = 42;
     private static final long NOTIFY_INTERVAL = 500;
     private static final long WAKE_LOCK_TIMEOUT = 10 * 60 * 1000L;
+    private static final long WAKE_LOCK_REFRESH_INTERVAL = 60 * 1000L;
     private static final String ACTION_STOP = "com.exteragram.messenger.export.STOP";
 
     private final NotificationCenter.ObserversGroup[] observers = new NotificationCenter.ObserversGroup[UserConfig.MAX_ACCOUNT_COUNT];
     private NotificationCompat.Builder builder;
     private int notificationAccount = -1;
     private PowerManager.WakeLock wakeLock;
+    private long lastWakeLockTime;
     private boolean finished;
     private long lastNotifyTime;
     private int lastProgress = -1;
@@ -211,8 +213,13 @@ public class ExportService extends Service implements NotificationCenter.Notific
 
     private void acquireWakeLock() {
         if (wakeLock != null) {
+            long now = SystemClock.elapsedRealtime();
+            if (wakeLock.isHeld() && now - lastWakeLockTime < WAKE_LOCK_REFRESH_INTERVAL) {
+                return;
+            }
             try {
                 wakeLock.acquire(WAKE_LOCK_TIMEOUT);
+                lastWakeLockTime = now;
             } catch (Throwable e) {
                 FileLog.e(e);
             }

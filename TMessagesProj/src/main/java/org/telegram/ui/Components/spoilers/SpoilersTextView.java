@@ -87,8 +87,6 @@ public class SpoilersTextView extends TextView implements TextSelectionHelper.Si
             if (isSpoilersRevealed || revealPending || revealInProgress || !revealOnClick) return;
             startReveal(x, y);
         });
-
-        setTypeface(AndroidUtilities.regular());
     }
 
     public void reveal() {

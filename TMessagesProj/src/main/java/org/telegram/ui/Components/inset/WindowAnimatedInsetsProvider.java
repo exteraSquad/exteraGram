@@ -15,6 +15,7 @@ import org.jspecify.annotations.Nullable;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.ui.Components.chat.ViewPositionWatcher;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import me.vkryl.core.BitwiseUtils;
@@ -46,28 +47,37 @@ public class WindowAnimatedInsetsProvider extends WindowInsetsAnimationCompat.Ca
         return insets;
     }
 
-    private int activeAnimationsCounter;
+    private final ArrayList<WindowInsetsAnimationCompat> activeImeAnimations = new ArrayList<>();
 
     public boolean hasActiveAnimations() {
-        return activeAnimationsCounter > 0;
+        return !activeImeAnimations.isEmpty();
     }
 
     @Override
     public WindowInsetsAnimationCompat.@NonNull BoundsCompat onStart(@NonNull WindowInsetsAnimationCompat animation, WindowInsetsAnimationCompat.@NonNull BoundsCompat bounds) {
-        if (activeAnimationsCounter == 0) {
-            dispatchWindowInsetsAnimationStart();
+        if (BitwiseUtils.hasFlag(animation.getTypeMask(), WindowInsetsCompat.Type.ime()) && !activeImeAnimations.contains(animation)) {
+            if (activeImeAnimations.isEmpty()) {
+                dispatchWindowInsetsAnimationStart();
+            }
+            activeImeAnimations.add(animation);
         }
-        activeAnimationsCounter++;
         return super.onStart(animation, bounds);
     }
 
     @Override
     public void onEnd(@NonNull WindowInsetsAnimationCompat animation) {
         super.onEnd(animation);
-        activeAnimationsCounter--;
-        if (activeAnimationsCounter == 0) {
+        if (activeImeAnimations.remove(animation) && activeImeAnimations.isEmpty()) {
             dispatchWindowInsetsAnimationFinish();
         }
+    }
+
+    /**
+     * Forgets the running animations (a window removed while one ran may never get its end): the next animation starts
+     * from none.
+     */
+    public void resetActiveAnimations() {
+        activeImeAnimations.clear();
     }
 
     private final ReferenceList<Listener> listeners =  new ReferenceList<>();

@@ -5,9 +5,9 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
-import android.graphics.drawable.Drawable;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -17,7 +17,6 @@ import android.widget.FrameLayout;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -42,7 +41,6 @@ public abstract class BottomSheetWithRecyclerListView extends BottomSheet {
         SLIDING
     }
 
-    private final Drawable headerShadowDrawable;
     protected LinearLayoutManager layoutManager;
     protected RecyclerListView recyclerListView;
     public ActionBar actionBar;
@@ -57,6 +55,7 @@ public abstract class BottomSheetWithRecyclerListView extends BottomSheet {
     public float topPadding = 0.4f;
     protected boolean showShadow = true;
     private float shadowAlpha = 1f;
+    private final Paint headerDividerPaint = new Paint();
 
     private boolean showHandle = false;
     protected boolean handleOffset;
@@ -210,7 +209,6 @@ public abstract class BottomSheetWithRecyclerListView extends BottomSheet {
         this.baseFragment = fragment;
         this.hasFixedSize = hasFixedSize;
         this.stackFromEnd = stackFromEnd;
-        headerShadowDrawable = ContextCompat.getDrawable(context, R.drawable.header_shadow).mutate();
         SizeNotifierFrameLayout containerView;
         if (useNested) {
             containerView = nestedSizeNotifierLayout = new NestedSizeNotifierLayout(context) {
@@ -688,25 +686,27 @@ public abstract class BottomSheetWithRecyclerListView extends BottomSheet {
             }
             shadowAlpha = Utilities.clamp(shadowAlpha, 1f, 0f);
             if (actionBar != null && actionBar.getVisibility() == View.VISIBLE && actionBar.getAlpha() != 0 && shadowAlpha != 0) {
-                headerShadowDrawable.setBounds(backgroundPaddingLeft, actionBar.getBottom(), parentView.getMeasuredWidth() - backgroundPaddingLeft, actionBar.getBottom() + headerShadowDrawable.getIntrinsicHeight());
-                headerShadowDrawable.setAlpha((int) (255 * actionBar.getAlpha() * shadowAlpha));
-                headerShadowDrawable.draw(canvas);
-                if (headerShadowDrawable.getAlpha() < 255) {
+                final float alpha = actionBar.getAlpha() * shadowAlpha;
+                drawHeaderDivider(canvas, parentView, actionBar.getBottom(), alpha);
+                if ((int) (255 * alpha) < 255) {
                     parentView.invalidate();
                 }
             }
             wasDrawn = true;
         } else if (actionBarType == ActionBarType.SLIDING) {
             if ((int) (255 * shadowAlpha) != 0 && showShadow) {
-                headerShadowDrawable.setBounds(backgroundPaddingLeft, actionBar.getBottom() + (int) actionBar.getTranslationY(), parentView.getMeasuredWidth() - backgroundPaddingLeft, actionBar.getBottom() + (int) actionBar.getTranslationY() + headerShadowDrawable.getIntrinsicHeight());
-                headerShadowDrawable.setAlpha((int) (255 * shadowAlpha));
-                headerShadowDrawable.draw(canvas);
+                drawHeaderDivider(canvas, parentView, actionBar.getBottom() + (int) actionBar.getTranslationY(), shadowAlpha);
             }
         }
         if (restore) {
             canvas.restore();
             restore = false;
         }
+    }
+
+    private void drawHeaderDivider(Canvas canvas, View parentView, int y, float alpha) {
+        headerDividerPaint.setColor(Theme.multAlpha(Theme.getDividerColor(resourcesProvider), alpha));
+        canvas.drawLine(backgroundPaddingLeft, y, parentView.getMeasuredWidth() - backgroundPaddingLeft, y, headerDividerPaint);
     }
 
     protected int additionalTitleX;
@@ -826,7 +826,7 @@ public abstract class BottomSheetWithRecyclerListView extends BottomSheet {
         }
 
         final Rect sBounds = shadowDrawable.getBounds();
-        if (containerView.getMeasuredWidth() >= container.getMeasuredWidth()) {
+        if (containerView.getMeasuredWidth() >= container.getMeasuredWidth() && containerView.getScaleX() == 1f) {
             backDrawable.setBackgroundInsets(0, 0, 0, containerView.getMeasuredHeight() - sBounds.top - dp(30) - (int) containerView.getTranslationY());
         } else {
             backDrawable.setBackgroundInsets(0, 0, 0, 0);

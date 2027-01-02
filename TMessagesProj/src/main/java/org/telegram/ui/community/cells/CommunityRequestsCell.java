@@ -2,6 +2,9 @@ package org.telegram.ui.community.cells;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
+import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.utils.ui.MonetUtils;
+
 import android.content.Context;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -53,7 +56,9 @@ public class CommunityRequestsCell extends LinearLayout implements Theme.Colorab
 
         iconView = new ImageView(context);
         iconView.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        iconLayout.addView(iconView, LayoutHelper.createFrame(24, 24, Gravity.CENTER));
+        final boolean circle = !mini && ExteraConfig.getNewSettingsStyle();
+        iconBackground.setCircle(circle);
+        iconLayout.addView(iconView, LayoutHelper.createFrame(circle ? SettingsActivity.SettingCell.Background.GLYPH_SIZE : 24, circle ? SettingsActivity.SettingCell.Background.GLYPH_SIZE : 24, Gravity.CENTER));
 
         textLayout = new LinearLayout(context);
         textLayout.setOrientation(VERTICAL);
@@ -69,11 +74,11 @@ public class CommunityRequestsCell extends LinearLayout implements Theme.Colorab
         valueView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         if (LocaleController.isRTL) {
             addView(valueView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 20.66f, Gravity.CENTER_VERTICAL, 13.33f, 0, 0, 0));
-            addView(textLayout, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1, Gravity.CENTER_VERTICAL | Gravity.FILL_HORIZONTAL, 20, 0, mini ? 12 : 16, 0));
-            addView(iconLayout, LayoutHelper.createLinear(28, 28, Gravity.CENTER_VERTICAL | Gravity.RIGHT, 0, 0, mini ? 9 : 14, 0));
+            addView(textLayout, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1, Gravity.CENTER_VERTICAL | Gravity.FILL_HORIZONTAL, 20, 0, mini || circle ? 12 : 16, 0));
+            addView(iconLayout, LayoutHelper.createLinear(circle ? 36 : 28, circle ? 36 : 28, Gravity.CENTER_VERTICAL | Gravity.RIGHT, 0, 0, circle ? 14 : mini ? 9 : 14, 0));
         } else {
-            addView(iconLayout, LayoutHelper.createLinear(28, 28, Gravity.CENTER_VERTICAL | Gravity.LEFT, mini ? 9 : 14, 0, 0, 0));
-            addView(textLayout, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1, Gravity.CENTER_VERTICAL | Gravity.FILL_HORIZONTAL,  mini ? 12 : 16, 0, 20, 0));
+            addView(iconLayout, LayoutHelper.createLinear(circle ? 36 : 28, circle ? 36 : 28, Gravity.CENTER_VERTICAL | Gravity.LEFT, circle ? 14 : mini ? 9 : 14, 0, 0, 0));
+            addView(textLayout, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1, Gravity.CENTER_VERTICAL | Gravity.FILL_HORIZONTAL, mini || circle ? 12 : 16, 0, 20, 0));
             addView(valueView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 20.66f, Gravity.CENTER_VERTICAL, 0f, 0f, 13.33f, 0f));
         }
         updateColors();
@@ -123,6 +128,7 @@ public class CommunityRequestsCell extends LinearLayout implements Theme.Colorab
 
         iconBackground.setColor(iconColorTop, iconColorBottom);
         iconView.setImageResource(icon);
+        iconView.setColorFilter(MonetUtils.iconForeground(iconColorTop, iconColorBottom));
         setTitle(title);
         setValue(value);
         setUnreadMode(valueAsUnread);
@@ -141,7 +147,7 @@ public class CommunityRequestsCell extends LinearLayout implements Theme.Colorab
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         super.onMeasure(
                 MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(dp(mini ? 44 : 50), MeasureSpec.EXACTLY)
+                MeasureSpec.makeMeasureSpec(dp(mini ? 44 : iconBackground.isCircle() ? 64 : 50), MeasureSpec.EXACTLY)
         );
     }
 

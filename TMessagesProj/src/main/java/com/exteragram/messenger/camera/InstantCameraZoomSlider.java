@@ -21,27 +21,20 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.RectF;
-import android.hardware.Camera;
 import android.os.SystemClock;
 import android.view.MotionEvent;
 
-import androidx.camera.core.ZoomState;
-import androidx.lifecycle.LiveData;
-import androidx.lifecycle.Observer;
 
 import com.exteragram.messenger.ExteraConfig;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.Utilities;
-import org.telegram.messenger.camera.Camera2Session;
-import org.telegram.messenger.camera.CameraSession;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimationProperties;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
 import org.telegram.utils.recorder.round.RoundVideoSession;
 
-import java.util.List;
 
 @SuppressLint("ViewConstructor")
 public class InstantCameraZoomSlider extends CameraZoomSliderView {
@@ -52,9 +45,6 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
 
     private enum Backend {
         NONE,
-        CAMERA_1,
-        CAMERA_2,
-        CAMERA_X,
         ROUND_VIDEO
     }
 
@@ -84,16 +74,11 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
             };
 
     private Backend backend = Backend.NONE;
-    private CameraXSession cameraXSession;
-    private Camera2Session camera2Session;
-    private CameraSession camera1Session;
     private RoundVideoSession roundVideoSession;
     private String roundVideoCameraId;
     private boolean roundVideoFront;
     private ValueAnimator resetZoomAnimator;
     private ValueAnimator stepZoomAnimator;
-    private LiveData<ZoomState> cameraXZoomState;
-    private float[] camera1ZoomRatios = new float[0];
     private CameraLensStops.LensSet lensSet = CameraLensStops.LensSet.EMPTY;
     private String lensCameraId;
     private boolean lensInactivePending;
@@ -105,8 +90,6 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
             setSelectedLensInactive(true);
         }
     };
-    private float camera1LinearZoom;
-    private int camera1ZoomIndex = -1;
     private float defaultZoom = 1.0f;
     private float wideZoom = 1.0f;
     private float displayOneZoom = 1.0f;
@@ -114,6 +97,9 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
     private int bindRetries;
     private int textureViewSize;
     private float baseTranslationY;
+    private boolean hasAnchorBounds;
+    private float anchorCircleBottom;
+    private float anchorRowTop;
     private boolean animateNextConfiguration;
     private boolean switchingCamera;
     private float openAlpha;
@@ -126,7 +112,6 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
 
     private final Runnable bindRunnable = this::tryBind;
     private final Runnable zoomFlushRunnable = this::flushPendingZoom;
-    private final Observer<ZoomState> cameraXZoomObserver = this::onCameraXZoomStateChanged;
 
     private final Theme.ResourcesProvider resourcesProvider;
     private BlurredBackgroundDrawable blurBackground;
@@ -249,43 +234,6 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
         cameraZoomChangeListener = listener;
     }
 
-    public void bindSession(CameraXSession session) {
-        boolean animateConfiguration = session != null
-                && getVisibility() == VISIBLE
-                && isLaidOut()
-                && (switchingCamera
-                        || backend == Backend.CAMERA_X && cameraXSession == session);
-        switchingCamera = false;
-        if (animateConfiguration) {
-            prepareZoomConfigurationTransition();
-        }
-        resetBinding(!animateConfiguration);
-        if (session == null) {
-            return;
-        }
-        backend = Backend.CAMERA_X;
-        cameraXSession = session;
-        animateNextConfiguration = animateConfiguration;
-        if (animateConfiguration) {
-            setEnabled(false);
-            setExpanded(false, true);
-        }
-        tryBind();
-    }
-
-    public void bindSession(Camera2Session session) {
-        boolean reconfigureInPlace = session != null && switchingCamera;
-        switchingCamera = false;
-        resetBinding(!reconfigureInPlace);
-        if (session == null) {
-            return;
-        }
-        backend = Backend.CAMERA_2;
-        camera2Session = session;
-        animateNextConfiguration = reconfigureInPlace;
-        tryBind();
-    }
-
     public void bindSession(RoundVideoSession session, RoundVideoSession.CameraCapabilities capabilities) {
         String cameraId = capabilities.getActiveCameraId();
         RoundVideoSession.CameraFacing facing = capabilities.getActiveFacing();
@@ -319,20 +267,6 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
         tryBind();
     }
 
-    public void bindSession(CameraSession session, float currentLinearZoom) {
-        boolean reconfigureInPlace = session != null && switchingCamera;
-        switchingCamera = false;
-        resetBinding(!reconfigureInPlace);
-        if (session == null) {
-            return;
-        }
-        backend = Backend.CAMERA_1;
-        camera1Session = session;
-        camera1LinearZoom = Utilities.clamp01(currentLinearZoom);
-        animateNextConfiguration = reconfigureInPlace;
-        tryBind();
-    }
-
     public void beginCameraSwitch() {
         if (backend == Backend.NONE || getVisibility() != VISIBLE || !isLaidOut()) {
             return;
@@ -353,20 +287,14 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
         cancelZoomAnimation();
         resetZoomThrottle();
         backend = Backend.NONE;
-        detachCameraXZoomObserver();
         setZoom(getZoom());
-        cameraXSession = null;
-        camera2Session = null;
-        camera1Session = null;
         roundVideoSession = null;
         roundVideoCameraId = null;
         roundVideoFront = false;
-        camera1ZoomRatios = new float[0];
         lensSet = CameraLensStops.LensSet.EMPTY;
         lensCameraId = null;
         lensSwitcher.bind(lensSet, null, null, Float.NaN);
         updateLensIndicator();
-        camera1ZoomIndex = -1;
         defaultZoom = 1.0f;
         wideZoom = 1.0f;
         displayOneZoom = 1.0f;
@@ -378,43 +306,6 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
             setEnabled(true);
             setExpanded(false, false);
             hideImmediately();
-        }
-    }
-
-    public void syncZoom() {
-        switch (backend) {
-            case CAMERA_X:
-                if (cameraXSession != null && cameraXSession.isReady()) {
-                    setZoom(cameraXSession.getZoomRatio());
-                }
-                break;
-            case CAMERA_2:
-                if (camera2Session != null && camera2Session.isInitiated()) {
-                    setZoom(camera2Session.getZoom());
-                }
-                break;
-            case CAMERA_1:
-                if (camera1ZoomRatios.length > 1) {
-                    setZoom(camera1RatioForLinearZoom(camera1LinearZoom));
-                }
-                break;
-            case ROUND_VIDEO:
-            case NONE:
-                break;
-        }
-    }
-
-    public void syncZoom(float zoom) {
-        if (backend == Backend.CAMERA_1) {
-            camera1LinearZoom = Utilities.clamp01(zoom);
-            camera1ZoomIndex = -1;
-            if (camera1ZoomRatios.length > 1) {
-                setZoom(camera1RatioForLinearZoom(camera1LinearZoom));
-            }
-        } else if (backend == Backend.CAMERA_2) {
-            setZoom(zoom);
-        } else {
-            syncZoom();
         }
     }
 
@@ -446,21 +337,19 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
         }
     }
 
-    public void setCameraXZoomRatio(float zoom) {
+    public boolean setCameraXZoomRatio(float zoom) {
         if (!isRatioBackend()) {
-            return;
+            return false;
         }
         float sliderZoom = Utilities.clamp(zoom, getMaximumZoom(), getMinimumZoom());
         setZoom(sliderZoom);
         lensSwitcher.setZoom(sliderZoom);
         updateLensIndicator();
+        return true;
     }
 
     public float getCameraXResetZoom() {
-        boolean front = backend == Backend.ROUND_VIDEO
-                ? roundVideoFront
-                : cameraXSession != null && cameraXSession.isActiveCameraFrontface();
-        return ExteraConfig.getStartWithWideAngleCamera() && !front ? wideZoom : defaultZoom;
+        return ExteraConfig.getStartWithWideAngleCamera() && !roundVideoFront ? wideZoom : defaultZoom;
     }
 
     public void finishPinchZoomGesture() {
@@ -544,8 +433,7 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
     }
 
     private boolean isRatioBackend() {
-        return backend == Backend.CAMERA_X && cameraXSession != null
-                || backend == Backend.ROUND_VIDEO && roundVideoSession != null;
+        return backend == Backend.ROUND_VIDEO && roundVideoSession != null;
     }
 
     public float[] getOpticalZoomRatios() {
@@ -557,62 +445,17 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
     }
 
     private void tryBind() {
-        float min;
-        float max;
-        boolean frontCamera = false;
-        switch (backend) {
-            case CAMERA_X:
-                if (cameraXSession == null || !cameraXSession.isReady()) {
-                    retryBinding();
-                    return;
-                }
-                ZoomState zoomState = cameraXSession.camera.getCameraInfo().getZoomState().getValue();
-                if (zoomState == null) {
-                    retryBinding();
-                    return;
-                }
-                min = zoomState.getMinZoomRatio();
-                max = zoomState.getMaxZoomRatio();
-                frontCamera = cameraXSession.isActiveCameraFrontface();
-                break;
-            case CAMERA_2:
-                if (camera2Session == null || !camera2Session.isInitiated()) {
-                    retryBinding();
-                    return;
-                }
-                min = camera2Session.getMinZoom();
-                max = camera2Session.getMaxZoom();
-                break;
-            case CAMERA_1:
-                if (camera1Session == null || !camera1Session.isInitied()) {
-                    retryBinding();
-                    return;
-                }
-                camera1ZoomRatios = readCamera1ZoomRatios(camera1Session);
-                if (camera1ZoomRatios == null) {
-                    camera1ZoomRatios = new float[0];
-                    retryBinding();
-                    return;
-                }
-                min = camera1ZoomRatios.length == 0 ? 1.0f : camera1ZoomRatios[0];
-                max = camera1ZoomRatios.length == 0
-                        ? 1.0f
-                        : camera1ZoomRatios[camera1ZoomRatios.length - 1];
-                break;
-            case ROUND_VIDEO:
-                float[] range = RoundVideoCamera2Helper.readZoomRange(getContext(), roundVideoCameraId);
-                if (roundVideoSession == null || range == null) {
-                    retryBinding();
-                    return;
-                }
-                min = range[0];
-                max = range[1];
-                frontCamera = roundVideoFront;
-                break;
-            case NONE:
-            default:
-                return;
+        if (backend != Backend.ROUND_VIDEO) {
+            return;
         }
+        float[] range = RoundVideoCamera2Helper.readZoomRange(getContext(), roundVideoCameraId);
+        if (roundVideoSession == null || range == null) {
+            retryBinding();
+            return;
+        }
+        float min = range[0];
+        float max = range[1];
+        boolean frontCamera = roundVideoFront;
 
         if (!Float.isFinite(min) || !Float.isFinite(max) || min <= 0.0f || max <= min) {
             animateNextConfiguration = false;
@@ -625,25 +468,11 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
         wideZoom = min;
         displayOneZoom = 1.0f;
         setDisplayNormalizationFactor(1.0f);
-        if (backend == Backend.CAMERA_X) {
-            lensCameraId = cameraXSession.getActiveCameraId();
-        } else if (backend == Backend.ROUND_VIDEO) {
-            lensCameraId = roundVideoCameraId;
-        } else {
-            lensCameraId = null;
-        }
+        lensCameraId = roundVideoCameraId;
         lensSet = CameraLensStops.lensSet(getContext(), lensCameraId, min);
         float[] toggleStops = CameraLensStops.buildToggleStops(frontCamera, min, max, lensSet.getRatios());
         float[] rulerStops = CameraLensStops.buildRulerStops(min, max, toggleStops);
-        float configuredZoom;
-        if (backend == Backend.CAMERA_X || backend == Backend.ROUND_VIDEO) {
-            configuredZoom = getCameraXResetZoom();
-        } else if (backend == Backend.CAMERA_2) {
-            configuredZoom = camera2Session.getZoom();
-        } else {
-            configuredZoom = camera1RatioForLinearZoom(camera1LinearZoom);
-        }
-        configuredZoom = Utilities.clamp(configuredZoom, max, min);
+        float configuredZoom = Utilities.clamp(getCameraXResetZoom(), max, min);
         boolean animateConfiguration = animateNextConfiguration;
         animateNextConfiguration = false;
         setZoomConfiguration(
@@ -657,15 +486,8 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
         if (!animateConfiguration) {
             setExpanded(false, false);
         }
-        if (backend == Backend.CAMERA_X) {
-            attachCameraXZoomObserver();
-            cameraXSession.setZoomRatio(configuredZoom);
-        } else if (backend == Backend.ROUND_VIDEO) {
-            roundVideoSession.setZoomRatio(configuredZoom);
-        }
-        boolean dualMode = backend == Backend.CAMERA_X && cameraXSession.isDualMode();
-        lensSwitcher.bind(lensSet, lensCameraId,
-                lensCameraId != null && dualMode ? lensCameraId + "/dual" : lensCameraId, configuredZoom);
+        roundVideoSession.setZoomRatio(configuredZoom);
+        lensSwitcher.bind(lensSet, lensCameraId, lensCameraId, configuredZoom);
         showAnimated();
         updateLensIndicator();
     }
@@ -716,11 +538,7 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
 
     private long getZoomUpdateIntervalMs() {
         int frameRate = 0;
-        if (backend == Backend.CAMERA_X && cameraXSession != null) {
-            frameRate = cameraXSession.getRecordingFrameRate();
-        } else if (backend == Backend.CAMERA_2 && camera2Session != null) {
-            frameRate = camera2Session.getRecordingFrameRate();
-        } else if (backend == Backend.ROUND_VIDEO && roundVideoSession != null
+        if (backend == Backend.ROUND_VIDEO && roundVideoSession != null
                 && roundVideoSession.getActiveFrameRate() != null) {
             frameRate = roundVideoSession.getActiveFrameRate().getValue();
         }
@@ -743,55 +561,18 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
     }
 
     private void sendZoomToCamera(float zoom) {
-        float cameraZoom;
-        switch (backend) {
-            case CAMERA_X:
-                if (cameraXSession == null) {
-                    return;
-                }
-                lensSwitcher.setZoom(zoom);
-                cameraZoom = cameraXSession.getLinearZoom();
-                break;
-            case CAMERA_2:
-                if (camera2Session == null) {
-                    return;
-                }
-                camera2Session.setZoom(zoom);
-                cameraZoom = zoom;
-                break;
-            case CAMERA_1:
-                if (camera1Session == null || camera1ZoomRatios.length < 2) {
-                    return;
-                }
-                int index = camera1ZoomIndexForRatio(zoom);
-                camera1LinearZoom = camera1LinearZoomForIndex(index);
-                if (index != camera1ZoomIndex) {
-                    camera1ZoomIndex = index;
-                    camera1Session.setZoom(camera1LinearZoom);
-                }
-                cameraZoom = camera1LinearZoom;
-                break;
-            case ROUND_VIDEO:
-                if (roundVideoSession == null) {
-                    return;
-                }
-                lensSwitcher.setZoom(zoom);
-                cameraZoom = zoom;
-                break;
-            case NONE:
-            default:
-                return;
+        if (backend != Backend.ROUND_VIDEO || roundVideoSession == null) {
+            return;
         }
+        lensSwitcher.setZoom(zoom);
         if (cameraZoomChangeListener != null) {
-            cameraZoomChangeListener.onCameraZoomChanged(cameraZoom, true);
+            cameraZoomChangeListener.onCameraZoomChanged(zoom, true);
         }
         updateLensIndicator();
     }
 
     private void sendRatioZoom(float zoom) {
-        if (backend == Backend.CAMERA_X && cameraXSession != null) {
-            cameraXSession.setZoomRatio(zoom);
-        } else if (backend == Backend.ROUND_VIDEO && roundVideoSession != null) {
+        if (backend == Backend.ROUND_VIDEO && roundVideoSession != null) {
             roundVideoSession.setZoomRatio(zoom);
         }
     }
@@ -812,95 +593,18 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
         }
     }
 
-    private void attachCameraXZoomObserver() {
-        CameraXSession session = cameraXSession;
-        if (session == null || session.camera == null) {
-            return;
-        }
-        LiveData<ZoomState> zoomState = session.camera.getCameraInfo().getZoomState();
-        if (cameraXZoomState == zoomState) {
-            return;
-        }
-        detachCameraXZoomObserver();
-        cameraXZoomState = zoomState;
-        cameraXZoomState.observeForever(cameraXZoomObserver);
-    }
-
-    private void detachCameraXZoomObserver() {
-        if (cameraXZoomState != null) {
-            cameraXZoomState.removeObserver(cameraXZoomObserver);
-            cameraXZoomState = null;
-        }
-    }
-
-    private void onCameraXZoomStateChanged(ZoomState zoomState) {
-        if (backend != Backend.CAMERA_X || zoomState == null) {
-            return;
-        }
-        if (cameraZoomChangeListener != null) {
-            cameraZoomChangeListener.onCameraZoomChanged(zoomState.getLinearZoom(), false);
-        }
-    }
-
-    @SuppressWarnings("deprecation")
-    private static float[] readCamera1ZoomRatios(CameraSession session) {
-        try {
-            Camera camera = session.cameraInfo != null ? session.cameraInfo.getCamera() : null;
-            if (camera == null) {
-                return null;
-            }
-            Camera.Parameters parameters = camera.getParameters();
-            if (parameters == null || !parameters.isZoomSupported()) {
-                return new float[0];
-            }
-            List<Integer> ratios = parameters.getZoomRatios();
-            if (ratios == null || ratios.size() < 2) {
-                return new float[0];
-            }
-            float[] result = new float[ratios.size()];
-            for (int i = 0; i < result.length; i++) {
-                Integer ratio = ratios.get(i);
-                result[i] = ratio == null ? 1.0f : Math.max(1.0f, ratio / 100.0f);
-            }
-            return result;
-        } catch (Exception ignored) {
-            return null;
-        }
-    }
-
-    private float camera1RatioForLinearZoom(float linearZoom) {
-        int last = camera1ZoomRatios.length - 1;
-        int index = Math.min((int) (Utilities.clamp01(linearZoom) * last), last);
-        return camera1ZoomRatios[index];
-    }
-
-    private int camera1ZoomIndexForRatio(float ratio) {
-        int closest = 0;
-        float distance = Float.MAX_VALUE;
-        for (int i = 0; i < camera1ZoomRatios.length; i++) {
-            float candidateDistance = Math.abs(camera1ZoomRatios[i] - ratio);
-            if (candidateDistance < distance) {
-                closest = i;
-                distance = candidateDistance;
-            }
-        }
-        return closest;
-    }
-
-    private float camera1LinearZoomForIndex(int index) {
-        int last = camera1ZoomRatios.length - 1;
-        if (index <= 0) {
-            return 0.0f;
-        }
-        if (index >= last) {
-            return 1.0f;
-        }
-        return (index + 0.001f) / last;
-    }
-
     public void setTextureViewSize(int size) {
         if (textureViewSize != size) {
             textureViewSize = size;
+            applyPosition();
+        }
+    }
+
+    public void setAnchorBounds(float circleBottom, float rowTop) {
+        if (!hasAnchorBounds || anchorCircleBottom != circleBottom || anchorRowTop != rowTop) {
+            hasAnchorBounds = true;
+            anchorCircleBottom = circleBottom;
+            anchorRowTop = rowTop;
             applyPosition();
         }
     }
@@ -928,6 +632,15 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
     }
 
     private void applyPosition() {
+        if (hasAnchorBounds) {
+            float idealCenterY = anchorCircleBottom + AndroidUtilities.dp(62);
+            float centerY = anchorRowTop > 0f
+                    ? Math.min(idealCenterY, anchorRowTop - AndroidUtilities.dp(38))
+                    : idealCenterY;
+            float pillCenterInView = getMeasuredHeight() - AndroidUtilities.dp(40);
+            setTranslationY(baseTranslationY + centerY - pillCenterInView);
+            return;
+        }
         setTranslationY(baseTranslationY
                 + textureViewSize / 2.0f
                 + AndroidUtilities.dp(CIRCLE_GAP_DP + BAR_BLOCK_DP)
@@ -943,8 +656,6 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
         if (needsBinding) {
             bindRetries = 0;
             tryBind();
-        } else if (backend == Backend.CAMERA_X) {
-            attachCameraXZoomObserver();
         }
     }
 
@@ -957,7 +668,6 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
         lensSwitcher.stop();
         removeCallbacks(bindRunnable);
         discardPendingZoom();
-        detachCameraXZoomObserver();
         if (appearAnimator != null) {
             cancelAppearAnimation();
             setAppearProgress(getVisibility() == VISIBLE ? 1.0f : 0.0f);

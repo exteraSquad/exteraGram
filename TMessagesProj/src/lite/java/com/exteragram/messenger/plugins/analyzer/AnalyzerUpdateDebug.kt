@@ -23,7 +23,7 @@ object AnalyzerUpdateDebug {
         get() = false
 
     @JvmStatic
-    fun showPreview(fragment: BaseFragment) {
+    fun showPreview(fragment: BaseFragment, firstInstall: Boolean) {
     }
 
     @JvmStatic

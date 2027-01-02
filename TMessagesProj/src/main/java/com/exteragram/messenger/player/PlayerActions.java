@@ -47,8 +47,10 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
+import org.telegram.tgnet.TLMethod;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -314,7 +316,7 @@ public class PlayerActions {
         } else if (DialogObject.isUserDialog(did)) {
             args.putLong("user_id", did);
         } else {
-            final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
+            final TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
             if (chat != null && chat.migrated_to != null) {
                 args.putLong("migrated_to", did);
                 did = -chat.migrated_to.channel_id;
@@ -358,15 +360,9 @@ public class PlayerActions {
             return;
         }
         final long documentId = document.id;
-        final TLRPC.TL_account_saveMusic req = new TLRPC.TL_account_saveMusic();
+        final TLMethod_account_saveMusic req = new TLMethod_account_saveMusic();
         req.unsave = !save;
-        req.id = new TLRPC.TL_inputDocument();
-        req.id.id = documentId;
-        req.id.access_hash = document.access_hash;
-        req.id.file_reference = document.file_reference;
-        if (req.id.file_reference == null) {
-            req.id.file_reference = new byte[0];
-        }
+        req.id = MessagesController.getInstance(currentAccount).getInputDocument(document);
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> {
             if (err != null && FileRefController.isFileRefError(err.text)) {
                 if (triedFileRef || messageObject.getId() < 0) {
@@ -382,7 +378,7 @@ public class PlayerActions {
             AndroidUtilities.runOnUIThread(() -> {
                 MessagesController.getInstance(currentAccount).getSavedMusicIds().update(documentId, save);
                 final long selfId = UserConfig.getInstance(currentAccount).getClientUserId();
-                final TLRPC.UserFull userInfo = MessagesController.getInstance(currentAccount).getUserFull(selfId);
+                final TLGen_UserFull userInfo = MessagesController.getInstance(currentAccount).getUserFull(selfId);
                 if (userInfo != null) {
                     if (save) {
                         userInfo.flags2 |= TLObject.FLAG_21;
@@ -407,19 +403,20 @@ public class PlayerActions {
 
     private void refetchMessage(MessageObject messageObject, MessageCallback callback) {
         final int messageId = messageObject.getId();
-        final TLObject request;
-        if (messageObject.getDialogId() >= 0) {
-            final TLRPC.TL_messages_getMessages req = new TLRPC.TL_messages_getMessages();
-            req.id.add(messageId);
+        final long channelId = messageObject.messageOwner != null ? messageObject.getChannelId() : 0;
+        final TLMethod<?> request;
+        if (channelId == 0) {
+            final TLMethod_messages_getMessages req = new TLMethod_messages_getMessages();
+            req.id.add(MessagesController.getInputMessage(messageId));
             request = req;
         } else {
-            final TLRPC.TL_channels_getMessages req = new TLRPC.TL_channels_getMessages();
-            req.channel = MessagesController.getInstance(currentAccount).getInputChannel(-messageObject.getDialogId());
-            req.id.add(messageId);
+            final TLMethod_channels_getMessages req = new TLMethod_channels_getMessages();
+            req.channel = MessagesController.getInstance(currentAccount).getInputChannel(channelId);
+            req.id.add(MessagesController.getInputMessage(messageId));
             request = req;
         }
         ConnectionsManager.getInstance(currentAccount).sendRequest(request, (res, err) -> {
-            if (res instanceof TLRPC.messages_Messages messages) {
+            if (res instanceof TLGen_messages_Messages messages) {
                 TLRPC.Message message = null;
                 for (int i = 0; i < messages.messages.size(); ++i) {
                     if (messages.messages.get(i).id == messageId) {
@@ -453,11 +450,8 @@ public class PlayerActions {
                 return;
             }
             if (document.id != 0) {
-                final TLRPC.TL_account_saveMusic req = new TLRPC.TL_account_saveMusic();
-                req.id = new TLRPC.TL_inputDocument();
-                req.id.id = document.id;
-                req.id.access_hash = document.access_hash;
-                req.id.file_reference = document.file_reference;
+                final TLMethod_account_saveMusic req = new TLMethod_account_saveMusic();
+                req.id = MessagesController.getInstance(currentAccount).getInputDocument(document);
                 savedMusicList.add(document);
                 syncPlaylist(savedMusicList);
                 MessagesController.getInstance(currentAccount).getSavedMusicIds().update(document.id, true);
@@ -478,7 +472,7 @@ public class PlayerActions {
                     progressDialog.dismiss();
                     return;
                 }
-                final TLRPC.TL_messages_uploadMedia req = new TLRPC.TL_messages_uploadMedia();
+                final TLMethod_messages_uploadMedia req = new TLMethod_messages_uploadMedia();
                 req.peer = MessagesController.getInstance(currentAccount).getInputPeer(UserConfig.getInstance(currentAccount).getClientUserId());
                 req.media = new TLRPC.TL_inputMediaUploadedDocument();
                 req.media.file = file;
@@ -486,12 +480,9 @@ public class PlayerActions {
                 req.media.attributes.addAll(document.attributes);
                 ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                     progressDialog.dismiss();
-                    if (res instanceof TLRPC.TL_messageMediaDocument media) {
-                        final TLRPC.TL_account_saveMusic saveReq = new TLRPC.TL_account_saveMusic();
-                        saveReq.id = new TLRPC.TL_inputDocument();
-                        saveReq.id.id = media.document.id;
-                        saveReq.id.access_hash = media.document.access_hash;
-                        saveReq.id.file_reference = media.document.file_reference;
+                    if (res instanceof TLRPC.TL_messageMediaDocument media && media.document != null) {
+                        final TLMethod_account_saveMusic saveReq = new TLMethod_account_saveMusic();
+                        saveReq.id = MessagesController.getInstance(currentAccount).getInputDocument(media.document);
                         final MessagesController.SavedMusicList list = host.getSavedMusicList();
                         if (list != null) {
                             list.add(media.document);

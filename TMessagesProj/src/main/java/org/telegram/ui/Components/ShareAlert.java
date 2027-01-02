@@ -93,6 +93,7 @@ import org.telegram.tgnet.NativeByteBuffer;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
@@ -129,7 +130,6 @@ import org.telegram.ui.PremiumPreviewFragment;
 import org.telegram.ui.Stories.DarkThemeResourceProvider;
 import org.telegram.utils.glass.GlassEngine;
 import org.telegram.utils.glass.positions.GlassPositionsArray;
-import org.telegram.utils.glass.positions.GlassPositionsMerger;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -183,8 +183,8 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
     private Drawable shadowDrawable;
     private View[] shadow = new View[2];
     private AnimatorSet[] shadowAnimation = new AnimatorSet[2];
-    protected LongSparseArray<TLRPC.Dialog> selectedDialogs = new LongSparseArray<>();
-    protected Map<TLRPC.Dialog, TLRPC.TL_forumTopic> selectedDialogTopics = new HashMap<>();
+    protected LongSparseArray<TLGen_Dialog> selectedDialogs = new LongSparseArray<>();
+    protected Map<TLGen_Dialog, TLRPC.TL_forumTopic> selectedDialogTopics = new HashMap<>();
     private SwitchView switchView;
     private int containerViewTop = -1;
     private boolean fullyShown = false;
@@ -207,7 +207,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
     private Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private TextPaint textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
 
-    private TLRPC.TL_exportedMessageLink exportedMessageLink;
+    private TLGen_ExportedMessageLink exportedMessageLink;
     private boolean loadingLink;
     private boolean copyLinkOnEnd;
 
@@ -232,7 +232,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
     private boolean updateSearchAdapter;
 
     private SpringAnimation topicsAnimation;
-    private TLRPC.Dialog selectedTopicDialog;
+    private TLGen_Dialog selectedTopicDialog;
 
     private SizeNotifierFrameLayout sizeNotifierFrameLayout;
     private ArrayList<DialogsSearchAdapter.RecentSearchObject> recentSearchObjects = new ArrayList<>();
@@ -510,12 +510,12 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
 
         if (channel && messages != null && !messages.isEmpty()) {
             loadingLink = true;
-            TLRPC.TL_channels_exportMessageLink req = new TLRPC.TL_channels_exportMessageLink();
+            TLMethod_channels_exportMessageLink req = new TLMethod_channels_exportMessageLink();
             req.id = messages.get(0).getId();
             req.channel = MessagesController.getInstance(currentAccount).getInputChannel(messages.get(0).messageOwner.peer_id.channel_id);
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 if (response != null) {
-                    exportedMessageLink = (TLRPC.TL_exportedMessageLink) response;
+                    exportedMessageLink = (TLGen_ExportedMessageLink) response;
                     updateLinkTextView();
                     if (copyLinkOnEnd) {
                         copyLink(context);
@@ -637,33 +637,6 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                         return !commentTextView.isPopupVisible();
                     }
                 };
-            }
-
-            @Override
-            protected void drawList(Canvas blurCanvas, boolean top, ArrayList<IViewWithInvalidateCallback> views) {
-                if (gridView.getVisibility() == View.VISIBLE && gridView.getAlpha() >= 0.0f) {
-                    blurCanvas.save();
-                    blurCanvas.translate(gridView.getX(), gridView.getY());
-                    gridView.draw(blurCanvas);
-                    blurCanvas.restore();
-                }
-                if (topicsGridView.getVisibility() == View.VISIBLE && topicsGridView.getAlpha() >= 0.0f) {
-                    blurCanvas.save();
-                    blurCanvas.translate(topicsGridView.getX(), topicsGridView.getY());
-                    topicsGridView.draw(blurCanvas);
-                    blurCanvas.restore();
-                }
-                if (searchGridView.getVisibility() == View.VISIBLE && searchGridView.getAlpha() >= 0.0f) {
-                    blurCanvas.save();
-                    blurCanvas.translate(searchGridView.getX(), searchGridView.getY());
-                    searchGridView.draw(blurCanvas);
-                    blurCanvas.restore();
-                }
-            }
-
-            @Override
-            protected Theme.ResourcesProvider getResourceProvider() {
-                return ShareAlert.this.resourcesProvider;
             }
 
             @Override
@@ -1232,7 +1205,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
             if (position < 0) {
                 return;
             }
-            TLRPC.Dialog dialog = listAdapter.getItem(position);
+            TLGen_Dialog dialog = listAdapter.getItem(position);
             if (dialog == null) {
                 return;
             }
@@ -1286,7 +1259,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
             if (position < 0) {
                 return;
             }
-            TLRPC.Dialog dialog = searchAdapter.getItem(position);
+            TLGen_Dialog dialog = searchAdapter.getItem(position);
             if (dialog == null) {
                 return;
             }
@@ -1432,7 +1405,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                 int rightMargin = 11;
                 if (sendingMessageObjects != null && sendingMessageObjects.size() > 0 && sendingMessageObjects.get(0).messageOwner != null && sendingMessageObjects.get(0).messageOwner.forwards > 0) {
                     final MessageObject messageObject = sendingMessageObjects.get(0);
-                    final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-messageObject.getDialogId());
+                    final TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-messageObject.getDialogId());
                     if (ChatObject.hasAdminRights(chat) && !messageObject.isForwarded()) {
                         sharesLayout = new LinearLayout(context);
                         sharesLayout.setOrientation(LinearLayout.HORIZONTAL);
@@ -1503,7 +1476,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
 
                 if (sendingMessageObjects != null && sendingMessageObjects.size() > 0 && sendingMessageObjects.get(0).messageOwner != null && sendingMessageObjects.get(0).messageOwner.forwards > 0) {
                     final MessageObject messageObject = sendingMessageObjects.get(0);
-                    final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-messageObject.getDialogId());
+                    final TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-messageObject.getDialogId());
                     if (ChatObject.hasAdminRights(chat) && !messageObject.isForwarded()) {
                         sharesCountLayout = new LinearLayout(context);
                         sharesCountLayout.setOrientation(LinearLayout.HORIZONTAL);
@@ -1867,7 +1840,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                 if (arrayList != null) {
                     for (int i = 0; i < arrayList.size(); ++i) {
                         DialogsSearchAdapter.RecentSearchObject recentSearchObject = arrayList.get(i);
-                        if (recentSearchObject.object instanceof TLRPC.Chat && !ChatObject.canWriteToChat((TLRPC.Chat) recentSearchObject.object)) {
+                        if (recentSearchObject.object instanceof TLGen_Chat && !ChatObject.canWriteToChat((TLGen_Chat) recentSearchObject.object)) {
                             arrayList.remove(i);
                             i--;
                         }
@@ -1877,10 +1850,10 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                 recentSearchObjectsById = hashMap;
                 for (int a = 0; a < recentSearchObjects.size(); a++) {
                     DialogsSearchAdapter.RecentSearchObject recentSearchObject = recentSearchObjects.get(a);
-                    if (recentSearchObject.object instanceof TLRPC.User) {
-                        MessagesController.getInstance(currentAccount).putUser((TLRPC.User) recentSearchObject.object, true);
-                    } else if (recentSearchObject.object instanceof TLRPC.Chat) {
-                        MessagesController.getInstance(currentAccount).putChat((TLRPC.Chat) recentSearchObject.object, true);
+                    if (recentSearchObject.object instanceof TLGen_User) {
+                        MessagesController.getInstance(currentAccount).putUser((TLGen_User) recentSearchObject.object, true);
+                    } else if (recentSearchObject.object instanceof TLGen_Chat) {
+                        MessagesController.getInstance(currentAccount).putChat((TLGen_Chat) recentSearchObject.object, true);
                     } else if (recentSearchObject.object instanceof TLRPC.EncryptedChat) {
                         MessagesController.getInstance(currentAccount).putEncryptedChat((TLRPC.EncryptedChat) recentSearchObject.object, true);
                     }
@@ -1892,7 +1865,6 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
 
         glassEngine.setRoot(containerView);
         glassEngine.setGlassInvalidationListener(this::invalidateBlurCaptures);
-        glassEngine.setPositionsMerger(new GlassPositionsMerger(Float.POSITIVE_INFINITY, dp(48)));
 
         AndroidUtilities.updateViewVisibilityAnimated(gridView, true, 1f, false);
         AndroidUtilities.updateViewVisibilityAnimated(searchGridView, false, 1f, false);
@@ -1954,7 +1926,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
     }
 
     private int shiftDp = 4;
-    private void selectDialog(View cell, TLRPC.Dialog dialog) {
+    private void selectDialog(View cell, TLGen_Dialog dialog) {
         if (dialog instanceof ShareDialogsAdapter.MyStoryDialog) {
             onShareStory(cell);
             return;
@@ -1968,7 +1940,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
         }
 
         if (DialogObject.isChatDialog(dialog.id)) {
-            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialog.id);
+            TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialog.id);
             if (ChatObject.isChannel(chat) && !chat.megagroup && (!ChatObject.isCanWriteToChannel(-dialog.id, currentAccount) || hasPoll == 2 || hasPoll == 3)) {
                 AlertDialog.Builder builder = new AlertDialog.Builder(parentActivity);
                 builder.setTitle(LocaleController.getString(R.string.SendMessageTitle));
@@ -2017,8 +1989,8 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
             }
             updateSelectedCount(1);
         } else {
-            TLRPC.User fUser = MessagesController.getInstance(currentAccount).getUser(dialog.id);
-            TLRPC.Chat fChat = MessagesController.getInstance(currentAccount).getChat(-dialog.id);
+            TLGen_User fUser = MessagesController.getInstance(currentAccount).getUser(dialog.id);
+            TLGen_Chat fChat = MessagesController.getInstance(currentAccount).getChat(-dialog.id);
             if (isBotForumWithNotEmptyTopics(fUser) || DialogObject.isChatDialog(dialog.id) && (ChatObject.isForum(fChat) || ChatObject.isMonoForum(fChat) && ChatObject.canManageMonoForum(currentAccount, fChat))) {
                 selectedTopicDialog = dialog;
                 topicsLayoutManager.scrollToPositionWithOffset(0, scrollOffsetY - topicsGridView.getPaddingTop());
@@ -2113,7 +2085,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
             updateSelectedCount(2);
             long selfUserId = UserConfig.getInstance(currentAccount).clientUserId;
             if (searchIsVisible) {
-                TLRPC.Dialog existingDialog = listAdapter.dialogsMap.get(dialog.id);
+                TLGen_Dialog existingDialog = listAdapter.dialogsMap.get(dialog.id);
                 if (existingDialog == null) {
                     listAdapter.dialogsMap.put(dialog.id, dialog);
                     listAdapter.dialogs.add(listAdapter.dialogs.isEmpty() ? 0 : 1, dialog);
@@ -2133,7 +2105,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
         }
     }
 
-    private boolean isBotForumWithNotEmptyTopics(TLRPC.User user) {
+    private boolean isBotForumWithNotEmptyTopics(TLGen_User user) {
         if (!UserObject.isBotForum(user)) {
             return false;
         }
@@ -2150,7 +2122,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
         if (selectedTopicDialog == null) {
             return;
         }
-        TLRPC.Dialog dialog = selectedTopicDialog;
+        TLGen_Dialog dialog = selectedTopicDialog;
         selectedTopicDialog = null;
 
         View cell = null;
@@ -2358,7 +2330,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                     hasCaption = true;
                 }
                 if (messageObject.messageOwner.fwd_from != null) {
-                    TLRPC.MessageFwdHeader header = messageObject.messageOwner.fwd_from;
+                    TLGen_MessageFwdHeader header = messageObject.messageOwner.fwd_from;
                     if (header.from_id == null && !hiddenSendersName.contains(header.from_name)) {
                         hiddenSendersName.add(header.from_name);
                     }
@@ -2372,7 +2344,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                 if (object.isFromUser()) {
                     uid = object.messageOwner.from_id.user_id;
                 } else {
-                    TLRPC.Chat chat = MessagesController.getInstance(object.currentAccount).getChat(object.messageOwner.peer_id.channel_id);
+                    TLGen_Chat chat = MessagesController.getInstance(object.currentAccount).getChat(object.messageOwner.peer_id.channel_id);
                     if (ChatObject.isChannel(chat) && chat.megagroup && object.isForwardedChannelPost()) {
                         uid = -object.messageOwner.fwd_from.from_id.channel_id;
                     } else {
@@ -2698,7 +2670,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                     }
                 }
                 for (long key : removeKeys) {
-                    TLRPC.Dialog dialog = selectedDialogs.get(key);
+                    TLGen_Dialog dialog = selectedDialogs.get(key);
                     selectedDialogs.remove(key);
                     if (dialog != null) {
                         selectedDialogTopics.remove(dialog);
@@ -2785,7 +2757,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                             String newName = sendingFile = backup.getParent() + "/" + PreferencesUtils.generateBackupName(text[0].toString());
                             backup.renameTo(new File(newName));
                         }
-                        ArrayList<String> paths = new ArrayList<>(List.of(sendingFile));
+                        ArrayList<String> paths = new ArrayList<>(getSendingFiles());
                         if (sendFileAsPhoto()) {
                             SendMessagesHelper.SendingMediaInfo info = new SendMessagesHelper.SendingMediaInfo();
                             info.path = sendingFile;
@@ -2809,6 +2781,10 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
         });
     }
 
+    protected List<String> getSendingFiles() {
+        return List.of(sendingFile);
+    }
+
     protected boolean sendFileWithCaption() {
         return false;
     }
@@ -2825,11 +2801,11 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
         return false;
     }
 
-    protected void onSend(LongSparseArray<TLRPC.Dialog> dids, int count, TLRPC.TL_forumTopic topic, boolean showToast) {
+    protected void onSend(LongSparseArray<TLGen_Dialog> dids, int count, TLRPC.TL_forumTopic topic, boolean showToast) {
 
     }
 
-    protected boolean doSend(LongSparseArray<TLRPC.Dialog> dids, TLRPC.TL_forumTopic topic) {
+    protected boolean doSend(LongSparseArray<TLGen_Dialog> dids, TLRPC.TL_forumTopic topic) {
         return false;
     }
 
@@ -3127,14 +3103,14 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
 
     private class ShareDialogsAdapter extends RecyclerListView.SelectionAdapter {
 
-        private class MyStoryDialog extends TLRPC.Dialog {
+        private class MyStoryDialog extends TLGen_Dialog {
             { id = Long.MAX_VALUE; }
         }
 
         private Context context;
         private int currentCount;
-        private ArrayList<TLRPC.Dialog> dialogs = new ArrayList<>();
-        private LongSparseArray<TLRPC.Dialog> dialogsMap = new LongSparseArray<>();
+        private ArrayList<TLGen_Dialog> dialogs = new ArrayList<>();
+        private LongSparseArray<TLGen_Dialog> dialogsMap = new LongSparseArray<>();
 
         public ShareDialogsAdapter(Context context) {
             this.context = context;
@@ -3151,15 +3127,15 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                 dialogsMap.put(d.id, d);
             }
             if (!MessagesController.getInstance(currentAccount).dialogsForward.isEmpty()) {
-                TLRPC.Dialog dialog = MessagesController.getInstance(currentAccount).dialogsForward.get(0);
+                TLGen_Dialog dialog = MessagesController.getInstance(currentAccount).dialogsForward.get(0);
                 dialogs.add(dialog);
                 dialogsMap.put(dialog.id, dialog);
             }
-            ArrayList<TLRPC.Dialog> archivedDialogs = new ArrayList<>();
-            ArrayList<TLRPC.Dialog> allDialogs = MessagesController.getInstance(currentAccount).getAllDialogs();
+            ArrayList<TLGen_Dialog> archivedDialogs = new ArrayList<>();
+            ArrayList<TLGen_Dialog> allDialogs = MessagesController.getInstance(currentAccount).getAllDialogs();
             for (int a = 0; a < allDialogs.size(); a++) {
-                TLRPC.Dialog dialog = allDialogs.get(a);
-                if (!(dialog instanceof TLRPC.TL_dialog)) {
+                TLGen_Dialog dialog = allDialogs.get(a);
+                if (!(dialog instanceof TLGen_Dialog_dialog)) {
                     continue;
                 }
                 if (dialog.id == selfUserId) {
@@ -3174,7 +3150,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                         }
                         dialogsMap.put(dialog.id, dialog);
                     } else {
-                        TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialog.id);
+                        TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialog.id);
                         if (!(chat == null || ChatObject.isNotInChat(chat) || chat.gigagroup && !ChatObject.hasAdminRights(chat) || ChatObject.isChannel(chat) && !chat.creator && (chat.admin_rights == null || !chat.admin_rights.post_messages) && !chat.megagroup)) {
                             if (dialog.folder_id == 1) {
                                 archivedDialogs.add(dialog);
@@ -3190,7 +3166,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
             if (parentFragment != null) {
                 switch (parentFragment.shareAlertDebugMode) {
                     case ChatActivity.DEBUG_SHARE_ALERT_MODE_LESS:
-                        List<TLRPC.Dialog> sublist = new ArrayList<>(dialogs.subList(0, Math.min(4, dialogs.size())));
+                        List<TLGen_Dialog> sublist = new ArrayList<>(dialogs.subList(0, Math.min(4, dialogs.size())));
                         dialogs.clear();
                         dialogs.addAll(sublist);
                         break;
@@ -3213,7 +3189,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
             return count;
         }
 
-        public TLRPC.Dialog getItem(int position) {
+        public TLGen_Dialog getItem(int position) {
             position--;
             if (position < 0 || position >= dialogs.size()) {
                 return null;
@@ -3260,7 +3236,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
             if (holder.getItemViewType() == 0) {
                 ShareDialogCell cell = (ShareDialogCell) holder.itemView;
-                TLRPC.Dialog dialog = getItem(position);
+                TLGen_Dialog dialog = getItem(position);
                 if (dialog == null) return;
 
                 cell.setTopic(selectedDialogTopics.get(dialog), MessagesController.getInstance(currentAccount).isMonoForum(dialog.id), false);
@@ -3350,7 +3326,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
     }
 
     public static class DialogSearchResult {
-        public TLRPC.Dialog dialog = new TLRPC.TL_dialog();
+        public TLGen_Dialog dialog = new TLGen_Dialog_dialog();
         public TLObject object;
         public int date;
         public CharSequence name;
@@ -3388,7 +3364,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
             searchAdapterHelper = new SearchAdapterHelper(false) {
                 @Override
                 protected boolean filter(TLObject obj) {
-                    return !(obj instanceof TLRPC.Chat) || ChatObject.canWriteToChat((TLRPC.Chat) obj);
+                    return !(obj instanceof TLGen_Chat) || ChatObject.canWriteToChat((TLGen_Chat) obj);
                 }
             };
             searchAdapterHelper.setDelegate(new SearchAdapterHelper.SearchAdapterHelperDelegate() {
@@ -3482,7 +3458,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                                 if (found != 0) {
                                     NativeByteBuffer data = cursor.byteBufferValue(0);
                                     if (data != null) {
-                                        TLRPC.User user = TLRPC.User.TLdeserialize(data, data.readInt32(false), false);
+                                        TLGen_User user = TLGen_User.TLdeserialize(data, data.readInt32(false), false);
                                         data.reuse();
                                         DialogSearchResult dialogSearchResult = dialogsResult.get(user.id);
                                         if (user.status != null) {
@@ -3517,7 +3493,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                                 if (name.startsWith(q) || name.contains(" " + q) || tName != null && (tName.startsWith(q) || tName.contains(" " + q))) {
                                     NativeByteBuffer data = cursor.byteBufferValue(0);
                                     if (data != null) {
-                                        TLRPC.Chat chat = TLRPC.Chat.TLdeserialize(data, data.readInt32(false), false);
+                                        TLGen_Chat chat = TLGen_Chat.TLdeserialize(data, data.readInt32(false), false);
                                         data.reuse();
                                         if (!(chat == null || ChatObject.isNotInChat(chat) || ChatObject.isChannel(chat) && !chat.creator && (chat.admin_rights == null || !chat.admin_rights.post_messages) && !chat.megagroup)) {
                                             DialogSearchResult dialogSearchResult = dialogsResult.get(-chat.id);
@@ -3542,7 +3518,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                         }
                     }
 
-                    cursor = MessagesStorage.getInstance(currentAccount).getDatabase().queryFinalized("SELECT u.data, u.status, u.name, u.uid FROM users as u INNER JOIN contacts as c ON u.uid = c.uid");
+                    cursor = MessagesStorage.getInstance(currentAccount).getDatabase().queryFinalized("SELECT u.data, u.status, u.name, u.uid FROM contacts as c CROSS JOIN users as u ON u.uid = c.uid");
                     while (cursor.next()) {
                         long uid = cursor.longValue(3);
                         if (dialogsResult.indexOfKey(uid) >= 0) {
@@ -3568,7 +3544,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                             if (found != 0) {
                                 NativeByteBuffer data = cursor.byteBufferValue(0);
                                 if (data != null) {
-                                    TLRPC.User user = TLRPC.User.TLdeserialize(data, data.readInt32(false), false);
+                                    TLGen_User user = TLGen_User.TLdeserialize(data, data.readInt32(false), false);
                                     data.reuse();
                                     DialogSearchResult dialogSearchResult = new DialogSearchResult();
                                     if (user.status != null) {
@@ -3624,11 +3600,11 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                 }
                 for (int a = 0; a < result.size(); a++) {
                     DialogSearchResult obj = (DialogSearchResult) result.get(a);
-                    if (obj.object instanceof TLRPC.User) {
-                        TLRPC.User user = (TLRPC.User) obj.object;
+                    if (obj.object instanceof TLGen_User) {
+                        TLGen_User user = (TLGen_User) obj.object;
                         MessagesController.getInstance(currentAccount).putUser(user, true);
-                    } else if (obj.object instanceof TLRPC.Chat) {
-                        TLRPC.Chat chat = (TLRPC.Chat) obj.object;
+                    } else if (obj.object instanceof TLGen_Chat) {
+                        TLGen_Chat chat = (TLGen_Chat) obj.object;
                         MessagesController.getInstance(currentAccount).putChat(chat, true);
                     }
                 }
@@ -3728,7 +3704,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
             return lastItemCont = itemsCount;
         }
 
-        public TLRPC.Dialog getItem(int position) {
+        public TLGen_Dialog getItem(int position) {
             if (position >= recentDialogsStartRow && recentDialogsStartRow >= 0) {
                 int index = position - recentDialogsStartRow;
                 if (index < 0 || index >= recentSearchObjects.size()) {
@@ -3736,11 +3712,11 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                 }
                 DialogsSearchAdapter.RecentSearchObject recentSearchObject = recentSearchObjects.get(index);
                 TLObject object = recentSearchObject.object;
-                TLRPC.Dialog dialog = new TLRPC.TL_dialog();
-                if (object instanceof TLRPC.User) {
-                    dialog.id = ((TLRPC.User) object).id;
-                } else if (object instanceof TLRPC.Chat) {
-                    dialog.id = -((TLRPC.Chat) object).id;
+                TLGen_Dialog dialog = new TLGen_Dialog_dialog();
+                if (object instanceof TLGen_User) {
+                    dialog.id = ((TLGen_User) object).id;
+                } else if (object instanceof TLGen_Chat) {
+                    dialog.id = -((TLGen_Chat) object).id;
                 } else {
                     return null;
                 }
@@ -3758,11 +3734,11 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
             ArrayList<TLObject> arrayList = searchAdapterHelper.getLocalServerSearch();
             if (position < arrayList.size()) {
                 TLObject object = arrayList.get(position);
-                TLRPC.Dialog dialog = new TLRPC.TL_dialog();
-                if (object instanceof TLRPC.User) {
-                    dialog.id = ((TLRPC.User) object).id;
-                } else if (object instanceof TLRPC.Chat) {
-                    dialog.id = -((TLRPC.Chat) object).id;
+                TLGen_Dialog dialog = new TLGen_Dialog_dialog();
+                if (object instanceof TLGen_User) {
+                    dialog.id = ((TLGen_User) object).id;
+                } else if (object instanceof TLGen_Chat) {
+                    dialog.id = -((TLGen_Chat) object).id;
                 } else {
                     return null;
                 }
@@ -3828,9 +3804,9 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                                 cell.setColors(Theme.key_voipgroup_nameText, Theme.key_voipgroup_inviteMembersBackground);
                             }
 
-                            TLRPC.TL_topPeer peer = MediaDataController.getInstance(currentAccount).hints.get(position);
-                            TLRPC.Chat chat = null;
-                            TLRPC.User user = null;
+                            TLGen_TopPeer peer = MediaDataController.getInstance(currentAccount).hints.get(position);
+                            TLGen_Chat chat = null;
+                            TLGen_User user = null;
                             long did = 0;
                             if (peer.peer.user_id != 0) {
                                 did = peer.peer.user_id;
@@ -3856,10 +3832,10 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                     });
                     horizontalListView.setOnItemClickListener((view1, position) -> {
                         HintDialogCell cell = (HintDialogCell) view1;
-                        TLRPC.TL_topPeer peer = MediaDataController.getInstance(currentAccount).hints.get(position);
-                        TLRPC.Dialog dialog = new TLRPC.TL_dialog();
-                        TLRPC.Chat chat = null;
-                        TLRPC.User user = null;
+                        TLGen_TopPeer peer = MediaDataController.getInstance(currentAccount).hints.get(position);
+                        TLGen_Dialog dialog = new TLGen_Dialog_dialog();
+                        TLGen_Chat chat = null;
+                        TLGen_User user = null;
                         long did = 0;
                         if (peer.peer.user_id != 0) {
                             did = peer.peer.user_id;
@@ -3915,18 +3891,18 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                         int p = position - recentDialogsStartRow;
                         DialogsSearchAdapter.RecentSearchObject recentSearchObject = recentSearchObjects.get(p);
                         object = recentSearchObject.object;
-                        if (object instanceof TLRPC.User) {
-                            TLRPC.User user = (TLRPC.User) object;
+                        if (object instanceof TLGen_User) {
+                            TLGen_User user = (TLGen_User) object;
                             id = user.id;
                             name = ContactsController.formatName(user.first_name, user.last_name);
-                        } else if (object instanceof TLRPC.Chat) {
-                            TLRPC.Chat chat = (TLRPC.Chat) object;
+                        } else if (object instanceof TLGen_Chat) {
+                            TLGen_Chat chat = (TLGen_Chat) object;
                             id = -chat.id;
                             name = chat.title;
                         } else if (object instanceof TLRPC.TL_encryptedChat) {
                             TLRPC.TL_encryptedChat chat = (TLRPC.TL_encryptedChat) object;
                             ec = chat;
-                            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(chat.user_id);
+                            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(chat.user_id);
                             if (user != null) {
                                 id = user.id;
                                 name = ContactsController.formatName(user.first_name, user.last_name);
@@ -3959,12 +3935,12 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                     position -= searchResult.size();
                     ArrayList<TLObject> arrayList = searchAdapterHelper.getLocalServerSearch();
                     object = arrayList.get(position);
-                    if (object instanceof TLRPC.User) {
-                        TLRPC.User user = (TLRPC.User) object;
+                    if (object instanceof TLGen_User) {
+                        TLGen_User user = (TLGen_User) object;
                         id = user.id;
                         name = ContactsController.formatName(user.first_name, user.last_name);
                     } else {
-                        TLRPC.Chat chat = (TLRPC.Chat) object;
+                        TLGen_Chat chat = (TLGen_Chat) object;
                         id = -chat.id;
                         name = chat.title;
                     }
@@ -4129,14 +4105,14 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
 
         long dialogId = selectedTopicDialog.id;
         final boolean mono = MessagesController.getInstance(currentAccount).isMonoForum(dialogId);
-        TLRPC.Dialog dialog = selectedTopicDialog;
+        TLGen_Dialog dialog = selectedTopicDialog;
 
         selectedDialogs.put(dialogId, dialog);
         selectedDialogTopics.put(dialog, topic);
         updateSelectedCount(2);
 
         if (searchIsVisible || searchWasVisibleBeforeTopics) {
-            TLRPC.Dialog existingDialog = listAdapter.dialogsMap.get(dialog.id);
+            TLGen_Dialog existingDialog = listAdapter.dialogsMap.get(dialog.id);
             if (existingDialog == null) {
                 listAdapter.dialogsMap.put(dialog.id, dialog);
                 listAdapter.dialogs.add(listAdapter.dialogs.isEmpty() ? 0 : 1, dialog);
@@ -4167,14 +4143,14 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
         }
 
         long dialogId = selectedTopicDialog.id;
-        TLRPC.Dialog dialog = selectedTopicDialog;
+        TLGen_Dialog dialog = selectedTopicDialog;
 
         selectedDialogs.put(dialogId, dialog);
         selectedDialogTopics.remove(dialog);
         updateSelectedCount(2);
 
         if (searchIsVisible || searchWasVisibleBeforeTopics) {
-            TLRPC.Dialog existingDialog = listAdapter.dialogsMap.get(dialog.id);
+            TLGen_Dialog existingDialog = listAdapter.dialogsMap.get(dialog.id);
             if (existingDialog == null) {
                 listAdapter.dialogsMap.put(dialog.id, dialog);
                 listAdapter.dialogs.add(listAdapter.dialogs.isEmpty() ? 0 : 1, dialog);

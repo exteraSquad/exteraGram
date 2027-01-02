@@ -749,10 +749,36 @@ public class TextureRenderer {
                 drawEntity(mediaEntities.get(a), mediaEntities.get(a).color, time);
             }
         }
-        GLES20.glFinish();
     }
 
     private void drawEntity(VideoEditedInfo.MediaEntity entity, int textColor, long time) {
+        if (entity.type == VideoEditedInfo.MediaEntity.TYPE_CAPTION) {
+            // a caption is drawn only in its time; its bitmap is made when it starts and dropped when it ends
+            final long ms = time / 1_000_000L;
+            if (ms < entity.captionStart || ms >= entity.captionEnd) {
+                if (entity.bitmap != null && ms >= entity.captionEnd) {
+                    entity.bitmap.recycle();
+                    entity.bitmap = null;
+                }
+                return;
+            }
+            if (entity.bitmap == null) {
+                try {
+                    initTextEntity(entity);
+                } catch (Throwable e) {
+                    FileLog.e(e);
+                    return;
+                }
+            }
+            if (entity.captionWords != null && entity.view instanceof EditTextOutline && entity.canvas != null && entity.bitmap != null) {
+                // the word being said: the caption is drawn again whenever its highlight changes
+                final EditTextOutline editText = (EditTextOutline) entity.view;
+                if (editText.setSpokenTime(ms)) {
+                    entity.bitmap.eraseColor(Color.TRANSPARENT);
+                    editText.draw(entity.canvas);
+                }
+            }
+        }
         if (entity.lottieNative != null) {
             if (entity.bitmap == null || entity.W <= 0 || entity.H <= 0) {
                 return;
@@ -909,7 +935,7 @@ public class TextureRenderer {
             path.rewind();
             RectF rect = new RectF(0, 0, stickerBitmap.getWidth(), stickerBitmap.getHeight());
             path.addRoundRect(rect, rad, rad, Path.Direction.CCW);
-            path.toggleInverseFillType();
+            path.setFillType(Path.FillType.INVERSE_WINDING);
             entity.roundRadiusCanvas.drawPath(path, xRefPaint);
         }
         if (color != 0) {
@@ -1412,10 +1438,21 @@ public class TextureRenderer {
             PaintTextUiHelper.applyOutlined(editText, entity.color);
         }
 
+        if (entity.type == VideoEditedInfo.MediaEntity.TYPE_CAPTION) {
+            editText.setMaxLines(3); // as in the editor (CaptionsView)
+            org.telegram.ui.Components.Paint.Views.CaptionsView.applyShadow(editText, entity.subType);
+        }
         editText.measure(View.MeasureSpec.makeMeasureSpec(entity.viewWidth, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(entity.viewHeight, View.MeasureSpec.EXACTLY));
         editText.layout(0, 0, entity.viewWidth, entity.viewHeight);
         entity.bitmap = Bitmap.createBitmap(entity.viewWidth, entity.viewHeight, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(entity.bitmap);
+        if (entity.type == VideoEditedInfo.MediaEntity.TYPE_CAPTION && entity.captionWords != null) {
+            editText.setTallFrame(true);
+            editText.setSpokenWords(entity.captionWords);
+            editText.setSpokenTime(entity.captionStart);
+            entity.view = editText;
+            entity.canvas = canvas;
+        }
         editText.draw(canvas);
     }
 

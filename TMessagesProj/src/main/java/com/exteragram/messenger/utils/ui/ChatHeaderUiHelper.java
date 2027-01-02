@@ -16,6 +16,8 @@ package com.exteragram.messenger.utils.ui;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
@@ -89,6 +91,16 @@ public final class ChatHeaderUiHelper {
 
     public static int getChatFadeColorKey() {
         return DebugConfig.getChatFadeUseWhiteBackground() ? Theme.key_windowBackgroundWhite : Theme.key_windowBackgroundGray;
+    }
+
+    public static int getChatTopFadeColor(Drawable wallpaper, Theme.ResourcesProvider resourcesProvider) {
+        if (Theme.isCompactMode(resourcesProvider)) {
+            return Theme.getColor(Theme.key_chat_compact_background, resourcesProvider) | 0xFF000000;
+        }
+        if (wallpaper instanceof ColorDrawable) {
+            return ((ColorDrawable) wallpaper).getColor() | 0xFF000000;
+        }
+        return Theme.getColor(getChatFadeColorKey(), resourcesProvider);
     }
 
     public static void setupGlassAvatarContainer(ChatAvatarContainer avatarContainer) {

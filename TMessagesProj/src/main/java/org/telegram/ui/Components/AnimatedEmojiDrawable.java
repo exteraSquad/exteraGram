@@ -46,6 +46,7 @@ import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.NativeByteBuffer;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.Vector;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.SelectAnimatedEmojiDialog;
 import org.telegram.ui.Stars.StarsReactionsSheet;
@@ -314,7 +315,7 @@ public class AnimatedEmojiDrawable extends Drawable {
         }
 
         private void loadFromServer(ArrayList<Long> loadFromServerIds) {
-            final TLRPC.TL_messages_getCustomEmojiDocuments req = new TLRPC.TL_messages_getCustomEmojiDocuments();
+            final TLMethod_messages_getCustomEmojiDocuments req = new TLMethod_messages_getCustomEmojiDocuments();
             req.document_id = loadFromServerIds;
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> NotificationCenter.getInstance(currentAccount).doOnIdle(() -> AndroidUtilities.runOnUIThread(() -> {
                 HashSet<Long> loadedFromServer = new HashSet<>(loadFromServerIds);
@@ -417,7 +418,7 @@ public class AnimatedEmojiDrawable extends Drawable {
             }
         }
 
-        public TLRPC.InputStickerSet findStickerSet(long documentId) {
+        public TLGen_InputStickerSet findStickerSet(long documentId) {
             synchronized (this) {
                 if (emojiDocumentsCache == null) {
                     return null;
@@ -439,7 +440,7 @@ public class AnimatedEmojiDrawable extends Drawable {
         return fetcher.emojiDocumentsCache.get(documentId);
     }
 
-    public static TLRPC.InputStickerSet findStickerSet(int account, long documentId) {
+    public static TLGen_InputStickerSet findStickerSet(int account, long documentId) {
         EmojiDocumentFetcher fetcher = getDocumentFetcher(account);
         if (fetcher == null || fetcher.emojiDocumentsCache == null) {
             return null;
@@ -836,14 +837,6 @@ public class AnimatedEmojiDrawable extends Drawable {
         imageReceiver.draw(canvas);
     }
 
-    public void draw(Canvas canvas, ImageReceiver.BackgroundThreadDrawHolder backgroundThreadDrawHolder, boolean canTranslate) {
-        if (imageReceiver == null) {
-            return;
-        }
-        imageReceiver.setAlpha(alpha);
-        imageReceiver.draw(canvas, backgroundThreadDrawHolder);
-    }
-
     public void addViewListening(View view) {
         view.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override
@@ -990,10 +983,10 @@ public class AnimatedEmojiDrawable extends Drawable {
             return isDefaultStatusEmojiCached;
         }
         if (document != null) {
-            TLRPC.InputStickerSet set = MessageObject.getInputStickerSet(document);
+            TLGen_InputStickerSet set = MessageObject.getInputStickerSet(document);
             return isDefaultStatusEmojiCached = (
-                    set instanceof TLRPC.TL_inputStickerSetEmojiDefaultStatuses ||
-                    set instanceof TLRPC.TL_inputStickerSetID && (set.id == 773947703670341676L || set.id == 2964141614563343L)
+                    set instanceof TLGen_InputStickerSet_inputStickerSetEmojiDefaultStatuses ||
+                    set instanceof TLGen_InputStickerSet_inputStickerSetID && (set.id == 773947703670341676L || set.id == 2964141614563343L)
             );
         }
         return false;
@@ -1254,8 +1247,10 @@ public class AnimatedEmojiDrawable extends Drawable {
                 particles.setBounds(bounds);
                 particles.process();
                 particles.draw(canvas, Theme.multAlpha(lastColor == null ? 0xFFFFFFFF : lastColor, particlesAlpha));
-                Choreographer60FpsContent.getInstance().addFrameCallback(invalidateRunnable, 15);
-            } else {
+                if (Looper.myLooper() == Looper.getMainLooper()) {
+                    Choreographer60FpsContent.getInstance().addFrameCallback(invalidateRunnable, 15);
+                }
+            } else if (Looper.myLooper() == Looper.getMainLooper()) {
                 Choreographer60FpsContent.getInstance().removeFrameCallback(invalidateRunnable);
             }
             if (drawables[1] != null && progress < 1) {
@@ -1488,6 +1483,11 @@ public class AnimatedEmojiDrawable extends Drawable {
                 return;
             }
             attached = false;
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                Choreographer60FpsContent.getInstance().removeFrameCallback(invalidateRunnable);
+            } else {
+                AndroidUtilities.runOnUIThread(() -> Choreographer60FpsContent.getInstance().removeFrameCallback(invalidateRunnable));
+            }
             if (drawables[0] instanceof AnimatedEmojiDrawable) {
                 ((AnimatedEmojiDrawable) drawables[0]).removeView(this);
             }

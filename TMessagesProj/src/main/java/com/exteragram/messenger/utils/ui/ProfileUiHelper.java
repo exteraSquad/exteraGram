@@ -33,9 +33,14 @@ import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.utils.ui.material.Material3Tokens;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.Utilities;
+import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.SharedMediaLayout;
 import org.telegram.ui.Components.Text;
+
+import java.util.ArrayList;
 
 public final class ProfileUiHelper {
 
@@ -155,29 +160,59 @@ public final class ProfileUiHelper {
         return dy;
     }
 
-    public static void anchorTopChild(LinearLayoutManager layoutManager, RecyclerView.State state) {
-        if (state.isPreLayout() || layoutManager.hasPendingScrollPosition()) {
-            return;
-        }
-        int anchorPosition = RecyclerView.NO_POSITION;
-        int anchorTop = Integer.MAX_VALUE;
+    public static View findTopChild(LinearLayoutManager layoutManager) {
+        View topChild = null;
+        int topCoord = Integer.MAX_VALUE;
         for (int i = 0; i < layoutManager.getChildCount(); i++) {
             final View child = layoutManager.getChildAt(i);
             if (child == null) {
                 continue;
             }
             final RecyclerView.LayoutParams params = (RecyclerView.LayoutParams) child.getLayoutParams();
-            final int position = params.getViewLayoutPosition();
-            if (params.isItemRemoved() || position < 0 || position >= state.getItemCount()) {
+            if (params.isItemRemoved() || params.getViewAdapterPosition() == RecyclerView.NO_POSITION) {
                 continue;
             }
             final int top = layoutManager.getDecoratedTop(child) - params.topMargin;
+            if (top < topCoord) {
+                topCoord = top;
+                topChild = child;
+            }
+        }
+        return topChild;
+    }
+
+    public static void anchorTopChild(LinearLayoutManager layoutManager, RecyclerView.State state) {
+        if (state.isPreLayout() || layoutManager.hasPendingScrollPosition()) {
+            return;
+        }
+        int anchorPosition = RecyclerView.NO_POSITION;
+        int anchorTop = Integer.MAX_VALUE;
+        int removedHeaderTop = Integer.MAX_VALUE;
+        for (int i = 0; i < layoutManager.getChildCount(); i++) {
+            final View child = layoutManager.getChildAt(i);
+            if (child == null) {
+                continue;
+            }
+            final RecyclerView.LayoutParams params = (RecyclerView.LayoutParams) child.getLayoutParams();
+            final int top = layoutManager.getDecoratedTop(child) - params.topMargin;
+            if (params.isItemRemoved()) {
+                if (top > 0 && top < removedHeaderTop) {
+                    removedHeaderTop = top;
+                }
+                continue;
+            }
+            final int position = params.getViewLayoutPosition();
+            if (position < 0 || position >= state.getItemCount()) {
+                continue;
+            }
             if (top < anchorTop) {
                 anchorTop = top;
                 anchorPosition = position;
             }
         }
-        if (anchorPosition != RecyclerView.NO_POSITION) {
+        if (removedHeaderTop < anchorTop && state.getItemCount() > 0) {
+            layoutManager.scrollToPositionWithOffset(0, removedHeaderTop - layoutManager.getPaddingTop());
+        } else if (anchorPosition != RecyclerView.NO_POSITION) {
             layoutManager.scrollToPositionWithOffset(anchorPosition, anchorTop - layoutManager.getPaddingTop());
         }
     }
@@ -188,5 +223,100 @@ public final class ProfileUiHelper {
             case COMMON_GROUPS -> SharedMediaLayout.TAB_COMMON_GROUPS;
             default -> -1;
         };
+    }
+
+    public static final class ProfilePhotoList {
+        public final ArrayList<TLRPC.Photo> photos = new ArrayList<>();
+        public final int mainIndex;
+        public final int personalIndex;
+        private final int[] historyPositions;
+
+        public static ProfilePhotoList create(TLGen_User user, TLGen_UserFull info, ArrayList<TLRPC.Photo> history) {
+            if (user == null || user.self || info == null || !usable(info.fallback_photo)) {
+                return null;
+            }
+
+            TLRPC.Photo fallback = info.fallback_photo;
+            long currentId = user.photo != null ? user.photo.photo_id : 0;
+            TLRPC.Photo personal = user.photo != null && user.photo.personal && usable(info.personal_photo) ? info.personal_photo : null;
+            TLRPC.Photo profile = usable(info.profile_photo) ? info.profile_photo : null;
+            if (currentId != 0 && currentId != fallback.id && (personal == null || personal.id != currentId)
+                    && (profile == null || profile.id != currentId)) {
+                int index = indexOf(history, currentId);
+                if (index < 0 || !usable(history.get(index))) {
+                    return null;
+                }
+                profile = history.get(index);
+            }
+            return new ProfilePhotoList(history, fallback, personal, profile, currentId);
+        }
+
+        private static boolean usable(TLRPC.Photo photo) {
+            if (!(photo instanceof TLRPC.TL_photo) || photo.id == 0) {
+                return false;
+            }
+            TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(photo.sizes, 640, false, null, true);
+            return size != null && size.location != null && !(size.location instanceof TLRPC.TL_fileLocationUnavailable);
+        }
+
+        private ProfilePhotoList(ArrayList<TLRPC.Photo> history, TLRPC.Photo fallback, TLRPC.Photo personal, TLRPC.Photo profile, long currentId) {
+            historyPositions = new int[history.size() + 3];
+            photos.add(fallback);
+            if (personal != null && personal.id != fallback.id) {
+                photos.add(personal);
+            }
+            personalIndex = photos.size() == 2 ? 1 : -1;
+            if (profile != null && profile.id != fallback.id && (personal == null || profile.id != personal.id)) {
+                photos.add(profile);
+            }
+            int current = indexOf(photos, currentId);
+            mainIndex = current >= 0 ? current : Math.min(1, photos.size() - 1);
+            int prefix = photos.size();
+            for (int i = 0; i < prefix; i++) {
+                historyPositions[i] = -1;
+            }
+            for (int i = 0; i < history.size(); i++) {
+                TLRPC.Photo photo = history.get(i);
+                if (photo != null) {
+                    int index = indexOf(photos, photo.id, prefix);
+                    if (index >= 0) {
+                        historyPositions[index] = i;
+                        continue;
+                    }
+                }
+                historyPositions[photos.size()] = i;
+                photos.add(usable(photo) ? photo : null);
+            }
+        }
+
+        public int historyPosition(int position) {
+            return position >= 0 && position < photos.size() ? Math.max(0, historyPositions[position]) : 0;
+        }
+
+        public int indexForHistory(int position) {
+            if (position < 0) {
+                return -1;
+            }
+            for (int i = 0; i < photos.size(); i++) {
+                if (historyPositions[i] == position) {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        public static int indexOf(ArrayList<TLRPC.Photo> photos, long id) {
+            return indexOf(photos, id, photos.size());
+        }
+
+        private static int indexOf(ArrayList<TLRPC.Photo> photos, long id, int count) {
+            for (int i = 0; i < count; i++) {
+                TLRPC.Photo photo = photos.get(i);
+                if (photo != null && photo.id == id) {
+                    return i;
+                }
+            }
+            return -1;
+        }
     }
 }

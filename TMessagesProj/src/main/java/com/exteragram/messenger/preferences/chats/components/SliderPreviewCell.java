@@ -22,9 +22,8 @@ import android.widget.FrameLayout;
 import androidx.annotation.Nullable;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.exteragram.messenger.ExteraConfig;
-import com.exteragram.messenger.preferences.components.AltSeekbar;
 import com.exteragram.messenger.preferences.components.CustomPreferenceCell;
+import com.exteragram.messenger.preferences.components.SliderCell;
 
 import org.telegram.ui.ActionBar.INavigationLayout;
 import org.telegram.ui.ActionBar.Theme;
@@ -36,7 +35,7 @@ import java.util.Objects;
 public class SliderPreviewCell extends FrameLayout implements CustomPreferenceCell {
 
     private final MessagesPreviewCell messagesCell;
-    public final AltSeekbar seekBar;
+    public final SliderCell seekBar;
     private int lastWidth;
 
     private final int cellId;
@@ -63,12 +62,22 @@ public class SliderPreviewCell extends FrameLayout implements CustomPreferenceCe
         setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
         setWillNotDraw(false);
 
-        seekBar = new AltSeekbar(context, (float p) -> {
-            if (listener != null) {
-                listener.onChanged(p);
-            }
-            invalidate();
-        }, startSize, endSize, title, leftLabel, rightLabel);
+        seekBar = new SliderCell(context, SliderCell.Style.HEADER);
+        seekBar.bind(SliderCell.Data.continuous(
+                "slider_" + cellId,
+                title,
+                startSize,
+                endSize,
+                currentValue,
+                leftLabel,
+                rightLabel,
+                p -> {
+                    if (listener != null) {
+                        listener.onChanged(p);
+                    }
+                    invalidate();
+                }
+        ), false);
         addView(seekBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
         if (useAlternativePreview) {
@@ -78,9 +87,8 @@ public class SliderPreviewCell extends FrameLayout implements CustomPreferenceCe
         }
 
         messagesCell.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        addView(messagesCell, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 0, ExteraConfig.getNewSliderStyle() ? 120 : 112, 0, 0));
+        addView(messagesCell, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 0, 112, 0, 0));
         setLayoutParams(new RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, RecyclerView.LayoutParams.WRAP_CONTENT));
-        seekBar.setProgress(currentValue);
     }
 
     public SliderPreviewCell setListener(OnSliderChangedListener listener) {

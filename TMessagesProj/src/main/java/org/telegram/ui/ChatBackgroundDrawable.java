@@ -26,9 +26,10 @@ import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.EmojiThemes;
 import org.telegram.ui.Components.BackgroundGradientDrawable;
-import org.telegram.ui.Components.MotionBackgroundDrawable;
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -51,10 +52,10 @@ public class ChatBackgroundDrawable extends Drawable {
     };
 
     MotionBackgroundDrawable motionBackgroundDrawable;
-    final TLRPC.WallPaper wallpaper;
+    final TLGen_WallPaper wallpaper;
     private boolean colorFilterSetted;
 
-    public static Drawable getOrCreate(Drawable backgroundDrawable, TLRPC.WallPaper wallpaper, boolean themeIsDark) {
+    public static Drawable getOrCreate(Drawable backgroundDrawable, TLGen_WallPaper wallpaper, boolean themeIsDark) {
         if (backgroundDrawable instanceof ChatBackgroundDrawable) {
             ChatBackgroundDrawable chatBackgroundDrawable = (ChatBackgroundDrawable) backgroundDrawable;
             if (wallpaper.uploadingImage != null) {
@@ -87,11 +88,11 @@ public class ChatBackgroundDrawable extends Drawable {
         }
     }
 
-    public ChatBackgroundDrawable(TLRPC.WallPaper wallPaper) {
+    public ChatBackgroundDrawable(TLGen_WallPaper wallPaper) {
         this(wallPaper, false, false);
     }
 
-    public ChatBackgroundDrawable(TLRPC.WallPaper wallPaper, boolean themeIsDark, boolean preview) {
+    public ChatBackgroundDrawable(TLGen_WallPaper wallPaper, boolean themeIsDark, boolean preview) {
         imageReceiver.setInvalidateAll(true);
         isPattern = wallPaper.pattern;
         this.wallpaper = wallPaper;
@@ -100,7 +101,7 @@ public class ChatBackgroundDrawable extends Drawable {
             dimAmount = wallpaper.settings.intensity / 100f;
            // imageReceiver.setColorFilter(new PorterDuffColorFilter(ColorUtils.setAlphaComponent(Color.BLACK, (int) (dimAmount * 255)), PorterDuff.Mode.DARKEN));
         }
-        if ((isPattern || wallPaper.document == null) && wallPaper.settings != null && wallPaper.settings.second_background_color != 0 && wallPaper.settings.third_background_color != 0) {
+        if ((isPattern || wallPaper.document == null) && wallPaper.settings != null && wallPaper.settings.background_color != 0) {
             motionBackgroundDrawable = new MotionBackgroundDrawable();
             motionBackgroundDrawable.setColors(
                     wallPaper.settings.background_color,
@@ -108,12 +109,15 @@ public class ChatBackgroundDrawable extends Drawable {
                     wallPaper.settings.third_background_color,
                     wallPaper.settings.fourth_background_color
             );
-            EmojiThemes.loadWallpaperImage(UserConfig.selectedAccount, wallPaper.id, wallPaper, result -> {
-                motionBackgroundDrawable.setPatternBitmap(wallPaper.settings.intensity, result.bitmap);
-                if (parent != null && parent.get() != null) {
-                    parent.get().invalidate();
-                }
-            });
+            if (wallPaper.document != null) {
+                EmojiThemes.loadWallpaperImage(UserConfig.selectedAccount, wallPaper.id, wallPaper, result -> {
+                    motionBackgroundDrawable.setPatternBitmap(wallPaper.settings.intensity, result.bitmap);
+                    motionBackgroundDrawable.setPatternColorFilter(motionBackgroundDrawable.getPatternColor());
+                    if (parent != null && parent.get() != null) {
+                        parent.get().invalidate();
+                    }
+                });
+            }
         } else {
             String imageFilter;
             int w = Math.min(AndroidUtilities.displaySize.x, AndroidUtilities.displaySize.y);
@@ -137,7 +141,7 @@ public class ChatBackgroundDrawable extends Drawable {
         }
     }
 
-    public static Drawable createThumb(TLRPC.WallPaper wallPaper) {
+    public static Drawable createThumb(TLGen_WallPaper wallPaper) {
         Drawable thumb = null;
         if (wallPaper.thumbDrawable != null) {
             return wallPaper.thumbDrawable;
@@ -285,7 +289,7 @@ public class ChatBackgroundDrawable extends Drawable {
         }
     }
 
-    public static String hash(TLRPC.WallPaperSettings settings) {
+    public static String hash(TLGen_WallPaperSettings settings) {
         if (settings == null) {
             return "";
         }

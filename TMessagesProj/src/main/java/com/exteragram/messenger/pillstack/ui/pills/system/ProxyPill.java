@@ -28,6 +28,7 @@ import android.widget.LinearLayout;
 import com.exteragram.messenger.pillstack.core.PillType;
 import com.exteragram.messenger.pillstack.ui.PillStackPreferencesActivity;
 import com.exteragram.messenger.pillstack.ui.pills.BasePill;
+import com.exteragram.messenger.utils.ui.MonetUtils;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
@@ -52,6 +53,9 @@ public class ProxyPill extends BasePill implements NotificationCenter.Notificati
     private final ImageView iconView;
     private final AnimatedTextView textView;
     private final LinearLayout layout;
+    private int lastIconRes;
+    private int lastColorState = -1;
+    private boolean dirty;
 
     public ProxyPill(Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context, resourcesProvider);
@@ -99,36 +103,69 @@ public class ProxyPill extends BasePill implements NotificationCenter.Notificati
 
         String oldText = textView.getText() != null ? textView.getText().toString() : "";
         String newText;
+        int iconRes;
 
         if (enabled && SharedConfig.currentProxy != null) {
             if (connected) {
                 long ping = Utilities.clamp(SharedConfig.currentProxy.ping, 9999L, 0L);
-                iconView.setImageResource(R.drawable.drawer_proxy_on);
+                iconRes = R.drawable.drawer_proxy_on;
                 if (ping > 0) {
                     newText = LocaleController.formatString(R.string.NavigationDrawerProxyPingShort, ping);
                 } else {
                     newText = LocaleController.getString(R.string.MenuProxyConnected);
                 }
-                stopLoading();
+                if (loading) {
+                    stopLoading();
+                }
             } else {
-                iconView.setImageResource(R.drawable.drawer_proxy_off);
+                iconRes = R.drawable.drawer_proxy_off;
                 newText = LocaleController.getString(R.string.MenuProxyConnecting);
-                startLoading();
+                if (!loading) {
+                    startLoading();
+                }
             }
         } else {
-            iconView.setImageResource(R.drawable.drawer_proxy_off);
+            iconRes = R.drawable.drawer_proxy_off;
             newText = LocaleController.getString(R.string.Proxy);
-            stopLoading();
+            if (loading) {
+                stopLoading();
+            }
         }
 
-        if (force || !TextUtils.equals(oldText, newText)) {
+        if (lastIconRes != iconRes) {
+            lastIconRes = iconRes;
+            iconView.setImageResource(iconRes);
+        }
+
+        if (!TextUtils.equals(oldText, newText)) {
             if (force) {
                 animateSizeChange();
             }
             textView.setText(newText, force);
         }
 
-        updateColors();
+        int colorState = (enabled && SharedConfig.currentProxy != null && connected) ? 1 : 0;
+        if (lastColorState != colorState) {
+            updateColors();
+        }
+    }
+
+    @Override
+    public void onPillWillShow() {
+        super.onPillWillShow();
+        if (dirty) {
+            dirty = false;
+            onUpdateData(false);
+        }
+    }
+
+    @Override
+    public void onPillSelected() {
+        super.onPillSelected();
+        if (dirty) {
+            dirty = false;
+            onUpdateData(false);
+        }
     }
 
     private int lastAccount;
@@ -136,7 +173,12 @@ public class ProxyPill extends BasePill implements NotificationCenter.Notificati
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        onUpdateData(true);
+        if (isPillSelected()) {
+            dirty = false;
+            onUpdateData(false);
+        } else {
+            dirty = true;
+        }
         NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.proxySettingsChanged);
         NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.proxyPingUpdated);
         NotificationCenter.getInstance(lastAccount = UserConfig.selectedAccount).addObserver(this, NotificationCenter.didUpdateConnectionState);
@@ -153,6 +195,10 @@ public class ProxyPill extends BasePill implements NotificationCenter.Notificati
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.proxySettingsChanged || id == NotificationCenter.proxyPingUpdated || id == NotificationCenter.didUpdateConnectionState) {
+            if (!isPillSelected()) {
+                dirty = true;
+                return;
+            }
             onUpdateData(true);
         }
     }
@@ -202,12 +248,14 @@ public class ProxyPill extends BasePill implements NotificationCenter.Notificati
 
         int textColor;
         if (enabled && SharedConfig.currentProxy != null && connected) {
+            lastColorState = 1;
             textColor = getThemedColor(Theme.key_windowBackgroundWhiteGreenText);
         } else {
+            lastColorState = 0;
             textColor = getThemedColor(Theme.key_windowBackgroundWhiteBlackText, 0.75f);
         }
 
-        int backgroundColor = Theme.isCurrentThemeDark() ? getThemedColor(Theme.key_windowBackgroundWhite) : Theme.multAlpha(textColor, 0.09f);
+        int backgroundColor = Theme.isCurrentThemeDark() ? getThemedColor(MonetUtils.dialogsBackgroundKey()) : Theme.multAlpha(textColor, 0.09f);
         layout.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(14), backgroundColor, Theme.multAlpha(textColor, 0.1f)));
         textView.setTextColor(textColor);
         iconView.setColorFilter(new PorterDuffColorFilter(textColor, PorterDuff.Mode.MULTIPLY));

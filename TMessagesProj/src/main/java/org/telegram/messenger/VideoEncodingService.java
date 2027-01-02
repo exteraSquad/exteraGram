@@ -48,6 +48,18 @@ public class VideoEncodingService extends Service implements NotificationCenter.
         }
     }
 
+    public static void onConversionFinished(MediaController.VideoConvertMessage message) {
+        if (instance == null || instance.currentMessage != message) {
+            return;
+        }
+        MediaController.VideoConvertMessage messageInController = MediaController.getInstance().getCurrentForegroundConverMessage();
+        if (messageInController != null) {
+            instance.setCurrentMessage(messageInController);
+        } else {
+            instance.stopSelf();
+        }
+    }
+
     public static void stop() {
         if (instance != null) {
             instance.stopSelf();
@@ -88,6 +100,7 @@ public class VideoEncodingService extends Service implements NotificationCenter.
                 Boolean enc = (Boolean) args[3];
                 int currentProgress = (int) (progress * 100);
                 builder.setProgress(100, currentProgress, currentProgress == 0);
+                builder.setShortCriticalText(currentProgress > 0 ? currentProgress + "%" : null);
                 updateNotification();
             }
         } else if (id == NotificationCenter.fileUploaded || id == NotificationCenter.fileUploadFailed) {
@@ -107,8 +120,7 @@ public class VideoEncodingService extends Service implements NotificationCenter.
 
     private void updateNotification() {
         try {
-            MediaController.VideoConvertMessage message = MediaController.getInstance().getCurrentForegroundConverMessage();
-            if (message == null) {
+            if (currentMessage == null || instance != this) {
                 return;
             }
             NotificationManagerCompat.from(ApplicationLoader.applicationContext).notify(4, builder.build());
@@ -130,7 +142,8 @@ public class VideoEncodingService extends Service implements NotificationCenter.
         if (builder == null) {
             NotificationsController.checkOtherNotificationsChannel();
             builder = new NotificationCompat.Builder(ApplicationLoader.applicationContext, NotificationsController.OTHER_NOTIFICATIONS_CHANNEL);
-            builder.setSmallIcon(android.R.drawable.stat_sys_upload);
+            builder.setSmallIcon(R.drawable.notify_upload);
+            builder.setOngoing(true).setOnlyAlertOnce(true).setRequestPromotedOngoing(true);
             builder.setWhen(System.currentTimeMillis());
             builder.setChannelId(NotificationsController.OTHER_NOTIFICATIONS_CHANNEL);
             builder.setContentTitle(LocaleController.getString(R.string.AppName));
@@ -162,7 +175,7 @@ public class VideoEncodingService extends Service implements NotificationCenter.
             builder.setContentText(LocaleController.getString(R.string.SendingVideo));
         }
         int currentProgress = 0;
-        builder.setProgress(100, currentProgress, true);
+        builder.setProgress(100, currentProgress, true).setShortCriticalText(null);
     }
 
     private void setCurrentMessage(MediaController.VideoConvertMessage message) {

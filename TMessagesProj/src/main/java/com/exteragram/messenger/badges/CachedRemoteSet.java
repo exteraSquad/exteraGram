@@ -23,7 +23,6 @@ import org.telegram.messenger.FileLog;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 public final class CachedRemoteSet {
     private final String remoteKey;
@@ -80,14 +79,12 @@ public final class CachedRemoteSet {
                 resultSet = this.defaultSet;
             }
 
-            Set<Long> concurrentSet = ConcurrentHashMap.newKeySet(resultSet.size());
-            concurrentSet.addAll(resultSet);
-
-            cachedValues = concurrentSet;
-            currentSet = concurrentSet;
+            Set<Long> unmodifiableSet = Collections.unmodifiableSet(resultSet);
+            cachedValues = unmodifiableSet;
+            currentSet = unmodifiableSet;
         }
 
-        return Collections.unmodifiableSet(currentSet);
+        return currentSet;
     }
 
     public boolean contains(long id) {

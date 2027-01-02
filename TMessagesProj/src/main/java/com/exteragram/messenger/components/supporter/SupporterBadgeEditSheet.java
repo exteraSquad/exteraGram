@@ -42,6 +42,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.EditTextCell;
@@ -79,7 +80,7 @@ public class SupporterBadgeEditSheet extends SupporterSheet {
         this.onSaved = onSaved;
 
         final var context = fragment.getParentActivity();
-        final TLRPC.User user = UserConfig.getInstance(currentAccount).getCurrentUser();
+        final TLGen_User user = UserConfig.getInstance(currentAccount).getCurrentUser();
         final BadgeDTO defaultBadge = BadgesController.INSTANCE.getDefaultBadge(user);
         final BadgeDTO badge = BadgesController.INSTANCE.getBadge(user);
         defaultId = defaultBadge != null ? defaultBadge.getDocumentId() : 0;

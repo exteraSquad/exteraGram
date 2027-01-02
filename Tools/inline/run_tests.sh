@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compiles com.exteragram.messenger.inline.{math,rates,units,time,docs} with the Kotlin compiler already present in the
+# Compiles com.exteragram.messenger.inline.{math,rates,units,time,highlight,docs} with the Kotlin compiler already present in the
 # Gradle cache and runs MathExpressionTests. Does not touch the Android build.
 set -euo pipefail
 
@@ -47,6 +47,7 @@ java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
     "$ROOT"/TMessagesProj/src/main/java/com/exteragram/messenger/inline/rates/*.kt \
     "$ROOT"/TMessagesProj/src/main/java/com/exteragram/messenger/inline/units/*.kt \
     "$ROOT"/TMessagesProj/src/main/java/com/exteragram/messenger/inline/time/*.kt \
+    "$ROOT"/TMessagesProj/src/main/java/com/exteragram/messenger/inline/highlight/*.kt \
     "$ROOT"/TMessagesProj/src/main/java/com/exteragram/messenger/inline/docs/*.kt \
     "$ROOT"/Tools/inline/MathExpressionTests.kt 2>&1 | grep -v '^WARNING' || true
 

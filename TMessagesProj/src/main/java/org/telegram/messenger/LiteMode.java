@@ -13,7 +13,7 @@ import android.os.SystemClock;
 import androidx.annotation.RequiresApi;
 import androidx.core.math.MathUtils;
 
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.utils.glass.GlassEngine;
@@ -215,10 +215,18 @@ public class LiteMode {
         return flag;
     }
 
+    /** Blur needs RenderEffect; below it FLAG_CHAT_BLUR is hidden in settings and always off. */
+    public static boolean isBlurSupported() {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S;
+    }
+
     public static boolean isEnabled(int flag) {
         if (flag == FLAG_CHAT_FORUM_TWOCOLUMN && AndroidUtilities.isTablet()) {
             // always enabled for tablets
             return true;
+        }
+        if (!isBlurSupported()) {
+            flag &= ~FLAG_CHAT_BLUR;
         }
         return (getValue() & preprocessFlag(flag)) > 0;
     }
@@ -242,24 +250,24 @@ public class LiteMode {
         savePreference();
     }
 
-    public static void updatePresets(TLRPC.TL_jsonObject json) {
+    public static void updatePresets(TLGen_JSONValue_jsonObject json) {
         for (int i = 0; i < json.value.size(); ++i) {
-            TLRPC.TL_jsonObjectValue kv = json.value.get(i);
-            if ("settings_mask".equals(kv.key) && kv.value instanceof TLRPC.TL_jsonArray) {
-                ArrayList<TLRPC.JSONValue> array = ((TLRPC.TL_jsonArray) kv.value).value;
+            TLGen_JSONObjectValue kv = json.value.get(i);
+            if ("settings_mask".equals(kv.key) && kv.value instanceof TLGen_JSONValue_jsonArray) {
+                ArrayList<TLGen_JSONValue> array = ((TLGen_JSONValue_jsonArray) kv.value).value;
                 try {
-                    PRESET_LOW = (int) ((TLRPC.TL_jsonNumber) array.get(0)).value;
-                    PRESET_MEDIUM = (int) ((TLRPC.TL_jsonNumber) array.get(1)).value;
-                    PRESET_HIGH = (int) ((TLRPC.TL_jsonNumber) array.get(2)).value;
+                    PRESET_LOW = (int) ((TLGen_JSONValue_jsonNumber) array.get(0)).value;
+                    PRESET_MEDIUM = (int) ((TLGen_JSONValue_jsonNumber) array.get(1)).value;
+                    PRESET_HIGH = (int) ((TLGen_JSONValue_jsonNumber) array.get(2)).value;
                 } catch (Exception e) {
                     FileLog.e(e);
                 }
-            } else if ("battery_low".equals(kv.key) && kv.value instanceof TLRPC.TL_jsonArray) {
-                ArrayList<TLRPC.JSONValue> array = ((TLRPC.TL_jsonArray) kv.value).value;
+            } else if ("battery_low".equals(kv.key) && kv.value instanceof TLGen_JSONValue_jsonArray) {
+                ArrayList<TLGen_JSONValue> array = ((TLGen_JSONValue_jsonArray) kv.value).value;
                 try {
-                    BATTERY_LOW = (int) ((TLRPC.TL_jsonNumber) array.get(0)).value;
-                    BATTERY_MEDIUM = (int) ((TLRPC.TL_jsonNumber) array.get(1)).value;
-                    BATTERY_HIGH = (int) ((TLRPC.TL_jsonNumber) array.get(2)).value;
+                    BATTERY_LOW = (int) ((TLGen_JSONValue_jsonNumber) array.get(0)).value;
+                    BATTERY_MEDIUM = (int) ((TLGen_JSONValue_jsonNumber) array.get(1)).value;
+                    BATTERY_HIGH = (int) ((TLGen_JSONValue_jsonNumber) array.get(2)).value;
                 } catch (Exception e) {
                     FileLog.e(e);
                 }

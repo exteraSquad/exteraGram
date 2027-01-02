@@ -14,6 +14,8 @@
 
 package com.exteragram.messenger.plugins.catalog
 
+import com.exteragram.messenger.plugins.updates.sha256Hex
+import com.exteragram.messenger.plugins.updates.toHex
 import com.exteragram.messenger.utils.network.ExteraHttpClient
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -171,7 +173,7 @@ object GitPluginRepository {
             size = size,
             description = json.stringOrNull("description"),
             author = json.stringOrNull("author"),
-            icon = json.stringOrNull("icon"),
+            icon = json.iconOrNull("icon"),
             appVersion = json.stringOrNull("app_version"),
             sdkVersion = json.stringOrNull("sdk_version"),
             requirements = json.stringOrList("requirements", Int.MAX_VALUE, ", "),
@@ -241,21 +243,10 @@ object GitPluginRepository {
     private fun isSafeFileName(name: String): Boolean =
         name.isNotEmpty() && name != "." && name != ".." && name.none { it == '/' || it == '\\' || it == '\u0000' }
 
-    private fun hash(file: File): String? {
-        val digest = MessageDigest.getInstance("SHA-256")
-        try {
-            file.inputStream().use { input ->
-                val buffer = ByteArray(BUFFER_SIZE)
-                var read = input.read(buffer)
-                while (read >= 0) {
-                    digest.update(buffer, 0, read)
-                    read = input.read(buffer)
-                }
-            }
-        } catch (_: IOException) {
-            return null
-        }
-        return digest.digest().toHex()
+    private fun hash(file: File): String? = try {
+        file.sha256Hex()
+    } catch (_: IOException) {
+        null
     }
 
     private fun parseTime(value: String): Int? = try {
@@ -264,10 +255,14 @@ object GitPluginRepository {
         null
     }
 
-    private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
-
     private fun JSONObject.stringOrNull(key: String): String? =
         (opt(key) as? String)?.trim()?.takeIf { it.isNotEmpty() }
+
+    private fun JSONObject.iconOrNull(key: String): String? = when (val value = opt(key)) {
+        is String -> value.trim().takeIf { it.isNotEmpty() }
+        is Int, is Long -> value.toString()
+        else -> null
+    }
 
     private fun JSONObject.stringOrList(key: String, limit: Int, separator: String): String? {
         val values = when (val value = opt(key)) {

@@ -264,6 +264,9 @@ public class ExportController {
 
         private void stop(ExportState terminalState) {
             stopped = true;
+            if (writer != null) {
+                writer.close();
+            }
             if (process == this) {
                 process = null;
             }

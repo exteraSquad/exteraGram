@@ -37,9 +37,11 @@ object Measures {
     private val compounds = HashMap<String, String>()
     private val ladders = HashMap<String, Ladder>()
 
-    private class Ladder(val imperial: Boolean, val codes: List<String>)
+    private class Ladder(val imperial: Boolean?, val codes: List<String>)
 
     private val breakdown = listOf("d", "h", "min", "s")
+    private val imperialCodes = setOf("mph", "F")
+    private val metricCodes = setOf("kmh", "ms", "C")
 
     init {
         fun unit(
@@ -176,13 +178,83 @@ object Measures {
             "y", "yr", "yrs", "year", "years", "год", "года", "лет", "годах"
         )
 
+        unit(
+            "B", "B", "Б", UnitKind.DATA, 1.0, "bit",
+            "b", "б", "byte", "bytes", "байт", "байта", "байтов", "байтах", "байты"
+        )
+        unit(
+            "KB", "KB", "КБ", UnitKind.DATA, 1e3, null,
+            "kb", "кб", "кбайт", "kilobyte", "kilobytes",
+            "килобайт", "килобайта", "килобайтов", "килобайтах", "килобайты"
+        )
+        unit(
+            "MB", "MB", "МБ", UnitKind.DATA, 1e6, null,
+            "mb", "мб", "мбайт", "megabyte", "megabytes",
+            "мегабайт", "мегабайта", "мегабайтов", "мегабайтах", "мегабайты"
+        )
+        unit(
+            "GB", "GB", "ГБ", UnitKind.DATA, 1e9, null,
+            "gb", "гб", "гбайт", "gigabyte", "gigabytes",
+            "гигабайт", "гигабайта", "гигабайтов", "гигабайтах", "гигабайты"
+        )
+        unit(
+            "TB", "TB", "ТБ", UnitKind.DATA, 1e12, null,
+            "tb", "тб", "тбайт", "terabyte", "terabytes",
+            "терабайт", "терабайта", "терабайтов", "терабайтах", "терабайты"
+        )
+        unit(
+            "PB", "PB", "ПБ", UnitKind.DATA, 1e15, null,
+            "pb", "пб", "пбайт", "petabyte", "petabytes",
+            "петабайт", "петабайта", "петабайтов", "петабайтах", "петабайты"
+        )
+        unit(
+            "KiB", "KiB", "КиБ", UnitKind.DATA, 1024.0, "KB",
+            "kib", "киб", "kibibyte", "kibibytes", "кибибайт", "кибибайта", "кибибайтов", "кибибайтах", "кибибайты"
+        )
+        unit(
+            "MiB", "MiB", "МиБ", UnitKind.DATA, 1024.0 * 1024, "MB",
+            "mib", "миб", "mebibyte", "mebibytes", "мебибайт", "мебибайта", "мебибайтов", "мебибайтах", "мебибайты"
+        )
+        unit(
+            "GiB", "GiB", "ГиБ", UnitKind.DATA, 1024.0 * 1024 * 1024, "GB",
+            "gib", "гиб", "gibibyte", "gibibytes", "гибибайт", "гибибайта", "гибибайтов", "гибибайтах", "гибибайты"
+        )
+        unit(
+            "TiB", "TiB", "ТиБ", UnitKind.DATA, 1024.0 * 1024 * 1024 * 1024, "TB",
+            "tib", "тиб", "tebibyte", "tebibytes", "тебибайт", "тебибайта", "тебибайтов", "тебибайтах", "тебибайты"
+        )
+        unit(
+            "PiB", "PiB", "ПиБ", UnitKind.DATA, 1024.0 * 1024 * 1024 * 1024 * 1024, "PB",
+            "pib", "пиб", "pebibyte", "pebibytes", "пебибайт", "пебибайта", "пебибайтов", "пебибайтах", "пебибайты"
+        )
+        unit(
+            "bit", "bit", "бит", UnitKind.DATA, 0.125, "B",
+            "bit", "bits", "бит", "бита", "битов", "битах", "биты"
+        )
+        unit(
+            "kbit", "Kbit", "Кбит", UnitKind.DATA, 125.0, "KB",
+            "kbit", "kbits", "kilobit", "kilobits", "кбит", "килобит", "килобита", "килобитов", "килобитах", "килобиты"
+        )
+        unit(
+            "Mbit", "Mbit", "Мбит", UnitKind.DATA, 125_000.0, "MB",
+            "mbit", "mbits", "megabit", "megabits", "мбит", "мегабит", "мегабита", "мегабитов", "мегабитах", "мегабиты"
+        )
+        unit(
+            "Gbit", "Gbit", "Гбит", UnitKind.DATA, 125_000_000.0, "GB",
+            "gbit", "gbits", "gigabit", "gigabits", "гбит", "гигабит", "гигабита", "гигабитов", "гигабитах", "гигабиты"
+        )
+        unit(
+            "Tbit", "Tbit", "Тбит", UnitKind.DATA, 125_000_000_000.0, "TB",
+            "tbit", "tbits", "terabit", "terabits", "тбит", "терабит", "терабита", "терабитов", "терабитах", "терабиты"
+        )
+
         compounds["km/h"] = "kmh"
         compounds["км/ч"] = "kmh"
         compounds["m/s"] = "ms"
         compounds["м/с"] = "ms"
         compounds["fl oz"] = "floz"
 
-        fun ladder(imperial: Boolean, vararg codes: String): Ladder {
+        fun ladder(imperial: Boolean?, vararg codes: String): Ladder {
             val ladder = Ladder(imperial, codes.toList())
             codes.forEach { ladders[it] = ladder }
             return ladder
@@ -196,6 +268,8 @@ object Measures {
         ladder(true, "oz", "lb")
         ladder(true, "floz", "gal")
         ladder(true, "ft2", "acre", "mi2")
+        ladder(null, "B", "KB", "MB", "GB", "TB", "PB")
+        ladder(null, "KiB", "MiB", "GiB", "TiB", "PiB")
     }
 
     fun word(word: String): MathUnit? = words[word.lowercase(Locale.ROOT)]?.let { units[it] }
@@ -218,9 +292,15 @@ object Measures {
         else -> null
     }
 
+    fun isImperial(unit: MathUnit): Boolean? = ladders[unit.code]?.imperial ?: when (unit.code) {
+        in imperialCodes -> true
+        in metricCodes -> false
+        else -> null
+    }
+
     fun implicitTarget(unit: MathUnit, value: Double, imperial: Boolean): MathUnit? {
         val ladder = ladders[unit.code]
-        if (ladder != null && ladder.imperial == imperial) {
+        if (ladder != null && (ladder.imperial == null || ladder.imperial == imperial)) {
             rescale(ladder, unit, abs(unit.toBase(value)))?.let { return it }
         }
         return counterparts[unit.code]?.let { units[it] }

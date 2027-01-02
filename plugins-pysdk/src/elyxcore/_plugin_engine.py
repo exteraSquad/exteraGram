@@ -37,19 +37,19 @@ from org.mvel2 import MVEL
 
 import base_plugin
 import plugin_settings
-from elyxcore.utils import gen, hash_map, safe_func, safe_run_on_queue
+from elyxcore.utils import gen, hash_map, run_on_queue, safe_func, safe_run_on_queue
 from android.view import View
 from android_utils import log as logcat
 from base_plugin import BasePlugin
 from extera_utils.classes import Base, java_subclass, joverride, release_plugin
 from extera_utils import lifecycle
-from hook_utils import get_private_field
 from java import jint
 from java.io import File
 from java.lang import Object, Runnable as JavaRunnable, String
 from java.util import ArrayList, Arrays
 from org.telegram.messenger import AndroidUtilities, LocaleController, MessageObject, SendMessagesHelper, Utilities
 from org.telegram.tgnet import TLObject, TLRPC
+from org.telegram.tlgen import TLGen_Update, TLGen_Updates
 from org.telegram.ui import LaunchActivity
 from org.telegram.ui.ActionBar import BaseFragment
 from org.telegram.ui.Components import UItem
@@ -74,7 +74,7 @@ CallbackReturn = gen(Utilities.CallbackReturn, "run", True)
 
 from elyxcore._dev_server import ElyxDevServer
 from elyxcore._install import InstallAlert
-from elyxcore._plugin import ALLOWED_METAINFO, ArchiveEncryptionError, ElyxPlugin, InvalidPluginError, _clear_local_wheels, _install_local_wheels, _resolve_description
+from elyxcore._plugin import ALLOWED_METAINFO, ArchiveEncryptionError, ElyxPlugin, InvalidPluginError, _clear_local_wheels, _drop_wheel_paths, _install_local_wheels, _resolve_description, _wheels_base_dir
 from elyxcore.utils import mvel_execute
 
 @java_subclass(Object, PluginsController.PluginsEngine)
@@ -196,10 +196,9 @@ class ElyxEngine(Base):
 
             plugin_id = None
             plugin_dir = None
-            plugin_file = None
-            backup_file = None
-            backup_dir = None
-            is_update = None
+            existing_engine = None
+            backup_created = False
+            extracted = False
             was_enabled = False
 
             pc = PluginsController.getInstance()
@@ -219,19 +218,14 @@ class ElyxEngine(Base):
                     if x:
                         pl.instances.pop(x.dir_path, None)
 
-                if plugin_dir and plugin_dir.exists():
+                if extracted and plugin_dir and plugin_dir.exists():
+                    self.unloadPlugin(plugin_id)
                     shutil.rmtree(plugin_dir.getAbsolutePath())
 
-                restored = False
-                if backup_dir and backup_dir.exists() and is_update:
-                    if backup_dir.renameTo(plugin_dir):
-                        logcat(f"[INFO] [ElyxPlugin] Restored plugin {plugin_id} from backup")
-                        self.loadPlugin(plugin_id, self.plugin_dir(plugin_id), was_enabled)
-                        restored = True
-                    else:
-                        logcat(f"[ERROR] [ElyxPlugin] Failed to restore plugin {plugin_id} from backup")
-
-                if not restored:
+                if existing_engine is not None:
+                    if backup_created:
+                        existing_engine.rollbackReplace(plugin_id, bool(was_enabled))
+                elif plugin_id:
                     self.cleanup_plugin(plugin_id, pc)
                     pc.plugins.remove(plugin_id)
                     self.plugins_instances.pop(plugin_id, None)
@@ -245,9 +239,6 @@ class ElyxEngine(Base):
                     if plugin_dir and plugin_dir.exists():
                         shutil.rmtree(plugin_dir.getAbsolutePath())
 
-                    if plugin_file and plugin_file.exists():
-                        os.remove(plugin_file.getAbsolutePath())
-
                 self.notify_plugins_changed()
 
             try:
@@ -259,26 +250,21 @@ class ElyxEngine(Base):
                 logcat(f"[INFO] [ElyxPlugin] Loading plugin {plugin_id} from archive {pl.plzip.filename}")
 
                 plugin_dir = File(elyx_plugins_dir, plugin_id)
-                plugin_file = File(pc.pluginsDir, f"{plugin_id}.py")
-                is_update = plugin_dir.exists() or plugin_file.exists()
+                if plugin_dir.exists():
+                    existing_engine = self
+                else:
+                    owner = pc.getPluginEngine(plugin_id)
+                    if owner is not None and owner != getattr(self, "java", None):
+                        existing_engine = owner
                 was_enabled = pc.preferences.getBoolean("plugin_enabled_" + plugin_id, False)
 
-                if is_update:
-                    self.unloadPlugin(plugin_id)
-                    if plugin_dir.exists():
-                        backup_dir = File(elyx_plugins_dir, f"{plugin_id}_backup")
-                        if backup_dir.exists():
-                            shutil.rmtree(backup_dir.getAbsolutePath())
+                if existing_engine is not None:
+                    if not existing_engine.prepareReplace(plugin_id):
+                        raise OSError(f"Failed to prepare plugin {plugin_id} for replacement")
+                    backup_created = True
 
-                        plugin_dir.renameTo(backup_dir)
-                        plugin_dir.mkdirs()
-                    else:
-                        backup_file = File(pc.pluginsDir, f"{plugin_id}.py.bak")
-                        if backup_file.exists():
-                            os.remove(backup_file.getAbsolutePath())
-
-                        plugin_file.renameTo(backup_file)
-
+                plugin_dir.mkdirs()
+                extracted = True
                 pl.plzip.extractall(plugin_dir.getAbsolutePath())
                 pl.plzip.close()
                 new = ElyxPlugin(plugin_dir.getAbsolutePath())
@@ -287,15 +273,12 @@ class ElyxEngine(Base):
                     if X:
                         _on_error(X)
                         return
+                    if existing_engine is not None:
+                        existing_engine.commitReplace(plugin_id)
+
                     self.run_callback(on_complete, on_ui_thread=True)
 
                     self.notify_plugins_changed()
-
-                    if backup_dir and backup_dir.exists():
-                        shutil.rmtree(backup_dir.getAbsolutePath())
-
-                    if backup_file and backup_file.exists():
-                        os.remove(backup_file.getAbsolutePath())
 
                 self.loadPlugin(plugin_id, new.dir_path, enable_after_install, cb, delegate=delegate, callback_on_ui_thread=False)
             except:  # noqa
@@ -334,28 +317,37 @@ class ElyxEngine(Base):
                     pycache_path = os.path.join(root, "__pycache__")
                     shutil.rmtree(pycache_path)
                     dirs.remove("__pycache__")
-
-                for dir_ in dirs:
-                    cls.remove_pycache(os.path.join(root, dir_))
         except:  # noqa
             logcat(f"[ERROR] [ElyxPlugin] Failed to remove pycache: {traceback.format_exc()}")
 
     @joverride(arg_types=[JavaRunnable])
-    @safe_func
     def init(self, callback, force=False):
+        completed = False
+
+        def finish(on_ui_thread=False):
+            nonlocal completed
+            if completed:
+                return
+            completed = True
+            self.run_callback(callback, on_ui_thread=on_ui_thread)
+
         if self.inited:
-            self.run_callback(callback)
+            finish()
             return
 
-        global _debug_logs
-        _debug_logs = plugin_settings.get_setting(ELYX_ID, "debug_logs", False)
+        try:
+            global _debug_logs
+            _debug_logs = plugin_settings.get_setting(ELYX_ID, "debug_logs", False)
 
-        self.__ih()
+            self.__ih()
 
-        self._generation += 1
-        self.inited = True
-        self.loadPlugins(callback)
-        self.checkDevServer()
+            self._generation += 1
+            self.inited = True
+            self.checkDevServer()
+            self.loadPlugins(lambda: finish(on_ui_thread=True))
+        except Exception:  # noqa
+            logcat(f"[ERROR] [Elyx:SafeFunc] init failed" + traceback.format_exc())
+            finish(on_ui_thread=True)
 
     def __ih(self):
         ############### HOOKS ###############
@@ -461,13 +453,16 @@ class ElyxEngine(Base):
                 try:
                     self.clear_py_cache()
                 finally:
+                    plugins_dir_path = self._plugins_dir.getAbsolutePath() if self._plugins_dir is not None else None
+                    if plugins_dir_path:
+                        while plugins_dir_path in sys.path:
+                            sys.path.remove(plugins_dir_path)
+                        sys.path_importer_cache.pop(plugins_dir_path, None)
                     self.run_callback(callback)
 
     @staticmethod
     def notify_plugins_changed():
-        updateNotificationRunnable = get_private_field(PluginsController.getInstance(), "updateNotificationRunnable")
-        AndroidUtilities.cancelRunOnUIThread(updateNotificationRunnable)
-        AndroidUtilities.runOnUIThread(updateNotificationRunnable, 150)
+        PluginsController.getInstance().notifyPluginsChanged()
 
     @safe_func
     def unloadPlugins(self, callback: Any = None):
@@ -480,51 +475,58 @@ class ElyxEngine(Base):
         finally:
             self.run_callback(callback)
 
-    @safe_func
     def loadPlugins(self, callback):
         generation = self._generation
 
         def _fn():
-            if not self.inited or generation != self._generation:
-                self.run_callback(callback)
-                return
-            sys.path.insert(0, self.plugins_dir_path)
+            try:
+                if not self.inited or generation != self._generation:
+                    return
+                if self.plugins_dir_path not in sys.path:
+                    sys.path.append(self.plugins_dir_path)
 
-            for plugin_dir in Path(self.plugins_dir_path).iterdir():
-                if plugin_dir.is_dir() and ElyxPlugin.is_plugin_dir(plugin_dir):
-                    plugin_id = plugin_dir.name
-                    if plugin_id == "archives":
-                        continue
-
-                    try:
-                        self.loadPlugin(plugin_id, plugin_dir.as_posix())
-                    except:  # noqa
-                        logcat(f"[ERROR] [ElyxPlugin] Failed to load plugin {plugin_id}: {traceback.format_exc()}")
+                for plugin_dir in Path(self.plugins_dir_path).iterdir():
+                    if plugin_dir.is_dir() and ElyxPlugin.is_plugin_dir(plugin_dir):
+                        plugin_id = plugin_dir.name
+                        if plugin_id == "archives":
+                            continue
 
                         try:
-                            metadata = ElyxPlugin(plugin_dir.as_posix()).get_metainfo()
-                            p = Plugin(plugin_id, metadata.get("name", plugin_id))
-                            p.setEngine(self.ID)
-                            p.setAuthor(metadata.get("author", "Unknown author"))
-                            p.setIcon(metadata.get("icon", None))
-                            p.setVersion(metadata.get("version", "1.0.0"))
-                            p.setEnabled(False)
-                            p.setError(PyException("\n".join(traceback.format_exc().splitlines()[-5:])))
-                            PluginsController.getInstance().plugins.put(plugin_id, p)
+                            self.loadPlugin(plugin_id, plugin_dir.as_posix())
                         except:  # noqa
-                            p = Plugin(plugin_id, plugin_id)
-                            p.setEngine(self.ID)
-                            p.setAuthor("Unknown author")
-                            p.setVersion("1.0")
-                            p.setEnabled(False)
-                            p.setError(PyException("\n".join(traceback.format_exc().splitlines()[-5:])))
-                            PluginsController.getInstance().plugins.put(plugin_id, p)
+                            logcat(f"[ERROR] [ElyxPlugin] Failed to load plugin {plugin_id}: {traceback.format_exc()}")
 
-            self.notify_plugins_changed()
-            logcat(f"[INFO] [ElyxPlugin] Loaded {len(self.plugins_instances)} plugins")
+                            try:
+                                metadata = ElyxPlugin(plugin_dir.as_posix()).get_metainfo()
+                                p = Plugin(plugin_id, metadata.get("name", plugin_id))
+                                p.setEngine(self.ID)
+                                p.setAuthor(metadata.get("author", "Unknown author"))
+                                p.setIcon(metadata.get("icon", None))
+                                p.setVersion(metadata.get("version", "1.0.0"))
+                                p.setEnabled(False)
+                                p.setError(PyException("\n".join(traceback.format_exc().splitlines()[-5:])))
+                                PluginsController.getInstance().plugins.put(plugin_id, p)
+                            except:  # noqa
+                                p = Plugin(plugin_id, plugin_id)
+                                p.setEngine(self.ID)
+                                p.setAuthor("Unknown author")
+                                p.setVersion("1.0")
+                                p.setEnabled(False)
+                                p.setError(PyException("\n".join(traceback.format_exc().splitlines()[-5:])))
+                                PluginsController.getInstance().plugins.put(plugin_id, p)
+
+                self.notify_plugins_changed()
+                logcat(f"[INFO] [ElyxPlugin] Loaded {len(self.plugins_instances)} plugins")
+            except Exception:  # noqa
+                logcat(f"[ERROR] [Elyx:RunOnQueue] " + traceback.format_exc())
+            finally:
+                self.run_callback(callback, on_ui_thread=True)
+
+        try:
+            run_on_queue(_fn)
+        except Exception:  # noqa
+            logcat(f"[ERROR] [Elyx:SafeFunc] loadPlugins failed" + traceback.format_exc())
             self.run_callback(callback, on_ui_thread=True)
-
-        safe_run_on_queue(_fn)
 
     def loadPlugin(self, pluginId: str, filePath: str, enable_after_install=None, callback=None, delegate=None,
                    callback_on_ui_thread=True):
@@ -585,6 +587,7 @@ class ElyxEngine(Base):
             lifecycle.begin(pluginId)
             from elyxcore._importer import importer
             importer.invalidate_caches()
+            importer.invalidate_path_caches(Path(self.plugin_dir(pluginId)))
             with lifecycle.plugin_context(pluginId):
                 main_file = importlib.import_module(main_file_path)
 
@@ -732,6 +735,9 @@ class ElyxEngine(Base):
             shutil.rmtree(self.plugin_dir(pluginId))
         _clear_local_wheels(pluginId)
 
+        from elyxcore._importer import importer
+        importer.unload_plugin(pluginId)
+
         if PluginsController.isPluginPinned(pluginId):
             PluginsController.setPluginPinned(pluginId, False)
 
@@ -741,6 +747,84 @@ class ElyxEngine(Base):
         self.run_callback(callback, None, on_ui_thread=True)
 
         logcat(f"[INFO] [ElyxPlugin] Deleted plugin {pluginId}")
+
+    def _replace_backup_dir(self, plugin_id: str) -> Path:
+        return Path(str(PluginsController.getInstance().pluginsDir)) / f".elyx_backup_{plugin_id}"
+
+    @joverride(arg_types=[String, String])
+    def ownsModulePath(self, pluginId: str, path: str) -> bool:
+        if not pluginId or pluginId == "archives" or not path:
+            return False
+        try:
+            target = Path(path).resolve()
+            plugin_dir = Path(self.plugin_dir(pluginId))
+            plugin = PluginsController.getInstance().plugins.get(pluginId)
+            is_elyx = (plugin is not None and plugin.getEngine() == self.ID) or ElyxPlugin.is_plugin_dir(plugin_dir)
+            plugin_dir_resolved = plugin_dir.resolve()
+            if target == plugin_dir_resolved or plugin_dir_resolved in target.parents:
+                return is_elyx or not plugin_dir.exists()
+            wheels_dir = _wheels_base_dir(pluginId)
+            wheels_dir_resolved = wheels_dir.resolve()
+            if target == wheels_dir_resolved or wheels_dir_resolved in target.parents:
+                return is_elyx or not wheels_dir.exists()
+        except Exception:
+            logcat(f"[ERROR] [ElyxPlugin] ownsModulePath failed for {pluginId}: {traceback.format_exc()}")
+        return False
+
+    @joverride(arg_types=[String])
+    def prepareReplace(self, pluginId: str) -> bool:
+        if not pluginId or pluginId == "archives":
+            return False
+        plugin_dir = Path(self.plugin_dir(pluginId))
+        if not plugin_dir.is_dir():
+            return False
+        backup_dir = self._replace_backup_dir(pluginId)
+        try:
+            self.unloadPlugin(pluginId)
+            _drop_wheel_paths(_wheels_base_dir(pluginId))
+            if backup_dir.exists():
+                shutil.rmtree(str(backup_dir))
+            if not File(str(plugin_dir)).renameTo(File(str(backup_dir))):
+                self.loadPlugin(pluginId, str(plugin_dir))
+                return False
+            from elyxcore._importer import importer
+            importer.unload_plugin(pluginId)
+            return True
+        except Exception:
+            logcat(f"[ERROR] [ElyxPlugin] prepareReplace failed for {pluginId}: {traceback.format_exc()}")
+            if plugin_dir.is_dir():
+                try:
+                    self.loadPlugin(pluginId, str(plugin_dir))
+                except BaseException:
+                    logcat(f"[ERROR] [ElyxPlugin] Failed to reload {pluginId} after prepareReplace failure: {traceback.format_exc()}")
+            return False
+
+    @joverride(arg_types=[String])
+    @safe_func
+    def commitReplace(self, pluginId: str):
+        backup_dir = self._replace_backup_dir(pluginId)
+        if backup_dir.exists():
+            shutil.rmtree(str(backup_dir), ignore_errors=True)
+        if not Path(self.plugin_dir(pluginId)).exists():
+            _clear_local_wheels(pluginId)
+
+    @joverride(arg_types=[String, "boolean"])
+    @safe_func
+    def rollbackReplace(self, pluginId: str, wasEnabled: bool):
+        backup_dir = self._replace_backup_dir(pluginId)
+        plugin_dir = Path(self.plugin_dir(pluginId))
+        if backup_dir.exists():
+            if plugin_dir.exists():
+                shutil.rmtree(str(plugin_dir), ignore_errors=True)
+            if not File(str(backup_dir)).renameTo(File(str(plugin_dir))):
+                logcat(f"[ERROR] [ElyxPlugin] Failed to restore backup for {pluginId}")
+                return
+        from elyxcore._importer import importer
+        importer.invalidate_path_caches(plugin_dir)
+        pc = PluginsController.getInstance()
+        pc.preferences.edit().putBoolean(f"plugin_enabled_{pluginId}", bool(wasEnabled)).apply()
+        if plugin_dir.is_dir():
+            self.loadPlugin(pluginId, str(plugin_dir), bool(wasEnabled))
 
     @joverride(arg_types=[String])
     @safe_func
@@ -848,6 +932,8 @@ fragment.startActivityForResult(android.content.Intent.createChooser(shareIntent
                     if key and text and items_list and default_value is not None:
                         item = SelectorSetting(key, text, jint(default_value), items_list, icon, on_change,
                                                on_long_click, link_alias)
+                        if getattr(setting, "dialog", False):
+                            item.setDialog(True)
                 elif item_type == "input":
                     if key and text:
                         item = InputSetting(key, text, default_value or "", subtext, icon, on_change, on_long_click,
@@ -1015,7 +1101,7 @@ fragment.startActivityForResult(android.content.Intent.createChooser(shareIntent
         return PluginsController.HookResult(PluginsHooks.PostRequestResult(modified_value, modified_error), False,
                                             False)
 
-    @joverride(arg_types=[String, "int", TLRPC.Update, String])
+    @joverride(arg_types=[String, "int", TLGen_Update, String])
     @safe_func
     def executeUpdateHook(self, updateName, account, update, pluginId):
         return self.executeHook(
@@ -1025,7 +1111,7 @@ fragment.startActivityForResult(android.content.Intent.createChooser(shareIntent
             lambda instance, r: instance.on_update_hook(updateName, account, r)
         )
 
-    @joverride(arg_types=[String, "int", TLRPC.Updates, String])
+    @joverride(arg_types=[String, "int", TLGen_Updates, String])
     @safe_func
     def executeUpdatesHook(self, containerName, account, updates, pluginId):
         return self.executeHook(

@@ -46,6 +46,7 @@ import org.telegram.ui.Components.ScaleStateListAnimator;
 import org.telegram.ui.Components.AnimatedTextView;
 import org.telegram.ui.LaunchActivity;
 
+import java.lang.ref.WeakReference;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Arrays;
@@ -54,7 +55,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 @SuppressLint("ViewConstructor")
-public abstract class RatePill extends BasePill implements NotificationCenter.NotificationCenterDelegate {
+public abstract class RatePill extends BasePill {
 
     public static final class RateCache {
         private final AtomicReference<String> cachedPrice = new AtomicReference<>();
@@ -104,7 +105,50 @@ public abstract class RatePill extends BasePill implements NotificationCenter.No
         String price = cache.cachedPrice.get();
         if (price != null) {
             setData(price, false);
+        } else {
+            applyCachedRates(ExchangeRates.getCached());
         }
+
+        NotificationCenter.getGlobalInstance().listen(this, NotificationCenter.pillStackSettingsChanged, args -> {
+            if (!PillStackConfig.shouldUpdatePill(args, getPillId()) || !getTargetSelection().equals(PillStackCurrencies.TARGET_AUTO) || !isActive() || !isAttachedToWindow()) {
+                return;
+            }
+            PillStackConfig.checkAndClearPendingUpdate(getPillId());
+            onUpdateData(true);
+        });
+    }
+
+    private boolean applyCachedRates(ExchangeRates.State state) {
+        if (state == null) {
+            return false;
+        }
+        String targetCurrency = PillStackCurrencies.resolveTargetCurrency(UserConfig.selectedAccount, getTargetSelection());
+        BigDecimal rate = state.getRate(baseCurrency, targetCurrency);
+        if (rate == null) {
+            return false;
+        }
+        String formattedPrice = formatPrice(rate, targetCurrency);
+        if (TextUtils.equals(formattedPrice, cache.cachedPrice.get())
+                && TextUtils.equals(targetCurrency, cache.cachedCurrency.get())
+                && textView.getVisibility() == VISIBLE) {
+            return true;
+        }
+        cache.cachedPrice.set(formattedPrice);
+        cache.cachedCurrency.set(targetCurrency);
+        if (!requestInFlight) {
+            stopLoading();
+        }
+        iconView.setImageResource(iconResId);
+        iconView.setVisibility(View.VISIBLE);
+        textView.setText(formattedPrice, false);
+        textView.setVisibility(View.VISIBLE);
+        return true;
+    }
+
+    @Override
+    public void onPillWillShow() {
+        super.onPillWillShow();
+        applyCachedRates(ExchangeRates.peekCached());
     }
 
     @Override
@@ -114,29 +158,6 @@ public abstract class RatePill extends BasePill implements NotificationCenter.No
             return;
         }
         onPillLongClicked();
-    }
-
-    @Override
-    protected void onAttachedToWindow() {
-        super.onAttachedToWindow();
-        NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.pillStackSettingsChanged);
-    }
-
-    @Override
-    protected void onDetachedFromWindow() {
-        super.onDetachedFromWindow();
-        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.pillStackSettingsChanged);
-    }
-
-    @Override
-    public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == NotificationCenter.pillStackSettingsChanged) {
-            if (!PillStackConfig.shouldUpdatePill(args, getPillId()) || !getTargetSelection().equals(PillStackCurrencies.TARGET_AUTO)) {
-                return;
-            }
-            PillStackConfig.checkAndClearPendingUpdate(getPillId());
-            onUpdateData(true);
-        }
     }
 
     @Override
@@ -245,34 +266,42 @@ public abstract class RatePill extends BasePill implements NotificationCenter.No
             ExchangeRates.clearCache();
         }
 
+        final WeakReference<RatePill> selfRef = new WeakReference<>(this);
         ExchangeRates.fetch(state -> {
-            requestInFlight = false;
+            RatePill self = selfRef.get();
+            if (self == null) {
+                return;
+            }
+            self.requestInFlight = false;
+            if (!self.isAttachedToWindow()) {
+                return;
+            }
             if (state == null) {
-                String cached = cache.cachedPrice.get();
+                String cached = self.cache.cachedPrice.get();
                 if (cached != null) {
-                    setData(cached, true);
+                    self.setData(cached, true);
                 } else {
-                    setErrorState(true);
+                    self.setErrorState(true);
                 }
                 return;
             }
 
-            BigDecimal rate = state.getRate(baseCurrency, targetCurrency);
+            BigDecimal rate = state.getRate(self.baseCurrency, targetCurrency);
             if (rate == null) {
-                String cached = cache.cachedPrice.get();
+                String cached = self.cache.cachedPrice.get();
                 if (cached != null) {
-                    setData(cached, true);
+                    self.setData(cached, true);
                 } else {
-                    setErrorState(true);
+                    self.setErrorState(true);
                 }
                 return;
             }
 
-            String formattedPrice = formatPrice(rate, targetCurrency);
-            cache.cachedPrice.set(formattedPrice);
-            cache.cachedCurrency.set(targetCurrency);
-            setData(formattedPrice, true);
-            markDataUpdated();
+            String formattedPrice = self.formatPrice(rate, targetCurrency);
+            self.cache.cachedPrice.set(formattedPrice);
+            self.cache.cachedCurrency.set(targetCurrency);
+            self.setData(formattedPrice, true);
+            self.markDataUpdated();
         });
     }
 

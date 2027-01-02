@@ -17,7 +17,7 @@ package com.exteragram.messenger.utils.chats;
 import android.content.SharedPreferences;
 
 import org.telegram.messenger.AndroidUtilities;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.Map;
 
@@ -37,7 +37,7 @@ public class PeerSettingsPrefs {
             "dialog_bar_chat_with_channel"
     };
 
-    public static void putBar(SharedPreferences.Editor editor, long dialogId, TLRPC.PeerSettings settings) {
+    public static void putBar(SharedPreferences.Editor editor, long dialogId, TLGen_PeerSettings settings) {
         editor.putBoolean("dialog_bar_report" + dialogId, settings.report_spam);
         putFlag(editor, "dialog_bar_share" + dialogId, settings.share_contact);
         putFlag(editor, "dialog_bar_add" + dialogId, settings.add_contact);

@@ -16,7 +16,7 @@ package com.exteragram.messenger.export;
 
 import com.exteragram.messenger.config.PrefEnum;
 
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 public class ExportSettings {
 
@@ -67,14 +67,14 @@ public class ExportSettings {
     public int fullChats = DefaultFullChats;
     public final MediaSettings media = new MediaSettings();
 
-    public TLRPC.InputPeer singlePeer = new TLRPC.TL_inputPeerEmpty();
+    public TLGen_InputPeer singlePeer = new TLGen_InputPeer_inputPeerEmpty();
     public int singlePeerFrom;
     public int singlePeerTill;
     public int singleTopicRootId;
     public String singleTopicTitle = "";
 
     public boolean onlySinglePeer() {
-        return !(singlePeer instanceof TLRPC.TL_inputPeerEmpty);
+        return !(singlePeer instanceof TLGen_InputPeer_inputPeerEmpty);
     }
 
     public boolean onlySingleTopic() {
@@ -102,7 +102,7 @@ public class ExportSettings {
         return result;
     }
 
-    public static ExportSettings forSinglePeer(TLRPC.InputPeer peer, int topicRootId, String topicTitle) {
+    public static ExportSettings forSinglePeer(TLGen_InputPeer peer, int topicRootId, String topicTitle) {
         ExportSettings result = new ExportSettings();
         result.singlePeer = peer;
         result.types = AnyChatsMask;

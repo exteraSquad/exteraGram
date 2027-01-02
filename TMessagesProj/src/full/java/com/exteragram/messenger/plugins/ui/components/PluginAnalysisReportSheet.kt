@@ -160,7 +160,10 @@ class PluginAnalysisReportSheet(
             true,
             this::fillItems,
             resourcesProvider,
-        ).also { listAdapter = it }
+        ).also {
+            it.setApplyBackground(false)
+            listAdapter = it
+        }
 
     private fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
         if (!contentReady) {

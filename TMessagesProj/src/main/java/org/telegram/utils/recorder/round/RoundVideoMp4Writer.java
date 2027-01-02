@@ -30,8 +30,10 @@ final class RoundVideoMp4Writer {
     private final File file;
     private final int outputSize;
     private final boolean includeAudio;
+    private final boolean splitMdat;
     private final RoundVideoDiagnostics diagnostics;
     private final Listener listener;
+    private volatile RoundVideoDisplayLog displayLog;
     private final ArrayList<PendingSample> pendingSamples = new ArrayList<>();
     private final TrackTimeline videoTimeline = new TrackTimeline(33_333L);
     private final TrackTimeline audioTimeline = new TrackTimeline(21_333L);
@@ -57,12 +59,14 @@ final class RoundVideoMp4Writer {
             @NonNull File file,
             int outputSize,
             boolean includeAudio,
+            boolean splitMdat,
             @NonNull RoundVideoDiagnostics diagnostics,
             @NonNull Listener listener
     ) {
         this.file = file;
         this.outputSize = outputSize;
         this.includeAudio = includeAudio;
+        this.splitMdat = splitMdat;
         this.diagnostics = diagnostics;
         this.listener = listener;
     }
@@ -92,6 +96,27 @@ final class RoundVideoMp4Writer {
         initializeIfReady();
     }
 
+    /** Places the display events on this file's timeline as their frames are written. */
+    void setDisplayLog(@Nullable RoundVideoDisplayLog log) {
+        displayLog = log;
+    }
+
+    /** Width of the video frames: the encoder's, once its format is known. */
+    synchronized int getFrameWidth() {
+        if (videoFormat != null && videoFormat.containsKey(MediaFormat.KEY_WIDTH)) {
+            return videoFormat.getInteger(MediaFormat.KEY_WIDTH);
+        }
+        return outputSize;
+    }
+
+    /** Height of the video frames: the encoder's, once its format is known. */
+    synchronized int getFrameHeight() {
+        if (videoFormat != null && videoFormat.containsKey(MediaFormat.KEY_HEIGHT)) {
+            return videoFormat.getInteger(MediaFormat.KEY_HEIGHT);
+        }
+        return outputSize;
+    }
+
     /** Records the frame rate the video encoder was configured with, for re-encoding later. */
     synchronized void setEncoderFrameRate(int frameRate) {
         encoderFrameRate = frameRate;
@@ -116,6 +141,10 @@ final class RoundVideoMp4Writer {
     ) throws IOException {
         if (finished || !video && !includeAudio || sourceInfo.size <= 0) return;
         MediaCodec.BufferInfo info = copyInfo(video, sourceInfo, timelineOffsetUs);
+        final RoundVideoDisplayLog log = displayLog;
+        if (video && log != null) {
+            log.onVideoSample(sourceInfo.presentationTimeUs, info.presentationTimeUs);
+        }
         if (builder == null) {
             ByteBuffer copy = ByteBuffer.allocateDirect(sourceInfo.size);
             source.position(sourceInfo.offset);
@@ -172,14 +201,17 @@ final class RoundVideoMp4Writer {
         if (videoFormat == null || includeAudio && audioFormat == null) return;
         Mp4Movie movie = new Mp4Movie();
         movie.setCacheFile(file);
-        movie.setSize(outputSize, outputSize);
+        final int width = getFrameWidth();
+        final int height = getFrameHeight();
+        movie.setSize(width, height);
         try {
-            builder = new MP4Builder().createMovie(movie, true, false);
+            builder = new MP4Builder().createMovie(movie, splitMdat, false);
             videoTrack = builder.addTrack(videoFormat, false);
             if (includeAudio) audioTrack = builder.addTrack(audioFormat, true);
             diagnostics.log("MP4 initialized: file=" + file.getName()
-                    + ", output=" + outputSize + "x" + outputSize
+                    + ", output=" + width + "x" + height
                     + ", includeAudio=" + includeAudio
+                    + ", splitMdat=" + splitMdat
                     + ", pendingSamples=" + pendingSamples.size());
             for (int i = 0; i < pendingSamples.size(); i++) {
                 PendingSample sample = pendingSamples.get(i);
@@ -334,6 +366,7 @@ final class RoundVideoMp4Writer {
                     source.position(nalStart);
                     source.limit(nalEnd);
                     videoConversionBuffer.put(source);
+                    source.limit(oldLimit);
                 }
                 start = next;
             }

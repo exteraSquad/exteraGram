@@ -19,6 +19,6 @@ import org.telegram.ui.ActionBar.BaseFragment
 object PythonSdkUpdateDebug {
     val isAvailable = false
 
-    fun showPreview(fragment: BaseFragment) {
+    fun showPreview(fragment: BaseFragment, mandatory: Boolean) {
     }
 }

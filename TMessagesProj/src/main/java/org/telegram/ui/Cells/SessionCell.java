@@ -24,6 +24,8 @@ import android.graphics.PorterDuffColorFilter;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -44,8 +46,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.AnimatedFloat;
@@ -119,7 +120,6 @@ public class SessionCell extends FrameLayout {
 
         onlineTextView = new TextView(context);
         onlineTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, type == 0 ? 12 : 13);
-        onlineTextView.setTypeface(AndroidUtilities.regular());
         onlineTextView.setGravity((LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.TOP);
 
         if (LocaleController.isRTL) {
@@ -143,7 +143,6 @@ public class SessionCell extends FrameLayout {
         detailTextView = new TextView(context);
         ThemeBind.textColor(detailTextView, Theme.key_windowBackgroundWhiteBlackText);
         detailTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, type == 0 ? 13 : 14);
-        detailTextView.setTypeface(AndroidUtilities.regular());
         detailTextView.setLines(1);
         detailTextView.setMaxLines(1);
         detailTextView.setSingleLine(true);
@@ -154,7 +153,6 @@ public class SessionCell extends FrameLayout {
         detailExTextView = new TextView(context);
         ThemeBind.textColor(detailExTextView, Theme.key_windowBackgroundWhiteGrayText3);
         detailExTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, type == 0 ? 13 : 14);
-        detailExTextView.setTypeface(AndroidUtilities.regular());
         detailExTextView.setLines(1);
         detailExTextView.setMaxLines(1);
         detailExTextView.setSingleLine(true);
@@ -197,9 +195,9 @@ public class SessionCell extends FrameLayout {
 
         imageView.setRoundRadius(dp(10));
 
-        if (object instanceof TL_account.TL_connectedBot) {
-            final TL_account.TL_connectedBot bot = (TL_account.TL_connectedBot) object;
-            final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(bot.bot_id);
+        if (object instanceof TLGen_ConnectedBot) {
+            final TLGen_ConnectedBot bot = (TLGen_ConnectedBot) object;
+            final TLGen_User user = MessagesController.getInstance(currentAccount).getUser(bot.bot_id);
 
             avatarDrawable.setInfo(user);
             imageView.setRoundRadius(dp(21));
@@ -210,8 +208,8 @@ public class SessionCell extends FrameLayout {
             if (TLObject.hasFlag(bot.flags, TLObject.FLAG_1)) {
                 detailExTextView.setText(formatString(R.string.SessionBotConnectedOn, LocaleController.formatDateTime(bot.date, false)));
             }
-        } else if (object instanceof TLRPC.TL_authorization) {
-            final TLRPC.TL_authorization session = (TLRPC.TL_authorization) object;
+        } else if (object instanceof TLGen_Authorization) {
+            final TLGen_Authorization session = (TLGen_Authorization) object;
             imageView.setImageDrawable(createDrawable(42, session));
 
             StringBuilder stringBuilder = new StringBuilder();
@@ -254,14 +252,25 @@ public class SessionCell extends FrameLayout {
             spannableStringBuilder.append(timeText);
             detailExTextView.setText(spannableStringBuilder);
 
-            stringBuilder = new StringBuilder();
-            stringBuilder.append(session.app_name);
-            stringBuilder.append(" ").append(session.app_version);
+            SpannableStringBuilder detail = new SpannableStringBuilder();
+            detail.append(session.app_name);
+            detail.append(" ").append(session.app_version);
+            if (session.sim_bind_primary) {
+                // the device on which the account's SIM is confirmed
+                DotDividerSpan dotDividerSpan = new DotDividerSpan();
+                dotDividerSpan.setTopPadding(dp(1.5f));
+                dotDividerSpan.setSize(7);
+                dotDividerSpan.setDotSize(2);
+                detail.append(" . ").setSpan(dotDividerSpan, detail.length() - 2, detail.length() - 1, 0);
+                final int start = detail.length();
+                detail.append(getString(R.string.SimBindSessionBadge));
+                detail.setSpan(new ForegroundColorSpan(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText)), start, detail.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
 
-            detailTextView.setText(stringBuilder);
-        } else if (object instanceof TLRPC.TL_webAuthorization) {
-            TLRPC.TL_webAuthorization session = (TLRPC.TL_webAuthorization) object;
-            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(session.bot_id);
+            detailTextView.setText(detail);
+        } else if (object instanceof TLGen_WebAuthorization) {
+            TLGen_WebAuthorization session = (TLGen_WebAuthorization) object;
+            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(session.bot_id);
             nameTextView.setText(session.domain);
             String name;
             if (user != null) {
@@ -316,42 +325,43 @@ public class SessionCell extends FrameLayout {
     }
 
     public static CombinedDrawable createDrawable(int sz, String platform) {
-        TLRPC.TL_authorization auth = new TLRPC.TL_authorization();
+        TLGen_Authorization auth = new TLGen_Authorization();
         auth.device_model = platform;
         auth.platform = platform;
         auth.app_name = platform;
         return createDrawable(sz, auth);
     }
 
-    public static CombinedDrawable createDrawable(int sz, TLRPC.TL_authorization session) {
+    public static CombinedDrawable createDrawable(int sz, TLGen_Authorization session) {
         String platform = session.platform.toLowerCase();
         if (platform.isEmpty()) {
             platform = session.system_version.toLowerCase();
         }
         String deviceModel = session.device_model.toLowerCase();
+        final boolean web = (!platform.contains("android") && !platform.contains("ios")) || (session.app_name != null && session.app_name.toLowerCase().contains("web"));
         int iconId;
         int colorKey, colorKey2;
-        if (deviceModel.contains("safari")) {
+        if (web && deviceModel.contains("safari")) {
             iconId = R.drawable.device_web_safari;
             colorKey = Theme.key_avatar_backgroundPink;
             colorKey2 = Theme.key_avatar_background2Pink;
-        } else if (deviceModel.contains("edge")) {
+        } else if (web && deviceModel.contains("edge")) {
             iconId = R.drawable.device_web_edge;
             colorKey = Theme.key_avatar_backgroundPink;
             colorKey2 = Theme.key_avatar_background2Pink;
-        } else if (deviceModel.contains("chrome")) {
+        } else if (web && deviceModel.contains("chrome")) {
             iconId = R.drawable.device_web_chrome;
             colorKey = Theme.key_avatar_backgroundPink;
             colorKey2 = Theme.key_avatar_background2Pink;
-        } else if (deviceModel.contains("opera")) {
+        } else if (web && deviceModel.contains("opera")) {
             iconId = R.drawable.device_web_opera;
             colorKey = Theme.key_avatar_backgroundPink;
             colorKey2 = Theme.key_avatar_background2Pink;
-        } else if (deviceModel.contains("firefox")) {
+        } else if (web && deviceModel.contains("firefox")) {
             iconId = R.drawable.device_web_firefox;
             colorKey = Theme.key_avatar_backgroundPink;
             colorKey2 = Theme.key_avatar_background2Pink;
-        } else if (deviceModel.contains("vivaldi")) {
+        } else if (web && deviceModel.contains("vivaldi")) {
             iconId = R.drawable.device_web_other;
             colorKey = Theme.key_avatar_backgroundPink;
             colorKey2 = Theme.key_avatar_background2Pink;
@@ -512,7 +522,7 @@ public class SessionCell extends FrameLayout {
         this.globalGradient = globalGradient;
         showStub = true;
 
-        final TLRPC.TL_authorization auth = new TLRPC.TL_authorization();
+        final TLGen_Authorization auth = new TLGen_Authorization();
         auth.platform = "android";
         auth.device_model = (android.os.Build.MANUFACTURER + android.os.Build.MODEL);
         auth.app_name = "";

@@ -9,8 +9,10 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.InsetDrawable;
 import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
@@ -19,6 +21,7 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.animation.Interpolator;
 import android.view.inputmethod.EditorInfo;
 import android.widget.FrameLayout;
@@ -38,14 +41,20 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
+import org.telegram.ui.Adapters.FiltersView;
 import org.telegram.ui.Components.AnimatedTextView;
+import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.EditTextBoldCursor;
+import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
 import org.telegram.utils.glass.source.GlassSourceCrossfade;
 import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
 import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider;
+import org.telegram.utils.settings.SharedSettings;
+
+import java.util.ArrayList;
 
 import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
@@ -56,8 +65,10 @@ import me.vkryl.android.animator.FactorAnimator;
  * subtitle, menu with popup sub items, search and action mode. Buttons sit on glass pills; the
  * menu pill morphs into the search field and into the action mode pill.
  */
-public class SimpleActionBar extends FrameLayout implements FactorAnimator.Target, NotificationCenter.NotificationCenterDelegate, Theme.Colorable, MenuOverlayHost {
+public class SimpleActionBar extends FrameLayout implements FactorAnimator.Target, NotificationCenter.NotificationCenterDelegate, Theme.Colorable, MenuOverlayHost, ItemOptions.ScrimOccluder {
     static final long DURATION = 380;
+    /** The search fading in place when there is no menu button to morph from. */
+    private static final long SEARCH_FADE_DURATION = 220;
 
     private static final int ANIMATOR_SEARCH = 0;
     private static final int ANIMATOR_ACTION_MODE = 1;
@@ -77,6 +88,14 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     private EditTextBoldCursor searchField;
     private ImageView searchClearButton;
     private TextView searchCaptionView;
+    private LinearLayout searchFieldLayout;
+    private ImageView searchCloseButton;
+    private View searchCloseAnchor;
+    /** The search opened with its close button on a circle of its own, grown out of {@link #searchCloseAnchor}. */
+    private boolean searchCloseCircle;
+    private final RectF searchCloseRect = new RectF();
+    private LinearLayout searchFilterLayout;
+    private final ArrayList<FiltersView.MediaFilterData> searchFilters = new ArrayList<>();
     private SimpleActionBarMenuItem searchItem;
     private CharSequence searchFieldHint;
     private CharSequence pendingSearchFieldText;
@@ -87,6 +106,12 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     private BlurredBackgroundDrawable glassBack;
     private BlurredBackgroundDrawable glassMenu;
     private BlurredBackgroundDrawable glassDone;
+    private BlurredBackgroundDrawable glassSearchClose;
+    /** The title on glass of its own, see {@link #setTitleGlass}. */
+    private BlurredBackgroundDrawable glassTitle;
+    private boolean titleGlass;
+    // the glass is there while the title is a button (its menu), it fades in and out with that
+    private final AnimatedFloat titleGlassAlpha = new AnimatedFloat(this, 0, DURATION, CubicBezierInterpolator.EASE_OUT_QUINT);
     private float glassMenuRadius = -1;
     private BlurredBackgroundDrawableViewFactory glassFactory;
     private BlurredBackgroundColorProvider glassColorProvider;
@@ -155,8 +180,22 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         glassBack = factory.create(this).setColorProvider(buttonsColors).setRadius(dp(23)).setPadding(dp(6));
         glassMenu = factory.create(this).setColorProvider(buttonsColors).setRadius(dp(23)).setPadding(dp(6));
         glassDone = factory.create(this).setColorProvider(buttonsColors).setRadius(dp(23)).setPadding(dp(6));
+        glassSearchClose = factory.create(this).setColorProvider(buttonsColors).setRadius(dp(23)).setPadding(dp(6));
+        glassTitle = titleGlass ? factory.create(this).setColorProvider(buttonsColors).setRadius(dp(23)).setPadding(dp(6)) : null;
         glassMenuRadius = dp(23);
         invalidate();
+    }
+
+    /**
+     * The title on a glass pill like the buttons', for a header over content that is not under a blur (a sheet of
+     * photos), while it can be tapped ({@link #setTitleClickListener}); its menu (see {@link #openTitleMenu}) grows out
+     * of that glass.
+     */
+    public void setTitleGlass(boolean value) {
+        if (titleGlass != value) {
+            titleGlass = value;
+            createButtonsGlass();
+        }
     }
 
     /**
@@ -181,6 +220,10 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             glassBack.setColorProvider(colors);
             glassMenu.setColorProvider(colors);
             glassDone.setColorProvider(colors);
+            glassSearchClose.setColorProvider(colors);
+        }
+        if (glassTitle != null) {
+            glassTitle.setColorProvider(colors);
         }
         invalidate();
     }
@@ -190,6 +233,10 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             glassBack.updateColors();
             glassMenu.updateColors();
             glassDone.updateColors();
+            glassSearchClose.updateColors();
+        }
+        if (glassTitle != null) {
+            glassTitle.updateColors();
         }
         invalidate();
         if (openMenuOverlay != null) {
@@ -205,9 +252,20 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     }
 
     @Nullable
+    private BlurredBackgroundColorProvider menuGlassColorProvider;
+
+    /**
+     * The glass color of the menus, when it is not the one of {@link #setupGlass} (a bar whose buttons have a color of
+     * their own keeps the simple screens' menus); null: the bar's.
+     */
+    public void setMenuGlassColorProvider(@Nullable BlurredBackgroundColorProvider provider) {
+        menuGlassColorProvider = provider;
+    }
+
+    @Nullable
     @Override
     public BlurredBackgroundColorProvider getMenuGlassColorProvider() {
-        return glassColorProvider;
+        return menuGlassColorProvider != null ? menuGlassColorProvider : glassColorProvider;
     }
 
     @Nullable
@@ -298,10 +356,97 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         return openMenuItem != null && openMenuItem.getParent() == menu;
     }
 
-    /** The menu pill with its buttons, drawn by the overlay while a menu grows out of it. */
+    /** The menu of the title (see {@link #openTitleMenu}) is shown: the overlay draws the title meanwhile. */
+    private boolean isTitleInOverlay() {
+        return openMenuOverlay != null && openMenuItem == null;
+    }
+
+    /** The menu pill with its buttons, or the title for the title's menu, drawn by the overlay while a menu grows out of it. */
     @Override
     public View getMenuView() {
-        return menu;
+        return isTitleInOverlay() && titleLayout.titleViews[0] != null ? titleLayout.titleViews[0] : menu;
+    }
+
+    /** The title's menu grows down from under the title, centered on it. */
+    @Override
+    public boolean isMenuCentered(@Nullable ActionBarMenuItem item) {
+        return item == null;
+    }
+
+    /** A new glass of a menu draws flat for its first frames: the button's glass stays under it meanwhile. */
+    @Override
+    public boolean keepsButtonGlassUnderMenu() {
+        return true;
+    }
+
+    /** Without {@link #setTitleGlass} the title has no glass: the glass of its menu fades in around it. */
+    @Override
+    public boolean hasGlassUnderMenu(@Nullable ActionBarMenuItem item) {
+        return item != null || glassTitle != null;
+    }
+
+    /**
+     * Opens the sub menu of {@code owner}, a button outside of this bar (one floating over a sheet while the bar is
+     * hidden), out of {@code item} of the menu, as if it were {@code item}'s own sub menu.
+     */
+    public void openMenu(SimpleActionBarMenuItem item, ActionBarMenuItem owner) {
+        final SimpleActionBarMenuOverlay overlay = getMenuOverlay();
+        if (overlay == null) {
+            owner.toggleSubMenu();
+            return;
+        }
+        if (overlay.isShown(item) && overlay.isOpened()) {
+            overlay.close(true);
+            return;
+        }
+        owner.prepareSubMenu();
+        owner.lendSubMenu(overlay, item);
+        overlay.open(this, item, owner.getPopupLayout());
+    }
+
+    /** Opens {@code content} out of the title, e.g. a list of albums for the title that names the shown one. */
+    public void openTitleMenu(ActionBarPopupWindow.ActionBarPopupWindowLayout content) {
+        final SimpleActionBarMenuOverlay overlay = getMenuOverlay();
+        if (overlay == null || titleLayout.titleViews[0] == null || getTitlesAlpha() <= 0) {
+            return;
+        }
+        if (overlay.isShown(this) && overlay.isOpened()) {
+            overlay.close(true);
+            return;
+        }
+        overlay.open(this, content);
+    }
+
+    /**
+     * Opens {@code content} (e.g. the layout of an {@link ItemOptions} that is not shown) as the menu of {@code item}
+     * of this bar: it grows out of the menu pill like a sub menu, nested swipe back pages included. False without
+     * an overlay, then the caller shows it as a popup.
+     */
+    public boolean openMenu(ActionBarMenuItem item, ActionBarPopupWindow.ActionBarPopupWindowLayout content) {
+        final SimpleActionBarMenuOverlay overlay = getMenuOverlay();
+        if (overlay == null || item == null || item.getParent() != menu) {
+            return false;
+        }
+        overlay.open(this, item, content);
+        return true;
+    }
+
+    private int rowHeight = -1;
+
+    /**
+     * The header row's height, for a bar that knows its window better than the display does (a sheet's own window);
+     * -1, the default, is the action bars' height.
+     */
+    public void setRowHeight(int rowHeight) {
+        if (this.rowHeight != rowHeight) {
+            this.rowHeight = rowHeight;
+            requestLayout();
+            invalidate();
+        }
+    }
+
+    private int getRowHeight() {
+        return rowHeight >= 0 ? rowHeight : ActionBar.getCurrentActionBarHeight();
     }
 
     public boolean isMenuOverlayOpened() {
@@ -314,6 +459,28 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         }
     }
 
+    /** The side padding of the title's pill, see {@link #setTitleClickListener}. */
+    private static final int TITLE_PILL_PADDING = 18;
+
+    // the text with its arrows (the start of a centered SimpleTextView's content, an arrow before the text included,
+    // already counts the view's own x in the title layout)
+    private float getTitlePillLeft() {
+        return getTitlePillLeft(titleLayout.titleViews[0]);
+    }
+
+    private float getTitlePillRight() {
+        return getTitlePillRight(titleLayout.titleViews[0]);
+    }
+
+    private float getTitlePillLeft(@Nullable SimpleTextView title) {
+        return titleLayout.getX() + (title != null ? title.getTextStartX() : titleLayout.getWidth() / 2f) - dp(TITLE_PILL_PADDING);
+    }
+
+    private float getTitlePillRight(@Nullable SimpleTextView title) {
+        final float textLeft = titleLayout.getX() + (title != null ? title.getTextStartX() : titleLayout.getWidth() / 2f);
+        return textLeft + (title != null ? title.getTextWidth() + title.getSideDrawablesSize() : 0) + dp(TITLE_PILL_PADDING);
+    }
+
     /**
      * The glass under {@code item} in this bar's coordinates. Returns true when it is the menu pill:
      * the menu then grows out of the whole pill, and the bar leaves the pill and its buttons to the
@@ -321,6 +488,12 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
      */
     @Override
     public boolean getMenuItemGlassRect(ActionBarMenuItem item, RectF out) {
+        if (item == null) {
+            // the title's menu: a pill around the title
+            final float cy = getRowTop() + getRowHeight() / 2f, half = dp(23);
+            out.set(getTitlePillLeft(), cy - half, getTitlePillRight(), cy + half);
+            return true;
+        }
         if (item.getParent() == menu && getSearchFactor() == 0 && getActionModeFactor() == 0) {
             computeMenuPill(out);
             return true;
@@ -328,7 +501,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         final float half = dp(23);
         final View itemMenu = (View) item.getParent();
         final float cx = (itemMenu != null ? itemMenu.getX() : 0) + item.getX() + item.getWidth() / 2f;
-        final float cy = getRowTop() + ActionBar.getCurrentActionBarHeight() / 2f;
+        final float cy = getRowTop() + getRowHeight() / 2f;
         out.set(cx - half, cy - half, cx + half, cy + half);
         return false;
     }
@@ -348,33 +521,134 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         }
 
         if (glassDone != null && doneButton != null && doneButton.drawsGlass() && doneButton.getVisibility() == VISIBLE && doneButton.getAlpha() > 0) {
-            final float cx = doneButton.getX() + doneButton.getWidth() / 2f, cy = doneButton.getY() + doneButton.getHeight() / 2f;
+            // the scaled button around its pivot (the centre, or the corner it keeps when compact)
+            final float cx = getScaledCenter(doneButton.getX(), doneButton.getWidth(), doneButton.getPivotX(), doneButton.getScaleX()), cy = getScaledCenter(doneButton.getY(), doneButton.getHeight(), doneButton.getPivotY(), doneButton.getScaleY());
             final float hw = doneButton.getWidth() / 2f * doneButton.getScaleX(), hh = doneButton.getHeight() / 2f * doneButton.getScaleY();
             glassDone.setBounds((int) (cx - hw) - p, (int) (cy - hh) - p, (int) (cx + hw) + p, (int) (cy + hh) + p);
             glassDone.setAlpha((int) (255 * doneButton.getAlpha()));
             glassDone.draw(canvas);
         }
 
+        // the glass is under a title with a menu: the shown one while it can be tapped, and one fading out with it; when
+        // both have it, one pill goes from the old title's width to the new one's
+        final float clickable = titleGlassAlpha.set(titleLayout.onClick != null && titleLayout.viewArrows[0] == TITLE_ARROW_MENU);
+        if (glassTitle != null) {
+            final float layoutAlpha = titleLayout.getVisibility() == VISIBLE ? titleLayout.getAlpha() : 0;
+            float weight = 0, left = 0, right = 0;
+            for (int i = 0; i < 2; i++) {
+                final SimpleTextView title = titleLayout.titleViews[i];
+                if (title == null || title.getVisibility() != VISIBLE || (i == 0 ? clickable <= 0 : titleLayout.viewArrows[1] != TITLE_ARROW_MENU)) {
+                    continue;
+                }
+                final float a = title.getAlpha() * (i == 0 ? clickable : 1f);
+                if (a > 0) {
+                    weight += a;
+                    left += a * getTitlePillLeft(title);
+                    right += a * getTitlePillRight(title);
+                }
+            }
+            final float alpha = layoutAlpha * Math.min(1f, weight);
+            if (weight > 0 && alpha > 0) {
+                getMenuItemGlassRect(null, titlePillRect);
+                titlePillRect.left = left / weight;
+                titlePillRect.right = right / weight;
+                glassTitle.setBounds((int) titlePillRect.left - p, (int) titlePillRect.top - p, (int) titlePillRect.right + p, (int) titlePillRect.bottom + p);
+                glassTitle.setAlpha(getGlassAlphaUnderMenu(isTitleInOverlay(), (int) (255 * alpha)));
+                glassTitle.draw(canvas);
+            }
+        }
+
         if (glassMenu != null) {
             final float alpha = computeMenuPill(menuPillRect);
             // a menu growing out of the pill takes over its glass
             final boolean pillInOverlay = isMenuPillInOverlay();
-            if (alpha > 0 && menuPillRect.width() > 0 && !pillInOverlay) {
+            if (alpha > 0 && menuPillRect.width() > 0) {
                 final float radius = menuPillRect.height() / 2f;
                 if (Math.abs(radius - glassMenuRadius) > 0.5f) {
                     glassMenuRadius = radius;
                     glassMenu.setRadius(radius);
                 }
                 glassMenu.setBounds((int) menuPillRect.left - p, (int) menuPillRect.top - p, (int) menuPillRect.right + p, (int) menuPillRect.bottom + p);
-                glassMenu.setAlpha((int) (255 * alpha));
+                glassMenu.setAlpha(getGlassAlphaUnderMenu(pillInOverlay, (int) (255 * alpha * menuPillAlpha)));
                 glassMenu.draw(canvas);
             }
+        }
+
+        if (glassSearchClose != null && computeSearchCloseGlass(searchCloseRect)) {
+            glassSearchClose.setBounds((int) searchCloseRect.left - p, (int) searchCloseRect.top - p, (int) searchCloseRect.right + p, (int) searchCloseRect.bottom + p);
+            glassSearchClose.setAlpha(255);
+            glassSearchClose.draw(canvas);
         }
 
         super.dispatchDraw(canvas);
     }
 
-    private final RectF menuPillRect = new RectF();
+    /**
+     * The alpha of a glass of this bar that a menu grows out of: as it is while the menu's glass fades in over it (a new
+     * glass starts flat), then barely visible, so that it stays recorded for when the menu closes into it again.
+     */
+    private int getGlassAlphaUnderMenu(boolean inOverlay, int alpha) {
+        if (!inOverlay || openMenuOverlay == null || openMenuOverlay.getGlassAlpha() < 1f) {
+            return alpha;
+        }
+        return Math.min(1, alpha);
+    }
+
+    private final RectF menuPillRect = new RectF(), titlePillRect = new RectF();
+    private float menuPillAlpha = 1f;
+
+    /** Fades the menu's glass pill, e.g. with the menu itself when a screen hides its header buttons. */
+    public void setMenuPillAlpha(float alpha) {
+        if (menuPillAlpha == alpha) return;
+        menuPillAlpha = alpha;
+        invalidate();
+    }
+
+    private final Path occlusionPath = new Path();
+    private final RectF occlusionRect = new RectF();
+
+    /** The glass pills over the content: the back and done buttons, the menu's pill, and screens' own glass children. */
+    @Override
+    public void getScrimOcclusions(Utilities.Callback<Path> shapes) {
+        if (glassBack != null && backButton.getVisibility() == VISIBLE && backButton.getAlpha() > 0) {
+            addButtonOcclusion(backButton, shapes);
+        }
+        if (glassDone != null && doneButton != null && doneButton.drawsGlass() && doneButton.getVisibility() == VISIBLE && doneButton.getAlpha() > 0) {
+            addButtonOcclusion(doneButton, shapes);
+        }
+        if (glassMenu != null && computeMenuPill(occlusionRect) > 0 && occlusionRect.width() > 0) {
+            occlusionPath.rewind();
+            occlusionPath.addRoundRect(occlusionRect, occlusionRect.height() / 2f, occlusionRect.height() / 2f, Path.Direction.CW);
+            shapes.run(occlusionPath);
+        }
+        if (glassSearchClose != null && computeSearchCloseGlass(occlusionRect)) {
+            occlusionPath.rewind();
+            occlusionPath.addRoundRect(occlusionRect, occlusionRect.height() / 2f, occlusionRect.height() / 2f, Path.Direction.CW);
+            shapes.run(occlusionPath);
+        }
+        for (int i = 0, N = getChildCount(); i < N; i++) {
+            final View child = getChildAt(i);
+            if (isOwnChild(child) || child.getVisibility() != VISIBLE || child.getAlpha() <= 0 || !(child.getBackground() instanceof BlurredBackgroundDrawable)) continue;
+            if (child == searchCloseAnchor && searchCloseCircle && getSearchFactor() > 0) continue; // its glass is the close button's now
+            occlusionPath.rewind();
+            occlusionPath.addPath(((BlurredBackgroundDrawable) child.getBackground()).getPath(), child.getX(), child.getY());
+            shapes.run(occlusionPath);
+        }
+    }
+
+    /** The centre, on one axis, of a view scaled by {@code scale} around {@code pivot}. */
+    private static float getScaledCenter(float position, int size, float pivot, float scale) {
+        return position + pivot + (size / 2f - pivot) * scale;
+    }
+
+    private void addButtonOcclusion(View button, Utilities.Callback<Path> shapes) {
+        final float cx = getScaledCenter(button.getX(), button.getWidth(), button.getPivotX(), button.getScaleX()), cy = getScaledCenter(button.getY(), button.getHeight(), button.getPivotY(), button.getScaleY());
+        final float hw = button.getWidth() / 2f * button.getScaleX(), hh = button.getHeight() / 2f * button.getScaleY();
+        occlusionRect.set(cx - hw, cy - hh, cx + hw, cy + hh);
+        occlusionPath.rewind();
+        occlusionPath.addRoundRect(occlusionRect, hh, hh, Path.Direction.CW);
+        shapes.run(occlusionPath);
+    }
 
     /** Where the glass of the right pill starts. */
     public float getMenuPillLeft() {
@@ -388,11 +662,21 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
      */
     private float computeMenuPill(RectF rect) {
         final float half = dp(23);
-        final float cy = getRowTop() + ActionBar.getCurrentActionBarHeight() / 2f;
+        final float cy = getRowTop() + getRowHeight() / 2f;
         final float s = getSearchFactor();
         final float a = getActionModeFactor();
         final float menuWidth = menu != null && menu.getVisibility() != GONE ? menu.getPillWidth() : 0;
         final float modeWidth = actionMode != null ? actionMode.getPillWidth() : 0;
+        if (menuWidth <= 0 && modeWidth <= 0) {
+            // no button to morph into (the search opens from the screen): the search pill fades in place, shrinking a little
+            final float sk = s * (1f - a);
+            final float inset = dp(12) * (1f - sk);
+            final float hh = half * lerp(0.85f, 1f, sk);
+            final int side = getSidePadding();
+            final float right = getWidth() - side - (searchCloseCircle ? half * 2 + side : 0);
+            rect.set(getSearchPillLeft() + inset, cy - hh, right - inset, cy + hh);
+            return sk;
+        }
         final float width;
         final float fade;
         if (menuWidth <= 0) {
@@ -434,8 +718,8 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
 
     @Override
     protected boolean drawChild(@NonNull Canvas canvas, View child, long drawingTime) {
-        if (child == menu && isMenuPillInOverlay()) {
-            return false; // the overlay draws the buttons inside the menu growing out of their pill
+        if (child == menu && isMenuPillInOverlay() || child == titleLayout && isTitleInOverlay()) {
+            return false; // the overlay draws the buttons (the title) inside the menu growing out of them
         }
         if (child == searchLayout && getSearchFactor() < 1f) {
             computeMenuPill(menuPillRect);
@@ -451,6 +735,32 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     private float getSearchPillLeft() {
         final int side = getSidePadding();
         return hasBackButton() ? side + dp(46 + 6) : side;
+    }
+
+    /** The glass of the search's own close button, growing out of the anchor's glass. Returns false when not shown. */
+    private boolean computeSearchCloseGlass(RectF rect) {
+        final float s = getSearchFactor() * (1f - getActionModeFactor());
+        if (!searchCloseCircle || s <= 0) {
+            return false;
+        }
+        final int p = dp(6);
+        final float half = dp(23);
+        final float cy = getRowTop() + getRowHeight() / 2f;
+        final float right = getWidth() - p, left = right - half * 2;
+        final View anchor = searchCloseAnchor;
+        if (anchor != null && anchor.getParent() == this && anchor.getVisibility() != GONE) {
+            ((SearchCloseAnchor) anchor).getSearchCloseGlassRect(rect);
+            rect.offset(anchor.getX(), anchor.getY());
+        } else {
+            rect.set(left, cy - half, right, cy + half);
+        }
+        rect.set(
+            lerp(rect.left, left, s),
+            lerp(rect.top, cy - half, s),
+            lerp(rect.right, right, s),
+            lerp(rect.bottom, cy + half, s)
+        );
+        return true;
     }
 
     /** Without a back button the close button appears only in action mode. */
@@ -510,18 +820,19 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         return extraHeight;
     }
 
-    private int titleMinSideInset;
+    /** The status bar's height of the bar's own window (a sheet's), -1 for the app's. */
+    private int statusBarInset = -1;
 
-    /** The centered title keeps this far from both edges, e.g. clear of a custom child at the right (a balance). */
-    public void setTitleMinSideInset(int value) {
-        if (titleMinSideInset != value) {
-            titleMinSideInset = value;
+    public void setStatusBarInset(int inset) {
+        if (statusBarInset != inset) {
+            statusBarInset = inset;
             requestLayout();
+            invalidate();
         }
     }
 
     private int getRowTop() {
-        return occupyStatusBar ? AndroidUtilities.statusBarHeight : 0;
+        return occupyStatusBar ? (statusBarInset >= 0 ? statusBarInset : AndroidUtilities.statusBarHeight) : 0;
     }
 
     void updateTitleInsets(boolean inPlace) {
@@ -529,25 +840,22 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         final boolean hasBack = hasBackButton();
         final boolean centered = ExteraConfig.getCenterTitle();
         float menuWidth = 0f;
-        float itemCount = 0f;
         if (menu != null && menu.getVisibility() != GONE) {
             final int targetItemCount = centered ? menu.getTargetItemsCount() : 0;
-            itemCount = centered && menu.usesAnimatedSlots() ? menu.getAnimatedItemsCount() : targetItemCount;
+            final float itemCount = centered && menu.usesAnimatedSlots() ? menu.getAnimatedItemsCount() : targetItemCount;
             menuWidth = itemCount != targetItemCount ? menu.getPillWidth() : menu.getTargetPillWidth();
         }
-        final int titleRight = Math.max((int) (menuWidth + getDoneButtonSpace(true)) + side + dp(12), titleMinSideInset);
+        final int titleRight = Math.max((int) (menuWidth + getDoneButtonSpace(true)) + side + dp(12), sideChildrenInsets[1]);
         if (centered) {
-            final int titleLeft = side + dp(hasBack ? 58 : 12);
-            final int titleSide = Math.max(titleLeft, titleRight);
-            final float freeSpace = Utilities.clamp01(itemCount - 2f);
+            final int titleLeft = Math.max(side + dp(hasBack ? 58 : 12), sideChildrenInsets[0]);
+            titleLayout.setInsets(titleLeft, titleRight, true, inPlace);
+        } else {
             titleLayout.setInsets(
-                Math.round(lerp((float) titleSide, titleLeft, freeSpace)),
-                Math.round(lerp((float) titleSide, titleRight, freeSpace)),
-                true,
+                Math.max(side + dp(hasBack ? 46 + GlassUiHelper.TITLE_START_GAP_DP : GlassUiHelper.TITLE_START_NO_BACK_DP), sideChildrenInsets[0]),
+                titleRight,
+                false,
                 inPlace
             );
-        } else {
-            titleLayout.setInsets(side + dp(hasBack ? 46 + GlassUiHelper.TITLE_START_GAP_DP : GlassUiHelper.TITLE_START_NO_BACK_DP), titleRight, false, inPlace);
         }
     }
 
@@ -555,12 +863,13 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         final int width = MeasureSpec.getSize(widthMeasureSpec);
         final int rowTop = getRowTop();
-        final int rowHeight = ActionBar.getCurrentActionBarHeight();
+        final int rowHeight = getRowHeight();
         final int height = rowTop + rowHeight + extraHeight;
         final int side = getSidePadding();
         final int buttonTop = rowTop + (rowHeight - dp(46)) / 2;
         setMargins(backButton, side, buttonTop, 0);
 
+        measureSideChildren(width, height);
         updateTitleInsets(false);
         setMargins(titleLayout, 0, rowTop, 0);
         titleLayout.getLayoutParams().height = rowHeight;
@@ -588,7 +897,10 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             }
         }
         if (searchLayout != null) {
-            setMargins(searchLayout, (int) getSearchPillLeft(), buttonTop, side);
+            setMargins(searchLayout, (int) getSearchPillLeft(), buttonTop, side + (searchCloseCircle ? dp(46 + 6) : 0));
+        }
+        if (searchCloseButton != null) {
+            setMargins(searchCloseButton, 0, buttonTop, side);
         }
         if (doneButton != null) {
             setMargins(doneButton, 0, buttonTop, side);
@@ -597,16 +909,42 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
     }
 
+    /** How far the title keeps from the left and the right edge to stay clear of the custom children there. */
+    private final int[] sideChildrenInsets = new int[2];
+
+    /**
+     * Measures the custom children at a side of the row (a balance, an avatar) into {@link #sideChildrenInsets}, each side
+     * on its own: the title stays centered while it fits and moves away from the wider side only when it has to; a
+     * full-width child is a different row, not a side.
+     */
+    private void measureSideChildren(int width, int height) {
+        sideChildrenInsets[0] = sideChildrenInsets[1] = 0;
+        for (int i = 0, N = getChildCount(); i < N; i++) {
+            final View child = getChildAt(i);
+            if (isOwnChild(child) || child.getVisibility() == GONE) continue;
+            final LayoutParams lp = (LayoutParams) child.getLayoutParams();
+            final int horizontal = Gravity.getAbsoluteGravity(lp.gravity, getLayoutDirection()) & Gravity.HORIZONTAL_GRAVITY_MASK;
+            if (lp.width == LayoutParams.MATCH_PARENT || horizontal != Gravity.LEFT && horizontal != Gravity.RIGHT) continue;
+            measureChildWithMargins(child, MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), 0, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY), 0);
+            final int side = horizontal == Gravity.LEFT ? 0 : 1;
+            sideChildrenInsets[side] = Math.max(sideChildrenInsets[side], lp.leftMargin + child.getMeasuredWidth() + lp.rightMargin + dp(6));
+        }
+    }
+
     private boolean isOwnChild(View child) {
-        return child == backButton || child == titleLayout || child == menu || child == actionMode || child == actionModeTitle || child == actionModeSubtitle || child == searchLayout || child == doneButton;
+        return child == backButton || child == titleLayout || child == menu || child == actionMode || child == actionModeTitle || child == actionModeSubtitle || child == searchLayout || child == doneButton || child == searchCloseButton;
     }
 
     @Override
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         super.onLayout(changed, left, top, right, bottom);
+        if (doneCompact > 0) {
+            // the compact button keeps its right edge: its pivot follows its width
+            applyDoneButtonFactors();
+        }
         // custom children (buttons added by screens) are centered in the header row, below the status bar
         final int rowTop = getRowTop();
-        final int rowHeight = ActionBar.getCurrentActionBarHeight();
+        final int rowHeight = getRowHeight();
         final int width = right - left;
         for (int i = 0, N = getChildCount(); i < N; i++) {
             final View child = getChildAt(i);
@@ -693,6 +1031,9 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         }
         if (glassMenu != null) {
             glassMenu.updateColors();
+        }
+        if (glassTitle != null) {
+            glassTitle.updateColors();
         }
         invalidate();
     }
@@ -814,6 +1155,59 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         titleLayout.setTitleAnimated(title, fromBottom, duration, interpolator);
     }
 
+    /** No arrow at the title. */
+    public static final int TITLE_ARROW_NONE = 0;
+    /** A drop down after a title that opens a menu (see {@link #openTitleMenu}); on glass with {@link #setTitleGlass}. */
+    public static final int TITLE_ARROW_MENU = 1;
+    /** A chevron after a title that leads on, e.g. to a preview; plain, never on glass. */
+    public static final int TITLE_ARROW_FORWARD = 2;
+    /** A chevron before a title that leads back; plain, never on glass. */
+    public static final int TITLE_ARROW_BACK = 3;
+
+    /**
+     * As {@link #setTitleAnimated(CharSequence, boolean, long)}, the new title with or without the drop down arrow
+     * (see {@link #setTitleClickListener}); the old title keeps its own arrow while it fades out.
+     */
+    public void setTitleAnimated(CharSequence title, boolean arrow, boolean fromBottom, long duration) {
+        setTitleAnimated(title, arrow ? TITLE_ARROW_MENU : TITLE_ARROW_NONE, fromBottom, duration);
+    }
+
+    /**
+     * As {@link #setTitleAnimated(CharSequence, boolean, long)}, the new title with its {@code arrow} (TITLE_ARROW_*);
+     * the old title keeps its own arrow, and its glass, while it fades out.
+     */
+    public void setTitleAnimated(CharSequence title, int arrow, boolean fromBottom, long duration) {
+        if (!isAnimationsAllowed()) {
+            setTitle(title);
+            setTitleClickListener(titleLayout.onClick, arrow);
+            return;
+        }
+        titleLayout.arrow = arrow;
+        titleLayout.setTitleAnimated(title, fromBottom, duration, CubicBezierInterpolator.EASE_OUT_QUINT);
+        // the incoming view may still carry the arrow of the title it showed before
+        titleLayout.applyArrow(0);
+    }
+
+    /**
+     * A tap on the title calls {@code onClick}, e.g. to {@link #openTitleMenu}; null makes it a plain title again.
+     * {@code arrow} puts a drop down arrow after it.
+     */
+    public void setTitleClickListener(@Nullable Runnable onClick, boolean arrow) {
+        setTitleClickListener(onClick, arrow ? TITLE_ARROW_MENU : TITLE_ARROW_NONE);
+    }
+
+    /** As {@link #setTitleClickListener(Runnable, boolean)}, with the title's {@code arrow} (TITLE_ARROW_*). */
+    public void setTitleClickListener(@Nullable Runnable onClick, int arrow) {
+        titleLayout.onClick = onClick;
+        invalidate();
+        if (titleLayout.arrow != arrow || titleLayout.viewArrows[0] != arrow) {
+            titleLayout.arrow = arrow;
+            // the shown title; one that fades out keeps its own
+            titleLayout.applyArrow(0);
+            titleLayout.requestLayout();
+        }
+    }
+
     public String getTitle() {
         final CharSequence title = titleLayout.titleViews[0] != null ? titleLayout.titleViews[0].getText() : null;
         return title != null ? title.toString() : null;
@@ -909,8 +1303,15 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
      * A click on an active button calls the menu listener with {@code id}.
      */
     public SimpleActionBarDoneButton createDoneButton(int id, CharSequence text) {
+        return createDoneButton(id, text, null, null);
+    }
+
+    /** The same with its own style and shape (null: from the settings), e.g. an accent text button whatever the settings. */
+    public SimpleActionBarDoneButton createDoneButton(int id, CharSequence text, @Nullable SimpleActionBarDoneButton.Style style, @Nullable SimpleActionBarDoneButton.Shape shape) {
         if (doneButton == null) {
-            doneButton = new SimpleActionBarDoneButton(getContext(), this, id, text);
+            doneButton = new SimpleActionBarDoneButton(getContext(), this, id, text,
+                style != null ? style : SharedSettings.headerDoneButtonStyle.get(),
+                shape != null ? shape : SharedSettings.headerDoneButtonShape.get());
             addView(doneButton, indexOfChild(backButton), LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 46, Gravity.TOP | Gravity.RIGHT));
             applyFactors();
         }
@@ -933,6 +1334,50 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
 
     void onDoneButtonFactorChanged() {
         applyFactors();
+    }
+
+    /** See {@link #setDoneButtonCompact}. */
+    private float doneCompact;
+    private int doneCompactHeight, doneCompactTop;
+
+    /**
+     * Shrinks the done button, its text and padding with it, towards {@code height} with its top {@code top} under the
+     * row's top and its right edge in place: for a header shown in a band lower than its row (a sheet's half state).
+     * {@code progress} 0 is the button's own size.
+     */
+    public void setDoneButtonCompact(float progress, int height, int top) {
+        if (doneCompact == progress && doneCompactHeight == height && doneCompactTop == top) {
+            return;
+        }
+        doneCompact = progress;
+        doneCompactHeight = height;
+        doneCompactTop = top;
+        applyDoneButtonFactors();
+        invalidate();
+    }
+
+    private void applyDoneButtonFactors() {
+        if (doneButton == null) {
+            return;
+        }
+        final float hide = (1f - getSearchFactor()) * (1f - getActionModeFactor());
+        final float visible = doneButton.getVisibleFactor() * hide;
+        setAlphaAndVisibility(doneButton, visible);
+        float scale = doneButton.drawsGlass() ? lerp(0.6f, 1f, visible) : lerp(0.8f, 1f, hide * doneButton.getShownFactor());
+        if (doneCompact > 0 && doneCompactHeight > 0) {
+            // from the right edge and from the compact top: the button stays where the band has room for it
+            final int h = dp(46);
+            scale *= lerp(1f, Math.min(1f, doneCompactHeight / (float) h), doneCompact);
+            doneButton.setPivotX(doneButton.getWidth());
+            doneButton.setPivotY(0);
+            doneButton.setTranslationY(lerp(0, doneCompactTop - (getRowHeight() - h) / 2f, doneCompact));
+        } else if (doneButton.getTranslationY() != 0 || doneButton.getPivotY() == 0 && doneButton.getHeight() > 0) {
+            doneButton.setPivotX(doneButton.getWidth() / 2f);
+            doneButton.setPivotY(doneButton.getHeight() / 2f);
+            doneButton.setTranslationY(0);
+        }
+        doneButton.setScaleX(scale);
+        doneButton.setScaleY(scale);
     }
 
     /** Width the done button takes from the right edge, including the gap before the menu pill. */
@@ -1127,7 +1572,9 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             }
         }
         createSearchLayout();
+        setSearchCloseCircle(searchCloseAnchor != null && !hasMenuPill());
         searchFieldVisible = true;
+        clearSearchFilters();
         if (menu != null) {
             menu.hideAllPopupMenus();
         }
@@ -1137,6 +1584,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         if (openKeyboard) {
             AndroidUtilities.showKeyboard(searchField);
         }
+        updateSearchInterpolator();
         searchAnimator.setValue(true, animated && isAnimationsAllowed());
         applyFactors();
         if (listener != null) {
@@ -1147,6 +1595,58 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
 
     public void closeSearchField() {
         closeSearchField(true);
+    }
+
+    /**
+     * A pill morphing from the menu button moves fast at the start; a pill fading in place (no menu button) needs a
+     * softer curve, or it is gone within the first frames.
+     */
+    private void updateSearchInterpolator() {
+        final boolean morphsFromMenu = hasMenuPill();
+        searchAnimator.setInterpolator(morphsFromMenu ? CubicBezierInterpolator.EASE_OUT_QUINT : CubicBezierInterpolator.DEFAULT);
+        searchAnimator.setDuration(morphsFromMenu ? DURATION : SEARCH_FADE_DURATION);
+    }
+
+    private boolean hasMenuPill() {
+        return menu != null && menu.getVisibility() != GONE && menu.getPillWidth() > 0;
+    }
+
+    /**
+     * A screen's button the search's close button grows out of when the bar has no menu button to morph the search
+     * from: the search field then ends before a glass circle with the close button, which grows out of the anchor's
+     * glass. The anchor must be a child of this bar implementing {@link SearchCloseAnchor}; null to drop it.
+     */
+    public void setSearchCloseAnchor(@Nullable View anchor) {
+        if (anchor != null && !(anchor instanceof SearchCloseAnchor)) {
+            throw new IllegalArgumentException("the anchor must implement SearchCloseAnchor");
+        }
+        if (searchCloseAnchor != null && searchCloseAnchor != anchor) {
+            ((SearchCloseAnchor) searchCloseAnchor).setSearchCloseMorph(0f);
+            setAlphaAndVisibility(searchCloseAnchor, 1f);
+        }
+        searchCloseAnchor = anchor;
+        applyFactors();
+    }
+
+    /** See {@link #setSearchCloseAnchor}. */
+    public interface SearchCloseAnchor {
+        /** The bounds of the anchor's glass in its own coordinates. */
+        void getSearchCloseGlassRect(RectF out);
+
+        /** 0 shows the anchor as is; above 0 the bar draws its glass, the anchor hides its own and fades its content out. */
+        void setSearchCloseMorph(float progress);
+    }
+
+    private void setSearchCloseCircle(boolean value) {
+        if (searchCloseCircle == value) {
+            return;
+        }
+        searchCloseCircle = value;
+        searchClearButton.setVisibility(value ? GONE : VISIBLE);
+        final ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) searchFieldLayout.getLayoutParams();
+        lp.rightMargin = dp(value ? 18 : 42);
+        searchFieldLayout.setLayoutParams(lp);
+        requestLayout();
     }
 
     public void closeSearchField(boolean closeKeyboard) {
@@ -1162,8 +1662,17 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         if (closeKeyboard) {
             AndroidUtilities.hideKeyboard(searchField);
         }
+        updateSearchInterpolator();
         searchAnimator.setValue(false, isAnimationsAllowed());
         applyFactors();
+        if (listener != null) {
+            for (int i = 0; i < searchFilters.size(); i++) {
+                if (searchFilters.get(i).removable) {
+                    listener.onSearchFilterCleared(searchFilters.get(i));
+                }
+            }
+        }
+        clearSearchFilters();
         if (listener != null) {
             listener.onSearchCollapse();
         }
@@ -1200,9 +1709,14 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         addView(searchLayout, indexOfChild(backButton), LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 46, Gravity.TOP | Gravity.LEFT));
 
 
-        final LinearLayout searchFieldLayout = new LinearLayout(context);
+        searchFieldLayout = new LinearLayout(context);
         searchFieldLayout.setOrientation(LinearLayout.HORIZONTAL);
         searchLayout.addView(searchFieldLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.TOP, 18, 0, 42, 0));
+
+        searchFilterLayout = new LinearLayout(context);
+        searchFilterLayout.setOrientation(LinearLayout.HORIZONTAL);
+        searchFilterLayout.setClipChildren(false);
+        searchFieldLayout.addView(searchFilterLayout, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 32, Gravity.CENTER_VERTICAL));
 
         searchCaptionView = new TextView(context);
         searchCaptionView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
@@ -1216,6 +1730,10 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         searchField = new EditTextBoldCursor(context) {
             @Override
             public boolean onKeyDown(int keyCode, KeyEvent event) {
+                if (keyCode == KeyEvent.KEYCODE_DEL && length() == 0 && hasRemovableSearchFilters()) {
+                    removeLastSearchFilter();
+                    return true;
+                }
                 if (keyCode == KeyEvent.KEYCODE_DEL && length() == 0 && isSearchCaptionVisible()) {
                     clearSearchCaption();
                     return true;
@@ -1271,6 +1789,10 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         searchClearButton.setOnClickListener(v -> {
             if (searchField.length() != 0) {
                 searchField.setText("");
+            } else if (hasRemovableSearchFilters()) {
+                while (hasRemovableSearchFilters()) {
+                    removeLastSearchFilter();
+                }
             } else if (isSearchCaptionVisible()) {
                 clearSearchCaption();
             }
@@ -1278,6 +1800,23 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             AndroidUtilities.showKeyboard(searchField);
         });
         searchLayout.addView(searchClearButton, LayoutHelper.createFrame(42, 42, Gravity.RIGHT | Gravity.CENTER_VERTICAL, 0, 0, 2, 0));
+
+        // the close button on a glass circle of its own, see setSearchCloseAnchor: clears the query, then closes
+        searchCloseButton = new ImageView(context);
+        searchCloseButton.setScaleType(ImageView.ScaleType.CENTER);
+        searchCloseButton.setImageResource(R.drawable.ic_close_white);
+        searchCloseButton.setContentDescription(LocaleController.getString(R.string.Close));
+        searchCloseButton.setVisibility(GONE);
+        searchCloseButton.setOnClickListener(v -> {
+            if (searchField.length() != 0) {
+                searchField.setText("");
+            } else if (isSearchCaptionVisible()) {
+                clearSearchCaption();
+            } else {
+                closeSearchField();
+            }
+        });
+        addView(searchCloseButton, LayoutHelper.createFrame(46, 46, Gravity.TOP | Gravity.RIGHT));
 
         updateSearchColors();
         checkSearchClearButton();
@@ -1291,9 +1830,11 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         searchField.setCursorColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
         searchField.setHighlightColor(getThemedColor(Theme.key_chat_inTextSelectionHighlight));
         searchField.setHandlesColor(getThemedColor(Theme.key_chat_TextSelectionCursor));
-        final PorterDuffColorFilter filter = new PorterDuffColorFilter(getThemedColor(Theme.key_windowBackgroundWhiteGrayIcon), PorterDuff.Mode.SRC_IN);
-        searchClearButton.setColorFilter(filter);
+        // the clear button is as bright as the back and the close buttons
+        searchClearButton.setColorFilter(new PorterDuffColorFilter(itemsColor, PorterDuff.Mode.SRC_IN));
         searchClearButton.setBackground(Theme.createSelectorDrawable(itemsBackgroundColor, 1));
+        searchCloseButton.setColorFilter(new PorterDuffColorFilter(itemsColor, PorterDuff.Mode.SRC_IN));
+        searchCloseButton.setBackground(Theme.createSelectorDrawable(itemsBackgroundColor, 1));
     }
 
     /** A non editable prefix of the search query, e.g. the selected color; null to hide. */
@@ -1306,6 +1847,107 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
 
     private boolean isSearchCaptionVisible() {
         return searchCaptionView != null && searchCaptionView.getVisibility() == VISIBLE;
+    }
+
+    /* Search filters: chips before the query, e.g. the type of the files searched for */
+
+    public void setSearchFilter(FiltersView.MediaFilterData filter) {
+        createSearchLayout();
+        searchFilters.add(filter);
+        onSearchFiltersChanged();
+    }
+
+    public void removeSearchFilter(FiltersView.MediaFilterData filter) {
+        if (filter.removable && searchFilters.remove(filter)) {
+            onSearchFiltersChanged();
+        }
+    }
+
+    public void clearSearchFilters() {
+        for (int i = searchFilters.size() - 1; i >= 0; i--) {
+            if (searchFilters.get(i).removable) {
+                searchFilters.remove(i);
+            }
+        }
+        onSearchFiltersChanged();
+    }
+
+    private boolean hasRemovableSearchFilters() {
+        for (int i = 0; i < searchFilters.size(); i++) {
+            if (searchFilters.get(i).removable) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Backspace in an empty query: the last chip is marked first, the next press removes it. */
+    private void removeLastSearchFilter() {
+        for (int i = searchFilters.size() - 1; i >= 0; i--) {
+            final FiltersView.MediaFilterData filter = searchFilters.get(i);
+            if (filter.removable) {
+                removeSearchFilterByUser(filter);
+                return;
+            }
+        }
+    }
+
+    private void removeSearchFilterByUser(FiltersView.MediaFilterData filter) {
+        removeSearchFilter(filter);
+        final ActionBarMenuItem.ActionBarMenuItemSearchListener listener = getSearchListener();
+        if (listener != null) {
+            listener.onSearchFilterCleared(filter);
+            listener.onTextChanged(searchField);
+        }
+    }
+
+    private void onSearchFiltersChanged() {
+        if (searchFilterLayout == null) {
+            return;
+        }
+        for (int i = searchFilterLayout.getChildCount() - 1; i >= 0; i--) {
+            final ActionBarMenuItem.SearchFilterView view = (ActionBarMenuItem.SearchFilterView) searchFilterLayout.getChildAt(i);
+            if (!searchFilters.contains(view.getFilter())) {
+                searchFilterLayout.removeViewAt(i);
+            }
+        }
+        for (int i = 0; i < searchFilters.size(); i++) {
+            final FiltersView.MediaFilterData filter = searchFilters.get(i);
+            if (findSearchFilterView(filter) != null) {
+                continue;
+            }
+            final ActionBarMenuItem.SearchFilterView view = filter.reaction != null
+                ? new ActionBarMenuItem.ReactionFilterView(getContext(), resourcesProvider, false)
+                : new ActionBarMenuItem.SearchFilterView(getContext(), resourcesProvider, false);
+            view.setData(filter);
+            view.setOnClickListener(v -> {
+                if (!view.getFilter().removable) {
+                    return;
+                }
+                if (!view.isSelectedForDelete()) {
+                    view.setSelectedForDelete(true);
+                } else {
+                    removeSearchFilterByUser(view.getFilter());
+                }
+            });
+            searchFilterLayout.addView(view, i, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, 0, 0, 6, 0));
+        }
+        // the last chip is shown in full, the ones before it as icons
+        for (int i = 0; i < searchFilterLayout.getChildCount(); i++) {
+            ((ActionBarMenuItem.SearchFilterView) searchFilterLayout.getChildAt(i)).setExpanded(i == searchFilterLayout.getChildCount() - 1);
+        }
+        checkSearchClearButton();
+    }
+
+    @Nullable
+    private ActionBarMenuItem.SearchFilterView findSearchFilterView(FiltersView.MediaFilterData filter) {
+        for (int i = 0; i < searchFilterLayout.getChildCount(); i++) {
+            final ActionBarMenuItem.SearchFilterView view = (ActionBarMenuItem.SearchFilterView) searchFilterLayout.getChildAt(i);
+            if (view.getFilter() == filter) {
+                return view;
+            }
+        }
+        return null;
     }
 
     private void clearSearchCaption() {
@@ -1326,7 +1968,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         }
         final ActionBarMenuItem.ActionBarMenuItemSearchListener listener = getSearchListener();
         final boolean visible = searchField.length() > 0 || isSearchCaptionVisible() && (listener == null || listener.showClearForCaption())
-            || listener != null && listener.forceShowClear();
+            || hasRemovableSearchFilters() || listener != null && listener.forceShowClear();
         searchClearAnimator.setValue(visible, isAnimationsAllowed() && searchFieldVisible);
         searchClearButton.setEnabled(visible);
     }
@@ -1340,7 +1982,8 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
                 searchClearButton.setAlpha(factor);
                 searchClearButton.setScaleX(0.5f + 0.5f * factor);
                 searchClearButton.setScaleY(0.5f + 0.5f * factor);
-                searchClearButton.setVisibility(factor > 0 ? VISIBLE : INVISIBLE);
+                // with its own close button the search has no clear button inside the field
+                searchClearButton.setVisibility(searchCloseCircle ? GONE : factor > 0 ? VISIBLE : INVISIBLE);
             }
             return;
         }
@@ -1358,14 +2001,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         titleLayout.setScaleX(titleScale);
         titleLayout.setScaleY(titleScale);
 
-        if (doneButton != null) {
-            final float hide = (1f - s) * (1f - a);
-            final float visible = doneButton.getVisibleFactor() * hide;
-            setAlphaAndVisibility(doneButton, visible);
-            final float scale = doneButton.drawsGlass() ? lerp(0.6f, 1f, visible) : lerp(0.8f, 1f, hide);
-            doneButton.setScaleX(scale);
-            doneButton.setScaleY(scale);
-        }
+        applyDoneButtonFactors();
         if (menu != null) {
             menu.setTranslationX(-getDoneButtonSpace(false) - sideButtonsOffset);
             final float menuAlpha = (1f - s) * (1f - a);
@@ -1380,9 +2016,17 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         final float customAlpha = (1f - s) * (1f - a);
         for (int i = 0, N = getChildCount(); i < N; i++) {
             final View child = getChildAt(i);
-            if (!isOwnChild(child) && child.getVisibility() != GONE) {
-                setAlphaAndVisibility(child, customAlpha);
+            if (isOwnChild(child) || child.getVisibility() == GONE) continue;
+            if (child == searchCloseAnchor) {
+                // the anchor's glass becomes the search's close button: the anchor hides it and fades its content
+                final float morph = searchCloseCircle ? sk : 0f;
+                ((SearchCloseAnchor) child).setSearchCloseMorph(morph);
+                if (searchCloseCircle) {
+                    setAlphaAndVisibility(child, morph >= 1f ? 0f : 1f);
+                    continue;
+                }
             }
+            setAlphaAndVisibility(child, customAlpha);
         }
         if (actionMode != null) {
             setAlphaAndVisibility(actionMode, a);
@@ -1400,6 +2044,12 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         if (actionModeSubtitle != null) {
             setAlphaAndVisibility(actionModeSubtitle, a);
             actionModeSubtitle.setTranslationX(-dp(16) * (1f - a));
+        }
+        if (searchCloseButton != null) {
+            final float c = searchCloseCircle ? sk : 0f;
+            setAlphaAndVisibility(searchCloseButton, c);
+            searchCloseButton.setScaleX(lerp(0.5f, 1f, c));
+            searchCloseButton.setScaleY(lerp(0.5f, 1f, c));
         }
         if (searchLayout != null) {
             setAlphaAndVisibility(searchLayout, sk);
@@ -1585,10 +2235,75 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         CharSequence subtitle;
         private int leftInset, rightInset;
         private boolean centered = true;
+        Runnable onClick;
+        /** The arrow of the title set next (TITLE_ARROW_*). */
+        int arrow;
+        /** The arrow each title view shows, with {@link #titleViews}: an outgoing title keeps its own. */
+        final int[] viewArrows = new int[2];
+        private boolean pressed;
 
         TitleLayout(Context context) {
             super(context);
             setClipChildren(false);
+        }
+
+        void applyArrow(int index) {
+            final SimpleTextView view = titleViews[index];
+            if (view == null) {
+                return;
+            }
+            viewArrows[index] = arrow;
+            view.setRightDrawable(null);
+            view.setLeftDrawable(null);
+            view.setDrawablePadding(dp(4));
+            if (arrow == TITLE_ARROW_MENU) {
+                final Drawable drawable = ContextCompat.getDrawable(getContext(), R.drawable.ic_arrow_drop_down).mutate();
+                drawable.setColorFilter(new PorterDuffColorFilter(titleColor, PorterDuff.Mode.SRC_IN));
+                // the triangle without the empty sides of the icon: the title and its pill are centred on what is seen
+                view.setRightDrawable(new InsetDrawable(drawable, -dp(7), 0, -dp(7), 0));
+                view.setRightDrawableTopPadding(-dp(1));
+                view.setDrawablePadding(dp(6));
+            } else if (arrow == TITLE_ARROW_FORWARD || arrow == TITLE_ARROW_BACK) {
+                final Drawable drawable = ContextCompat.getDrawable(getContext(), arrow == TITLE_ARROW_FORWARD ? R.drawable.attach_arrow_right : R.drawable.attach_arrow_left).mutate();
+                drawable.setColorFilter(new PorterDuffColorFilter(titleColor, PorterDuff.Mode.SRC_IN));
+                if (arrow == TITLE_ARROW_FORWARD) {
+                    view.setRightDrawable(drawable);
+                    view.setRightDrawableTopPadding(dp(1));
+                } else {
+                    view.setLeftDrawable(drawable);
+                    view.setLeftDrawableTopPadding(dp(1));
+                }
+            }
+        }
+
+        /** A tap on the title itself, not on the empty row around it. */
+        @SuppressLint("ClickableViewAccessibility")
+        @Override
+        public boolean onTouchEvent(MotionEvent event) {
+            final SimpleTextView title = titleViews[0];
+            if (onClick == null || title == null || title.getVisibility() != VISIBLE) {
+                pressed = false;
+                return false;
+            }
+            final float x = event.getX() + getX(), y = event.getY();
+            // the pill around the text (see getMenuItemGlassRect), not the whole width the title view takes
+            final boolean inside = x >= getTitlePillLeft() && x <= getTitlePillRight() && y >= 0 && y <= getHeight();
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    pressed = inside;
+                    return pressed;
+                case MotionEvent.ACTION_UP:
+                    if (pressed && inside) {
+                        playSoundEffect(android.view.SoundEffectConstants.CLICK);
+                        onClick.run();
+                    }
+                    pressed = false;
+                    return true;
+                case MotionEvent.ACTION_CANCEL:
+                    pressed = false;
+                    return true;
+            }
+            return pressed;
         }
 
         void setInsets(int left, int right, boolean centered, boolean inPlace) {
@@ -1631,7 +2346,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             if (!centered) {
                 return leftInset;
             }
-            return leftInset + (width - leftInset - rightInset - view.getMeasuredWidth()) / 2;
+            return centeredLeft(width, view.getMeasuredWidth());
         }
 
         void createTitleView(int i) {
@@ -1647,6 +2362,9 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             view.setPadding(0, dp(8), 0, dp(8));
             view.setRightDrawableTopPadding(-dp(1));
             titleViews[i] = view;
+            if (arrow != TITLE_ARROW_NONE) {
+                applyArrow(i);
+            }
             addView(view, 0, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP));
         }
 
@@ -1661,6 +2379,8 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             titleViews[0].setTranslationY(0);
             titleViews[0].setText(value);
             titleViews[0].setVisibility(TextUtils.isEmpty(value) ? INVISIBLE : VISIBLE);
+            // a laid out text view keeps its width for a new text (shortened to it): measured again to the new one
+            requestLayout();
         }
 
         void setTitleAnimated(CharSequence value, boolean fromBottom, long duration, Interpolator interpolator) {
@@ -1669,6 +2389,9 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             final SimpleTextView old = titleViews[0];
             titleViews[0] = titleViews[1];
             titleViews[1] = old;
+            final int oldArrow = viewArrows[0];
+            viewArrows[0] = viewArrows[1];
+            viewArrows[1] = oldArrow;
 
             final SimpleTextView now = titleViews[0];
             now.animate().cancel();
@@ -1746,10 +2469,18 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         }
 
         void updateColors() {
-            for (SimpleTextView view : titleViews) {
+            for (int i = 0; i < titleViews.length; i++) {
+                final SimpleTextView view = titleViews[i];
                 if (view != null) {
                     view.setTextColor(titleColor);
                     view.setEmojiColor(titleColor);
+                    // the arrows are the bar's own; a screen's drawables on the title keep their colors
+                    if (viewArrows[i] != TITLE_ARROW_NONE) {
+                        final Drawable arrowDrawable = viewArrows[i] == TITLE_ARROW_BACK ? view.getLeftDrawable() : view.getRightDrawable();
+                        if (arrowDrawable != null) {
+                            arrowDrawable.setColorFilter(new PorterDuffColorFilter(titleColor, PorterDuff.Mode.SRC_IN));
+                        }
+                    }
                 }
             }
             if (subtitleView != null) {
@@ -1771,15 +2502,14 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             final int available = Math.max(0, width - leftInset - rightInset);
             for (SimpleTextView view : titleViews) {
                 if (view != null && view.getVisibility() != GONE) {
-                    view.measure(MeasureSpec.makeMeasureSpec(available, MeasureSpec.AT_MOST),
-                        MeasureSpec.makeMeasureSpec(dp(24) + view.getPaddingTop() + view.getPaddingBottom(), MeasureSpec.AT_MOST));
+                    measureToText(view, available, dp(24) + view.getPaddingTop() + view.getPaddingBottom());
                 }
             }
             if (hasSubtitle()) {
-                subtitleView.measure(MeasureSpec.makeMeasureSpec(available, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.AT_MOST));
+                measureToText(subtitleView, available, dp(20));
             }
             if (subtitleOutView != null && subtitleOutView.getVisibility() != GONE) {
-                subtitleOutView.measure(MeasureSpec.makeMeasureSpec(available, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.AT_MOST));
+                measureToText(subtitleOutView, available, dp(20));
             }
             for (int i = 0, N = getChildCount(); i < N; i++) {
                 final View child = getChildAt(i);
@@ -1788,6 +2518,27 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
                 }
             }
             setMeasuredDimension(width, height);
+        }
+
+        /**
+         * A text view as wide as its text with its arrows, at most {@code available} (then it ends with "…"): a view that
+         * took the whole width between the insets would center its text there, not in the bar.
+         */
+        private void measureToText(SimpleTextView view, int available, int maxHeight) {
+            final int heightSpec = MeasureSpec.makeMeasureSpec(maxHeight, MeasureSpec.AT_MOST);
+            // its text or arrow may have changed since (a laid out view takes them in its old width, shortened): the
+            // view's measure cache would give that width back for a spec it has seen
+            view.forceLayout();
+            view.measure(MeasureSpec.makeMeasureSpec(available, MeasureSpec.AT_MOST), heightSpec);
+            final int fit = Math.min(available, view.getPaddingLeft() + view.getTextWidth() + view.getSideDrawablesSize() + view.getPaddingRight());
+            if (fit != view.getMeasuredWidth()) {
+                view.measure(MeasureSpec.makeMeasureSpec(fit, MeasureSpec.EXACTLY), heightSpec);
+            }
+        }
+
+        /** Centered in the bar while it fits; else shifted away from the wider side; only then shortened. */
+        private int centeredLeft(int width, int viewWidth) {
+            return Math.max(leftInset, Math.min((width - viewWidth) / 2, width - rightInset - viewWidth));
         }
 
         @Override

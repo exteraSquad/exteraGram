@@ -37,7 +37,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
@@ -55,6 +55,9 @@ public class SupporterBottomSheet extends SupporterSheet {
             setBadge(customBadge.getDocumentId());
             setContent(formatOtherTitle(previewPeer), null);
             addNumberPill(BadgesController.getNumber(previewPeer), true);
+            if (previewPeer instanceof TLGen_User user) {
+                setSupporterSince(user.id);
+            }
             if (!TextUtils.isEmpty(badgeText)) {
                 addCaptionBubble(BadgesController.formatBadgeCaption(badgeText, DialogObject.getName(previewPeer), baseFragment, this::dismiss));
             }
@@ -65,7 +68,7 @@ public class SupporterBottomSheet extends SupporterSheet {
             return;
         }
 
-        final boolean self = previewPeer == null || previewPeer instanceof TLRPC.User user && user.id == UserConfig.getInstance(currentAccount).getClientUserId();
+        final boolean self = previewPeer == null || previewPeer instanceof TLGen_User user && user.id == UserConfig.getInstance(currentAccount).getClientUserId();
         final TLObject peer = self ? UserConfig.getInstance(currentAccount).getCurrentUser() : previewPeer;
         final BadgeDTO badge = self ? null : BadgesController.INSTANCE.getBadge(peer);
         final String badgeText = badge != null ? badge.getText() : null;
@@ -79,6 +82,9 @@ public class SupporterBottomSheet extends SupporterSheet {
         if (number != null) {
             getArrowView().setNumber(BadgesController.formatNumber(number));
             addNumberPill(number, false);
+        }
+        if (!self && peer instanceof TLGen_User user && BadgesController.INSTANCE.isSupporter(user.id)) {
+            setSupporterSince(user.id);
         }
         SupporterPerks.addTo(context, this::addView, resourcesProvider, null, null, null);
 

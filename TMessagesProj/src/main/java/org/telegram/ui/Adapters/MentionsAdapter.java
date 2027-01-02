@@ -33,6 +33,7 @@ import androidx.collection.LongSparseArray;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.utils.chats.ChatUtils;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ChatObject;
@@ -56,7 +57,7 @@ import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.RequestDelegate;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_bots;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -94,7 +95,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
         void needChangePanelVisibility(boolean show);
         void onItemCountUpdate(int oldCount, int newCount);
         void onContextSearch(boolean searching);
-        void onContextClick(TLRPC.BotInlineResult result);
+        void onContextClick(TLGen_BotInlineResult result);
     }
 
     private final boolean USE_DIVIDERS = false;
@@ -104,7 +105,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
     private long dialog_id;
     private long threadMessageId;
     private final boolean stories;
-    private TLRPC.ChatFull info;
+    private TLGen_ChatFull info;
     private SearchAdapterHelper searchAdapterHelper;
     private ArrayList<TLObject> searchResultUsernames;
     private LongSparseArray<TLObject> searchResultUsernamesMap;
@@ -119,14 +120,14 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
     private ArrayList<QuickRepliesController.QuickReply> quickReplies;
     private ArrayList<MediaDataController.KeywordResult> searchResultSuggestions;
     private String[] lastSearchKeyboardLanguage;
-    private ArrayList<TLRPC.User> searchResultCommandsUsers;
+    private ArrayList<TLGen_User> searchResultCommandsUsers;
     private ArrayList<Boolean> searchResultCommandsEphemeral;
-    private ArrayList<TLRPC.BotInlineResult> searchResultBotContext;
+    private ArrayList<TLGen_BotInlineResult> searchResultBotContext;
     private long searchResultBotContextSwitchUserId;
-    private TLRPC.TL_inlineBotSwitchPM searchResultBotContextSwitch;
-    private TLRPC.TL_inlineBotWebView searchResultBotWebViewSwitch;
+    private TLGen_InlineBotSwitchPM searchResultBotContextSwitch;
+    private TLGen_InlineBotWebView searchResultBotWebViewSwitch;
     private MentionsAdapterDelegate delegate;
-    private LongSparseArray<TL_bots.BotInfo> botInfo;
+    private LongSparseArray<TLGen_BotInfo> botInfo;
     private int resultStartPosition;
     private int resultLength;
     private String lastText;
@@ -144,8 +145,8 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
     private int senderSearchId;
     private Runnable senderSearchRunnable;
     private boolean isSearchingMentions;
-    private TLRPC.User user;
-    public TLRPC.Chat chat;
+    private TLGen_User user;
+    public TLGen_Chat chat;
 
     private boolean searchInDialogs = false;
 
@@ -163,7 +164,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
     private int contextUsernameReqid;
     private int contextQueryReqid;
     private boolean noUserName;
-    private TLRPC.User foundContextBot;
+    private TLGen_User foundContextBot;
     private boolean contextMedia;
     private Runnable contextQueryRunnable;
     private Location lastKnownLocation;
@@ -255,6 +256,11 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
         }
     }
 
+    private boolean isCurrentSenderSearch(int searchId, int account) {
+        return searchId == senderSearchId && account == currentAccount && parentFragment != null
+                && !parentFragment.isFinished && parentFragment.getCurrentAccount() == account;
+    }
+
     private void searchGlobalSenders(String query, ArrayList<TLObject> results, LongSparseArray<TLObject> resultsMap) {
         if (senderSearchRunnable != null) {
             AndroidUtilities.cancelRunOnUIThread(senderSearchRunnable);
@@ -265,34 +271,31 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
             searchAdapterHelper.queryServerSearch(null, true, false, true, true, false, 0, false, 0, searchId);
             return;
         }
+        final int account = currentAccount;
         AndroidUtilities.runOnUIThread(senderSearchRunnable = () -> {
             senderSearchRunnable = null;
-            if (searchId != senderSearchId) {
+            if (!isCurrentSenderSearch(searchId, account)) {
                 return;
             }
+            ChatUtils.getInstance(account).searchCachedSender(query, user -> {
+                if (!isCurrentSenderSearch(searchId, account)
+                        || TextUtils.isEmpty(user.first_name) && TextUtils.isEmpty(user.last_name)) {
+                    return;
+                }
+                if (mergeSender(results, resultsMap, user)) {
+                    MessagesController.getInstance(account).putUser(user, true);
+                    showUsersResult(results, resultsMap, true);
+                }
+            });
             searchAdapterHelper.queryServerSearch(query, true, false, true, true, false, 0, false, 0, searchId, 0, () -> {
-                if (searchId != senderSearchId || !TextUtils.equals(query, searchAdapterHelper.getLastFoundUsername())) {
+                if (!isCurrentSenderSearch(searchId, account) || !TextUtils.equals(query, searchAdapterHelper.getLastFoundUsername())) {
                     return;
                 }
                 ArrayList<TLObject> globalSearch = searchAdapterHelper.getGlobalSearch();
                 for (int a = 0; a < globalSearch.size(); a++) {
                     TLObject object = globalSearch.get(a);
-                    if (object instanceof TLRPC.User) {
-                        TLRPC.User user = (TLRPC.User) object;
-                        TLObject existingObject = resultsMap.get(user.id);
-                        TLRPC.User existingUser = existingObject instanceof TLRPC.User ? (TLRPC.User) existingObject : null;
-                        if (existingUser != null
-                                && (existingUser.min || existingUser.access_hash == 0)
-                                && !user.min
-                                && user.access_hash != 0) {
-                            int index = results.indexOf(existingObject);
-                            if (index >= 0) {
-                                results.set(index, user);
-                                resultsMap.put(user.id, user);
-                            }
-                        } else {
-                            addUserResult(results, resultsMap, user);
-                        }
+                    if (object instanceof TLGen_User user) {
+                        mergeSender(results, resultsMap, user);
                     }
                 }
                 showUsersResult(results, resultsMap, true);
@@ -300,7 +303,20 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
         }, 200);
     }
 
-    public TLRPC.User getFoundContextBot() {
+    private boolean mergeSender(ArrayList<TLObject> results, LongSparseArray<TLObject> resultsMap, TLGen_User user) {
+        if (resultsMap.get(user.id) instanceof TLGen_User existing
+                && !ChatUtils.hasFullSenderInfo(existing) && ChatUtils.hasFullSenderInfo(user)) {
+            int index = results.indexOf(existing);
+            if (index >= 0) {
+                results.set(index, user);
+                resultsMap.put(user.id, user);
+                return true;
+            }
+        }
+        return addUserResult(results, resultsMap, user);
+    }
+
+    public TLGen_User getFoundContextBot() {
         return foundContextBot;
     }
 
@@ -415,16 +431,16 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
     }
 
     private void searchServerStickers(final String emoji, final String originalEmoji) {
-        TLRPC.TL_messages_getStickers req = new TLRPC.TL_messages_getStickers();
+        TLMethod_messages_getStickers req = new TLMethod_messages_getStickers();
         req.emoticon = originalEmoji;
         req.hash = 0;
         lastReqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             lastReqId = 0;
-            if (!emoji.equals(lastSticker) || !(response instanceof TLRPC.TL_messages_stickers)) {
+            if (!emoji.equals(lastSticker) || !(response instanceof TLGen_messages_Stickers_stickers)) {
                 return;
             }
             delayLocalResults = false;
-            TLRPC.TL_messages_stickers res = (TLRPC.TL_messages_stickers) response;
+            TLGen_messages_Stickers_stickers res = (TLGen_messages_Stickers_stickers) response;
             int oldCount = stickers != null ? stickers.size() : 0;
             addStickersToResult(res.stickers, "sticker_search_" + emoji);
             int newCount = stickers != null ? stickers.size() : 0;
@@ -488,10 +504,10 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
         if (a instanceof MentionsAdapter.StickerResult && b instanceof MentionsAdapter.StickerResult && ((StickerResult) a).sticker == ((StickerResult) b).sticker) {
             return true;
         }
-        if (a instanceof TLRPC.User && b instanceof TLRPC.User && ((TLRPC.User) a).id == ((TLRPC.User) b).id) {
-            return true;
+        if (a instanceof TLGen_User && b instanceof TLGen_User && ((TLGen_User) a).id == ((TLGen_User) b).id) {
+            return !lastUsernameOnly || !lastForSearch;
         }
-        if (a instanceof TLRPC.Chat && b instanceof TLRPC.Chat && ((TLRPC.Chat) a).id == ((TLRPC.Chat) b).id) {
+        if (a instanceof TLGen_Chat && b instanceof TLGen_Chat && ((TLGen_Chat) a).id == ((TLGen_Chat) b).id) {
             return true;
         }
         if (a instanceof String && b instanceof String && a.equals(b)) {
@@ -550,11 +566,11 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
         parentFragment = fragment;
     }
 
-    public void setChatInfo(TLRPC.ChatFull chatInfo) {
+    public void setChatInfo(TLGen_ChatFull chatInfo) {
         currentAccount = UserConfig.selectedAccount;
         info = chatInfo;
         if (!inlineMediaEnabled && foundContextBot != null && parentFragment != null) {
-            TLRPC.Chat chat = parentFragment.getCurrentChat();
+            TLGen_Chat chat = parentFragment.getCurrentChat();
             if (chat != null) {
                 inlineMediaEnabled = ChatObject.canSendStickers(chat);
                 if (inlineMediaEnabled) {
@@ -578,7 +594,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
         needBotContext = value;
     }
 
-    public void setBotInfo(LongSparseArray<TL_bots.BotInfo> info) {
+    public void setBotInfo(LongSparseArray<TLGen_BotInfo> info) {
         botInfo = info;
     }
 
@@ -595,14 +611,14 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
         }
     }
 
-    public TLRPC.TL_inlineBotSwitchPM getBotContextSwitch() {
+    public TLGen_InlineBotSwitchPM getBotContextSwitch() {
         if (foundContextBot != null && foundContextBot.id != searchResultBotContextSwitchUserId) {
             return null;
         }
         return searchResultBotContextSwitch;
     }
 
-    public TLRPC.TL_inlineBotWebView getBotWebViewSwitch() {
+    public TLGen_InlineBotWebView getBotWebViewSwitch() {
         return searchResultBotWebViewSwitch;
     }
 
@@ -610,7 +626,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
         return foundContextBot != null ? foundContextBot.id : 0;
     }
 
-    public TLRPC.User getContextBotUser() {
+    public TLGen_User getContextBotUser() {
         return foundContextBot;
     }
 
@@ -618,7 +634,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
         return foundContextBot != null ? foundContextBot.username : "";
     }
 
-    private void processFoundUser(TLRPC.User user) {
+    private void processFoundUser(TLGen_User user) {
         contextUsernameReqid = 0;
         locationProvider.stop();
         if (user != null && user.bot && user.bot_inline_placeholder != null) {
@@ -628,7 +644,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
                 searchResultBotContextSwitchUserId = user.id;
             }
             if (parentFragment != null) {
-                TLRPC.Chat chat = parentFragment.getCurrentChat();
+                TLGen_Chat chat = parentFragment.getCurrentChat();
                 if (chat != null) {
                     inlineMediaEnabled = ChatObject.canSendStickers(chat);
                     if (!inlineMediaEnabled) {
@@ -642,7 +658,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
                 SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
                 boolean allowGeo = preferences.getBoolean("inlinegeo_" + foundContextBot.id, false);
                 if (!allowGeo && parentFragment != null && parentFragment.getParentActivity() != null) {
-                    final TLRPC.User foundContextBotFinal = foundContextBot;
+                    final TLGen_User foundContextBotFinal = foundContextBot;
                     AlertDialog.Builder builder = new AlertDialog.Builder(parentFragment.getParentActivity());
                     builder.setTitle(LocaleController.getString(R.string.ShareYouLocationTitle));
                     builder.setMessage(LocaleController.getString(R.string.ShareYouLocationInline));
@@ -812,18 +828,18 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
                 } else {
                     searchingContextUsername = username;
                     TLObject object = messagesController.getUserOrChat(searchingContextUsername);
-                    if (object instanceof TLRPC.User) {
-                        processFoundUser((TLRPC.User) object);
+                    if (object instanceof TLGen_User) {
+                        processFoundUser((TLGen_User) object);
                     } else {
-                        TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
+                        TLMethod_contacts_resolveUsername req = new TLMethod_contacts_resolveUsername();
                         req.username = searchingContextUsername;
                         contextUsernameReqid = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                             if (searchingContextUsername == null || !searchingContextUsername.equals(username)) {
                                 return;
                             }
-                            TLRPC.User user = null;
+                            TLGen_User user = null;
                             if (error == null) {
-                                TLRPC.TL_contacts_resolvedPeer res = (TLRPC.TL_contacts_resolvedPeer) response;
+                                TLGen_contacts_ResolvedPeer res = (TLGen_contacts_ResolvedPeer) response;
                                 if (!res.users.isEmpty()) {
                                     user = res.users.get(0);
                                     messagesController.putUser(user, false);
@@ -882,7 +898,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
         searchForContextBotResults(true, foundContextBot, searchingContextQuery, nextQueryOffset);
     }
 
-    private void searchForContextBotResults(final boolean cache, final TLRPC.User user, final String query, final String offset) {
+    private void searchForContextBotResults(final boolean cache, final TLGen_User user, final String query, final String offset) {
         if (contextQueryReqid != 0) {
             ConnectionsManager.getInstance(currentAccount).cancelRequest(contextQueryReqid, true);
             contextQueryReqid = 0;
@@ -912,8 +928,8 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
             } else if (delegate != null) {
                 delegate.onContextSearch(false);
             }
-            if (response instanceof TLRPC.TL_messages_botResults) {
-                TLRPC.TL_messages_botResults res = (TLRPC.TL_messages_botResults) response;
+            if (response instanceof TLGen_messages_BotResults_botResults) {
+                TLGen_messages_BotResults res = (TLGen_messages_BotResults) response;
                 if (!cache && res.cache_time != 0) {
                     messagesStorage.saveBotCache(key, res);
                 }
@@ -923,8 +939,8 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
                 }
                 searchResultBotWebViewSwitch = res.switch_webview;
                 for (int a = 0; a < res.results.size(); a++) {
-                    TLRPC.BotInlineResult result = res.results.get(a);
-                    if (!(result.document instanceof TLRPC.TL_document) && !(result.photo instanceof TLRPC.TL_photo) && !"game".equals(result.type) && result.content == null && result.send_message instanceof TLRPC.TL_botInlineMessageMediaAuto) {
+                    TLGen_BotInlineResult result = res.results.get(a);
+                    if (!(result.document instanceof TLRPC.TL_document) && !(result.photo instanceof TLRPC.TL_photo) && !"game".equals(result.type) && result.content == null && result.send_message instanceof TLGen_BotInlineMessage_botInlineMessageMediaAuto) {
                         res.results.remove(a);
                         a--;
                     }
@@ -975,18 +991,17 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
         if (cache) {
             messagesStorage.getBotCache(key, requestDelegate);
         } else {
-            TLRPC.TL_messages_getInlineBotResults req = new TLRPC.TL_messages_getInlineBotResults();
+            TLMethod_messages_getInlineBotResults req = new TLMethod_messages_getInlineBotResults();
             req.bot = MessagesController.getInstance(currentAccount).getInputUser(user);
             req.query = query;
             req.offset = offset;
             if (user.bot_inline_geo && lastKnownLocation != null && lastKnownLocation.getLatitude() != -1000) {
-                req.flags |= 1;
-                req.geo_point = new TLRPC.TL_inputGeoPoint();
+                req.geo_point = new TLGen_InputGeoPoint_inputGeoPoint();
                 req.geo_point.lat = AndroidUtilities.fixLocationCoord(lastKnownLocation.getLatitude());
                 req.geo_point._long = AndroidUtilities.fixLocationCoord(lastKnownLocation.getLongitude());
             }
             if (DialogObject.isEncryptedDialog(dialog_id)) {
-                req.peer = new TLRPC.TL_inputPeerEmpty();
+                req.peer = new TLGen_InputPeer_inputPeerEmpty();
             } else {
                 req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialog_id);
             }
@@ -995,13 +1010,13 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
     }
 
     // Sort by rating descending and remove duplicates by dialogId
-    private static ArrayList<TLRPC.TL_topPeer> sortAndDeduplicateTopPeers(ArrayList<TLRPC.TL_topPeer> peers) {
+    private static ArrayList<TLGen_TopPeer> sortAndDeduplicateTopPeers(ArrayList<TLGen_TopPeer> peers) {
         // Sort by rating descending
         peers.sort((a, b) -> Double.compare(b.rating, a.rating));
 
         // Remove duplicates by dialogId, keeping highest rating (first occurrence after sort)
-        LinkedHashMap<Long, TLRPC.TL_topPeer> seen = new LinkedHashMap<>();
-        for (TLRPC.TL_topPeer peer : peers) {
+        LinkedHashMap<Long, TLGen_TopPeer> seen = new LinkedHashMap<>();
+        for (TLGen_TopPeer peer : peers) {
             long dialogId = DialogObject.getPeerDialogId(peer.peer);
             seen.putIfAbsent(dialogId, peer);
         }
@@ -1011,8 +1026,8 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
 
     public void searchUsernameOrHashtag(CharSequence charSequence, int position, ArrayList<MessageObject> messageObjects, boolean usernameOnly, boolean forSearch) {
         final String text = charSequence == null ? "" : charSequence.toString();
-        TLRPC.Chat currentChat = chat;
-        TLRPC.User currentUser = user;
+        TLGen_Chat currentChat = chat;
+        TLGen_User currentUser = user;
         if (parentFragment != null) {
             currentChat = parentFragment.getCurrentChat();
             currentUser = parentFragment.getCurrentUser();
@@ -1096,7 +1111,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
                 ConnectionsManager.getInstance(currentAccount).cancelRequest(lastReqId, true);
                 lastReqId = 0;
             }
-            boolean serverStickersOnly = MessagesController.getInstance(currentAccount).suggestStickersApiOnly;
+            boolean serverStickersOnly = MessagesController.getInstance(currentAccount).config.suggestStickersApiOnly.get();
 
             delayLocalResults = false;
             if (!serverStickersOnly) {
@@ -1328,18 +1343,18 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
             final LongSparseArray<TLObject> newResultsMap = new LongSparseArray<>();
             final LongSparseArray<TLObject> newMap = new LongSparseArray<>();
 
-            final ArrayList<TLRPC.TL_topPeer> bots = new ArrayList<>();
+            final ArrayList<TLGen_TopPeer> bots = new ArrayList<>();
             bots.addAll(MediaDataController.getInstance(currentAccount).inlineBots);
 
             if (currentChat == null || !(ChatObject.isMonoForum(currentChat) || ChatObject.isChannelAndNotMegaGroup(currentChat))) {
                 bots.addAll(MediaDataController.getInstance(currentAccount).guestBots);
             }
 
-            final ArrayList<TLRPC.TL_topPeer> inlineBots = sortAndDeduplicateTopPeers(bots);
+            final ArrayList<TLGen_TopPeer> inlineBots = sortAndDeduplicateTopPeers(bots);
             if (!usernameOnly && needBotContext && dogPostion == 0 && !inlineBots.isEmpty()) {
                 int count = 0;
                 for (int a = 0; a < inlineBots.size(); a++) {
-                    TLRPC.User user = messagesController.getUser(inlineBots.get(a).peer.user_id);
+                    TLGen_User user = messagesController.getUser(inlineBots.get(a).peer.user_id);
                     if (user == null) {
                         continue;
                     }
@@ -1355,7 +1370,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
                     }
                 }
             }
-            final TLRPC.Chat chat;
+            final TLGen_Chat chat;
             long threadId;
             if (parentFragment != null) {
                 chat = parentFragment.getCurrentChat();
@@ -1367,7 +1382,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
                 chat = currentChat;
                 threadId = 0;
             }
-            TLRPC.User me = UserConfig.getInstance(currentAccount).getCurrentUser();
+            TLGen_User me = UserConfig.getInstance(currentAccount).getCurrentUser();
             if (chat != null && info != null && info.participants != null && (!ChatObject.isChannel(chat) || chat.megagroup)) {
                 for (int a = -2; a < info.participants.participants.size(); a++) {
                     String username;
@@ -1402,7 +1417,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
                         if (me != null && chatParticipant.user_id == me.id) {
                             continue;
                         }
-                        TLRPC.User user = messagesController.getUser(chatParticipant.user_id);
+                        TLGen_User user = messagesController.getUser(chatParticipant.user_id);
                         if (user == null || UserObject.isUserSelf(user) || newResultsMap.indexOfKey(user.id) >= 0) {
                             continue;
                         }
@@ -1422,12 +1437,12 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
                             !TextUtils.isEmpty(firstName) && firstName.toLowerCase().startsWith(usernameString) ||
                             !TextUtils.isEmpty(lastName) && lastName.toLowerCase().startsWith(usernameString) ||
                             hasSpace && ContactsController.formatName(firstName, lastName).toLowerCase().startsWith(usernameString)) {
-                        if (object instanceof TLRPC.User) {
-                            if (addUserResult(newResult, newResultsMap, (TLRPC.User) object)) {
+                        if (object instanceof TLGen_User) {
+                            if (addUserResult(newResult, newResultsMap, (TLGen_User) object)) {
                                 newMap.put(id, object);
                             }
-                        } else if (object instanceof TLRPC.Chat) {
-                            if (addChatResult(newResult, newResultsMap, (TLRPC.Chat) object)) {
+                        } else if (object instanceof TLGen_Chat) {
+                            if (addChatResult(newResult, newResultsMap, (TLGen_Chat) object)) {
                                 newMap.put(id, object);
                             }
                         }
@@ -1435,8 +1450,8 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
                 }
             }
             if (searchInDialogs) {
-                ArrayList<TLRPC.Dialog> dialogs = MessagesController.getInstance(currentAccount).getAllDialogs();
-               // ArrayList<TLRPC.TL_contact> contacts = ContactsController.getInstance(currentAccount).contacts;
+                ArrayList<TLGen_Dialog> dialogs = MessagesController.getInstance(currentAccount).getAllDialogs();
+               // ArrayList<TLGen_Contact> contacts = ContactsController.getInstance(currentAccount).contacts;
                 for (int a = 0; a < dialogs.size(); a++) {
                     String username;
                     String firstName;
@@ -1444,7 +1459,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
                     TLObject object;
                     long id = dialogs.get(a).id;
                     if (id > 0) {
-                        TLRPC.User user = messagesController.getUser(dialogs.get(a).id);
+                        TLGen_User user = messagesController.getUser(dialogs.get(a).id);
                         if (user == null || UserObject.isUserSelf(user) || newResultsMap.indexOfKey(user.id) >= 0) {
                             continue;
                         }
@@ -1468,7 +1483,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
                             }
                         }
                     } else if (!TextUtils.isEmpty(usernameString)) {
-                        TLRPC.Chat chat1 = messagesController.getChat(-dialogs.get(a).id);
+                        TLGen_Chat chat1 = messagesController.getChat(-dialogs.get(a).id);
                         if (chat1 == null || chat1.username == null || newResultsMap.indexOfKey(-chat1.id) >= 0) {
                             continue;
                         }
@@ -1492,10 +1507,10 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
             Collections.sort(newResult, new Comparator<TLObject>() {
 
                 private long getId(TLObject object) {
-                    if (object instanceof TLRPC.User) {
-                        return ((TLRPC.User) object).id;
+                    if (object instanceof TLGen_User) {
+                        return ((TLGen_User) object).id;
                     } else {
-                        return -((TLRPC.Chat) object).id;
+                        return -((TLGen_Chat) object).id;
                     }
                 }
 
@@ -1546,11 +1561,11 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
                         if (searchGlobalRunnable != this) {
                             return;
                         }
-                        TLRPC.TL_channels_getParticipants req = new TLRPC.TL_channels_getParticipants();
+                        TLMethod_channels_getParticipants req = new TLMethod_channels_getParticipants();
                         req.channel = MessagesController.getInputChannel(chat);
                         req.limit = 20;
                         req.offset = 0;
-                        TLRPC.TL_channelParticipantsMentions channelParticipantsMentions = new TLRPC.TL_channelParticipantsMentions();
+                        TLGen_ChannelParticipantsFilter_channelParticipantsMentions channelParticipantsMentions = new TLGen_ChannelParticipantsFilter_channelParticipantsMentions();
                         channelParticipantsMentions.flags |= 1;
                         channelParticipantsMentions.q = usernameString;
                         if (threadId != 0) {
@@ -1560,10 +1575,13 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
                         req.filter = channelParticipantsMentions;
                         final int currentReqId = ++channelLastReqId;
                         channelReqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                            if (channelReqId != 0 && currentReqId == channelLastReqId && searchResultUsernamesMap != null && searchResultUsernames != null) {
+                            if (currentReqId != channelLastReqId) {
+                                return;
+                            }
+                            if (channelReqId != 0 && searchResultUsernamesMap != null && searchResultUsernames != null) {
                                 showUsersResult(newResult, newResultsMap, false);
                                 if (error == null) {
-                                    TLRPC.TL_channels_channelParticipants res = (TLRPC.TL_channels_channelParticipants) response;
+                                    TLGen_channels_ChannelParticipants_channelParticipants res = (TLGen_channels_ChannelParticipants_channelParticipants) response;
                                     messagesController.putUsers(res.users, false);
                                     messagesController.putChats(res.chats, false);
                                     if (!res.participants.isEmpty()) {
@@ -1571,19 +1589,26 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
                                         for (int a = 0; a < res.participants.size(); a++) {
                                             TLRPC.ChannelParticipant participant = res.participants.get(a);
                                             long peerId = MessageObject.getPeerId(participant.peer);
-                                            if (searchResultUsernamesMap.indexOfKey(peerId) >= 0 || peerId == 0 && searchResultUsernamesMap.indexOfKey(currentUserId) >= 0 || !isSearchingMentions && (peerId == currentUserId || peerId == 0)) {
+                                            boolean senderSearch = usernameOnly && forSearch && peerId > 0;
+                                            if ((!senderSearch && searchResultUsernamesMap.indexOfKey(peerId) >= 0)
+                                                    || peerId == 0 && searchResultUsernamesMap.indexOfKey(currentUserId) >= 0
+                                                    || !isSearchingMentions && (peerId == currentUserId || peerId == 0)) {
                                                 continue;
                                             }
                                             if (peerId >= 0) {
-                                                TLRPC.User user = messagesController.getUser(peerId);
+                                                TLGen_User user = messagesController.getUser(peerId);
                                                 if (user == null) {
-                                                    return;
+                                                    continue;
                                                 }
-                                                addUserResult(searchResultUsernames, searchResultUsernamesMap, user);
+                                                if (senderSearch) {
+                                                    mergeSender(searchResultUsernames, searchResultUsernamesMap, user);
+                                                } else {
+                                                    addUserResult(searchResultUsernames, searchResultUsernamesMap, user);
+                                                }
                                             } else {
-                                                TLRPC.Chat chat = messagesController.getChat(-peerId);
+                                                TLGen_Chat chat = messagesController.getChat(-peerId);
                                                 if (chat == null) {
-                                                    return;
+                                                    continue;
                                                 }
                                                 addChatResult(searchResultUsernames, searchResultUsernamesMap, chat);
                                             }
@@ -1630,13 +1655,13 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
         } else if (foundType == 2) {
             ArrayList<String> newResult = new ArrayList<>();
             ArrayList<String> newResultHelp = new ArrayList<>();
-            ArrayList<TLRPC.User> newResultUsers = new ArrayList<>();
+            ArrayList<TLGen_User> newResultUsers = new ArrayList<>();
             ArrayList<Boolean> newResultEphemeral = new ArrayList<>();
             final String command = result.toString().toLowerCase();
             for (int b = 0; b < botInfo.size(); b++) {
-                TL_bots.BotInfo info = botInfo.valueAt(b);
+                TLGen_BotInfo info = botInfo.valueAt(b);
                 for (int a = 0; a < info.commands.size(); a++) {
-                    TLRPC.BotCommand botCommand = info.commands.get(a);
+                    TLGen_BotCommand botCommand = info.commands.get(a);
                     if (botCommand != null && botCommand.command != null && botCommand.command.startsWith(command)) {
                         newResult.add("/" + botCommand.command);
                         newResultHelp.add(botCommand.description);
@@ -1722,11 +1747,11 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
         }
     }
 
-    private boolean addUserResult(ArrayList<TLObject> results, LongSparseArray<TLObject> resultMap, TLRPC.User user) {
+    private boolean addUserResult(ArrayList<TLObject> results, LongSparseArray<TLObject> resultMap, TLGen_User user) {
         return SearchAdapterHelper.addUniqueObject(results, resultMap, user, user.id);
     }
 
-    private boolean addChatResult(ArrayList<TLObject> results, LongSparseArray<TLObject> resultMap, TLRPC.Chat chat) {
+    private boolean addChatResult(ArrayList<TLObject> results, LongSparseArray<TLObject> resultMap, TLGen_Chat chat) {
         return SearchAdapterHelper.addUniqueObject(results, resultMap, chat, -chat.id);
     }
 
@@ -1736,9 +1761,9 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
             Iterator<TLObject> i = searchResultUsernames.iterator();
             while (i.hasNext()) {
                 TLObject obj = i.next();
-                if (obj instanceof TLRPC.Chat && !allowChats) {
+                if (obj instanceof TLGen_Chat && !allowChats) {
                     i.remove();
-                } else if (obj instanceof TLRPC.User && (((TLRPC.User) obj).bot || UserObject.isService(((TLRPC.User) obj).id))) {
+                } else if (obj instanceof TLGen_User && (((TLGen_User) obj).bot || UserObject.isService(((TLGen_User) obj).id))) {
                     i.remove();
                 }
             }
@@ -1764,7 +1789,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
         return resultLength;
     }
 
-    public ArrayList<TLRPC.BotInlineResult> getSearchResultBotContext() {
+    public ArrayList<TLGen_BotInlineResult> getSearchResultBotContext() {
         return searchResultBotContext;
     }
 
@@ -1942,8 +1967,8 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
                 }
 
                 final String result;
-                TLRPC.User searchUser = null;
-                if (searchResultCommandsUsers != null && (botsCount != 1 || info instanceof TLRPC.TL_channelFull)) {
+                TLGen_User searchUser = null;
+                if (searchResultCommandsUsers != null && (botsCount != 1 || info instanceof TLGen_ChatFull_channelFull)) {
                     if (searchResultCommandsUsers.get(i) != null) {
                         searchUser = searchResultCommandsUsers.get(i);
                         result = String.format("%s@%s", searchResultCommands.get(i), searchUser != null ? UserObject.getPublicUsername(searchUser) : "");
@@ -2068,7 +2093,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
             }
         } else if (type == 3) {
             TextView textView = (TextView) holder.itemView;
-            TLRPC.Chat chat = parentFragment.getCurrentChat();
+            TLGen_Chat chat = parentFragment.getCurrentChat();
             if (chat != null) {
                 if (!ChatObject.hasAdminRights(chat) && chat.default_banned_rights != null && chat.default_banned_rights.send_inline) {
                     textView.setText(LocaleController.getString(R.string.GlobalAttachInlineRestricted));
@@ -2102,7 +2127,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
             position += 2;
             if (position == 0) topHint = hint;
             else bottomHint = hint;
-            TLRPC.Chat chat = MentionsAdapter.this.chat;
+            TLGen_Chat chat = MentionsAdapter.this.chat;
             if (chat == null && parentFragment != null) {
                 chat = parentFragment.getCurrentChat();
             }
@@ -2113,10 +2138,10 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
             MentionCell cell = (MentionCell) holder.itemView;
             if (searchResultUsernames != null) {
                 TLObject object = searchResultUsernames.get(position);
-                if (object instanceof TLRPC.User) {
-                    cell.setUser((TLRPC.User) object);
-                } else if (object instanceof TLRPC.Chat) {
-                    cell.setChat((TLRPC.Chat) object);
+                if (object instanceof TLGen_User) {
+                    cell.setUser((TLGen_User) object);
+                } else if (object instanceof TLGen_Chat) {
+                    cell.setChat((TLGen_Chat) object);
                 }
             } else if (searchResultHashtags != null && position >= 0 && position < searchResultHashtags.size()) {
                 cell.setText(searchResultHashtags.get(position));
@@ -2124,7 +2149,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
                 cell.setEmojiSuggestion(searchResultSuggestions.get(position));
             } else if (searchResultCommands != null && position >= 0 && position < searchResultCommands.size()) {
                 final String help = searchResultCommandsHelp != null && position >= 0 && position < searchResultCommandsHelp.size() ? searchResultCommandsHelp.get(position) : null;
-                final TLRPC.User user = searchResultCommandsUsers != null && position >= 0 && position < searchResultCommandsUsers.size() ? searchResultCommandsUsers.get(position) : null;
+                final TLGen_User user = searchResultCommandsUsers != null && position >= 0 && position < searchResultCommandsUsers.size() ? searchResultCommandsUsers.get(position) : null;
                 final boolean ephemeral = searchResultCommandsEphemeral != null && position >= 0 && position < searchResultCommandsEphemeral.size() ? searchResultCommandsEphemeral.get(position) : null;
                 cell.setBotCommand(searchResultCommands.get(position), help, user, ephemeral);
             }
@@ -2169,7 +2194,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
         }
     }
 
-    public void setUserOrChat(TLRPC.User user, TLRPC.Chat chat) {
+    public void setUserOrChat(TLGen_User user, TLGen_Chat chat) {
         this.user = user;
         this.chat = chat;
     }
@@ -2253,7 +2278,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
             textLayout.addView(textView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         }
 
-        public void set(int type, String hashtag, TLRPC.Chat chat) {
+        public void set(int type, String hashtag, TLGen_Chat chat) {
             if (hashtag == null) return;
             if (type == 0) {
                 CombinedDrawable drawable = new CombinedDrawable(

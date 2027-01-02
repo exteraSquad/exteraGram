@@ -14,6 +14,7 @@
 
 package com.exteragram.messenger.feed;
 
+import android.text.TextUtils;
 import android.util.SparseArray;
 import android.util.SparseIntArray;
 
@@ -33,6 +34,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ChatActivity;
 
 import java.util.ArrayList;
@@ -49,6 +51,11 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
     private static final int MAX_STALE_ENUMERATION_RETRIES = 3;
     private static final long CLOSED_REFRESH_DEBOUNCE_MS = 1_000L;
     private static final int MAX_TIMELINES = 3;
+    private static final int RECOMMENDATIONS_PAGE_SIZE = 30;
+    private static final String KEY_RECOMMENDATIONS_MODE = "feedRecommendationsMode";
+
+    public static final int RECOMMENDATIONS_TIMELINE = -10;
+    public static final int RECOMMENDATIONS_SEARCH_TIMELINE = -11;
 
     private static final FeedController[] Instance = new FeedController[UserConfig.MAX_ACCOUNT_COUNT];
     private static final Object[] lockObjects = new Object[UserConfig.MAX_ACCOUNT_COUNT];
@@ -97,6 +104,8 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
     private int sessionGeneration;
     private volatile int channelCacheSession;
     private int badgeConfigGeneration;
+    private boolean recommendationsMode;
+    private String recommendationsQuery;
 
     private int heldGuid;
     private int heldLoadIndex;
@@ -124,7 +133,7 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
 
     private static final class Timeline {
         final int categoryId;
-        final FeedStore store = new FeedStore();
+        final FeedStore store;
         FeedConfig.Snapshot appliedConfig;
         SavedScrollPosition scrollPosition;
         HashMap<Long, FeedTimelineLoader.Cursor> unreadStarts = new HashMap<>();
@@ -133,6 +142,7 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
         Timeline(int categoryId, FeedConfig.Snapshot appliedConfig) {
             this.categoryId = categoryId;
             this.appliedConfig = appliedConfig;
+            store = new FeedStore(isRecommendationsTimeline(categoryId));
         }
     }
 
@@ -199,9 +209,70 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
         return timeline;
     }
 
+    public static boolean isRecommendationsTimeline(int timelineId) {
+        return timelineId == RECOMMENDATIONS_TIMELINE || timelineId == RECOMMENDATIONS_SEARCH_TIMELINE;
+    }
+
+    public boolean isShowingRecommendations() {
+        return isRecommendationsTimeline(activeTimeline.categoryId);
+    }
+
+    public boolean isRecommendationsMode() {
+        return recommendationsMode;
+    }
+
+    public void restoreRecommendationsMode() {
+        if (uiActiveClients == 0 && !recommendationsMode && FeedRecommendations.getInstance(currentAccount).isAvailable()
+                && MessagesController.getMainSettings(currentAccount).getBoolean(KEY_RECOMMENDATIONS_MODE, false)) {
+            recommendationsMode = true;
+        }
+    }
+
+    public void saveRecommendationsMode(boolean enabled) {
+        MessagesController.getMainSettings(currentAccount).edit().putBoolean(KEY_RECOMMENDATIONS_MODE, enabled).apply();
+    }
+
+    public boolean setRecommendationsMode(boolean enabled) {
+        if (recommendationsMode == enabled) {
+            return false;
+        }
+        recommendationsMode = enabled;
+        setRecommendationsQuery(null);
+        return true;
+    }
+
+    public boolean setRecommendationsQuery(String query) {
+        String normalized = query == null ? null : query.trim();
+        if (TextUtils.isEmpty(normalized)) {
+            normalized = null;
+        }
+        if (TextUtils.equals(normalized, recommendationsQuery)) {
+            return false;
+        }
+        recommendationsQuery = normalized;
+        Timeline search = timelines.get(RECOMMENDATIONS_SEARCH_TIMELINE);
+        if (search != null) {
+            if (search == activeTimeline) {
+                cancelLoads();
+                search.scrollPosition = null;
+            } else {
+                timelines.remove(RECOMMENDATIONS_SEARCH_TIMELINE);
+            }
+            search.store.clear();
+        }
+        return true;
+    }
+
+    private int getSelectedTimelineId() {
+        if (recommendationsMode) {
+            return recommendationsQuery != null ? RECOMMENDATIONS_SEARCH_TIMELINE : RECOMMENDATIONS_TIMELINE;
+        }
+        return FeedConfig.getInstance(currentAccount).getSelectedCategoryId();
+    }
+
     public boolean activateSelectedTimeline() {
         FeedConfig config = FeedConfig.getInstance(currentAccount);
-        int categoryId = config.getSelectedCategoryId();
+        int categoryId = getSelectedTimelineId();
         if (activeTimeline.categoryId == categoryId) {
             return false;
         }
@@ -227,6 +298,13 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
             if (timeline == activeTimeline || timeline.categoryId == 0) {
                 continue;
             }
+            if (isRecommendationsTimeline(timeline.categoryId)) {
+                if (timeline.categoryId == RECOMMENDATIONS_SEARCH_TIMELINE && recommendationsQuery == null) {
+                    iterator.remove();
+                    timeline.store.clear();
+                }
+                continue;
+            }
             FeedConfig.Category category = config.getCategory(timeline.categoryId);
             if (category == null || category.isHidden()) {
                 iterator.remove();
@@ -249,7 +327,7 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
     }
 
     private boolean isTimelineSelected() {
-        return activeTimeline.categoryId == FeedConfig.getInstance(currentAccount).getSelectedCategoryId();
+        return activeTimeline.categoryId == getSelectedTimelineId();
     }
 
     private boolean isConfigApplied() {
@@ -317,6 +395,8 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
             }
             uiActiveClients--;
             if (uiActiveClients == 0) {
+                recommendationsMode = false;
+                recommendationsQuery = null;
                 cancelLoads();
                 trimForInactiveCache();
             }
@@ -395,7 +475,9 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
                 timeline.store.clear();
             }
         }
-        if (!store.isEmpty()) {
+        if (isShowingRecommendations()) {
+            store.clear();
+        } else if (!store.isEmpty()) {
             store.trim(getInactiveCacheCap());
         }
     }
@@ -407,7 +489,7 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
         return isEligibleChannel(MessagesController.getInstance(currentAccount).getChat(-dialogId));
     }
 
-    static boolean isEligibleChannel(TLRPC.Chat chat) {
+    static boolean isEligibleChannel(TLGen_Chat chat) {
         return chat != null && ChatObject.isChannelAndNotMegaGroup(chat) && !ChatObject.isCommunity(chat) && !ChatObject.isNotInChat(chat);
     }
 
@@ -417,14 +499,22 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
         return pending;
     }
 
+    public static int getUnreadCount(int account) {
+        return ExteraConfig.getShowFeedUnreadCounter() ? FeedUnreadTracker.computeUnreadCount(account) : 0;
+    }
+
     public int getUnreadCount() {
-        return ExteraConfig.getShowFeedUnreadCounter() ? unreadTracker.getUnreadCount() : 0;
+        return getUnreadCount(currentAccount);
     }
 
     public void onPostSeen(MessageObject messageObject) {
+        if (isShowingRecommendations()) {
+            return;
+        }
         long dialogId = messageObject.getDialogId();
         int realId = messageObject.getRealId();
         if (!isUnreadStartLoaded(dialogId)) {
+            unreadTracker.deferPostSeen(dialogId, realId);
             return;
         }
         FeedTimelineLoader.Cursor start = activeTimeline.unreadStarts.get(dialogId);
@@ -451,16 +541,16 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
     }
 
     public int findFirstUnreadIndex(ArrayList<MessageObject> messages) {
-        return unreadTracker.findFirstUnreadIndex(messages);
+        return isShowingRecommendations() ? -1 : unreadTracker.findFirstUnreadIndex(messages);
     }
 
     public int countUnreadBelow(ArrayList<MessageObject> messages, int fromIndexExclusive) {
-        return unreadTracker.countUnreadBelow(messages, fromIndexExclusive);
+        return isShowingRecommendations() ? 0 : unreadTracker.countUnreadBelow(messages, fromIndexExclusive);
     }
 
     public void saveScrollPosition(int timelineId, long dialogId, int messageId, int offsetTop) {
         Timeline timeline = timelines.get(timelineId);
-        if (timeline != null && dialogId != 0 && messageId > 0) {
+        if (timeline != null && timelineId != RECOMMENDATIONS_SEARCH_TIMELINE && dialogId != 0 && messageId > 0) {
             timeline.scrollPosition = new SavedScrollPosition(dialogId, messageId, offsetTop);
         }
     }
@@ -502,6 +592,11 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
         for (MessageObject messageObject : cachedMessages) {
             messageObject.viewsReloaded = false;
         }
+        if (isShowingRecommendations()) {
+            postFeedResults(guid, loadIndex, cachedMessages, MessagesController.LOAD_BACKWARD, false, false);
+            postFeedCount(guid);
+            return false;
+        }
         if (cachedMessages.isEmpty() && !store.isEndReached()) {
             if (!loadMore(guid, loadIndex)) {
                 initialLoadWaiters.add(new int[]{guid, loadIndex});
@@ -535,9 +630,9 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
     }
 
     private void applyReadStateFromDialogs() {
-        LongSparseArray<TLRPC.Dialog> dialogs = MessagesController.getInstance(currentAccount).dialogs_dict;
+        LongSparseArray<TLGen_Dialog> dialogs = MessagesController.getInstance(currentAccount).dialogs_dict;
         for (Long dialogId : store.getLoadedDialogIds()) {
-            TLRPC.Dialog dialog = dialogs.get(dialogId);
+            TLGen_Dialog dialog = dialogs.get(dialogId);
             if (dialog == null) {
                 continue;
             }
@@ -556,6 +651,9 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
             }
             activateSelectedTimeline();
         }
+        if (isShowingRecommendations()) {
+            return true;
+        }
         if (!isConfigApplied()) {
             applyConfigChange(needsReload -> NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.feedNeedReload, needsReload));
         }
@@ -571,7 +669,7 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
     }
 
     private void reconcileChannelSet(Utilities.Callback<Boolean> onApplied) {
-        if (!isTimelineSelected()) {
+        if (!isTimelineSelected() || isShowingRecommendations()) {
             if (onApplied != null) {
                 onApplied.run(false);
             }
@@ -702,6 +800,14 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
     public boolean loadMore(int guid, int loadIndex) {
         if (!ensureCurrentConfig()) {
             return false;
+        }
+        if (isShowingRecommendations()) {
+            if (loading || store.isEndReached()) {
+                return false;
+            }
+            loading = true;
+            loadRecommendations(guid, loadIndex);
+            return true;
         }
         if (loading || store.isEndReached() && !store.getOldestCursor().isEmpty()) {
             return false;
@@ -921,12 +1027,77 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
         if (!ensureCurrentConfig()) {
             return false;
         }
-        if (loadingNewer || store.getNewestCursor().isEmpty()) {
+        if (isShowingRecommendations() || loadingNewer || store.getNewestCursor().isEmpty()) {
             return false;
         }
         loadingNewer = true;
         runLoadNewer(guid, loadIndex);
         return true;
+    }
+
+    private void loadRecommendations(int guid, int loadIndex) {
+        final int generation = sessionGeneration;
+        final Timeline timeline = activeTimeline;
+        TLMethod_feed_getForYou req = new TLMethod_feed_getForYou();
+        req.limit = RECOMMENDATIONS_PAGE_SIZE;
+        req.query = timeline.categoryId == RECOMMENDATIONS_SEARCH_TIMELINE ? recommendationsQuery : null;
+        ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
+            TLGen_feed_ForYouFeed feed = response instanceof TLGen_feed_ForYouFeed ? (TLGen_feed_ForYouFeed) response : null;
+            ArrayList<TLRPC.Message> ordered = new ArrayList<>();
+            boolean askInterests = false;
+            if (feed != null) {
+                for (TLGen_FeedItem item : feed.items) {
+                    if (item instanceof TLGen_FeedItem_feedItemMessage) {
+                        addRecommendedMessage(ordered, ((TLGen_FeedItem_feedItemMessage) item).message);
+                    } else if (item instanceof TLGen_FeedItem_feedItemMessageGroup) {
+                        ArrayList<TLRPC.Message> group = new ArrayList<>(((TLGen_FeedItem_feedItemMessageGroup) item).messages);
+                        Collections.sort(group, (a, b) -> a == null || b == null ? 0 : Integer.compare(b.id, a.id));
+                        for (TLRPC.Message message : group) {
+                            addRecommendedMessage(ordered, message);
+                        }
+                    } else if (item instanceof TLGen_FeedItem_feedItemInterestCategories) {
+                        askInterests = true;
+                    }
+                }
+            }
+            final ArrayList<MessageObject> messageObjects = feed == null ? new ArrayList<>() : createMessageObjects(ordered, feed.users, feed.chats);
+            for (int i = 0; i < messageObjects.size(); i++) {
+                MessageObject messageObject = messageObjects.get(i);
+                messageObject.realDate = messageObject.messageOwner.date;
+            }
+            final boolean promptInterests = askInterests;
+            AndroidUtilities.runOnUIThread(() -> {
+                if (generation != sessionGeneration || timeline != activeTimeline) {
+                    return;
+                }
+                loading = false;
+                if (feed == null) {
+                    postFeedResults(guid, loadIndex, new ArrayList<>(), MessagesController.LOAD_FROM_UNREAD, false, true);
+                    postFeedCount(guid);
+                    flushInitialLoadWaiters(true);
+                    return;
+                }
+                MessagesController messagesController = MessagesController.getInstance(currentAccount);
+                messagesController.putUsers(feed.users, false);
+                messagesController.putChats(feed.chats, false);
+                MessagesStorage.getInstance(currentAccount).putUsersAndChats(feed.users, feed.chats, true, true);
+                if (promptInterests && timeline.categoryId == RECOMMENDATIONS_TIMELINE) {
+                    FeedRecommendations.getInstance(currentAccount).requestInterestsPrompt();
+                }
+                ArrayList<MessageObject> addedObjects = store.appendMessages(messageObjects, false);
+                store.setEndReached(addedObjects.isEmpty());
+                postFeedResults(guid, loadIndex, addedObjects, MessagesController.LOAD_FROM_UNREAD);
+                postFeedCount(guid);
+                flushInitialLoadWaiters();
+            });
+        });
+    }
+
+    private static void addRecommendedMessage(ArrayList<TLRPC.Message> ordered, TLRPC.Message message) {
+        if (message == null || message instanceof TLRPC.TL_messageEmpty || message.peer_id == null) {
+            return;
+        }
+        ordered.add(message);
     }
 
     private void runLoadNewer(int guid, int loadIndex) {
@@ -1034,13 +1205,13 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
         postFeedResults(guid, loadIndex, notifyObjects, loadType, hasMore, failed);
     }
 
-    private ArrayList<MessageObject> createMessageObjects(ArrayList<TLRPC.Message> loadedMessages, ArrayList<TLRPC.User> users, ArrayList<TLRPC.Chat> chats) {
-        HashMap<Long, TLRPC.User> usersDict = new HashMap<>();
-        HashMap<Long, TLRPC.Chat> chatsDict = new HashMap<>();
-        for (TLRPC.User user : users) {
+    private ArrayList<MessageObject> createMessageObjects(ArrayList<TLRPC.Message> loadedMessages, ArrayList<TLGen_User> users, ArrayList<TLGen_Chat> chats) {
+        HashMap<Long, TLGen_User> usersDict = new HashMap<>();
+        HashMap<Long, TLGen_Chat> chatsDict = new HashMap<>();
+        for (TLGen_User user : users) {
             usersDict.put(user.id, user);
         }
-        for (TLRPC.Chat chat : chats) {
+        for (TLGen_Chat chat : chats) {
             chatsDict.put(chat.id, chat);
         }
         ArrayList<MessageObject> messageObjects = new ArrayList<>(loadedMessages.size());
@@ -1081,13 +1252,13 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
     }
 
     public interface ChannelsCallback {
-        void onChannels(ArrayList<TLRPC.Chat> channels, int includedCount, boolean failed, FeedConfig.Snapshot config);
+        void onChannels(ArrayList<TLGen_Chat> channels, int includedCount, boolean failed, FeedConfig.Snapshot config);
     }
 
     private void pruneStaleExclusions(FeedConfig config, MessagesController messagesController) {
         HashSet<Long> stale = null;
         for (Long excludedId : config.getExcludedSnapshot()) {
-            TLRPC.Chat chat = messagesController.getChat(-excludedId);
+            TLGen_Chat chat = messagesController.getChat(-excludedId);
             if (chat != null && !isEligibleChannel(chat)) {
                 if (stale == null) {
                     stale = new HashSet<>();
@@ -1098,7 +1269,7 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
         HashSet<Long> staleInCategories = null;
         for (FeedConfig.Category category : config.getCategories()) {
             for (Long channelId : category.getChannels()) {
-                TLRPC.Chat chat = messagesController.getChat(-channelId);
+                TLGen_Chat chat = messagesController.getChat(-channelId);
                 if (chat != null && !isEligibleChannel(chat)) {
                     if (staleInCategories == null) {
                         staleInCategories = new HashSet<>();
@@ -1168,7 +1339,7 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
         }
     }
 
-    public ArrayList<MessageObject> updateViews(LongSparseArray<SparseIntArray> channelViews, LongSparseArray<SparseIntArray> channelForwards, LongSparseArray<SparseArray<TLRPC.MessageReplies>> channelReplies, boolean addingReplies) {
+    public ArrayList<MessageObject> updateViews(LongSparseArray<SparseIntArray> channelViews, LongSparseArray<SparseIntArray> channelForwards, LongSparseArray<SparseArray<TLGen_MessageReplies>> channelReplies, boolean addingReplies) {
         ArrayList<MessageObject> updated = new ArrayList<>();
         for (Timeline timeline : timelines.values()) {
             ArrayList<MessageObject> target = timeline == activeTimeline ? updated : null;
@@ -1211,23 +1382,23 @@ public class FeedController implements NotificationCenter.NotificationCenterDele
         }
     }
 
-    private void updateReplies(LongSparseArray<SparseArray<TLRPC.MessageReplies>> channelReplies, boolean addingReplies, ArrayList<MessageObject> updated) {
+    private void updateReplies(LongSparseArray<SparseArray<TLGen_MessageReplies>> channelReplies, boolean addingReplies, ArrayList<MessageObject> updated) {
         if (channelReplies == null) {
             return;
         }
         for (int i = 0; i < channelReplies.size(); i++) {
             long dialogId = channelReplies.keyAt(i);
-            SparseArray<TLRPC.MessageReplies> values = channelReplies.valueAt(i);
+            SparseArray<TLGen_MessageReplies> values = channelReplies.valueAt(i);
             for (int j = 0; j < values.size(); j++) {
                 int realId = values.keyAt(j);
                 MessageObject msg = getMessage(dialogId, realId);
-                TLRPC.MessageReplies replies = values.valueAt(j);
+                TLGen_MessageReplies replies = values.valueAt(j);
                 if (msg == null || replies == null) {
                     continue;
                 }
                 if (addingReplies) {
                     if (msg.messageOwner.replies == null) {
-                        msg.messageOwner.replies = new TLRPC.TL_messageReplies();
+                        msg.messageOwner.replies = new TLGen_MessageReplies_messageReplies();
                     }
                     msg.messageOwner.replies.replies += replies.replies;
                     for (int k = 0; k < replies.recent_repliers.size(); k++) {

@@ -51,6 +51,7 @@ import com.exteragram.messenger.messageexport.render.MessageExportWatermark;
 import com.exteragram.messenger.messageexport.render.MessageExporter;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
@@ -58,6 +59,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.SavedMessagesController;
 import org.telegram.messenger.utils.ViewOutlineProviderImpl;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -454,9 +456,18 @@ public class MessageExportSheet extends BottomSheet implements MessageExportSess
         ItemOptions sendOptions = options.makeSwipeback()
             .add(R.drawable.ic_ab_back, getString(R.string.Back), options::closeSwipeback)
             .addGap()
-            .add(R.drawable.msg_photos, getString(R.string.MessageExportAsPhoto), () -> share(ACTION_SEND_PHOTO))
-            .add(R.drawable.msg_filehq, getString(R.string.MessageExportAsDocument), () -> share(ACTION_SEND_FILE))
-            .add(R.drawable.msg_sticker, getString(R.string.MessageExportAsSticker), () -> share(ACTION_SEND_STICKER));
+            .add(R.drawable.msg_photos, getString(R.string.MessageExportAsPhoto), () -> {
+                options.dismiss();
+                share(ACTION_SEND_PHOTO);
+            })
+            .add(R.drawable.msg_filehq, getString(R.string.MessageExportAsDocument), () -> {
+                options.dismiss();
+                share(ACTION_SEND_FILE);
+            })
+            .add(R.drawable.msg_sticker, getString(R.string.MessageExportAsSticker), () -> {
+                options.dismiss();
+                share(ACTION_SEND_STICKER);
+            });
         options.add(R.drawable.msg_send, getString(R.string.MessageExportSendAs), () -> options.openSwipeback(sendOptions));
         if (options.getLastView() instanceof ActionBarMenuSubItem item) {
             item.setRightIcon(R.drawable.msg_arrowright);
@@ -571,12 +582,16 @@ public class MessageExportSheet extends BottomSheet implements MessageExportSess
             return;
         }
         selectionHelper.clear(true);
-        showWithNavDim(ItemOptions.makeOptions(container, resourcesProvider, view)
-            .add(R.drawable.msg_calendar2, getString(R.string.MessageExportHideDate), () -> {
-                session.setDateHidden(dateObject, true);
-                BulletinFactory.of(container, resourcesProvider).createUndoBulletin(getString(R.string.MessageExportDateHidden), () -> session.setDateHidden(dateObject, false), null).show();
-            })
-            .setGravity(Gravity.CENTER_HORIZONTAL), null);
+        ItemOptions options = ItemOptions.makeOptions(container, resourcesProvider, view);
+        if (session.document.isRelativeDate(dateObject)) {
+            boolean exact = session.document.isExactDate(dateObject);
+            options.add(R.drawable.msg_calendar, exact ? formatString(R.string.MessageExportShowRelativeDate, LocaleController.formatDateChat(dateObject.messageOwner.date)) : getString(R.string.MessageExportShowExactDate), () -> session.setDateExact(dateObject, !exact));
+        }
+        options.add(R.drawable.msg_calendar2, getString(R.string.MessageExportHideDate), () -> {
+            session.setDateHidden(dateObject, true);
+            BulletinFactory.of(container, resourcesProvider).createUndoBulletin(getString(R.string.MessageExportDateHidden), () -> session.setDateHidden(dateObject, false), null).show();
+        });
+        showWithNavDim(options.setGravity(Gravity.CENTER_HORIZONTAL), null);
     }
 
     private void setWatermarkEnabled(boolean enabled) {
@@ -652,7 +667,7 @@ public class MessageExportSheet extends BottomSheet implements MessageExportSess
                         if (sticker == null) {
                             BulletinFactory.of(container, resourcesProvider).createErrorBulletin(getString(R.string.MessageExportFailed)).show();
                         } else if (isShowing()) {
-                            MessageExportDelivery.shareInApp(fragment, sticker, false, true, dialogs -> onSent(dialogs, true));
+                            MessageExportDelivery.shareInApp(fragment, sticker, false, true, (dialogs, topic) -> onSent(dialogs, topic, true));
                         }
                     });
                     return;
@@ -682,14 +697,32 @@ public class MessageExportSheet extends BottomSheet implements MessageExportSess
                 BulletinFactory.of(container, resourcesProvider).createErrorBulletin(getString(R.string.MessageExportFailed)).show();
             }
         } else {
-            MessageExportDelivery.shareInApp(fragment, file, action == ACTION_SEND_PHOTO, false, dialogs -> onSent(dialogs, false));
+            MessageExportDelivery.shareInApp(fragment, file, action == ACTION_SEND_PHOTO, false, (dialogs, topic) -> onSent(dialogs, topic, false));
         }
     }
 
-    private void onSent(LongSparseArray<TLRPC.Dialog> dialogs, boolean sticker) {
+    private void onSent(LongSparseArray<TLGen_Dialog> dialogs, TLRPC.TL_forumTopic topic, boolean sticker) {
+        if (isDismissed() || fragment.isFinished || fragment.getCurrentAccount() != session.document.context.account) {
+            return;
+        }
         dismiss();
         if (dialogs == null || dialogs.size() == 0) {
             return;
+        }
+        long currentDialogId = fragment.getDialogId();
+        boolean sentToCurrentChat = dialogs.containsKey(currentDialogId)
+                || currentDialogId == fragment.getUserConfig().getClientUserId() && dialogs.containsKey(0L);
+        if (sentToCurrentChat && fragment.getMessagesController().isMonoForum(currentDialogId)) {
+            sentToCurrentChat = fragment.getTopicId() == 0 || topic != null && DialogObject.getPeerDialogId(topic.from_id) == fragment.getTopicId();
+        } else if (sentToCurrentChat && fragment.isTopic) {
+            sentToCurrentChat = topic != null ? topic.id == fragment.getTopicId() : currentDialogId < 0 && fragment.getTopicId() == 1;
+        } else if (sentToCurrentChat && fragment.getChatMode() == ChatActivity.MODE_SAVED) {
+            sentToCurrentChat = fragment.getSavedDialogId() == fragment.getUserConfig().getClientUserId();
+        } else if (sentToCurrentChat && (fragment.isThreadChat() || fragment.getChatMode() != ChatActivity.MODE_DEFAULT)) {
+            sentToCurrentChat = false;
+        }
+        if (sentToCurrentChat && fragment.getParentActivity() != null && fragment.hasSelectedMessages()) {
+            fragment.clearSelectionMode();
         }
         CharSequence text;
         if (dialogs.size() == 1) {

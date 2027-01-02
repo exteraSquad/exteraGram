@@ -1,5 +1,6 @@
 package org.telegram.utils.pip;
 
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Rect;
 import android.graphics.SurfaceTexture;
@@ -10,6 +11,7 @@ import androidx.annotation.Nullable;
 import androidx.media3.common.Player;
 
 import org.telegram.ui.Components.SeekSpeedDrawable;
+import org.telegram.utils.roundvideo.RoundVideoRenderer;
 
 /**
  * Implemented by the consumer. Describes one piece of content (currently a video)
@@ -38,6 +40,45 @@ public interface PipContent {
         return true;
     }
 
+    /** A rectangular window with controls, pinch to resize. */
+    int SHAPE_RECT = 0;
+    /**
+     * A small circle of a fixed size inside the app: a tap plays or pauses, the progress goes
+     * around the edge, dragging it past a side closes it. Never an overlay, never system PiP.
+     */
+    int SHAPE_ROUND = 1;
+
+    default int getFloatingShape() {
+        return SHAPE_RECT;
+    }
+
+    /**
+     * A {@link #SHAPE_ROUND} whose video is already masked (transparent outside its shape): the
+     * window neither clips it to a circle nor draws a circular backing under it, and its shadow and
+     * progress follow {@link #getRoundShape}.
+     */
+    default boolean isMaskedByContent() {
+        return false;
+    }
+
+    /**
+     * For a round masked by its content: its shape at the frame shown now, which the window's shadow and
+     * progress follow; null for a circle. The renderer belongs to the content and changes on the next call.
+     */
+    default @Nullable RoundVideoRenderer getRoundShape() {
+        return null;
+    }
+
+    /** Whether {@link #getRoundShape} may still change as playback goes on. */
+    default boolean isRoundShapeChanging() {
+        return false;
+    }
+
+    /** The floating window is kept out of screenshots and screen recordings (FLAG_SECURE). */
+    default boolean isSecure() {
+        return false;
+    }
+
     /* Playback */
 
     /** Floating window shows play/pause, progress and seek gestures. */
@@ -51,6 +92,14 @@ public interface PipContent {
      */
     default boolean resumesWithApp() {
         return false;
+    }
+
+    /**
+     * The in-app window is not seen while the app is in background, so the content is paused
+     * there. False keeps it playing (a round video is listened to like a voice message).
+     */
+    default boolean pausesWhenAppHidden() {
+        return true;
     }
 
     boolean isPlaying();
@@ -160,6 +209,14 @@ public interface PipContent {
 
     /** Immediately show the primary UI again and take the frames back (used by system PiP). */
     void restorePrimary(@NonNull SurfaceTexture surfaceTexture);
+
+    /**
+     * {@link #restorePrimary(SurfaceTexture)} with the last frame system PiP showed, for content
+     * that draws nothing into a new output while paused.
+     */
+    default void restorePrimary(@NonNull SurfaceTexture surfaceTexture, @Nullable Bitmap lastFrame) {
+        restorePrimary(surfaceTexture);
+    }
 
     /**
      * User asked to return from the floating window to the primary UI. The content runs its own

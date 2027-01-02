@@ -4,6 +4,7 @@ import android.Manifest;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
 import android.graphics.Matrix;
 import android.graphics.Rect;
 import android.graphics.SurfaceTexture;
@@ -35,9 +36,11 @@ import androidx.core.content.ContextCompat;
 import com.exteragram.messenger.camera.CameraActiveLens;
 import com.exteragram.messenger.camera.RoundVideoCamera2Helper;
 
+import org.telegram.messenger.AndroidUtilities;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.Set;
 
 final class RoundVideoCameraController extends RoundVideoCamera {
@@ -50,6 +53,11 @@ final class RoundVideoCameraController extends RoundVideoCamera {
         void onCameraSwitchStarted(@NonNull RoundVideoSession.CameraFacing facing);
 
         void onCameraSwitchFirstFrame();
+
+        default void onLivePreviewFirstFrame() {}
+
+        /** A small encoded frame at the given recording-timeline time; called on the GL thread. */
+        default void onKeyframe(long timelineUs, @NonNull Bitmap bitmap) {}
 
         void onRecordingStopped();
 
@@ -96,7 +104,9 @@ final class RoundVideoCameraController extends RoundVideoCamera {
         /** Create the single-camera session on the still open active device. */
         RETRY_SESSION,
         /** Continue a camera switch sequentially after a dual-active fallback. */
-        CONTINUE_SWITCH
+        CONTINUE_SWITCH,
+        /** Submit the active repeating request (zoom) once the standby camera is gone. */
+        APPLY_REQUEST
     }
 
     private static final class CameraSelection {
@@ -136,7 +146,8 @@ final class RoundVideoCameraController extends RoundVideoCamera {
         }
     }
 
-    private static final int PREVIEW_SHORT_SIDE = 720;
+    /** The shape's edge is cut in the preview frames: at the screen's resolution it stays smooth. */
+    private static final int PREVIEW_SHORT_SIDE = 1080;
     private static final int MAXIMUM_SOURCE_SHORT_SIDE = 1088;
     private static final int MAXIMUM_SOURCE_LONG_SIDE = 1920;
     private static final int MAXIMUM_CROP_OVERSIZE_PERCENT = 15;
@@ -147,6 +158,7 @@ final class RoundVideoCameraController extends RoundVideoCamera {
     private static final int TORCH_VERIFICATION_RETRY_FRAME = 3;
     private static final int TORCH_VERIFICATION_FAILURE_FRAME = 6;
     private static final long COMMON_START_TIMEOUT_MS = 3_000L;
+    private static final long FIRST_FRAME_TIMEOUT_MS = 2_000L;
 
     private final Context context;
     private final CameraManager cameraManager;
@@ -194,6 +206,7 @@ final class RoundVideoCameraController extends RoundVideoCamera {
     private String focusCameraId;
     private float maximumZoomRatio = 1f;
     private boolean torchEnabled;
+    private boolean standbyTorchEnabled;
     private boolean torchVerificationPending;
     private int torchVerificationFrames;
     private int torchVerificationRetries;
@@ -208,6 +221,9 @@ final class RoundVideoCameraController extends RoundVideoCamera {
     private boolean frontConfigurationLogged;
     private boolean backConfigurationLogged;
     private boolean frameRateFallbackAttempted;
+    /** The GL processor reported the segment's first active camera frame; set on the GL thread. */
+    private volatile boolean firstFrameReceived;
+    private boolean firstFrameRecoveryAttempted;
     private boolean frameRatePolicyResolved;
     private boolean force30Fps;
     private int encoderFrameRate;
@@ -216,9 +232,11 @@ final class RoundVideoCameraController extends RoundVideoCamera {
     /** Both cameras of the session form an advertised concurrent pair; kept across segments. */
     private boolean dualPairSupported;
     /** Dual-active was given up for this session after a failure; never retried. */
-    private boolean dualDisabled;
+    private volatile boolean dualDisabled;
     /** The current segment streams both cameras, so a switch only swaps roles. */
-    private boolean dualActiveMode;
+    private volatile boolean dualActiveMode;
+    /** Dual-active ended for a zoom: the device has it, this session gave it up by the user's choice. */
+    private volatile boolean dualEndedByZoom;
     private boolean activeDualSessionConfigured;
     private boolean warmDualSessionConfigured;
     private boolean activeInputSecondary;
@@ -295,6 +313,31 @@ final class RoundVideoCameraController extends RoundVideoCamera {
         ));
     };
 
+    private final Runnable firstFrameTimeoutRunnable = this::onFirstFrameTimeout;
+
+    /**
+     * Some HALs (OnePlus) occasionally stream only the standby camera of a concurrent pair, so
+     * the active one never delivers a frame and the recording cannot start. The camera is then
+     * reopened alone once.
+     */
+    private void onFirstFrameTimeout() {
+        if (!active || stopping || firstFrameReceived || captureSession == null) return;
+        diagnostics.log("active camera first frame timeout: dualActive=" + dualActiveMode
+                + ", captureFrames=" + captureFrames
+                + ", retried=" + firstFrameRecoveryAttempted
+                + ", segmentElapsedMs=" + elapsedMs(segmentStartedNs));
+        if (firstFrameRecoveryAttempted) {
+            reportError(new IllegalStateException("The camera delivered no frames"));
+            return;
+        }
+        firstFrameRecoveryAttempted = true;
+        if (dualActiveMode) {
+            fallbackFromDualMode("active camera delivered no frames", null, false);
+        } else {
+            closeAllAndReopen("active camera delivered no frames", null);
+        }
+    }
+
     RoundVideoCameraController(
             @NonNull Context context,
             @NonNull TextureView previewView,
@@ -341,6 +384,8 @@ final class RoundVideoCameraController extends RoundVideoCamera {
         active = true;
         stopping = false;
         frameRateFallbackAttempted = false;
+        firstFrameReceived = false;
+        firstFrameRecoveryAttempted = false;
         commonStartRecorder = null;
         previewTransformEnabled = true;
         segmentStartedNs = SystemClock.elapsedRealtimeNanos();
@@ -359,6 +404,121 @@ final class RoundVideoCameraController extends RoundVideoCamera {
         if (!active || handler == null) return false;
         handler.post(() -> switchCameraIfNeeded(facing));
         return true;
+    }
+
+    /** Both cameras stream at once (the dual PiP can be drawn). */
+    boolean isDualActive() {
+        return dualActiveMode && !dualDisabled;
+    }
+
+    /** The dual PiP's state for the GL processor (any thread: volatile there). */
+    void setDualPip(boolean on, float cx, float cy, float radius, float alpha, float swap) {
+        final RoundVideoGlProcessor processor = glProcessor;
+        if (processor != null) processor.setDualPip(on, cx, cy, radius, alpha, swap);
+    }
+
+    boolean isPipCutShown() {
+        final RoundVideoGlProcessor processor = glProcessor;
+        return processor != null && processor.isPipCutShown();
+    }
+
+    void setDualSwapTimeline(float from, float to, long startUptimeMs) {
+        final RoundVideoGlProcessor processor = glProcessor;
+        if (processor != null) processor.setDualSwapTimeline(from, to, startUptimeMs);
+    }
+
+    private RoundVideoDisplayState displayState;
+    private RoundVideoDisplayLog displayLog;
+    /** Height of the recorded frames (their width is the round's), fixed by the first segment: later ones append to the same track. */
+    private volatile int frameHeight;
+
+    /** Where every segment writes how it is shown. Before the first segment. */
+    void setDisplay(@NonNull RoundVideoDisplayState state, @NonNull RoundVideoDisplayLog log) {
+        displayState = state;
+        displayLog = log;
+    }
+
+    /**
+     * Both cameras at once are known to be out for this session: the device or its encoder cannot,
+     * or the attempt failed. Not known before the first segment prepared its cameras.
+     */
+    boolean isDualRuledOut() {
+        final int height = frameHeight;
+        return dualDisabled && !dualEndedByZoom || height != 0 && height <= outputSize;
+    }
+
+    private static volatile Boolean dualRuledOutByDevice;
+
+    /** Known without opening a camera: the system has no concurrent cameras at all. */
+    static boolean isDualRuledOutByDevice(@NonNull Context context) {
+        Boolean known = dualRuledOutByDevice;
+        if (known != null) return known;
+        boolean ruledOut;
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            ruledOut = true;
+        } else if (isSamsungExynos()) {
+            ruledOut = true;
+        } else if (context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_CONCURRENT)) {
+            ruledOut = false;
+        } else {
+            try {
+                final CameraManager manager = (CameraManager) context.getSystemService(Context.CAMERA_SERVICE);
+                ruledOut = manager.getConcurrentCameraIds().isEmpty();
+            } catch (Exception e) {
+                return false;
+            }
+        }
+        dualRuledOutByDevice = ruledOut;
+        return ruledOut;
+    }
+
+    /** The frames have room for both cameras: the encoder took the packed frame. */
+    boolean isDualRecordable() {
+        return frameHeight > outputSize;
+    }
+
+    /** Taller frames on devices that can show both cameras, so both fit in them; the round's square elsewhere. */
+    private int chooseFrameHeight(int frameRate) {
+        if (dualActiveMode && displayState != null) {
+            final int packed = RoundVideoFramePacking.frameHeight(outputSize);
+            if (RoundVideoCodecRecorder.supportsSize(outputSize, packed, frameRate)) {
+                return packed;
+            }
+            diagnostics.log("packed frame unsupported by the encoder: " + outputSize + "x" + packed);
+        }
+        return outputSize;
+    }
+
+    void armFlip() {
+        final RoundVideoGlProcessor processor = glProcessor;
+        if (processor != null) processor.armFlip();
+    }
+
+    /** The preview's shape (null: the circle). */
+    private volatile float[] shapeRadii;
+
+    void setShapeRadii(float[] radii) {
+        shapeRadii = radii;
+        final RoundVideoGlProcessor processor = glProcessor;
+        if (processor != null) processor.setShapeRadii(radii);
+    }
+
+    private volatile boolean previewShapeByView;
+
+    void setWindowFrameCost(long costNs) {
+        final RoundVideoGlProcessor processor = glProcessor;
+        if (processor != null) processor.setWindowFrameCost(costNs);
+    }
+
+    boolean isShapeTurning() {
+        final RoundVideoGlProcessor processor = glProcessor;
+        return processor != null && processor.isShapeTurning();
+    }
+
+    void setPreviewShapeByView(boolean byView) {
+        previewShapeByView = byView;
+        final RoundVideoGlProcessor processor = glProcessor;
+        if (processor != null) processor.setPreviewShapeByView(byView);
     }
 
     boolean setZoom(float progress) {
@@ -463,6 +623,41 @@ final class RoundVideoCameraController extends RoundVideoCamera {
         return true;
     }
 
+    /** The torch on the dual-active standby camera (the one drawn large when the dual PiP is swapped). */
+    boolean setStandbyTorchEnabled(boolean enabled) {
+        Handler handler = cameraHandler;
+        if (!active || handler == null) return false;
+        handler.post(() -> {
+            if (standbyTorchEnabled == enabled) return;
+            standbyTorchEnabled = enabled;
+            CameraCaptureSession session = warmCaptureSession;
+            diagnostics.log("standby torch requested: enabled=" + enabled
+                    + ", available=" + isStandbyTorchAvailable()
+                    + ", standbyId=" + (warmCameraDevice != null ? warmCameraDevice.getId() : null));
+            if (!dualActiveMode || session == null || warmCameraDevice == null || warmCameraSelection == null
+                    || secondaryRecordingSurface == null) return;
+            try {
+                warmRepeatingBuilder = createRepeatingRequestBuilder(
+                        warmCameraDevice,
+                        secondaryRecordingSurface,
+                        warmCameraSelection,
+                        false,
+                        false
+                );
+                session.setRepeatingRequest(warmRepeatingBuilder.build(), captureCallback, cameraHandler);
+            } catch (CameraAccessException | IllegalArgumentException | IllegalStateException e) {
+                diagnostics.log("standby torch request failed: " + e.getMessage());
+            }
+        });
+        return true;
+    }
+
+    private boolean isStandbyTorchAvailable() {
+        return warmCameraSelection != null
+                && warmCameraSelection.facing == RoundVideoSession.CameraFacing.BACK
+                && hasFlashUnit(warmCameraSelection.characteristics);
+    }
+
     boolean stopSegment() {
         Handler handler = cameraHandler;
         if (!active || stopping || handler == null) return false;
@@ -478,13 +673,16 @@ final class RoundVideoCameraController extends RoundVideoCamera {
                     glProcessor.stopRecordingAt(stopPresentationTimeUs);
                 }
             }
-            closeCameraAndSurfaces();
+            // the file is finished before the camera devices close (close() blocks for ~0.4 s): sending and the
+            // preview don't wait for it
+            final ArrayList<CameraDevice> devices = releaseSessionsAndSurfaces();
             if (recorder != null) {
                 recorder.stop();
                 recorder = null;
             }
             stopping = false;
             callback.onRecordingStopped();
+            closeDevices(devices);
         });
         return true;
     }
@@ -645,7 +843,24 @@ final class RoundVideoCameraController extends RoundVideoCamera {
         cameraHandler = new Handler(cameraThread.getLooper());
     }
 
-    private final Runnable applyZoomRunnable = this::applyRepeatingRequest;
+    private final Runnable applyZoomRunnable = this::applyZoomRequest;
+
+    /**
+     * Some HALs (Oppo) reject or crash on a zoom change while the other camera streams
+     * concurrently, so the first zoom ends dual-active and is applied once the standby closed.
+     */
+    private void applyZoomRequest() {
+        if (dualActiveMode && getCurrentZoomRatio() != RoundVideoCamera2Helper.getInitialZoomRatio(characteristics)) {
+            if (!active || switchingCamera || captureSession == null
+                    || !activeDualSessionConfigured) {
+                return;
+            }
+            dualEndedByZoom = true;
+            disableDualActive("zoom requested", null, AfterClose.APPLY_REQUEST);
+            return;
+        }
+        applyRepeatingRequest();
+    }
 
     private final Runnable resetFocusRunnable = () -> {
         clearFocusRegion();
@@ -676,8 +891,8 @@ final class RoundVideoCameraController extends RoundVideoCamera {
 
                 @Override
                 public boolean onSurfaceTextureDestroyed(@NonNull SurfaceTexture surfaceTexture) {
-                    diagnostics.log("preview surface destroyed: active=" + active);
-                    if (active) {
+                    diagnostics.log("preview surface destroyed: active=" + active + ", stopping=" + stopping);
+                    if (active && !stopping) {
                         reportError(new IllegalStateException("Preview SurfaceTexture was destroyed"));
                     }
                     return true;
@@ -685,6 +900,7 @@ final class RoundVideoCameraController extends RoundVideoCamera {
 
                 @Override
                 public void onSurfaceTextureUpdated(@NonNull SurfaceTexture surfaceTexture) {
+                    if (glProcessor != null) glProcessor.onPreviewShown(surfaceTexture.getTimestamp());
                     if (awaitingSwitchPreviewFrame) {
                         awaitingSwitchPreviewFrame = false;
                         diagnostics.log("camera switch first preview frame: path="
@@ -694,6 +910,10 @@ final class RoundVideoCameraController extends RoundVideoCamera {
                     }
                     long now = SystemClock.elapsedRealtimeNanos();
                     long timestampNs = surfaceTexture.getTimestamp();
+                    if (!livePreviewFrameReported && firstFrameReceived) {
+                        livePreviewFrameReported = true;
+                        callback.onLivePreviewFirstFrame();
+                    }
                     if (previewFpsStartedNs == 0L) {
                         previewFpsStartedNs = now;
                         diagnostics.log("preview frame delivery started: thread="
@@ -818,13 +1038,18 @@ final class RoundVideoCameraController extends RoundVideoCamera {
     private void createRecordingPipeline() throws IOException {
         // Later segments keep the first segment's encoder configuration: a different frame rate
         // can change the SPS, which cannot be appended to the same MP4 track.
+        final int frameRate = encoderFrameRate > 0 ? encoderFrameRate : activeFrameRate.getValue();
+        if (frameHeight == 0) {
+            frameHeight = chooseFrameHeight(frameRate);
+        }
         recorder = new RoundVideoCodecRecorder(
                 writer,
                 timelineOffsetUs,
                 outputSize,
-                videoBitrate,
+                frameHeight,
+                frameHeight > outputSize ? videoBitrate * 3 / 2 : videoBitrate,
                 audioBitrate,
-                encoderFrameRate > 0 ? encoderFrameRate : activeFrameRate.getValue(),
+                frameRate,
                 diagnostics,
                 callback::onError,
                 callback::onAudioAmplitude,
@@ -846,11 +1071,23 @@ final class RoundVideoCameraController extends RoundVideoCamera {
                 callback::onError
         );
         glProcessor.setFirstFrameListener(() -> {
+            firstFrameReceived = true;
             Handler handler = cameraHandler;
             if (handler != null) handler.post(this::startRecordingAfterFirstFrame);
         });
         appliedDisplayRotation = displayRotationDegrees();
         glProcessor.setDisplayRotation(appliedDisplayRotation);
+        if (displayState != null && displayLog != null) {
+            final RoundVideoCodecRecorder segmentRecorder = recorder;
+            displayLog.startSegment();
+            glProcessor.setDisplay(frameHeight, displayState, displayLog, segmentRecorder::requestSyncFrame);
+        }
+        glProcessor.setShapeRadii(shapeRadii);
+        glProcessor.setPreviewShapeByView(previewShapeByView);
+        final long keyframeOffsetUs = timelineOffsetUs;
+        glProcessor.setKeyframeListener(AndroidUtilities.dp(56),
+                (presentationTimeUs, bitmap) -> callback.onKeyframe(keyframeOffsetUs + presentationTimeUs, bitmap));
+        glProcessor.setPreviewReveal(timelineOffsetUs == 0);
         recordingSurface = glProcessor.start();
         if (dualActiveMode) {
             CameraSelection secondarySelection = selectionForFacing(
@@ -892,6 +1129,9 @@ final class RoundVideoCameraController extends RoundVideoCamera {
             dualActiveMode = false;
             dualPairSupported = false;
             dualDisabled = true;
+            if (timelineOffsetUs == 0) {
+                frameHeight = 0;
+            }
             createRecordingPipeline();
         }
     }
@@ -901,6 +1141,7 @@ final class RoundVideoCameraController extends RoundVideoCamera {
         switchingCamera = true;
         notifySwitchCompletion = true;
         torchEnabled = false;
+        standbyTorchEnabled = false;
         torchVerificationPending = false;
         zoomProgress = 0f;
         zoomRatio = Float.NaN;
@@ -1102,6 +1343,9 @@ final class RoundVideoCameraController extends RoundVideoCamera {
             case CONTINUE_SWITCH:
                 diagnostics.log("continuing pending switch after DUAL_ACTIVE fallback");
                 continueSequentialSwitch();
+                break;
+            case APPLY_REQUEST:
+                applyRepeatingRequest();
                 break;
             default:
                 break;
@@ -1339,6 +1583,14 @@ final class RoundVideoCameraController extends RoundVideoCamera {
     }
 
     private void disableDualActive(@NonNull String reason, @Nullable Exception error) {
+        disableDualActive(reason, error, AfterClose.NONE);
+    }
+
+    private void disableDualActive(
+            @NonNull String reason,
+            @Nullable Exception error,
+            @NonNull AfterClose afterStandbyClose
+    ) {
         dualDisabled = true;
         dualPairSupported = false;
         dualActiveMode = false;
@@ -1350,7 +1602,11 @@ final class RoundVideoCameraController extends RoundVideoCamera {
         warmCameraSelection = null;
         // A standby open still in flight is superseded and closed on arrival.
         warmOpenRequest = null;
-        if (warm != null && warm != cameraDevice) closeDevice(warm, AfterClose.NONE);
+        if (warm != null && warm != cameraDevice) {
+            closeDevice(warm, afterStandbyClose);
+        } else if (afterStandbyClose == AfterClose.APPLY_REQUEST) {
+            applyRepeatingRequest();
+        }
     }
 
     private void createDualCaptureSessions() {
@@ -1518,6 +1774,16 @@ final class RoundVideoCameraController extends RoundVideoCamera {
                                 && pendingWarmSwitchFacing != null;
                         boolean wasSwitch = notifySwitchCompletion && !pendingDualSwitch;
                         submitRepeatingRequest();
+                        if (!firstFrameReceived) {
+                            cameraHandler.removeCallbacks(firstFrameTimeoutRunnable);
+                            cameraHandler.postDelayed(
+                                    firstFrameTimeoutRunnable,
+                                    FIRST_FRAME_TIMEOUT_MS
+                            );
+                        } else {
+                            // A first frame that raced a recovery was dropped with its session.
+                            startRecordingAfterFirstFrame();
+                        }
                         if (dualActiveMode) activeDualSessionConfigured = true;
                         if (!pendingDualSwitch) notifySwitchCompletion = false;
                         if (wasSwitch) switchingCamera = false;
@@ -1772,7 +2038,8 @@ final class RoundVideoCameraController extends RoundVideoCamera {
             if (contains(aeModes, CaptureRequest.CONTROL_AE_MODE_ON)) {
                 builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON);
             }
-            builder.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_OFF);
+            builder.set(CaptureRequest.FLASH_MODE, standbyTorchEnabled && selection == warmCameraSelection
+                    && isStandbyTorchAvailable() ? CaptureRequest.FLASH_MODE_TORCH : CaptureRequest.FLASH_MODE_OFF);
             RoundVideoCamera2Helper.applyInitialZoom(builder, selection.characteristics);
         }
         requestGeneration++;
@@ -1949,7 +2216,10 @@ final class RoundVideoCameraController extends RoundVideoCamera {
         if (intervalNs > FRAME_GAP_SEVERE_NS) captureSensorGapsOver100Ms++;
     }
 
+    private boolean livePreviewFrameReported;
+
     private void resetPreviewFrameMetrics() {
+        livePreviewFrameReported = false;
         previewFpsStartedNs = 0L;
         previewFrames = 0L;
         previewLastCallbackNs = 0L;
@@ -1968,7 +2238,8 @@ final class RoundVideoCameraController extends RoundVideoCamera {
     }
 
     private void applyZoom(@NonNull CaptureRequest.Builder builder) {
-        float ratio = getCurrentZoomRatio();
+        // Zoom is applied only after dual-active ended, see applyZoomRequest().
+        float ratio = dualActiveMode ? RoundVideoCamera2Helper.getInitialZoomRatio(characteristics) : getCurrentZoomRatio();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             Range<Float> range = characteristics == null
                     ? null
@@ -2204,6 +2475,11 @@ final class RoundVideoCameraController extends RoundVideoCamera {
             diagnostics.log("camera dual-active capability: supported=false, reason=API<30");
             return;
         }
+        if (isSamsungExynos()) {
+            dualDisabled = true;
+            diagnostics.log("camera dual-active capability: supported=false, reason=Samsung Exynos");
+            return;
+        }
         CameraSelection initial = captureSelection();
         RoundVideoSession.CameraFacing otherFacing = initial.facing
                 == RoundVideoSession.CameraFacing.FRONT
@@ -2213,6 +2489,13 @@ final class RoundVideoCameraController extends RoundVideoCamera {
             selectCameraAndSizes(otherFacing);
             CameraSelection other = captureSelection();
             dualPairSupported = isConcurrentPair(initial.id, other.id);
+            if (!dualPairSupported && context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_CONCURRENT)) {
+                // some HALs (the emulator's) stream both cameras without listing the pair: tried as the stories' dual
+                // camera does, a failing open falls back to one camera
+                diagnostics.log("camera dual-active pair not advertised, trying: concurrentSets="
+                        + cameraManager.getConcurrentCameraIds());
+                dualPairSupported = true;
+            }
             if (dualPairSupported && !isDualConfigurationCompatible(initial, other)) {
                 dualPairSupported = false;
                 diagnostics.log("camera dual-active capability rejected: incompatible frame rate, "
@@ -2235,11 +2518,31 @@ final class RoundVideoCameraController extends RoundVideoCamera {
         }
     }
 
+    /**
+     * The Exynos ISP driver (fimc_is) panics the kernel when a logical rear camera switches
+     * physical sensors after the concurrent front camera was closed (bug 68614).
+     */
+    private static boolean isSamsungExynos() {
+        if (!"samsung".equalsIgnoreCase(Build.MANUFACTURER)) return false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            return "Samsung".equalsIgnoreCase(Build.SOC_MANUFACTURER);
+        }
+        String hardware = Build.HARDWARE == null ? "" : Build.HARDWARE.toLowerCase(Locale.US);
+        return hardware.contains("exynos") || hardware.startsWith("s5e")
+                || hardware.startsWith("universal");
+    }
+
+    /**
+     * Concurrent streaming is only guaranteed at regular frame rates: the Pixel 11 HAL fails
+     * both devices with CAMERA_DEVICE or hangs the camera service when the pair streams at
+     * 60 fps (bug 68725).
+     */
     private static boolean isDualConfigurationCompatible(
             @NonNull CameraSelection first,
             @NonNull CameraSelection second
     ) {
-        return first.frameRate == second.frameRate;
+        return first.frameRate == second.frameRate
+                && first.frameRate != RoundVideoSession.FrameRate.FPS_60;
     }
 
     private boolean isConcurrentPair(@NonNull String first, @NonNull String second)
@@ -2521,11 +2824,13 @@ final class RoundVideoCameraController extends RoundVideoCamera {
 
     /**
      * Picks the AE target range for the requested frame rate. A range topping out at the target
-     * with the lowest lower bound is preferred, so auto exposure lengthens the exposure in low
-     * light instead of underexposing at a locked rate. Weak front sensors often advertise only
-     * [10,30]-like ranges besides a locked [30,30], so at 30 fps any lower bound is accepted;
-     * at higher rates the range may drop only to half of the target. The narrowest range
-     * containing the target is only the fallback.
+     * that may drop to half of it is preferred, so auto exposure lengthens the exposure in low
+     * light instead of underexposing at a locked rate, without dropping to a choppy rate like
+     * 8 fps of [8,30]. Weak front sensors often advertise only [10,30]-like ranges besides a
+     * locked [30,30], so at 30 fps a range dropping lower is accepted next, the one with the
+     * highest lower bound. The narrowest range containing the target is only the fallback.
+     * Samsung AE settles at 20 fps with long exposures in any variable range, even indoors,
+     * so the video gets choppy and motion-blurred (bug 67797): there the narrowest range wins.
      */
     @Nullable
     private static Range<Integer> findBestFpsRange(
@@ -2533,15 +2838,24 @@ final class RoundVideoCameraController extends RoundVideoCamera {
             int targetFps
     ) {
         if (ranges == null) return null;
-        int minimumFps = targetFps > 30 ? targetFps / 2 : 1;
+        boolean preferLocked = "samsung".equalsIgnoreCase(Build.MANUFACTURER);
+        int minimumFps = targetFps / 2;
         Range<Integer> variable = null;
+        Range<Integer> lowVariable = null;
         Range<Integer> narrowest = null;
         for (Range<Integer> range : ranges) {
             if (!range.contains(targetFps)) continue;
             if (range.getUpper() == targetFps
                     && range.getLower() >= minimumFps
+                    && range.getLower() < targetFps
                     && (variable == null || range.getLower() < variable.getLower())) {
                 variable = range;
+            }
+            if (targetFps <= 30
+                    && range.getUpper() == targetFps
+                    && range.getLower() < minimumFps
+                    && (lowVariable == null || range.getLower() > lowVariable.getLower())) {
+                lowVariable = range;
             }
             if (narrowest == null
                     || range.getLower() > narrowest.getLower()
@@ -2550,7 +2864,9 @@ final class RoundVideoCameraController extends RoundVideoCamera {
                 narrowest = range;
             }
         }
-        return variable != null ? variable : narrowest;
+        if (preferLocked && narrowest != null) return narrowest;
+        if (variable != null) return variable;
+        return lowVariable != null ? lowVariable : narrowest;
     }
 
     @NonNull
@@ -2631,8 +2947,24 @@ final class RoundVideoCameraController extends RoundVideoCamera {
     }
 
     private void closeCameraAndSurfaces() {
+        closeDevices(releaseSessionsAndSurfaces());
+    }
+
+    private void closeDevices(@NonNull ArrayList<CameraDevice> devices) {
+        if (devices.isEmpty()) return;
+        cameraCloseRequestedNs = SystemClock.elapsedRealtimeNanos();
+        diagnostics.log("closing camera devices: count=" + devices.size());
+        for (CameraDevice device : devices) {
+            closeDevice(device, AfterClose.NONE);
+        }
+    }
+
+    /** Stops the capture sessions, the GL processor and the surfaces; returns the devices still to be closed. */
+    private ArrayList<CameraDevice> releaseSessionsAndSurfaces() {
         cancelCommonStartWait();
         clearFocusRegion();
+        Handler handler = cameraHandler;
+        if (handler != null) handler.removeCallbacks(firstFrameTimeoutRunnable);
         switchingCamera = false;
         afterClose = AfterClose.NONE;
         // Opens still in flight are superseded: their devices are closed when they arrive.
@@ -2649,13 +2981,7 @@ final class RoundVideoCameraController extends RoundVideoCamera {
         cameraDevice = null;
         warmCameraDevice = null;
         warmCameraSelection = null;
-        if (!ownedDevices.isEmpty()) {
-            cameraCloseRequestedNs = SystemClock.elapsedRealtimeNanos();
-            diagnostics.log("closing camera devices: count=" + ownedDevices.size());
-            for (CameraDevice device : new ArrayList<>(ownedDevices)) {
-                closeDevice(device, AfterClose.NONE);
-            }
-        }
+        final ArrayList<CameraDevice> devices = new ArrayList<>(ownedDevices);
         if (glProcessor != null) {
             glProcessor.stop();
             glProcessor = null;
@@ -2670,6 +2996,7 @@ final class RoundVideoCameraController extends RoundVideoCamera {
         activeDualSessionConfigured = false;
         warmDualSessionConfigured = false;
         activeInputSecondary = false;
+        return devices;
     }
 
     private void closeCaptureSession() {

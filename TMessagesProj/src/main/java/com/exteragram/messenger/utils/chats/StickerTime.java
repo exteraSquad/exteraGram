@@ -47,6 +47,11 @@ public final class StickerTime {
         public float nameWidth;
         public float nameTop;
         public float nameHeight;
+        public boolean hasReply;
+        public float replyLeft;
+        public float replyTop;
+        public float replyRight;
+        public float replyBottom;
     }
 
     public static boolean isHidden(MessageObject message) {
@@ -111,6 +116,9 @@ public final class StickerTime {
             } else {
                 to += gap + dp(BUTTON_WIDTH);
             }
+        }
+        if (row.hasReply && overlapsRow(row, row.replyTop, row.replyBottom) && row.replyLeft < to + gap && row.replyRight > from - gap) {
+            return false;
         }
         return from >= gap && to <= row.cellWidth - gap;
     }

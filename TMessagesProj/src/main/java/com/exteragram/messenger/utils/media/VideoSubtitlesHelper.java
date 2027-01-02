@@ -14,30 +14,31 @@
 
 package com.exteragram.messenger.utils.media;
 
-import static org.telegram.messenger.AndroidUtilities.dp;
-
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.graphics.Color;
 import android.net.Uri;
+import android.text.SpannableStringBuilder;
 import android.text.TextUtils;
-import android.util.TypedValue;
-import android.view.Gravity;
-import android.widget.TextView;
 
 import androidx.annotation.Nullable;
 
+import androidx.media3.common.C;
 import androidx.media3.common.MimeTypes;
+import androidx.media3.common.text.Cue;
+import androidx.media3.common.text.CueGroup;
+
+import com.exteragram.messenger.translator.TranslatorUtils;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.tl.TL_iv;
-import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.VideoPlayer;
 
 import java.io.File;
@@ -49,6 +50,7 @@ public final class VideoSubtitlesHelper {
     private static final String KEY_PATH_PREFIX = "path_";
     private static final String KEY_MIME_PREFIX = "mime_";
     private static final String KEY_LABEL_PREFIX = "label_";
+    private static final String KEY_TRACK_PREFIX = "track_";
 
     private VideoSubtitlesHelper() {
     }
@@ -100,17 +102,44 @@ public final class VideoSubtitlesHelper {
                 && TextUtils.equals(first.label, second.label);
     }
 
-    public static TextView createSubtitlesView(Context context) {
-        var textView = new TextView(context);
-        textView.setGravity(Gravity.CENTER);
-        textView.setTextColor(Color.WHITE);
-        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, AndroidUtilities.isTablet() ? 20 : 16);
-        textView.setMaxLines(3);
-        textView.setPadding(dp(18), dp(8), dp(18), dp(8));
-        textView.setBackground(Theme.createRoundRectDrawable(dp(8), 0xCC000000));
-        textView.setShadowLayer(dp(2), 0, dp(1), 0x99000000);
-        textView.setVisibility(TextView.GONE);
-        return textView;
+    public static String getTrackTitle(VideoPlayer.TextTrack track) {
+        if (!TextUtils.isEmpty(track.label())) {
+            return track.label();
+        }
+        if (!TextUtils.isEmpty(track.language()) && !C.LANGUAGE_UNDETERMINED.equals(track.language())) {
+            return TranslatorUtils.getLanguageTitleSystem(track.language());
+        }
+        return LocaleController.formatString(R.string.SubtitlesTrack, track.index() + 1);
+    }
+
+    @Nullable
+    public static CharSequence formatCues(@Nullable CueGroup cueGroup) {
+        if (cueGroup == null || cueGroup.cues == null || cueGroup.cues.isEmpty()) {
+            return null;
+        }
+        SpannableStringBuilder builder = new SpannableStringBuilder();
+        for (int i = 0; i < cueGroup.cues.size(); i++) {
+            Cue cue = cueGroup.cues.get(i);
+            if (TextUtils.isEmpty(cue.text)) {
+                continue;
+            }
+            if (builder.length() > 0) {
+                builder.append('\n');
+            }
+            builder.append(cue.text);
+        }
+        int start = 0;
+        int end = builder.length();
+        while (start < end && Character.isWhitespace(builder.charAt(start))) {
+            start++;
+        }
+        while (end > start && Character.isWhitespace(builder.charAt(end - 1))) {
+            end--;
+        }
+        if (start >= end) {
+            return null;
+        }
+        return start == 0 && end == builder.length() ? builder : builder.subSequence(start, end);
     }
 
     @Nullable
@@ -216,6 +245,24 @@ public final class VideoSubtitlesHelper {
                 .remove(KEY_MIME_PREFIX + videoKey)
                 .remove(KEY_LABEL_PREFIX + videoKey)
                 .apply();
+    }
+
+    public static int restoreTextTrack(@Nullable String videoKey) {
+        if (TextUtils.isEmpty(videoKey)) {
+            return VideoPlayer.TEXT_TRACK_DEFAULT;
+        }
+        return getPreferences().getInt(KEY_TRACK_PREFIX + videoKey, VideoPlayer.TEXT_TRACK_DEFAULT);
+    }
+
+    public static void saveTextTrack(@Nullable String videoKey, int selection) {
+        if (TextUtils.isEmpty(videoKey)) {
+            return;
+        }
+        if (selection == VideoPlayer.TEXT_TRACK_DEFAULT) {
+            getPreferences().edit().remove(KEY_TRACK_PREFIX + videoKey).apply();
+        } else {
+            getPreferences().edit().putInt(KEY_TRACK_PREFIX + videoKey, selection).apply();
+        }
     }
 
     @Nullable

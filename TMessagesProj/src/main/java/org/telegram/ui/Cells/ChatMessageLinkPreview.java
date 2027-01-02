@@ -35,6 +35,8 @@ import android.view.SoundEffectConstants;
 
 import androidx.core.graphics.ColorUtils;
 
+import com.exteragram.messenger.preferences.utils.SettingsLinkPreviewHelper;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MediaController;
@@ -43,8 +45,8 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.messenger.utils.tlutils.TLKeyboardHelper;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_keyboard;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.AnimatedEmojiSpan;
@@ -54,10 +56,9 @@ import org.telegram.ui.Components.LinkPath;
 import org.telegram.ui.Components.LinkSpanDrawable;
 import org.telegram.ui.Components.LoadingDrawable;
 import org.telegram.ui.Components.MediaActionDrawable;
-import org.telegram.ui.Components.MotionBackgroundDrawable;
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import org.telegram.ui.Components.ReplyMessageLine;
 import org.telegram.ui.Components.URLSpanBotCommand;
-import org.telegram.ui.Components.spoilers.SpoilerEffect;
 import org.telegram.ui.Stories.recorder.DominantColors;
 
 class ChatMessageLinkPreview {
@@ -152,7 +153,7 @@ class ChatMessageLinkPreview {
         cell.linkLine.setEmojiAlpha(cell.drawInstantViewType == 23 || cell.drawInstantViewType == 24 || cell.drawInstantViewType == 28 ? 0.5f : 1f);
 
         final boolean drawPhotoImageBeforeBefore = cell.currentMessageObject.isSponsored() && !cell.isSmallImage;
-        final boolean drawPhotoImageBefore = !drawPhotoImageBeforeBefore && cell.drawInstantView && (cell.drawInstantViewType != 26 && cell.drawInstantViewType != 9 && cell.drawInstantViewType != 2 && cell.drawInstantViewType != 13 && cell.drawInstantViewType != 11 && cell.drawInstantViewType != 25 && cell.drawInstantViewType != 1 && cell.drawInstantViewType != 29 && cell.drawInstantViewType != 18 && cell.drawInstantViewType != 22) || cell.drawInstantViewType == 6 && imageBackgroundColor != 0;
+        final boolean drawPhotoImageBefore = !drawPhotoImageBeforeBefore && cell.drawInstantView && (cell.drawInstantViewType != 26 && cell.drawInstantViewType != 9 && cell.drawInstantViewType != 2 && cell.drawInstantViewType != 13 && cell.drawInstantViewType != 11 && cell.drawInstantViewType != 25 && cell.drawInstantViewType != 1 && cell.drawInstantViewType != 29 && cell.drawInstantViewType != 18 && cell.drawInstantViewType != 22 && cell.drawInstantViewType != ChatMessageCell.INSTANT_BUTTON_TYPE_EXTERA_SETTING) || cell.drawInstantViewType == 6 && imageBackgroundColor != 0;
         final boolean drawPhotoImageAfter = !drawPhotoImageBeforeBefore && (!cell.drawInstantView || cell.drawInstantViewType == 9 || cell.drawInstantViewType == 2 || cell.drawInstantViewType == 11 || cell.drawInstantViewType == 25 || cell.drawInstantViewType == 13 || cell.drawInstantViewType == 1 || cell.drawInstantViewType == 29 || cell.drawInstantViewType == 18 || cell.drawInstantViewType == 22 || cell.drawInstantViewType == cell.INSTANT_BUTTON_TYPE_PROFILE || cell.isSmallImage || cell.drawInstantViewType == 26);
 
         boolean restore = false;
@@ -173,7 +174,7 @@ class ChatMessageLinkPreview {
             cell.linkLine.setLoading(loading);
             float rad = (float) Math.floor(SharedConfig.bubbleRadius / (cell.currentMessageObject.isSponsored() ? 2f : 3f));
             cell.linkLine
-                .offsetEmoji(0, drawPhotoImageBefore ? (1f - cell.isSmallImage()) * (dp(18) + cell.photoImage.getImageHeight() + (cell.siteNameLayout != null ? cell.siteNameLayout.getLineBottom(cell.siteNameLayout.getLineCount() - 1) : 0)) : 0)
+                .offsetEmoji(0, cell.drawPhotoImage && drawPhotoImageBefore ? (1f - cell.isSmallImage()) * (dp(18) + cell.photoImage.getImageHeight() + (cell.siteNameLayout != null ? cell.siteNameLayout.getLineBottom(cell.siteNameLayout.getLineCount() - 1) : 0)) : 0)
                 .drawBackground(canvas, AndroidUtilities.rectTmp, rad, rad, rad, alpha);
 
             int rippleColor = cell.linkLine.getBackgroundColor();
@@ -266,7 +267,7 @@ class ChatMessageLinkPreview {
             canvas.save();
             float x = (Math.abs(cell.siteNameLeft) > 1 ? width - dp(cell.hasInvoicePreview ? 0 : 20) - cell.siteNameWidth - cell.siteNameLeft : 0) + (cell.hasInvoicePreview ? 0 : dp(10));
             canvas.translate(linkX + x, linkPreviewY - dp(1));
-            SpoilerEffect.layoutDrawMaybe(cell.siteNameLayout, canvas);
+            cell.siteNameLayout.draw(canvas);
             canvas.restore();
 
             if (cell.titleLabelLayout != null) {
@@ -478,7 +479,7 @@ class ChatMessageLinkPreview {
             TextPaint paint = cell.titleLayout.getPaint();
             int wasAlpha = paint.getAlpha();
             paint.setAlpha((int) (wasAlpha * alpha));
-            SpoilerEffect.layoutDrawMaybe(cell.titleLayout, canvas);
+            cell.titleLayout.draw(canvas);
             paint.setAlpha(wasAlpha);
             canvas.restore();
             linkPreviewY += cell.titleLayout.getLineBottom(cell.titleLayout.getLineCount() - 1);
@@ -496,7 +497,7 @@ class ChatMessageLinkPreview {
             TextPaint paint = authorLayout.getPaint();
             int wasAlpha = paint.getAlpha();
             paint.setAlpha((int) (wasAlpha * alpha));
-            SpoilerEffect.layoutDrawMaybe(authorLayout, canvas);
+            authorLayout.draw(canvas);
             paint.setAlpha(wasAlpha);
             canvas.restore();
             linkPreviewY += authorLayout.getLineBottom(authorLayout.getLineCount() - 1);
@@ -527,7 +528,7 @@ class ChatMessageLinkPreview {
             }
             int wasAlpha = paint.getAlpha();
             paint.setAlpha((int) (wasAlpha * alpha));
-            SpoilerEffect.layoutDrawMaybe(cell.descriptionLayout, canvas);
+            cell.descriptionLayout.draw(canvas);
             paint.setAlpha(wasAlpha);
             AnimatedEmojiSpan.drawAnimatedEmojis(canvas, cell.descriptionLayout, cell.animatedEmojiDescriptionStack, 0, null, 0, 0, 0, 1f, cell.getAdaptiveEmojiColorFilter(1, cell.descriptionLayout.getPaint().getColor()));
             canvas.restore();
@@ -746,7 +747,7 @@ class ChatMessageLinkPreview {
                 if (cell.instantViewLayout != null) {
                     canvas.save();
                     canvas.translate(l - cell.instantViewLayoutLeft, instantY);
-                    SpoilerEffect.layoutDrawMaybe(cell.instantViewLayout, canvas);
+                    cell.instantViewLayout.draw(canvas);
                     canvas.restore();
                 }
             } else {
@@ -812,7 +813,7 @@ class ChatMessageLinkPreview {
                 if (cell.instantViewLayout != null) {
                     canvas.save();
                     canvas.translate(instantX + cell.instantTextX, instantY + dp(10.5f));
-                    SpoilerEffect.layoutDrawMaybe(cell.instantViewLayout, canvas);
+                    cell.instantViewLayout.draw(canvas);
                     canvas.restore();
                 }
                 if (scaleRestore) {
@@ -833,7 +834,7 @@ class ChatMessageLinkPreview {
 
         if (x >= cell.unmovedTextX && x <= cell.unmovedTextX + cell.backgroundWidth - dp(14) && y >= cell.linkPreviewY && y <= cell.linkPreviewY + cell.linkPreviewHeight + dp(8 + (cell.drawInstantView ? 46 : 0))) {
             if (event.getAction() == MotionEvent.ACTION_DOWN) {
-                if (cell.descriptionLayout != null && y >= cell.descriptionY && !cell.currentMessageObject.preview) {
+                if (cell.descriptionLayout != null && y >= cell.descriptionY && !cell.currentMessageObject.preview && cell.drawInstantViewType != ChatMessageCell.INSTANT_BUTTON_TYPE_EXTERA_SETTING) {
                     try {
                         int checkX = x - (cell.unmovedTextX + dp(10) + cell.descriptionX);
                         int checkY = y - cell.descriptionY;
@@ -929,7 +930,7 @@ class ChatMessageLinkPreview {
                     }
 //                    else if (documentAttachType != DOCUMENT_ATTACH_TYPE_DOCUMENT && drawPhotoImage && photoImage.isInsideImage(x, y)) {
 //                        linkPreviewPressed = true;
-//                        TLRPC.WebPage webPage = MessageObject.getMedia(currentMessageObject.messageOwner).webpage;
+//                        TLGen_WebPage webPage = MessageObject.getMedia(currentMessageObject.messageOwner).webpage;
 //                        if (documentAttachType == DOCUMENT_ATTACH_TYPE_GIF && buttonState == -1 && SharedConfig.isAutoplayGifs() && (photoImage.getAnimation() == null || !TextUtils.isEmpty(webPage.embed_url))) {
 //                            linkPreviewPressed = false;
 //                            return false;
@@ -945,16 +946,22 @@ class ChatMessageLinkPreview {
                         } else {
                             MediaController.getInstance().pauseMessage(cell.currentMessageObject);
                         }
-                    } else if (cell.drawInstantView || cell.currentMessageObject != null && cell.currentMessageObject.currentEvent != null && cell.currentMessageObject.currentEvent.action instanceof TLRPC.TL_channelAdminLogEventActionEditMessage) {
+                    } else if (cell.drawInstantView || cell.currentMessageObject != null && cell.currentMessageObject.currentEvent != null && cell.currentMessageObject.currentEvent.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionEditMessage) {
                         if (cell.delegate != null) {
-                            cell.delegate.didPressInstantButton(cell, cell.drawInstantViewType);
+                            if (cell.drawInstantViewType == ChatMessageCell.INSTANT_BUTTON_TYPE_EXTERA_SETTING) {
+                                if (cell.currentMessageObject != null && !cell.currentMessageObject.preview) {
+                                    SettingsLinkPreviewHelper.open(cell.currentMessageObject);
+                                }
+                            } else {
+                                cell.delegate.didPressInstantButton(cell, cell.drawInstantViewType);
+                            }
                         }
 //                    } else if (cell.drawPhotoImage && (cell.documentAttachType == cell.DOCUMENT_ATTACH_TYPE_GIF || cell.documentAttachType == cell.DOCUMENT_ATTACH_TYPE_VIDEO || authorLayout == null && cell.titleLayout == null && cell.descriptionLayout == null && cell.siteNameLayout == null)) {
 //                        if (cell.delegate != null) {
 //                            cell.delegate.didPressImage(cell, cell.lastTouchX, cell.lastTouchY, true);
 //                        }
                     } else if (cell.currentMessageObject != null && !cell.currentMessageObject.preview) {
-                        TLRPC.WebPage webPage = MessageObject.getMedia(cell.currentMessageObject.messageOwner).webpage;
+                        TLGen_WebPage webPage = MessageObject.getMedia(cell.currentMessageObject.messageOwner).webpage;
                         if (webPage != null && !TextUtils.isEmpty(webPage.embed_url)/* && TextUtils.isEmpty(WebPlayerView.getYouTubeVideoId(webPage.embed_url))*/) {
                             if (cell.delegate != null) {
                                 cell.delegate.needOpenWebView(cell.currentMessageObject, webPage.embed_url, webPage.site_name, webPage.title, webPage.url, webPage.embed_width, webPage.embed_height);
@@ -1032,7 +1039,7 @@ class ChatMessageLinkPreview {
                                 cell.playSoundEffect(SoundEffectConstants.CLICK);
                             }
                         } else if (!cell.currentMessageObject.preview) {
-                            TLRPC.WebPage webPage = MessageObject.getMedia(cell.currentMessageObject.messageOwner).webpage;
+                            TLGen_WebPage webPage = MessageObject.getMedia(cell.currentMessageObject.messageOwner).webpage;
                             if (webPage != null && !TextUtils.isEmpty(webPage.embed_url)) {
                                 cell.delegate.needOpenWebView(cell.currentMessageObject, webPage.embed_url, webPage.site_name, webPage.title, webPage.url, webPage.embed_width, webPage.embed_height);
                             } else if (cell.buttonState == -1 || cell.buttonState == 3) {

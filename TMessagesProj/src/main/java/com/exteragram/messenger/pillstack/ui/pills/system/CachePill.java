@@ -37,6 +37,7 @@ import com.exteragram.messenger.pillstack.core.PillStackConfig;
 import com.exteragram.messenger.pillstack.core.PillType;
 import com.exteragram.messenger.pillstack.ui.PillStackPreferencesActivity;
 import com.exteragram.messenger.pillstack.ui.pills.BasePill;
+import com.exteragram.messenger.utils.ui.MonetUtils;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ImageLoader;
@@ -59,7 +60,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.telegram.messenger.NotificationCenter;
 
 @SuppressLint("ViewConstructor")
-public class CachePill extends BasePill implements NotificationCenter.NotificationCenterDelegate {
+public class CachePill extends BasePill {
 
     private final ImageView iconView;
     private final AnimatedTextView textView;
@@ -97,17 +98,38 @@ public class CachePill extends BasePill implements NotificationCenter.Notificati
         updateColors();
         ScaleStateListAnimator.apply(layout);
 
-        if (lastKnownCacheSize.get() != -1 && !isRefreshDue()) {
+        if (lastKnownCacheSize.get() != -1) {
             setData(lastKnownCacheSize.get(), lastKnownProgress, false);
         } else {
             iconView.setVisibility(GONE);
             textView.setVisibility(GONE);
         }
+
+        NotificationCenter.getGlobalInstance().listen(this, NotificationCenter.pillStackSettingsChanged, args -> {
+            if (!PillStackConfig.shouldUpdatePill(args, getPillId()) || !isActive() || !isAttachedToWindow()) {
+                return;
+            }
+            PillStackConfig.checkAndClearPendingUpdate(getPillId());
+            onUpdateData(true);
+        });
     }
 
     @Override
     public long getRefreshInterval() {
         return 3 * 60 * 1000L; // 3 minutes
+    }
+
+    @Override
+    protected long getHiddenRefreshInterval() {
+        return 30 * 60 * 1000L;
+    }
+
+    @Override
+    public void onPillWillShow() {
+        super.onPillWillShow();
+        if (lastKnownCacheSize.get() == -1 && !calculating.get()) {
+            onUpdateData(false);
+        }
     }
 
     @Override
@@ -122,9 +144,7 @@ public class CachePill extends BasePill implements NotificationCenter.Notificati
             if (!calculating.compareAndSet(false, true)) {
                 return;
             }
-            if (force || firstRun) {
-                CacheControlActivity.resetCalculatedTotalSIze();
-            }
+            CacheControlActivity.resetCalculatedTotalSIze();
             startLoading();
 
             ImageLoader.getInstance().checkMediaPaths(() -> {
@@ -140,6 +160,7 @@ public class CachePill extends BasePill implements NotificationCenter.Notificati
 
                         final float finalProgress = progress;
                         calculating.set(false);
+                        markDataUpdated();
                         setData(cacheSize, finalProgress, true);
                     });
                 });
@@ -158,30 +179,6 @@ public class CachePill extends BasePill implements NotificationCenter.Notificati
 
         iconView.setVisibility(VISIBLE);
         textView.setVisibility(VISIBLE);
-        markDataUpdated();
-    }
-
-    @Override
-    protected void onAttachedToWindow() {
-        super.onAttachedToWindow();
-        NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.pillStackSettingsChanged);
-    }
-
-    @Override
-    protected void onDetachedFromWindow() {
-        super.onDetachedFromWindow();
-        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.pillStackSettingsChanged);
-    }
-
-    @Override
-    public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == NotificationCenter.pillStackSettingsChanged) {
-            if (!PillStackConfig.shouldUpdatePill(args, getPillId())) {
-                return;
-            }
-            PillStackConfig.checkAndClearPendingUpdate(getPillId());
-            onUpdateData(true);
-        }
     }
 
     @Override
@@ -217,7 +214,7 @@ public class CachePill extends BasePill implements NotificationCenter.Notificati
     @Override
     public void updateColors() {
         int textColor = getThemedColor(Theme.key_windowBackgroundWhiteBlackText, 0.75f);
-        int backgroundColor = Theme.isCurrentThemeDark() ? getThemedColor(Theme.key_windowBackgroundWhite) : Theme.multAlpha(textColor, 0.09f);
+        int backgroundColor = Theme.isCurrentThemeDark() ? getThemedColor(MonetUtils.dialogsBackgroundKey()) : Theme.multAlpha(textColor, 0.09f);
         layout.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(14), backgroundColor, Theme.multAlpha(textColor, 0.1f)));
         textView.setTextColor(textColor);
         progressDrawable.setColor(textColor);

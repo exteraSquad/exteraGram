@@ -54,8 +54,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_phone;
-import org.telegram.tgnet.tl.TL_update;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.SimpleActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -133,7 +132,6 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 	private boolean needFinishFragment = true;
 	private boolean hasMainTabs;
 	private MainTabsActivityController mainTabsActivityController;
-	private boolean mainTabsHiddenByScroll;
 	private final HideOnScrollTracker hideOnScrollTracker = new HideOnScrollTracker();
 
 
@@ -152,8 +150,8 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 	private FrameLayout fragmentContextViewWrapper;
 	private FragmentContextView fragmentContextView;
 
-	private TLRPC.User lastCallUser;
-	private TLRPC.Chat lastCallChat;
+	private TLGen_User lastCallUser;
+	private TLGen_Chat lastCallChat;
 
 	private Long waitingForCallChatId;
 
@@ -166,6 +164,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 
 	private static final int delete = 2;
 	private static final int delete_all = 3;
+	private static final int hide_calls_tab = 4;
 
 	public CallLogActivity() {
 		this(null);
@@ -216,7 +215,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 			addView(emptyTextView1, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER, 17, 40, 17, 0));
 
 			emptyTextView2 = new TextView(context);
-			String help = formatString(R.string.MakeYourFirstCallHint, getMessagesController().conferenceCallSizeLimit);
+			String help = formatString(R.string.MakeYourFirstCallHint, getMessagesController().config.conferenceCallSizeLimit.get());
 			if (AndroidUtilities.isTablet() && !AndroidUtilities.isSmallTablet()) {
 				help = help.replace('\n', ' ');
 			}
@@ -270,15 +269,15 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 			}
 			ArrayList<MessageObject> arr = (ArrayList<MessageObject>) args[1];
 			for (MessageObject msg : arr) {
-				if (msg.messageOwner.action instanceof TLRPC.TL_messageActionPhoneCall) {
+				if (msg.messageOwner.action instanceof TLGen_MessageAction_messageActionPhoneCall) {
 					long fromId = msg.getFromChatId();
 					long userID = fromId == getUserConfig().getClientUserId() ? msg.messageOwner.peer_id.user_id : fromId;
 					int callType = fromId == getUserConfig().getClientUserId() ? TYPE_OUT : TYPE_IN;
-					TLRPC.PhoneCallDiscardReason reason = msg.messageOwner.action.reason;
-					if (callType == TYPE_IN && (reason instanceof TLRPC.TL_phoneCallDiscardReasonMissed || reason instanceof TLRPC.TL_phoneCallDiscardReasonBusy)) {
+					TLGen_PhoneCallDiscardReason reason = msg.messageOwner.action.reason;
+					if (callType == TYPE_IN && (reason instanceof TLGen_PhoneCallDiscardReason_phoneCallDiscardReasonMissed || reason instanceof TLGen_PhoneCallDiscardReason_phoneCallDiscardReasonBusy)) {
 						callType = TYPE_MISSED_IN;
 					}
-					if (callType == TYPE_OUT && (reason instanceof TLRPC.TL_phoneCallDiscardReasonMissed || reason instanceof TLRPC.TL_phoneCallDiscardReasonBusy)) {
+					if (callType == TYPE_OUT && (reason instanceof TLGen_PhoneCallDiscardReason_phoneCallDiscardReasonMissed || reason instanceof TLGen_PhoneCallDiscardReason_phoneCallDiscardReasonBusy)) {
 						callType = TYPE_MISSED_OUT;
 					}
 					if (!calls.isEmpty()) {
@@ -292,7 +291,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 					row.calls.clear();
 					row.calls.add(msg.messageOwner);
 					row.users.clear();
-					final TLRPC.User user = getMessagesController().getUser(userID);
+					final TLGen_User user = getMessagesController().getUser(userID);
 					if (user != null) {
 						row.users.add(user);
 					}
@@ -300,8 +299,8 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 					row.video = msg.isVideoCall();
 					calls.add(0, row);
 					listView.adapter.update(true);
-				} else if (msg.messageOwner.action instanceof TLRPC.TL_messageActionConferenceCall) {
-					final TLRPC.TL_messageActionConferenceCall action = (TLRPC.TL_messageActionConferenceCall) msg.messageOwner.action;
+				} else if (msg.messageOwner.action instanceof TLGen_MessageAction_messageActionConferenceCall) {
+					final TLGen_MessageAction_messageActionConferenceCall action = (TLGen_MessageAction_messageActionConferenceCall) msg.messageOwner.action;
 					long fromId = msg.getFromChatId();
 					final Set<Long> userIds = action.other_participants.stream().map(DialogObject::getPeerDialogId).collect(Collectors.toSet());
 					userIds.add(fromId == getUserConfig().getClientUserId() ? msg.messageOwner.peer_id.user_id : fromId);
@@ -327,14 +326,14 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 							sameRow.calls.add(0, msg.messageOwner);
 							for (long userId : userIds) {
 								boolean contains = false;
-								for (TLRPC.User user : sameRow.users) {
+								for (TLGen_User user : sameRow.users) {
 									if (userId == user.id) {
 										contains = true;
 										break;
 									}
 								}
 								if (!contains) {
-									final TLRPC.User user = getMessagesController().getUser(userId);
+									final TLGen_User user = getMessagesController().getUser(userId);
 									if (user != null) {
 										sameRow.users.add(user);
 									}
@@ -350,7 +349,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 					row.calls.add(msg.messageOwner);
 					row.users.clear();
 					for (long userId : userIds) {
-						final TLRPC.User user = getMessagesController().getUser(userId);
+						final TLGen_User user = getMessagesController().getUser(userId);
 						if (user != null) {
 							row.users.add(user);
 						}
@@ -401,7 +400,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 			if (waitingForCallChatId == null) {
 				return;
 			}
-			TLRPC.ChatFull chatFull = (TLRPC.ChatFull) args[0];
+			TLGen_ChatFull chatFull = (TLGen_ChatFull) args[0];
 			if (chatFull.id == waitingForCallChatId) {
 				ChatObject.Call groupCall = getMessagesController().getGroupCall(waitingForCallChatId, true);
 				if (groupCall != null) {
@@ -421,13 +420,13 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 		}
 	}
 
-	private static boolean eq(long userId, ArrayList<TLRPC.User> users) {
+	private static boolean eq(long userId, ArrayList<TLGen_User> users) {
 		return users.size() == 1 && users.get(0).id == userId;
 	}
-	private static boolean eq(Set<Long> userIds, ArrayList<TLRPC.User> users) {
+	private static boolean eq(Set<Long> userIds, ArrayList<TLGen_User> users) {
 		if (userIds.size() != users.size())
 			return false;
-		for (TLRPC.User user : users) {
+		for (TLGen_User user : users) {
 			if (!userIds.contains(user.id)) {
 				return false;
 			}
@@ -521,7 +520,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 					sb.append(LocaleController.formatPluralString("AndOther", row.users.size() - 3));
 				}
 
-				final ArrayList<TLRPC.User> users = new ArrayList<>(row.users);
+				final ArrayList<TLGen_User> users = new ArrayList<>(row.users);
 				users.add(UserConfig.getInstance(currentAccount).getCurrentUser());
 
 				profileSearchCell.setAllowEmojiStatus(false);
@@ -608,7 +607,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 
 		private final ProfileSearchCell profileSearchCell;
 		private final ProgressButton button;
-		private TLRPC.Chat currentChat;
+		private TLGen_Chat currentChat;
 
 		public GroupCallCell(Context context) {
 			super(context);
@@ -633,7 +632,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 			addView(button, LayoutHelper.createFrameRelatively(LayoutHelper.WRAP_CONTENT, 28, Gravity.TOP | Gravity.END, 0, 16, 14, 0));
 		}
 
-		public void setChat(TLRPC.Chat chat, View.OnClickListener onJoinClick) {
+		public void setChat(TLGen_Chat chat, View.OnClickListener onJoinClick) {
 			currentChat = chat;
 			button.setTag(chat.id);
 			String text;
@@ -666,10 +665,10 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 
 			@Override
 			public void bindView(View view, UItem item, boolean divider, UniversalAdapter adapter, UniversalRecyclerView listView) {
-				((GroupCallCell) view).setChat((TLRPC.Chat) item.object, item.clickCallback);
+				((GroupCallCell) view).setChat((TLGen_Chat) item.object, item.clickCallback);
 			}
 
-			public static UItem of(TLRPC.Chat chat, View.OnClickListener onJoinClick) {
+			public static UItem of(TLGen_Chat chat, View.OnClickListener onJoinClick) {
 				final UItem item = UItem.ofFactory(Factory.class);
 				item.object = chat;
 				item.clickCallback = onJoinClick;
@@ -760,6 +759,12 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 					showDeleteAlert(false);
 				} else if (id == delete_all) {
 					showDeleteAlert(true);
+				} else if (id == hide_calls_tab) {
+					setCallsTabVisible(false);
+					final BulletinFactory factory = hasMainTabs ? BulletinFactory.global() : BulletinFactory.of(CallLogActivity.this);
+					factory.createSimpleBulletin(R.raw.contact_check, AndroidUtilities.replaceTags(getString(R.string.GroupCallTabWasHiddenTitle)), getString(R.string.UndoNoCaps), Bulletin.DURATION_PROLONG, true, () -> setCallsTabVisible(true))
+						.setDuration(Bulletin.DURATION_PROLONG)
+						.show();
 				}
 			}
 		});
@@ -767,6 +772,8 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 		SimpleActionBarMenu menu = simpleActionBar.createMenu();
 		otherItem = menu.addItem(10, R.drawable.ic_ab_other);
 		otherItem.setContentDescription(getString(R.string.AccDescrMoreOptions));
+		otherItem.addSubItem(hide_calls_tab, R.drawable.msg_archive_hide, getString(R.string.HideCallTab));
+		otherItem.setSubItemShown(hide_calls_tab, getMessagesController().callsTabShown());
 		otherItem.addSubItem(delete_all, R.drawable.msg_delete, getString(R.string.DeleteAllCalls))
 			.setColors(getThemedColor(Theme.key_text_RedRegular), getThemedColor(Theme.key_text_RedRegular));
 
@@ -828,7 +835,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 				final Boolean hide = scrollUpdated ? hideOnScrollTracker.onScrolled(dy, !recyclerView.canScrollVertically(1)) : null;
 				if (hide != null) {
 					floatingButton.setButtonVisible(!hide, true);
-					mainTabsHiddenByScroll = BottomNavigationBar.floating() && hide;
+					hideOnScrollTracker.setTabsHidden(hide);
 					updateMainTabsVisibility();
 				}
 				scrollUpdated = true;
@@ -908,7 +915,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 		if (hasActiveCalls) {
 			for (Long chatId : activeGroupCalls) {
 				if (chatId == null) continue;
-				final TLRPC.Chat chat = getMessagesController().getChat(chatId);
+				final TLGen_Chat chat = getMessagesController().getChat(chatId);
 				if (chat == null) continue;
 				items.add(GroupCallCell.Factory.of(chat, this::onGroupCallClick));
 			}
@@ -929,28 +936,28 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 	private View.OnClickListener onCallClick(CallLogRow row) {
 		return view -> {
 			if (row.users.size() == 1) {
-				final TLRPC.User user = row.users.get(0);
-				final TLRPC.UserFull userFull = getMessagesController().getUserFull(user.id);
+				final TLGen_User user = row.users.get(0);
+				final TLGen_UserFull userFull = getMessagesController().getUserFull(user.id);
 				VoIPHelper.startCall(lastCallUser = user, row.video, row.video || userFull != null && userFull.video_calls_available, getParentActivity(), null, getAccountInstance());
 			} else {
 				final boolean video = row.video;
 				final HashSet<Long> participants = new HashSet<>();
-				for (TLRPC.User user : row.users) {
+				for (TLGen_User user : row.users) {
 					participants.add(user.id);
 				}
 
-				final TLRPC.TL_inputGroupCallInviteMessage inputGroupCall = new TLRPC.TL_inputGroupCallInviteMessage();
+				final TLGen_InputGroupCall_inputGroupCallInviteMessage inputGroupCall = new TLGen_InputGroupCall_inputGroupCallInviteMessage();
 				inputGroupCall.msg_id = row.calls.get(0).id;
 
 				final AlertDialog progressDialog = new AlertDialog(getContext(), AlertDialog.ALERT_TYPE_SPINNER);
 
-				final TL_phone.getGroupCall req = new TL_phone.getGroupCall();
+				final TLMethod_phone_getGroupCall req = new TLMethod_phone_getGroupCall();
 				req.call = inputGroupCall;
-				req.limit = getMessagesController().conferenceCallSizeLimit;
+				req.limit = getMessagesController().config.conferenceCallSizeLimit.get();
 				final int reqId = getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
 					progressDialog.dismiss();
-					if (res instanceof TL_phone.groupCall) {
-						final TL_phone.groupCall r = (TL_phone.groupCall) res;
+					if (res instanceof TLGen_phone_GroupCall) {
+						final TLGen_phone_GroupCall r = (TLGen_phone_GroupCall) res;
 						getMessagesController().putUsers(r.users, false);
 						getMessagesController().putChats(r.chats, false);
 						if (r.participants.isEmpty()) {
@@ -999,22 +1006,22 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 			} else if (row.call_id != 0 && !row.calls.isEmpty()) {
 				final boolean video = row.video;
 				final HashSet<Long> participants = new HashSet<>();
-				for (TLRPC.User user : row.users) {
+				for (TLGen_User user : row.users) {
 					participants.add(user.id);
 				}
 
-				final TLRPC.TL_inputGroupCallInviteMessage inputGroupCall = new TLRPC.TL_inputGroupCallInviteMessage();
+				final TLGen_InputGroupCall_inputGroupCallInviteMessage inputGroupCall = new TLGen_InputGroupCall_inputGroupCallInviteMessage();
 				inputGroupCall.msg_id = row.calls.get(0).id;
 
 				final AlertDialog progressDialog = new AlertDialog(getContext(), AlertDialog.ALERT_TYPE_SPINNER);
 
-				final TL_phone.getGroupCall req = new TL_phone.getGroupCall();
+				final TLMethod_phone_getGroupCall req = new TLMethod_phone_getGroupCall();
 				req.call = inputGroupCall;
-				req.limit = getMessagesController().conferenceCallSizeLimit;
+				req.limit = getMessagesController().config.conferenceCallSizeLimit.get();
 				final int reqId = getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
 					progressDialog.dismiss();
-					if (res instanceof TL_phone.groupCall) {
-						final TL_phone.groupCall r = (TL_phone.groupCall) res;
+					if (res instanceof TLGen_phone_GroupCall) {
+						final TLGen_phone_GroupCall r = (TLGen_phone_GroupCall) res;
 						getMessagesController().putUsers(r.users, false);
 						getMessagesController().putChats(r.chats, false);
 						if (r.participants.isEmpty()) {
@@ -1060,7 +1067,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 	public void onBecomeFullyVisible() {
 		super.onBecomeFullyVisible();
 
-		if (!hideCallTabsHintWasShown && getUserConfig().showCallsTab && MessagesController.getGlobalMainSettings().getInt("hidecallshint", 0) < 2) {
+		if (false && !hideCallTabsHintWasShown && getUserConfig().showCallsTab && MessagesController.getGlobalMainSettings().getInt("hidecallshint", 0) < 2) {
 			hideCallTabsHintView = new HintView2(getContext(), HintView2.DIRECTION_TOP);
 			hideCallTabsHintView.setDuration(3000);
 			hideCallTabsHintView.setJoint(1, -(12 + 13));
@@ -1125,16 +1132,16 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 	}
 
 	private void deleteAllMessages(boolean revoke) {
-		TLRPC.TL_messages_deletePhoneCallHistory req = new TLRPC.TL_messages_deletePhoneCallHistory();
+		TLMethod_messages_deletePhoneCallHistory req = new TLMethod_messages_deletePhoneCallHistory();
 		req.revoke = revoke;
 		getConnectionsManager().sendRequest(req, (response, error) -> {
 			if (response != null) {
-				TLRPC.TL_messages_affectedFoundMessages res = (TLRPC.TL_messages_affectedFoundMessages) response;
-				TL_update.TL_updateDeleteMessages updateDeleteMessages = new TL_update.TL_updateDeleteMessages();
+				TLGen_messages_AffectedFoundMessages res = (TLGen_messages_AffectedFoundMessages) response;
+				TLGen_Update_updateDeleteMessages updateDeleteMessages = new TLGen_Update_updateDeleteMessages();
 				updateDeleteMessages.messages = res.messages;
 				updateDeleteMessages.pts = res.pts;
 				updateDeleteMessages.pts_count = res.pts_count;
-				final TLRPC.TL_updates updates = new TLRPC.TL_updates();
+				final TLGen_Updates_updates updates = new TLGen_Updates_updates();
 				updates.updates.add(updateDeleteMessages);
 				getMessagesController().processUpdates(updates, false);
 				if (res.offset != 0) {
@@ -1225,30 +1232,30 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 		if (listView != null) {
 			listView.adapter.update(true);
 		}
-		TLRPC.TL_messages_search req = new TLRPC.TL_messages_search();
+		TLMethod_messages_search req = new TLMethod_messages_search();
 		req.limit = count;
-		req.peer = new TLRPC.TL_inputPeerEmpty();
-		req.filter = new TLRPC.TL_inputMessagesFilterPhoneCalls();
+		req.peer = new TLGen_InputPeer_inputPeerEmpty();
+		req.filter = new TLGen_MessagesFilter_inputMessagesFilterPhoneCalls();
 		req.q = "";
 		req.offset_id = max_id;
 		int reqId = getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
 			if (error == null) {
-				final TLRPC.messages_Messages msgs = (TLRPC.messages_Messages) response;
+				final TLGen_messages_Messages msgs = (TLGen_messages_Messages) response;
 				MessagesController.getInstance(currentAccount).putUsers(msgs.users, false);
 				MessagesController.getInstance(currentAccount).putChats(msgs.chats, false);
 				endReached = msgs.messages.isEmpty();
 				CallLogRow currentRow = !calls.isEmpty() ? calls.get(calls.size() - 1) : null;
 				for (int a = 0; a < msgs.messages.size(); a++) {
 					TLRPC.Message msg = msgs.messages.get(a);
-					if (msg.action == null || msg.action instanceof TLRPC.TL_messageActionHistoryClear) {
+					if (msg.action == null || msg.action instanceof TLGen_MessageAction_messageActionHistoryClear) {
 						continue;
 					}
 					long fromId = MessageObject.getFromChatId(msg);
 					long userID = fromId == getUserConfig().getClientUserId() ? msg.peer_id.user_id : fromId;
 					final Set<Long> userIds = new HashSet<>();
 					int callType = MessageObject.getFromChatId(msg) == getUserConfig().getClientUserId() ? TYPE_OUT : TYPE_IN;
-					if (msg.action instanceof TLRPC.TL_messageActionConferenceCall) {
-						final TLRPC.TL_messageActionConferenceCall action = (TLRPC.TL_messageActionConferenceCall) msg.action;
+					if (msg.action instanceof TLGen_MessageAction_messageActionConferenceCall) {
+						final TLGen_MessageAction_messageActionConferenceCall action = (TLGen_MessageAction_messageActionConferenceCall) msg.action;
 						userIds.add(userID);
 						userIds.addAll(action.other_participants.stream().map(DialogObject::getPeerDialogId).collect(Collectors.toSet()));
 						if (callType == TYPE_IN && action.missed) {
@@ -1272,14 +1279,14 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 							sameRow.calls.add(0, msg);
 							for (long userId : userIds) {
 								boolean contains = false;
-								for (TLRPC.User user : sameRow.users) {
+								for (TLGen_User user : sameRow.users) {
 									if (userId == user.id) {
 										contains = true;
 										break;
 									}
 								}
 								if (!contains) {
-									final TLRPC.User user = getMessagesController().getUser(userId);
+									final TLGen_User user = getMessagesController().getUser(userId);
 									if (user != null) {
 										sameRow.users.add(user);
 									}
@@ -1295,7 +1302,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 							row.calls.add(msg);
 							for (long userId : userIds) {
 								if (row.users.stream().noneMatch(u -> u.id == userID)) {
-									TLRPC.User user = getMessagesController().getUser(userId);
+									TLGen_User user = getMessagesController().getUser(userId);
 									if (user != null) {
 										row.users.add(user);
 									}
@@ -1308,11 +1315,11 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 
 					} else {
 						userIds.add(userID);
-						TLRPC.PhoneCallDiscardReason reason = msg.action.reason;
-						if (callType == TYPE_IN && (reason instanceof TLRPC.TL_phoneCallDiscardReasonMissed || reason instanceof TLRPC.TL_phoneCallDiscardReasonBusy)) {
+						TLGen_PhoneCallDiscardReason reason = msg.action.reason;
+						if (callType == TYPE_IN && (reason instanceof TLGen_PhoneCallDiscardReason_phoneCallDiscardReasonMissed || reason instanceof TLGen_PhoneCallDiscardReason_phoneCallDiscardReasonBusy)) {
 							callType = TYPE_MISSED_IN;
 						}
-						if (callType == TYPE_OUT && (reason instanceof TLRPC.TL_phoneCallDiscardReasonMissed || reason instanceof TLRPC.TL_phoneCallDiscardReasonBusy)) {
+						if (callType == TYPE_OUT && (reason instanceof TLGen_PhoneCallDiscardReason_phoneCallDiscardReasonMissed || reason instanceof TLGen_PhoneCallDiscardReason_phoneCallDiscardReasonBusy)) {
 							callType = TYPE_MISSED_OUT;
 						}
 
@@ -1324,7 +1331,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 							row.calls.clear();
 							for (long userId : userIds) {
 								if (row.users.stream().noneMatch(u -> u.id == userID)) {
-									final TLRPC.User user = getMessagesController().getUser(userId);
+									final TLGen_User user = getMessagesController().getUser(userId);
 									if (user != null) {
 										row.users.add(user);
 									}
@@ -1362,7 +1369,6 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 	@Override
 	public void onResume() {
 		super.onResume();
-		mainTabsHiddenByScroll = false;
 		hideOnScrollTracker.reset();
 		updateMainTabsVisibility();
 		if (listView != null) {
@@ -1384,7 +1390,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 				if (requestCode == 103) {
 					VoIPHelper.startCall(lastCallChat, null, null, false, getParentActivity(), CallLogActivity.this, getAccountInstance());
 				} else {
-					TLRPC.UserFull userFull = lastCallUser != null ? getMessagesController().getUserFull(lastCallUser.id) : null;
+					TLGen_UserFull userFull = lastCallUser != null ? getMessagesController().getUserFull(lastCallUser.id) : null;
 					VoIPHelper.startCall(lastCallUser, requestCode == 102, requestCode == 102 || userFull != null && userFull.video_calls_available, getParentActivity(), null, getAccountInstance());
 				}
 			} else {
@@ -1395,7 +1401,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 
 	private static class CallLogRow {
 		public long call_id;
-		public final ArrayList<TLRPC.User> users = new ArrayList<>();
+		public final ArrayList<TLGen_User> users = new ArrayList<>();
 		public final ArrayList<TLRPC.Message> calls = new ArrayList<>();
 		public int type;
 		public boolean video;
@@ -1439,7 +1445,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 	@Override
 	public void updateMainTabsVisibility() {
 		if (mainTabsActivityController != null) {
-			mainTabsActivityController.setTabsVisible(BottomNavigationBar.visible() && !mainTabsHiddenByScroll);
+			mainTabsActivityController.setTabsVisible(BottomNavigationBar.visible() && !hideOnScrollTracker.isTabsHidden());
 		}
 	}
 
@@ -1500,7 +1506,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 		return themeDescriptions;
 	}
 
-	public static void showCallLinkSheet(Context context, int currentAccount, TLRPC.InputGroupCall inputGroupCall, String link, Theme.ResourcesProvider resourcesProvider, boolean withJoinButton, boolean creator) {
+	public static void showCallLinkSheet(Context context, int currentAccount, TLGen_InputGroupCall inputGroupCall, String link, Theme.ResourcesProvider resourcesProvider, boolean withJoinButton, boolean creator) {
 		final BottomSheet.Builder b = new BottomSheet.Builder(context, false, resourcesProvider, Theme.getColor(Theme.key_dialogBackground, resourcesProvider));
 		b.bottomSheet.setBackgroundColorKey(Theme.key_dialogBackground);
 		b.bottomSheet.fixNavigationBarKey(Theme.key_dialogBackground);
@@ -1611,7 +1617,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 			linearLayout.addView(or, LayoutHelper.createLinear(190, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 28, 12, 28, 8));
 
 			final Runnable join = () -> {
-				final TLRPC.TL_inputGroupCallSlug inputGroupCallSlug = new TLRPC.TL_inputGroupCallSlug();
+				final TLGen_InputGroupCall_inputGroupCallSlug inputGroupCallSlug = new TLGen_InputGroupCall_inputGroupCallSlug();
 				final Uri uri = Uri.parse(link);
 				inputGroupCallSlug.slug = uri.getPathSegments().get(uri.getPathSegments().size() - 1);
 				VoIPHelper.joinConference(LaunchActivity.instance, currentAccount, inputGroupCallSlug, false, null);
@@ -1644,19 +1650,19 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 				.show();
 		});
 		final Runnable revoke = () -> {
-			final TL_phone.toggleGroupCallSettings req = new TL_phone.toggleGroupCallSettings();
+			final TLMethod_phone_toggleGroupCallSettings req = new TLMethod_phone_toggleGroupCallSettings();
 			req.call = inputGroupCall;
 			req.reset_invite_hash = true;
 			ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> {
-				if (res instanceof TLRPC.Updates) {
-					MessagesController.getInstance(currentAccount).processUpdates((TLRPC.Updates) res, false);
+				if (res instanceof TLGen_Updates) {
+					MessagesController.getInstance(currentAccount).processUpdates((TLGen_Updates) res, false);
 				}
 
-				final TL_phone.exportGroupCallInvite req2 = new TL_phone.exportGroupCallInvite();
+				final TLMethod_phone_exportGroupCallInvite req2 = new TLMethod_phone_exportGroupCallInvite();
 				req2.call = inputGroupCall;
 				ConnectionsManager.getInstance(currentAccount).sendRequest(req2, (res2, err2) -> AndroidUtilities.runOnUIThread(() -> {
-					if (res2 instanceof TL_phone.exportedGroupCallInvite) {
-						final TL_phone.exportedGroupCallInvite r = (TL_phone.exportedGroupCallInvite) res2;
+					if (res2 instanceof TLGen_phone_ExportedGroupCallInvite) {
+						final TLGen_phone_ExportedGroupCallInvite r = (TLGen_phone_ExportedGroupCallInvite) res2;
 						final String newLink = r.link;
 
 						currentLink[0] = newLink;
@@ -1720,7 +1726,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 		);
 		shareButton.setOnClickListener(v -> new ShareAlert(context, null, link, false, currentLink[0], false, resourcesProvider) {
             @Override
-            protected void onSend(LongSparseArray<TLRPC.Dialog> dids, int count, TLRPC.TL_forumTopic topic, boolean showToast) {
+            protected void onSend(LongSparseArray<TLGen_Dialog> dids, int count, TLRPC.TL_forumTopic topic, boolean showToast) {
                 if (!showToast) return;
                 final String str;
                 if (dids != null && dids.size() == 1) {
@@ -1760,15 +1766,15 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 			@Override
 			protected void onCallUsersSelected(HashSet<Long> users, boolean video) {
 				if (users.size() == 1) {
-					final TLRPC.User user = MessagesController.getInstance(account).getUser(users.iterator().next());
-					TLRPC.UserFull userFull = MessagesController.getInstance(account).getUserFull(user.id);
+					final TLGen_User user = MessagesController.getInstance(account).getUser(users.iterator().next());
+					TLGen_UserFull userFull = MessagesController.getInstance(account).getUserFull(user.id);
 					if (userFull == null) {
-						final TLRPC.TL_users_getFullUser req = new TLRPC.TL_users_getFullUser();
+						final TLMethod_users_getFullUser req = new TLMethod_users_getFullUser();
 						req.id = MessagesController.getInstance(account).getInputUser(user.id);
 						ConnectionsManager.getInstance(account).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-							TLRPC.UserFull newUserFull = null;
-							if (res instanceof TLRPC.TL_users_userFull) {
-								final TLRPC.TL_users_userFull r = (TLRPC.TL_users_userFull) res;
+							TLGen_UserFull newUserFull = null;
+							if (res instanceof TLGen_users_UserFull) {
+								final TLGen_users_UserFull r = (TLGen_users_UserFull) res;
 								MessagesController.getInstance(account).putUsers(r.users, false);
 								MessagesController.getInstance(account).putChats(r.chats, false);
 								newUserFull = r.full_user;
@@ -1779,16 +1785,16 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 					}
 					VoIPHelper.startCall(user, video, userFull != null && userFull.video_calls_available, getParentActivity(), userFull, AccountInstance.getInstance(account));
 				} else {
-					final TL_phone.createConferenceCall req = new TL_phone.createConferenceCall();
+					final TLMethod_phone_createConferenceCall req = new TLMethod_phone_createConferenceCall();
 					req.random_id = Utilities.random.nextInt();
 					ConnectionsManager.getInstance(account).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-						if (res instanceof TLRPC.Updates) {
-							final TLRPC.Updates updates = (TLRPC.Updates) res;
+						if (res instanceof TLGen_Updates) {
+							final TLGen_Updates updates = (TLGen_Updates) res;
 							MessagesController.getInstance(account).putUsers(updates.users, false);
 							MessagesController.getInstance(account).putChats(updates.chats, false);
 
-							TLRPC.GroupCall groupCall = null;
-							for (TL_update.TL_updateGroupCall u : findUpdatesAndRemove(updates, TL_update.TL_updateGroupCall.class)) {
+							TLGen_GroupCall groupCall = null;
+							for (TLGen_Update_updateGroupCall u : findUpdatesAndRemove(updates, TLGen_Update_updateGroupCall.class)) {
 								groupCall = u.call;
 							}
 
@@ -1796,19 +1802,19 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 								return;
 							}
 							if (groupCall != null) {
-								final TLRPC.TL_inputGroupCall inputGroupCall = new TLRPC.TL_inputGroupCall();
+								final TLGen_InputGroupCall_inputGroupCall inputGroupCall = new TLGen_InputGroupCall_inputGroupCall();
 								inputGroupCall.id = groupCall.id;
 								inputGroupCall.access_hash = groupCall.access_hash;
 								VoIPHelper.joinConference(LaunchActivity.instance, account, inputGroupCall, video, groupCall, users);
 							}
-						} else if (res instanceof TL_phone.groupCall) {
-							final TL_phone.groupCall r = (TL_phone.groupCall) res;
+						} else if (res instanceof TLGen_phone_GroupCall) {
+							final TLGen_phone_GroupCall r = (TLGen_phone_GroupCall) res;
 							MessagesController.getInstance(account).putUsers(r.users, false);
 							MessagesController.getInstance(account).putChats(r.chats, false);
 							if (LaunchActivity.instance == null) {
 								return;
 							}
-							final TLRPC.TL_inputGroupCall inputGroupCall = new TLRPC.TL_inputGroupCall();
+							final TLGen_InputGroupCall_inputGroupCall inputGroupCall = new TLGen_InputGroupCall_inputGroupCall();
 							inputGroupCall.id = r.call.id;
 							inputGroupCall.access_hash = r.call.access_hash;
 							VoIPHelper.joinConference(LaunchActivity.instance, account, inputGroupCall, video, r.call, users);
@@ -1828,41 +1834,41 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 		final AlertDialog progressDialog = new AlertDialog(context, AlertDialog.ALERT_TYPE_SPINNER);
 		progressDialog.showDelayed(500);
 
-		final TL_phone.createConferenceCall req = new TL_phone.createConferenceCall();
+		final TLMethod_phone_createConferenceCall req = new TLMethod_phone_createConferenceCall();
 		req.random_id = Utilities.random.nextInt();
 		ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-			if (res instanceof TLRPC.Updates) {
-				TLRPC.Updates updates = (TLRPC.Updates) res;
+			if (res instanceof TLGen_Updates) {
+				TLGen_Updates updates = (TLGen_Updates) res;
 				MessagesController.getInstance(currentAccount).putUsers(updates.users, false);
 				MessagesController.getInstance(currentAccount).putChats(updates.chats, false);
 
-				TLRPC.GroupCall groupCall = null;
-				for (TL_update.TL_updateGroupCall u : findUpdatesAndRemove(updates, TL_update.TL_updateGroupCall.class)) {
+				TLGen_GroupCall groupCall = null;
+				for (TLGen_Update_updateGroupCall u : findUpdatesAndRemove(updates, TLGen_Update_updateGroupCall.class)) {
 					groupCall = u.call;
 				}
 				progressDialog.dismiss();
 				if (groupCall != null) {
-					final TLRPC.TL_inputGroupCall inputGroupCall = new TLRPC.TL_inputGroupCall();
+					final TLGen_InputGroupCall_inputGroupCall inputGroupCall = new TLGen_InputGroupCall_inputGroupCall();
 					inputGroupCall.id = groupCall.id;
 					inputGroupCall.access_hash = groupCall.access_hash;
 					showCallLinkSheet(context, currentAccount, inputGroupCall, groupCall.invite_link, resourceProvider, true, true);
 
 					AndroidUtilities.runOnUIThread(done);
 				}
-			} else if (res instanceof TL_phone.groupCall) {
-				final TL_phone.groupCall r = (TL_phone.groupCall) res;
+			} else if (res instanceof TLGen_phone_GroupCall) {
+				final TLGen_phone_GroupCall r = (TLGen_phone_GroupCall) res;
 				MessagesController.getInstance(currentAccount).putUsers(r.users, false);
 				MessagesController.getInstance(currentAccount).putChats(r.chats, false);
 
-				final TL_phone.exportGroupCallInvite req2 = new TL_phone.exportGroupCallInvite();
-				req2.call = new TLRPC.TL_inputGroupCall();
+				final TLMethod_phone_exportGroupCallInvite req2 = new TLMethod_phone_exportGroupCallInvite();
+				req2.call = new TLGen_InputGroupCall_inputGroupCall();
 				req2.call.id = r.call.id;
 				req2.call.access_hash = r.call.access_hash;
 				ConnectionsManager.getInstance(currentAccount).sendRequest(req2, (res2, err2) -> AndroidUtilities.runOnUIThread(() -> {
-					if (res2 instanceof TL_phone.exportedGroupCallInvite) {
+					if (res2 instanceof TLGen_phone_ExportedGroupCallInvite) {
 						progressDialog.dismiss();
 
-						final TL_phone.exportedGroupCallInvite r2 = (TL_phone.exportedGroupCallInvite) res2;
+						final TLGen_phone_ExportedGroupCallInvite r2 = (TLGen_phone_ExportedGroupCallInvite) res2;
 						showCallLinkSheet(context, currentAccount, req2.call, r2.link, resourceProvider, true, true);
 					} else {
 						progressDialog.dismiss();
@@ -1877,24 +1883,6 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 		}));
 	}
 
-	private void showItemOptions() {
-		ItemOptions io = ItemOptions.makeOptions(this, otherItem);
-        // io.setColors(getThemedColor(Theme.key_actionBarDefaultTitle), getThemedColor(Theme.key_actionBarDefaultTitle));
-        io.setDimAlpha(0x08);
-        io.addIf(getUserConfig().showCallsTab, R.drawable.msg_archive_hide, getString(R.string.HideCallTab), () -> {
-            setCallsTabVisible(false);
-            if (calls.isEmpty()) otherItem.setVisibility(View.GONE);
-            final BulletinFactory factory = hasMainTabs ? BulletinFactory.global() : BulletinFactory.of(CallLogActivity.this);
-            factory.createSimpleBulletin(R.raw.contact_check, AndroidUtilities.replaceTags(getString(R.string.GroupCallTabWasHiddenTitle)), getString(R.string.UndoNoCaps), Bulletin.DURATION_PROLONG, true, () -> {
-                setCallsTabVisible(true);
-            }).setDuration(Bulletin.DURATION_PROLONG).show();
-        });
-        io.addIf(!calls.isEmpty(), R.drawable.msg_delete, getString(R.string.DeleteAllCalls), true, () -> showDeleteAlert(true));
-
-		io.show();
-		io.setTranslationY(-dp(64));
-	}
-
 	private void setCallsTabVisible(boolean visible) {
 		if (visible == getUserConfig().showCallsTab) {
 			return;
@@ -1902,6 +1890,9 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 
 		getUserConfig().setShowCallsTab(visible);
 		listView.adapter.update(true);
+		if (otherItem != null) {
+			otherItem.setSubItemShown(hide_calls_tab, getMessagesController().callsTabShown());
+		}
 		NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.callTabsVisibleToggled);
 	}
 

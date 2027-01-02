@@ -85,8 +85,10 @@ import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.BackButtonMenu;
 import org.telegram.ui.EmptyBaseFragment;
 import org.telegram.ui.MainTabsActivity;
+import org.telegram.ui.SecurityCodeChatHiddenActivity;
 import org.telegram.ui.bots.BotWebViewSheet;
 import org.telegram.ui.Components.Bulletin;
+import org.telegram.ui.Components.AttachSheetDialog;
 import org.telegram.ui.Components.ChatAttachAlert;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.FloatingDebug.FloatingDebugController;
@@ -450,6 +452,14 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         }
 
         @Override
+        public boolean onGenericMotionEvent(MotionEvent event) {
+            if (this == containerView && !fragmentsStack.isEmpty() && event.getActionMasked() == MotionEvent.ACTION_SCROLL) {
+                return true;
+            }
+            return super.onGenericMotionEvent(event);
+        }
+
+        @Override
         protected void onDraw(@NonNull Canvas canvas) {
             if (fragmentPanTranslationOffset != 0) {
                 int color = Theme.getColor(Theme.key_windowBackgroundWhite);
@@ -745,13 +755,24 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
 
     private void applyAnimatedThemeKeys(float value) {
         for (int i = 0; i < animatedThemeKeysCount; ++i) {
-            final int color = ColorUtils.blendARGB(animatedThemeKeysStart[i], animatedThemeKeysEnd[i], value);
+            final int color = blendThemeColor(animatedThemeKeysStart[i], animatedThemeKeysEnd[i], value);
             if (animatedThemeKeysProvider != null) {
                 animatedThemeKeysProvider.setAnimatedColor(animatedThemeKeys[i], color);
             } else {
                 Theme.setAnimatedColor(animatedThemeKeys[i], color);
             }
         }
+    }
+
+    // premultiplied: a translucent black must not darken on its way to an opaque light color
+    private static int blendThemeColor(int from, int to, float value) {
+        final int fromAlpha = Color.alpha(from), toAlpha = Color.alpha(to);
+        final float alpha = fromAlpha + (toAlpha - fromAlpha) * value;
+        if (fromAlpha == toAlpha || alpha <= 0) {
+            return ColorUtils.blendARGB(from, to, value);
+        }
+        final float w = toAlpha * value / alpha;
+        return ColorUtils.setAlphaComponent(ColorUtils.blendARGB(from, to, Utilities.clamp(w, 1f, 0f)), Utilities.clamp(Math.round(alpha), 255, 0));
     }
 
     private void clearAnimatedThemeKeys() {
@@ -1248,10 +1269,22 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             clipPath.addRoundRect(AndroidUtilities.rectTmp, r, r, Path.Direction.CW);
             canvas.clipPath(clipPath);
         }
+        final Drawable transitionBackground;
         if (newBackTransitions() || springRouteBackgroundDrawable != null) {
-            PredictiveBackAnimationHelper.drawTransitionBackground(canvas, springRouteBackgroundDrawable != null ? springRouteBackgroundDrawable : predictiveBackBackgroundDrawable, getWidth(), getHeight(), rect);
-        } else if (aospTransitionBackgroundDrawable != null) {
-            PredictiveBackAnimationHelper.drawTransitionBackground(canvas, aospTransitionBackgroundDrawable, getWidth(), getHeight(), rect);
+            transitionBackground = springRouteBackgroundDrawable != null ? springRouteBackgroundDrawable : predictiveBackBackgroundDrawable;
+        } else {
+            transitionBackground = aospTransitionBackgroundDrawable;
+        }
+        if (transitionBackground != null) {
+            final boolean clipToBottomTabs = bottomSheetTabsClip != null && !isKeyboardVisible && getBottomTabsHeight(true) > 0;
+            final int restoreCount = clipToBottomTabs ? canvas.save() : -1;
+            if (clipToBottomTabs) {
+                bottomSheetTabsClip.clip(canvas, false, isKeyboardVisible, getWidth(), (int) getY() + getHeight(), 1.0f);
+            }
+            PredictiveBackAnimationHelper.drawTransitionBackground(canvas, transitionBackground, getWidth(), getHeight(), rect);
+            if (restoreCount != -1) {
+                canvas.restoreToCount(restoreCount);
+            }
         }
         super.dispatchDraw(canvas);
         if (isLayersLayout) {
@@ -2647,6 +2680,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
 
     @Override
     public boolean presentFragment(NavigationParams params) {
+        params.fragment = SecurityCodeChatHiddenActivity.redirect(params.fragment);
         BaseFragment fragment = params.fragment;
         boolean removeLast = params.removeLast;
         boolean forceWithoutAnimation = params.noAnimation;
@@ -3049,6 +3083,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
 
     @Override
     public boolean addFragmentToStack(BaseFragment fragment, int position) {
+        fragment = SecurityCodeChatHiddenActivity.redirect(fragment);
         if (delegate != null && !delegate.needAddFragmentToStack(fragment, this) || !fragment.onFragmentCreate()) {
             return false;
         }
@@ -3662,23 +3697,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             ArrayList<ThemeDescription> descriptions = themeAnimatorDescriptions.get(j);
             int[] startColors = animateStartColors.get(j);
             int[] endColors = animateEndColors.get(j);
-            int rE, gE, bE, aE, rS, gS, bS, aS, a, r, g, b;
             for (int i = 0, N2 = descriptions.size(); i < N2; i++) {
-                rE = Color.red(endColors[i]);
-                gE = Color.green(endColors[i]);
-                bE = Color.blue(endColors[i]);
-                aE = Color.alpha(endColors[i]);
-
-                rS = Color.red(startColors[i]);
-                gS = Color.green(startColors[i]);
-                bS = Color.blue(startColors[i]);
-                aS = Color.alpha(startColors[i]);
-
-                a = Math.min(255, (int) (aS + (aE - aS) * value));
-                r = Math.min(255, (int) (rS + (rE - rS) * value));
-                g = Math.min(255, (int) (gS + (gE - gS) * value));
-                b = Math.min(255, (int) (bS + (bE - bS) * value));
-                int color = Color.argb(a, r, g, b);
+                final int color = blendThemeColor(startColors[i], endColors[i], value);
                 ThemeDescription description = descriptions.get(i);
                 description.setAnimatedColor(color);
                 description.setColor(color, false, false);
@@ -3710,12 +3730,21 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     }
 
     public void notifyFragmentsThemeColorsChanged() {
+        notifyFragmentsThemeColorsChanged(false);
+    }
+
+    public void notifyFragmentsThemeColorsChanged(boolean updateDetachedTrees) {
         for (int i = 0; i < fragmentsStack.size(); ++i) {
-            if (fragmentsStack.get(i).getFragmentView() == null) {
+            final BaseFragment fragment = fragmentsStack.get(i);
+            final View view = fragment.getFragmentView();
+            if (view == null) {
                 continue; // views not created (or cleared): nothing to recolor
             }
+            if (updateDetachedTrees && view.getWindowToken() == null) {
+                ThemeBind.updateTree(view, true);
+            }
             try {
-                fragmentsStack.get(i).onThemeColorsChanged();
+                fragment.onThemeColorsChanged();
             } catch (Exception e) {
                 FileLog.e(e);
             }
@@ -3802,6 +3831,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     if (fragment.visibleDialog instanceof BottomSheet) {
                         BottomSheet sheet = (BottomSheet) fragment.visibleDialog;
                         addStartDescriptions(sheet.getThemeDescriptions());
+                    } else if (fragment.visibleDialog instanceof AttachSheetDialog) {
+                        addStartDescriptions(((AttachSheetDialog) fragment.visibleDialog).getThemeDescriptions());
                     } else if (fragment.visibleDialog instanceof AlertDialog) {
                         AlertDialog dialog = (AlertDialog) fragment.visibleDialog;
                         addStartDescriptions(dialog.getThemeDescriptions());
@@ -3819,6 +3850,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     addEndDescriptions(descriptions);
                     if (fragment.visibleDialog instanceof BottomSheet) {
                         addEndDescriptions(((BottomSheet) fragment.visibleDialog).getThemeDescriptions());
+                    } else if (fragment.visibleDialog instanceof AttachSheetDialog) {
+                        addEndDescriptions(((AttachSheetDialog) fragment.visibleDialog).getThemeDescriptions());
                     } else if (fragment.visibleDialog instanceof AlertDialog) {
                         addEndDescriptions(((AlertDialog) fragment.visibleDialog).getThemeDescriptions());
                     }
@@ -4257,13 +4290,9 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         return Math.max(0, usableViewHeight - (rect.bottom - rect.top));
     }
 
-    private boolean tabsEvents;
-    @Override
-    public boolean dispatchTouchEvent(MotionEvent ev) {
-        final boolean tabs = ev.getY() > getHeight() - getBottomTabsHeight(true) - systemAndDisplayInsets.bottom;
-
+    private BaseFragment.AttachedSheet getActiveAttachedSheet() {
         BaseFragment.AttachedSheet lastSheet = null;
-        if (lastSheet == null && sheetFragment != null && sheetFragment.getLastSheet() != null) {
+        if (sheetFragment != null && sheetFragment.getLastSheet() != null) {
             lastSheet = sheetFragment.getLastSheet();
             if (!lastSheet.attachedToParent() || lastSheet.getWindowView() == null) lastSheet = null;
         }
@@ -4271,6 +4300,15 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             lastSheet = getLastFragment().getLastSheet();
             if (!lastSheet.attachedToParent() || lastSheet.getWindowView() == null) lastSheet = null;
         }
+        return lastSheet;
+    }
+
+    private boolean tabsEvents;
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        final boolean tabs = ev.getY() > getHeight() - getBottomTabsHeight(true) - systemAndDisplayInsets.bottom;
+
+        BaseFragment.AttachedSheet lastSheet = getActiveAttachedSheet();
         if (lastSheet != null) {
             if (ev.getAction() == MotionEvent.ACTION_DOWN) {
                 tabsEvents = tabs;
@@ -4286,6 +4324,21 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             tabsEvents = false;
         }
         return super.dispatchTouchEvent(ev);
+    }
+
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent ev) {
+        if (ev.getActionMasked() == MotionEvent.ACTION_SCROLL) {
+            final boolean tabs = ev.getY() > getHeight() - getBottomTabsHeight(true) - systemAndDisplayInsets.bottom;
+            BaseFragment.AttachedSheet lastSheet = getActiveAttachedSheet();
+            if (lastSheet != null && !tabs) {
+                lastSheet.getWindowView().dispatchGenericMotionEvent(ev);
+                return true;
+            }
+            boolean handled = super.dispatchGenericMotionEvent(ev);
+            return handled || !fragmentsStack.isEmpty();
+        }
+        return super.dispatchGenericMotionEvent(ev);
     }
 
     @Override

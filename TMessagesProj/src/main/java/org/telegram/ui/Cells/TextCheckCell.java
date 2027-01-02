@@ -32,6 +32,8 @@ import android.widget.TextView;
 
 import com.exteragram.messenger.utils.text.LocaleUtils;
 
+import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.utils.ui.MonetUtils;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
@@ -44,6 +46,7 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RLottieImageView;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.Switch;
+import org.telegram.ui.SettingsActivity;
 
 import java.util.ArrayList;
 
@@ -108,7 +111,6 @@ public class TextCheckCell extends FrameLayout {
         textView = new TextView(context);
         ThemeBind.textColor(textView, dialog ? Theme.key_dialogTextBlack : Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
         textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-        textView.setTypeface(AndroidUtilities.regular());
         textView.setLines(1);
         textView.setMaxLines(1);
         textView.setSingleLine(true);
@@ -118,7 +120,6 @@ public class TextCheckCell extends FrameLayout {
 
         valueTextView = new TextView(context);
         ThemeBind.textColor(valueTextView, dialog ? Theme.key_dialogIcon : Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider);
-        valueTextView.setTypeface(AndroidUtilities.regular());
         valueTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         valueTextView.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
         valueTextView.setLines(1);
@@ -283,6 +284,10 @@ public class TextCheckCell extends FrameLayout {
             checkBox.setDrawRipple(pressed);
         }
         super.setPressed(pressed);
+    }
+
+    public TextView getValueTextView() { // [AI-ALWAYS]
+        return valueTextView;
     }
 
     public void setTextAndValueAndCheck(CharSequence text, String value, boolean checked, boolean multiline, boolean divider) {
@@ -509,20 +514,28 @@ public class TextCheckCell extends FrameLayout {
     }
 
     public void setColorfullIcon(int color, int resId) {
+        final boolean circle = ExteraConfig.getNewSettingsStyle();
         if (imageView == null) {
             imageView = new RLottieImageView(getContext());
             imageView.setScaleType(ImageView.ScaleType.CENTER);
-            addView(imageView, LayoutHelper.createFrame(29, 29, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL, 19, 0, 19, 0));
-            padding = AndroidUtilities.dp(65);
+            addView(imageView, LayoutHelper.createFrame(circle ? 36 : 29, circle ? 36 : 29, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL, circle ? 14 : 19, 0, circle ? 14 : 19, 0));
+            padding = AndroidUtilities.dp(circle ? 62 : 65);
             ((MarginLayoutParams)textView.getLayoutParams()).leftMargin = LocaleController.isRTL ? 70 : padding;
             ((MarginLayoutParams)textView.getLayoutParams()).rightMargin = LocaleController.isRTL ? padding: 70;
         }
         imageView.setVisibility(VISIBLE);
         imageView.setPadding(AndroidUtilities.dp(2), AndroidUtilities.dp(2), AndroidUtilities.dp(2), AndroidUtilities.dp(2));
-        imageView.setImageResource(resId);
-        imageView.setColorFilter(new PorterDuffColorFilter(Theme.isCurrentThemeMonet() ? Theme.getColor(Theme.key_chats_actionIcon) : Color.WHITE, PorterDuff.Mode.SRC_IN));
-        imageView.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(9), Theme.isCurrentThemeMonet() ? Theme.getColor(Theme.key_chats_actionBackground) : color));
+        if (circle) {
+            imageView.setImageDrawable(SettingsActivity.SettingCell.Background.glyph(getContext(), resId));
+        } else {
+            imageView.setImageResource(resId);
+        }
+        imageView.setColorFilter(new PorterDuffColorFilter(MonetUtils.iconForeground(color, color), PorterDuff.Mode.SRC_IN));
+        imageView.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(circle ? 18 : 9), !Theme.isCurrentThemeMonet() ? color : MonetUtils.useColorfulIcons() ? MonetUtils.iconBackground(color, color, Theme.isCurrentThemeDark()) : Theme.getColor(Theme.key_chats_actionBackground)));
         imageView.setAlpha(isEnabled() ? 1.0f : 0.5f);
+        if (circle && height < 64) {
+            height = 64;
+        }
     }
 
     public void reset() {

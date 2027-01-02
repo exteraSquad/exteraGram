@@ -19,6 +19,8 @@ import android.widget.TextView;
 
 import androidx.recyclerview.widget.DefaultItemAnimator;
 
+import com.exteragram.messenger.ai.TelegramAiReplacement;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
@@ -26,9 +28,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.RichMessageLayout;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_aicompose;
-import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Cells.EditTextCell;
@@ -46,7 +46,7 @@ import java.util.ArrayList;
 public class RichAIComposeSheet extends BottomSheetWithRecyclerListView {
 
     private final int currentAccount;
-    private final Utilities.Callback<TL_iv.RichMessage> onAddToPage;
+    private final Utilities.Callback<TLGen_RichMessage> onAddToPage;
 
     private UniversalAdapter adapter;
 
@@ -60,9 +60,10 @@ public class RichAIComposeSheet extends BottomSheetWithRecyclerListView {
 
     private boolean loading;
     private int reqId;
-    private TL_iv.RichMessage result;
+    private Runnable aiReplacementCancel;
+    private TLGen_RichMessage result;
 
-    public RichAIComposeSheet(Context context, int currentAccount, Theme.ResourcesProvider resourcesProvider, Utilities.Callback<TL_iv.RichMessage> onAddToPage) {
+    public RichAIComposeSheet(Context context, int currentAccount, Theme.ResourcesProvider resourcesProvider, Utilities.Callback<TLGen_RichMessage> onAddToPage) {
         super(context, null, true, false, false, resourcesProvider);
         this.currentAccount = currentAccount;
         this.onAddToPage = onAddToPage;
@@ -182,16 +183,31 @@ public class RichAIComposeSheet extends BottomSheetWithRecyclerListView {
         loading = true;
         button.setLoading(true);
 
-        final TLRPC.TL_messages_composeRichMessageWithAI req = new TLRPC.TL_messages_composeRichMessageWithAI();
-        final TL_aicompose.inputAiComposeToneSingleUse tone = new TL_aicompose.inputAiComposeToneSingleUse();
+        final TLMethod_messages_composeRichMessageWithAI req = new TLMethod_messages_composeRichMessageWithAI();
+        final TLGen_InputAiComposeTone_inputAiComposeToneSingleUse tone = new TLGen_InputAiComposeTone_inputAiComposeToneSingleUse();
         tone.custom_prompt = prompt;
         req.tone = tone;
+        if (TelegramAiReplacement.replacesEditor(currentAccount)) {
+            aiReplacementCancel = TelegramAiReplacement.generateRich(prompt, res -> {
+                loading = false;
+                aiReplacementCancel = null;
+                button.setLoading(false);
+                showResult(res.result);
+            }, (errorCode, errorMessage) -> {
+                loading = false;
+                aiReplacementCancel = null;
+                button.setLoading(false);
+                AndroidUtilities.shakeViewSpring(button, 4);
+            });
+            AndroidUtilities.hideKeyboard(promptCell.editText);
+            return;
+        }
         reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             loading = false;
             reqId = 0;
             button.setLoading(false);
-            if (res instanceof TLRPC.TL_composedRichMessageWithAI) {
-                showResult(((TLRPC.TL_composedRichMessageWithAI) res).result);
+            if (res instanceof TLGen_messages_ComposedRichMessageWithAI) {
+                showResult(((TLGen_messages_ComposedRichMessageWithAI) res).result);
             } else {
                 AndroidUtilities.shakeViewSpring(button, 4);
             }
@@ -200,7 +216,7 @@ public class RichAIComposeSheet extends BottomSheetWithRecyclerListView {
         AndroidUtilities.hideKeyboard(promptCell.editText);
     }
 
-    private void showResult(TL_iv.RichMessage richMessage) {
+    private void showResult(TLGen_RichMessage richMessage) {
         if (richMessage == null) {
             AndroidUtilities.shakeViewSpring(button, 4);
             return;
@@ -224,6 +240,10 @@ public class RichAIComposeSheet extends BottomSheetWithRecyclerListView {
         if (reqId != 0) {
             ConnectionsManager.getInstance(currentAccount).cancelRequest(reqId, true);
             reqId = 0;
+        }
+        if (aiReplacementCancel != null) {
+            aiReplacementCancel.run();
+            aiReplacementCancel = null;
         }
         AndroidUtilities.hideKeyboard(promptCell.editText);
         super.dismiss();

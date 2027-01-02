@@ -16,11 +16,6 @@ package com.exteragram.messenger.api
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
-import androidx.work.BackoffPolicy
-import androidx.work.Constraints
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.exteragram.messenger.preferences
 import com.exteragram.messenger.api.db.DatabaseHelper
@@ -29,15 +24,17 @@ import com.exteragram.messenger.api.dto.ProfileDTO
 import com.exteragram.messenger.api.model.ProfileStatus
 import com.exteragram.messenger.api.model.ProfileType
 import com.exteragram.messenger.api.network.ApiClient
-import com.exteragram.messenger.api.worker.SyncWorker
 import com.exteragram.messenger.badges.BadgesController
 import com.exteragram.messenger.utils.backgroundScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import org.telegram.messenger.ApplicationLoader
 import org.telegram.messenger.FileLog
 import org.telegram.ui.Components.ForegroundDetector
@@ -45,7 +42,6 @@ import retrofit2.Response
 import java.time.Duration
 import java.time.Instant
 import java.time.format.DateTimeParseException
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 object ApiController {
@@ -59,7 +55,7 @@ object ApiController {
     private const val BOOSTY_SYNC_TIME_KEY = "lastBoostySyncTime"
     private const val SYNC_FAILURE_TIME_KEY = "lastSyncFailureTime"
     private const val PROFILES_SCHEMA_KEY = "profilesSchema"
-    private const val PROFILES_SCHEMA = 1
+    private const val PROFILES_SCHEMA = 2
 
     private val PROFILES_SYNC_INTERVAL = Duration.ofMinutes(10).toMillis()
     private val BOOSTY_SYNC_INTERVAL = Duration.ofMinutes(40).toMillis()
@@ -68,18 +64,24 @@ object ApiController {
     private val DONATION_WATCH_DURATION = Duration.ofMinutes(15).toMillis()
 
     private var donationWatch: Job? = null
+    private val inForeground = MutableStateFlow(true)
 
     @JvmStatic
     fun init() {
         if (!started.compareAndSet(false, true)) return
+        val detector = ForegroundDetector.getInstance()
+        inForeground.value = detector?.isForeground ?: true
         sync()
-        scheduleWorker()
-        ForegroundDetector.getInstance().addListener(object : ForegroundDetector.Listener {
+        cancelWorker()
+        detector?.addListener(object : ForegroundDetector.Listener {
             override fun onBecameForeground() {
+                inForeground.value = true
                 sync()
             }
 
-            override fun onBecameBackground() {}
+            override fun onBecameBackground() {
+                inForeground.value = false
+            }
         })
     }
 
@@ -166,8 +168,8 @@ object ApiController {
                         putLong(PROFILES_SYNC_TIME_KEY, now)
                     }
                 } else if (response.isSuccessful && response.body() != null) {
-                    val profiles = response.body()!!
-                    val stored = profiles.isEmpty() || storeProfiles(profiles)
+                    val (idsToDelete, profilesToInsert) = response.body()!!.toProfileChanges()
+                    val stored = (idsToDelete.isEmpty() && profilesToInsert.isEmpty()) || storeProfileChanges(idsToDelete, profilesToInsert)
                     if (stored) {
                         prefs.edit {
                             putString("lastSyncTimestamp", syncWatermark(response))
@@ -206,15 +208,17 @@ object ApiController {
 
     private suspend fun storeProfiles(profiles: List<ProfileDTO>): Boolean {
         val (profilesToDelete, profilesToInsert) = profiles.partition { it.deleted == true }
-        var stored = true
-        if (profilesToDelete.isNotEmpty()) {
-            stored = DatabaseHelper.deleteProfiles(profilesToDelete.map { it.id }) && stored
-        }
-        if (profilesToInsert.isNotEmpty()) {
-            stored = DatabaseHelper.insertProfiles(profilesToInsert) && stored
+        return storeProfileChanges(profilesToDelete.map { it.id }, profilesToInsert)
+    }
+
+    private suspend fun storeProfileChanges(idsToDelete: List<Long>, profilesToInsert: List<ProfileDTO>): Boolean {
+        val stored = if (idsToDelete.isEmpty() && profilesToInsert.isEmpty()) {
+            true
+        } else {
+            DatabaseHelper.applyProfileChanges(idsToDelete, profilesToInsert)
         }
         if (stored) {
-            BadgesController.onProfilesSynced(profiles)
+            BadgesController.onProfilesSynced(idsToDelete, profilesToInsert)
         }
         return stored
     }
@@ -249,7 +253,14 @@ object ApiController {
         donationWatch = scope.launch {
             val deadline = System.currentTimeMillis() + DONATION_WATCH_DURATION
             while (System.currentTimeMillis() < deadline) {
-                delay(DONATION_WATCH_INTERVAL)
+                if (!inForeground.value) {
+                    val remaining = deadline - System.currentTimeMillis()
+                    if (remaining <= 0L) break
+                    if (withTimeoutOrNull(remaining) { inForeground.first { it } } == null) break
+                } else {
+                    delay(DONATION_WATCH_INTERVAL)
+                    if (!inForeground.value) continue
+                }
                 syncMutex.withLock { fetchProfiles(userId) }
                 if (BadgesController.isSupporter(userId) != wasSupporter || BadgesController.canChangeBadge(userId) != couldChangeBadge) {
                     break
@@ -307,26 +318,13 @@ object ApiController {
         }
     }
 
-    @JvmStatic
-    fun scheduleWorker() {
-        try {
-            val constraints = Constraints.Builder()
-                .setRequiredNetworkType(NetworkType.CONNECTED)
-                .setRequiresBatteryNotLow(true)
-                .build()
-
-            val workRequest = PeriodicWorkRequestBuilder<SyncWorker>(6, TimeUnit.HOURS)
-                .setConstraints(constraints)
-                .setBackoffCriteria(BackoffPolicy.LINEAR, FAILURE_BACKOFF, TimeUnit.MILLISECONDS)
-                .build()
-
-            WorkManager.getInstance(ApplicationLoader.applicationContext).enqueueUniquePeriodicWork(
-                "api_sync_work",
-                ExistingPeriodicWorkPolicy.UPDATE,
-                workRequest
-            )
-        } catch (t: Throwable) {
-            FileLog.e(t)
+    private fun cancelWorker() {
+        scope.launch {
+            try {
+                WorkManager.getInstance(ApplicationLoader.applicationContext).cancelUniqueWork("api_sync_work")
+            } catch (t: Throwable) {
+                FileLog.e(t)
+            }
         }
     }
 }

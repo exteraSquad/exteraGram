@@ -21,6 +21,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import com.exteragram.messenger.PLACEHOLDERS
+import com.exteragram.messenger.plugins.PluginsController
 import com.exteragram.messenger.plugins.catalog.GitPluginRepository
 import com.exteragram.messenger.plugins.catalog.PluginCatalogController
 import com.exteragram.messenger.plugins.catalog.PluginRepositoryLinks
@@ -34,7 +35,7 @@ import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.R
 import org.telegram.messenger.browser.Browser
-import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*
 import org.telegram.ui.ActionBar.AlertDialog
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.ChatActivity
@@ -62,6 +63,9 @@ class PluginRepositoriesActivity : BasePreferencesActivity(), NotificationCenter
 
     override fun onFragmentCreate(): Boolean {
         notificationCenter.addObserver(this, NotificationCenter.pluginCatalogUpdated)
+        if (PluginsController.getInstance().isRuntimeDeferred()) {
+            PluginsController.getInstance().ensureRuntimeStarted(null)
+        }
         controller.refreshFolderRepositories(false)
         reloadRepositories()
         return super.onFragmentCreate()
@@ -344,7 +348,7 @@ class PluginRepositoriesActivity : BasePreferencesActivity(), NotificationCenter
         }
     }
 
-    private fun addRepository(chat: TLRPC.Chat) {
+    private fun addRepository(chat: TLGen_Chat) {
         controller.addRepository(chat) { added ->
             if (fragmentView == null) {
                 return@addRepository

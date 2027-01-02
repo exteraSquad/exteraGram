@@ -568,61 +568,17 @@ public class MessageDetailsPopupWrapper {
     public static String[] getLatLongFromPhoto(File photoFile) {
         try {
             ExifInterface exif = new ExifInterface(photoFile.getAbsolutePath());
-
-            String gpsLatitude = exif.getAttribute(ExifInterface.TAG_GPS_LATITUDE);
-            String gpsLongitude = exif.getAttribute(ExifInterface.TAG_GPS_LONGITUDE);
-            String gpsLatitudeRef = exif.getAttribute(ExifInterface.TAG_GPS_LATITUDE_REF);
-            String gpsLongitudeRef = exif.getAttribute(ExifInterface.TAG_GPS_LONGITUDE_REF);
-
-            if (gpsLatitude != null && gpsLongitude != null &&
-                    gpsLatitudeRef != null && gpsLongitudeRef != null) {
-
-                double latitude = convertToDegrees(gpsLatitude);
-                if ("S".equalsIgnoreCase(gpsLatitudeRef)) {
-                    latitude = -latitude;
-                }
-
-                double longitude = convertToDegrees(gpsLongitude);
-                if ("W".equalsIgnoreCase(gpsLongitudeRef)) {
-                    longitude = -longitude;
-                }
-
+            double[] latLong = exif.getLatLong();
+            if (latLong != null && latLong.length == 2
+                    && Double.isFinite(latLong[0]) && Double.isFinite(latLong[1])) {
                 DecimalFormat formatter = new DecimalFormat("#.######");
                 formatter.setDecimalFormatSymbols(DecimalFormatSymbols.getInstance(Locale.ENGLISH));
-                return new String[]{formatter.format(latitude), formatter.format(longitude)};
+                return new String[]{formatter.format(latLong[0]), formatter.format(latLong[1])};
             }
         } catch (Exception e) {
             FileLog.e(e);
         }
         return null;
-    }
-
-    private static double convertToDegrees(String gpsValue) {
-        String[] parts = gpsValue.split(",");
-
-        double degrees = convertToDouble(parts[0]);
-        double minutes = convertToDouble(parts[1]);
-        double seconds = convertToDouble(parts[2]);
-
-        return degrees + (minutes / 60.0) + (seconds / 3600.0);
-    }
-
-    private static double convertToDouble(String rational) {
-        String[] fraction = rational.split("/");
-        if (fraction.length == 1) {
-            return Double.parseDouble(fraction[0]);
-        } else if (fraction.length == 2) {
-            double numerator = Double.parseDouble(fraction[0]);
-            double denominator = Double.parseDouble(fraction[1]);
-            if (denominator == 0) {
-                FileLog.e("Division by zero in GPS data");
-                return 0;
-            }
-            return numerator / denominator;
-        } else {
-            FileLog.e("Invalid rational number format: " + rational);
-            return 0;
-        }
     }
 
     private boolean isPhotoAsDocument(MessageObject message) {

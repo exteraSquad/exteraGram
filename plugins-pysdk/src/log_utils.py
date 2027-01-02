@@ -28,7 +28,7 @@ from java.lang import Enum as _JavaEnum, Object as _JavaObject, System as _JavaS
 from java.lang.reflect import Modifier as _Modifier
 from java.util import Collection as _JavaCollection, Map as _JavaMap
 
-from extera_utils.get_caller import ELYX_PLUGIN_NAMESPACE
+from extera_utils.get_caller import ELYX_PLUGIN_NAMESPACE, plugin_id_from_meta
 
 __all__ = ["LogLevel", "LogRecord", "Logger", "get_logger", "dump"]
 
@@ -171,18 +171,10 @@ def _format_location(frame) -> str:
 
 
 def _plugin_id_from_frame(frame) -> Optional[str]:
-    module_parts = str(frame.f_globals.get("__name__", "")).split(".")
-    if len(module_parts) > 1 and module_parts[0] == ELYX_PLUGIN_NAMESPACE:
-        return module_parts[1]
-
-    path_parts = str(frame.f_code.co_filename).replace("\\", "/").split("/")
-    if ELYX_PLUGIN_NAMESPACE in path_parts:
-        index = path_parts.index(ELYX_PLUGIN_NAMESPACE)
-        if index + 1 < len(path_parts) - 1:
-            return path_parts[index + 1]
-    if len(path_parts) >= 2 and path_parts[-2] == "plugins":
-        return os.path.splitext(path_parts[-1])[0]
-    return None
+    return plugin_id_from_meta(
+        frame.f_globals.get("__name__", ""),
+        frame.f_code.co_filename,
+    )
 
 
 def _strip_plugin_prefix(name: str, plugin_id: str) -> str:

@@ -44,11 +44,14 @@ import org.telegram.utils.recorder.round.RoundVideoSession;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.util.concurrent.atomic.AtomicReference;
 
 public final class RoundVideoUiHelper {
 
-    private static Bitmap frontCameraThumb;
-    private static Bitmap backCameraThumb;
+    private static final AtomicReference<Bitmap> frontCameraThumb = new AtomicReference<>();
+    private static final AtomicReference<Bitmap> backCameraThumb = new AtomicReference<>();
+    private static volatile boolean frontThumbLoaded;
+    private static volatile boolean backThumbLoaded;
 
     private RoundVideoUiHelper() {
     }
@@ -72,34 +75,73 @@ public final class RoundVideoUiHelper {
         }
     }
 
+    public static void preloadCameraThumbs() {
+        preloadCameraThumb(RoundVideoSession.CameraFacing.FRONT);
+        preloadCameraThumb(RoundVideoSession.CameraFacing.BACK);
+    }
+
+    private static void preloadCameraThumb(@NonNull RoundVideoSession.CameraFacing facing) {
+        boolean front = facing == RoundVideoSession.CameraFacing.FRONT;
+        if (front ? frontThumbLoaded : backThumbLoaded) {
+            return;
+        }
+        File file = getCameraThumbFile(facing);
+        Utilities.globalQueue.postRunnable(() -> {
+            if (front ? frontThumbLoaded : backThumbLoaded) {
+                return;
+            }
+            Bitmap decoded = null;
+            try {
+                if (file.isFile()) {
+                    decoded = BitmapFactory.decodeFile(file.getAbsolutePath());
+                }
+            } catch (Throwable ignore) {
+            }
+            if (front) {
+                frontCameraThumb.compareAndSet(null, decoded);
+                frontThumbLoaded = true;
+            } else {
+                backCameraThumb.compareAndSet(null, decoded);
+                backThumbLoaded = true;
+            }
+        });
+    }
+
     @Nullable
     public static Bitmap getCameraThumb(@NonNull RoundVideoSession.CameraFacing facing) {
         boolean front = facing == RoundVideoSession.CameraFacing.FRONT;
-        Bitmap thumb = front ? frontCameraThumb : backCameraThumb;
-        if (thumb != null) return thumb;
-        try {
-            thumb = BitmapFactory.decodeFile(getCameraThumbFile(facing).getAbsolutePath());
-        } catch (Throwable ignore) {
-        }
-        if (front) {
-            frontCameraThumb = thumb;
-        } else {
-            backCameraThumb = thumb;
+        Bitmap thumb = (front ? frontCameraThumb : backCameraThumb).get();
+        if (thumb == null && !(front ? frontThumbLoaded : backThumbLoaded)) {
+            preloadCameraThumb(facing);
         }
         return thumb;
     }
 
     public static void storeCameraThumb(@NonNull RoundVideoSession.CameraFacing facing, @NonNull Bitmap thumb) {
         if (facing == RoundVideoSession.CameraFacing.FRONT) {
-            frontCameraThumb = thumb;
+            frontCameraThumb.set(thumb);
+            frontThumbLoaded = true;
         } else {
-            backCameraThumb = thumb;
+            backCameraThumb.set(thumb);
+            backThumbLoaded = true;
         }
-        File file = getCameraThumbFile(facing);
+        writeThumbAsync(getCameraThumbFile(facing), thumb);
+    }
+
+    public static void writeThumbAsync(@NonNull File file, @NonNull Bitmap thumb) {
         Utilities.globalQueue.postRunnable(() -> {
-            try (FileOutputStream stream = new FileOutputStream(file)) {
-                thumb.compress(Bitmap.CompressFormat.JPEG, 87, stream);
+            File tmp = new File(file.getParentFile(), file.getName() + ".tmp");
+            boolean ok = false;
+            try (FileOutputStream stream = new FileOutputStream(tmp)) {
+                ok = thumb.compress(Bitmap.CompressFormat.JPEG, 87, stream);
             } catch (Throwable ignore) {
+            }
+            if (ok) {
+                if (!tmp.renameTo(file)) {
+                    tmp.delete();
+                }
+            } else {
+                tmp.delete();
             }
         });
     }
@@ -111,6 +153,29 @@ public final class RoundVideoUiHelper {
     public static void applyFlashSettings(@NonNull FlashViews flashViews) {
         flashViews.setWarmth(ExteraConfig.getFlashWarmth());
         flashViews.setIntensity(ExteraConfig.getFlashIntensity());
+    }
+
+    public static float getFrontFlashLevel() {
+        return Utilities.clamp(ExteraConfig.getFlashIntensity(), 1f, 0.1f);
+    }
+
+    public static void setFrontFlashLevel(float level) {
+        ExteraConfig.setFlashIntensity(Utilities.clamp(level, 1f, 0.1f));
+    }
+
+    public static int getFrontFlashColor() {
+        return FlashViews.getColor(ExteraConfig.getFlashWarmth());
+    }
+
+    public static float getFrontFlashOverlayAlpha(float level) {
+        float clamped = Utilities.clamp(level, 1f, 0.1f);
+        return 0.25f + 0.75f * clamped;
+    }
+
+    public static float getFrontFlashWindowBrightness(float level) {
+        float clamped = Utilities.clamp(level, 1f, 0.1f);
+        float frac = (clamped - 0.1f) / 0.9f;
+        return 0.2f + 0.8f * frac * frac;
     }
 
     public static void addDebugOverlay(@NonNull ViewGroup parent, @NonNull DebugOverlayView.DataSource dataSource) {
@@ -181,7 +246,7 @@ public final class RoundVideoUiHelper {
                 .addView(
                         new SliderView(container.getContext(), SliderView.TYPE_INTENSITY)
                                 .setMinMax(.5f, 1f)
-                                .setValue(ExteraConfig.getFlashIntensity())
+                                .setValue(Utilities.clamp(ExteraConfig.getFlashIntensity(), 1f, .5f))
                                 .setOnValueChange(v -> {
                                     ExteraConfig.setFlashIntensity(v);
                                     flashViews.setIntensity(v);

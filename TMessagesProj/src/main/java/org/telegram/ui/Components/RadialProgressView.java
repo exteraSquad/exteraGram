@@ -11,6 +11,8 @@ package org.telegram.ui.Components;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.view.View;
@@ -165,7 +167,8 @@ public class RadialProgressView extends View implements Theme.Colorable {
                 if (m3IndicatorView == null) {
                     m3IndicatorView = new LoadingIndicator(getContext());
                 }
-                m3IndicatorView.setIndicatorColor(progressColor);
+                m3IndicatorView.setIndicatorColor(progressColor | 0xFF000000);
+                m3IndicatorView.getDrawable().setColorFilter(new PorterDuffColorFilter(progressColor, PorterDuff.Mode.SRC_IN));
                 m3Drawable = m3IndicatorView.getDrawable();
             } else if (currentStyle == STYLE_MATERIAL3_PROGRESS_INDETERMINATE_FLAT ||
                     currentStyle == STYLE_MATERIAL3_PROGRESS_INDETERMINATE_WAVY) {
@@ -363,7 +366,10 @@ public class RadialProgressView extends View implements Theme.Colorable {
         progressColor = color;
         progressPaint.setColor(progressColor);
         if (m3IndicatorView != null) {
-            m3IndicatorView.setIndicatorColor(progressColor);
+            if (!m3IndicatorView.getDrawable().isVisible()) {
+                m3IndicatorView.setIndicatorColor(progressColor | 0xFF000000);
+            }
+            m3IndicatorView.getDrawable().setColorFilter(new PorterDuffColorFilter(progressColor, PorterDuff.Mode.SRC_IN));
         }
         if (m3CircularProgressIndicator != null) {
             m3CircularProgressIndicator.setIndicatorColor(progressColor);

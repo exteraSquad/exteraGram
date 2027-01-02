@@ -31,8 +31,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.SimpleTextView;
@@ -108,12 +107,12 @@ public class MessagePrivateSeenView extends FrameLayout {
         ThemeBind.textColor(loadingView, ThemeBind.multAlpha(Theme.key_dialogTextBlack, .7f), resourcesProvider);
         loadingView.setText(text);
         loadingView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-        addView(loadingView, LayoutHelper.createFrame(96, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL, 40, -1, 8, 0));
+        addView(loadingView, LayoutHelper.createFrame(96, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL, 42, -1, 8, 0));
 
         valueLayout = new LinearLayout(context);
         valueLayout.setOrientation(LinearLayout.HORIZONTAL);
         valueLayout.setAlpha(0f);
-        addView(valueLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL, 38, 0, 8, 0));
+        addView(valueLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL, 40, 0, 8, 0));
 
         valueTextView = new TextView(context);
         ThemeBind.textColor(valueTextView, Theme.key_dialogTextBlack, resourcesProvider);
@@ -151,7 +150,7 @@ public class MessagePrivateSeenView extends FrameLayout {
         loadingView.setAlpha(1f);
         premiumTextView.setVisibility(View.VISIBLE);
 
-        TLRPC.TL_messages_getOutboxReadDate req = new TLRPC.TL_messages_getOutboxReadDate();
+        TLMethod_messages_getOutboxReadDate req = new TLMethod_messages_getOutboxReadDate();
         req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
         req.msg_id = messageId;
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
@@ -168,8 +167,8 @@ public class MessagePrivateSeenView extends FrameLayout {
                     premiumTextView.setVisibility(View.GONE);
                     BulletinFactory.of(Bulletin.BulletinWindow.make(getContext()), resourcesProvider).showForError(err);
                 }
-            } else if (res instanceof TLRPC.TL_outboxReadDate) {
-                TLRPC.TL_outboxReadDate r = (TLRPC.TL_outboxReadDate) res;
+            } else if (res instanceof TLGen_OutboxReadDate) {
+                TLGen_OutboxReadDate r = (TLGen_OutboxReadDate) res;
                 valueTextView.setText(LocaleController.formatPmSeenDate(r.date));
                 premiumTextView.setVisibility(View.GONE);
             }
@@ -233,7 +232,7 @@ public class MessagePrivateSeenView extends FrameLayout {
         descriptionView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         String username = "";
         if (dialogId > 0) {
-            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
             username = UserObject.getFirstName(user);
         }
         descriptionView.setText(AndroidUtilities.replaceTags(LocaleController.formatString(lastSeen ? (premiumLocked ? R.string.PremiumLastSeenText1Locked : R.string.PremiumLastSeenText1) : (premiumLocked ? R.string.PremiumReadText1Locked : R.string.PremiumReadText1), username)));
@@ -245,9 +244,9 @@ public class MessagePrivateSeenView extends FrameLayout {
         button1.setOnClickListener(v -> {
             button1.setLoading(true);
             if (lastSeen) {
-                TL_account.setPrivacy req = new TL_account.setPrivacy();
-                req.key = new TLRPC.TL_inputPrivacyKeyStatusTimestamp();
-                req.rules.add(new TLRPC.TL_inputPrivacyValueAllowAll());
+                TLMethod_account_setPrivacy req = new TLMethod_account_setPrivacy();
+                req.key = TLGen_InputPrivacyKey.inputPrivacyKeyStatusTimestamp;
+                req.rules.add(new TLGen_InputPrivacyRule_inputPrivacyValueAllowAll());
                 ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                     if (err != null) {
                         BulletinFactory.global().showForError(err);
@@ -263,10 +262,10 @@ public class MessagePrivateSeenView extends FrameLayout {
                     }
                 }));
             } else {
-                TL_account.setGlobalPrivacySettings req = new TL_account.setGlobalPrivacySettings();
+                TLMethod_account_setGlobalPrivacySettings req = new TLMethod_account_setGlobalPrivacySettings();
                 req.settings = ContactsController.getInstance(currentAccount).getGlobalPrivacySettings();
                 if (req.settings == null) {
-                    req.settings = new TLRPC.TL_globalPrivacySettings();
+                    req.settings = new TLGen_GlobalPrivacySettings_globalPrivacySettings();
                 }
                 req.settings.hide_read_marks = false;
                 ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
@@ -366,19 +365,19 @@ public class MessagePrivateSeenView extends FrameLayout {
             minWidth = 0;
             if (type == TYPE_SEEN) {
                 final long date = System.currentTimeMillis();
-                minWidth = Math.max(minWidth, dp(40 + 96 + 8));
-                minWidth = Math.max(minWidth, dp(40 + 8) + valueTextView.getPaint().measureText(LocaleController.getString(R.string.PmReadUnknown)));
-                minWidth = Math.max(minWidth, dp(40 + 16 + 8) + valueTextView.getPaint().measureText(LocaleController.getString(R.string.PmRead) + premiumTextView.getPaint().measureText(LocaleController.getString(R.string.PmReadShowWhen))));
-                minWidth = Math.max(minWidth, dp(40 + 8) + valueTextView.getPaint().measureText(LocaleController.formatString(R.string.PmReadTodayAt, LocaleController.getInstance().getFormatterDay().format(new Date(date)))));
+                minWidth = Math.max(minWidth, dp(42 + 96 + 8));
+                minWidth = Math.max(minWidth, dp(42 + 8) + valueTextView.getPaint().measureText(LocaleController.getString(R.string.PmReadUnknown)));
+                minWidth = Math.max(minWidth, dp(42 + 16 + 8) + valueTextView.getPaint().measureText(LocaleController.getString(R.string.PmRead) + premiumTextView.getPaint().measureText(LocaleController.getString(R.string.PmReadShowWhen))));
+                minWidth = Math.max(minWidth, dp(42 + 8) + valueTextView.getPaint().measureText(LocaleController.formatString(R.string.PmReadTodayAt, LocaleController.getInstance().getFormatterDay().format(new Date(date)))));
                 if (messageDiff > 60 * 60 * 24) {
-                    minWidth = Math.max(minWidth, dp(40 + 8) + valueTextView.getPaint().measureText(LocaleController.formatString(R.string.PmReadYesterdayAt, LocaleController.getInstance().getFormatterDay().format(new Date(date)))));
+                    minWidth = Math.max(minWidth, dp(42 + 8) + valueTextView.getPaint().measureText(LocaleController.formatString(R.string.PmReadYesterdayAt, LocaleController.getInstance().getFormatterDay().format(new Date(date)))));
                 }
                 if (messageDiff > 60 * 60 * 24 * 2) {
-                    minWidth = Math.max(minWidth, dp(40 + 8) + valueTextView.getPaint().measureText(LocaleController.formatString(R.string.PmReadDateTimeAt, LocaleController.getInstance().getFormatterDayMonth().format(new Date(date)), LocaleController.getInstance().getFormatterDay().format(new Date(date)))));
-                    minWidth = Math.max(minWidth, dp(40 + 8) + valueTextView.getPaint().measureText(LocaleController.formatString(R.string.PmReadDateTimeAt, LocaleController.getInstance().getFormatterYear().format(new Date(date)), LocaleController.getInstance().getFormatterDay().format(new Date(date)))));
+                    minWidth = Math.max(minWidth, dp(42 + 8) + valueTextView.getPaint().measureText(LocaleController.formatString(R.string.PmReadDateTimeAt, LocaleController.getInstance().getFormatterDayMonth().format(new Date(date)), LocaleController.getInstance().getFormatterDay().format(new Date(date)))));
+                    minWidth = Math.max(minWidth, dp(42 + 8) + valueTextView.getPaint().measureText(LocaleController.formatString(R.string.PmReadDateTimeAt, LocaleController.getInstance().getFormatterYear().format(new Date(date)), LocaleController.getInstance().getFormatterDay().format(new Date(date)))));
                 }
             } else {
-                minWidth = dp(40 + 8) + valueTextView.getPaint().measureText(valueTextView.getText().toString());
+                minWidth = dp(42 + 8) + valueTextView.getPaint().measureText(valueTextView.getText().toString());
             }
         }
 

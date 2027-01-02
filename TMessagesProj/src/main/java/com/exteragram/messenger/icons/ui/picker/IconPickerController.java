@@ -20,6 +20,7 @@ import android.widget.FrameLayout;
 
 import com.exteragram.messenger.ExteraConfig;
 
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.ui.LaunchActivity;
 
 public class IconPickerController {
@@ -34,9 +35,7 @@ public class IconPickerController {
     public static void onDestroy() {
         if (pickerView != null) {
             pickerView.saveConfig();
-            if (pickerView.getParent() instanceof ViewGroup) {
-                ((ViewGroup) pickerView.getParent()).removeView(pickerView);
-            }
+            AndroidUtilities.removeFromParent(pickerView);
         }
         pickerView = null;
     }
@@ -58,7 +57,7 @@ public class IconPickerController {
         if (active) {
             showPicker(activity);
         } else {
-            hidePicker(activity);
+            hidePicker();
         }
     }
 
@@ -88,7 +87,7 @@ public class IconPickerController {
         }
     }
 
-    private static void hidePicker(LaunchActivity activity) {
+    private static void hidePicker() {
         if (pickerView == null) {
             return;
         }
@@ -98,13 +97,6 @@ public class IconPickerController {
         final IconPickerView currentView = pickerView;
         pickerView = null;
 
-        currentView.dismiss(() -> {
-            FrameLayout container = activity.getMainContainerFrameLayout();
-            if (container != null) {
-                container.removeView(currentView);
-            } else if (currentView.getParent() instanceof ViewGroup) {
-                ((ViewGroup) currentView.getParent()).removeView(currentView);
-            }
-        });
+        currentView.dismiss(() -> AndroidUtilities.removeFromParent(currentView));
     }
 }

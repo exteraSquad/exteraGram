@@ -27,27 +27,37 @@ import androidx.annotation.NonNull;
 import com.exteragram.messenger.messageexport.model.MessageExportDocument;
 import com.exteragram.messenger.messageexport.model.MessageExportSession;
 
+import org.telegram.ui.ActionBar.Theme;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
 @SuppressLint("ViewConstructor")
-final class MessageExportRenderHost extends FrameLayout {
+public final class MessageExportRenderHost extends FrameLayout {
 
     private static final int POOL_SIZE = 24;
 
     private final MessageExportSession session;
     private final ArrayList<MessageExportListView> pool = new ArrayList<>(POOL_SIZE);
+    private Theme.ResourcesProvider providerOverride;
     private int providerGeneration = -1;
 
-    MessageExportRenderHost(Context ctx, MessageExportSession session) {
+    public MessageExportRenderHost(Context ctx, MessageExportSession session) {
         super(ctx);
         this.session = session;
         setWillNotDraw(true);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
     }
 
-    MessageExportListView obtain(MessageExportDocument.Block block, int width) {
+    public void setProviderOverride(Theme.ResourcesProvider provider) {
+        if (providerOverride != provider) {
+            providerOverride = provider;
+            clear();
+        }
+    }
+
+    public MessageExportListView obtain(MessageExportDocument.Block block, int width) {
         if (providerGeneration != session.getProviderGeneration()) {
             clear();
             providerGeneration = session.getProviderGeneration();
@@ -62,7 +72,8 @@ final class MessageExportRenderHost extends FrameLayout {
         }
         if (view == null) {
             if (pool.size() < POOL_SIZE) {
-                view = new MessageExportListView(getContext(), session, session.appearance.getProvider(), null);
+                Theme.ResourcesProvider provider = providerOverride != null ? providerOverride : session.appearance.getProvider();
+                view = new MessageExportListView(getContext(), session, provider, null);
                 addView(view);
             } else {
                 view = pool.remove(0);
@@ -75,7 +86,7 @@ final class MessageExportRenderHost extends FrameLayout {
         return view;
     }
 
-    void clear() {
+    public void clear() {
         pool.clear();
         removeAllViews();
     }

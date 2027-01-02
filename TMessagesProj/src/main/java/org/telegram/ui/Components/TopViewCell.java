@@ -48,7 +48,6 @@ public class TopViewCell extends LinearLayout implements Theme.Colorable {
         textView = new LinkSpanDrawable.LinksTextView(context);
         textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         textView.setGravity(Gravity.CENTER);
-        textView.setTypeface(AndroidUtilities.regular());
         textView.setTextAlignment(TEXT_ALIGNMENT_CENTER);
         addView(textView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER, 48, 0, 48, 17));
 

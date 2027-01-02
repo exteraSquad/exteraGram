@@ -71,6 +71,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.Premium.PremiumFeatureBottomSheet;
@@ -112,7 +113,7 @@ import java.util.HashSet;
 public class RichEditor extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
 
     private CharSequence initialText;
-    private TL_iv.RichMessage initialRichMessage;
+    private TLGen_RichMessage initialRichMessage;
     private int initialSelectionStart = -1;
     private int initialSelectionEnd = -1;
 
@@ -126,7 +127,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
         return this;
     }
 
-    public RichEditor(TL_iv.RichMessage richMessage) {
+    public RichEditor(TLGen_RichMessage richMessage) {
         initialRichMessage = richMessage;
     }
 
@@ -162,6 +163,9 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
     private boolean animatingOpen;
     private int[] location = new int[2];
     private int[] animateEnterViewFrom, animateEnterViewTo;
+    private final int[] containerLocation = new int[2];
+    private final int[] sourceButtonLocation = new int[2];
+    private final int[] targetButtonLocation = new int[2];
     private float animateOpenProgress = 1.0f;
     public RichEditor animateFrom(ChatActivity chatActivity) {
         animateInputView = chatActivity.chatInputViewsContainer;
@@ -170,13 +174,16 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
     }
 
     private void updateAnimatingLocations() {
+        container.getLocationInWindow(containerLocation);
         animateInputView.getLocationInWindow(location);
         if (animateFromRect == null) animateFromRect = new RectF();
-        animateFromRect = new RectF(animateInputBackground.getBounds());
-        animateFromRect.offset(location[0], location[1]);
+        animateFromRect.set(animateInputBackground.getBounds());
+        animateFromRect.offset(location[0] - containerLocation[0], location[1] - containerLocation[1]);
 
         if (animateEnterViewFrom == null) animateEnterViewFrom = new int[2];
         animateEnterView.getLocationInWindow(animateEnterViewFrom);
+        animateEnterViewFrom[0] -= containerLocation[0];
+        animateEnterViewFrom[1] -= containerLocation[1];
         if (animateEnterViewTo == null) animateEnterViewTo = new int[2];
         animateEnterViewTo[0] = listView.getPaddingLeft();
         animateEnterViewTo[1] = listView.getPaddingTop();
@@ -240,7 +247,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
                     ObjectAnimator.ofFloat(topPanel, View.ALPHA, 0f),
                     ObjectAnimator.ofFloat(topPanel, View.TRANSLATION_Y, -dp(16)),
                     ObjectAnimator.ofFloat(bottomInnerContainer, View.ALPHA, 0f),
-                    ObjectAnimator.ofFloat(bottomInnerContainer, View.TRANSLATION_Y, dp(16), 0),
+                    ObjectAnimator.ofFloat(bottomInnerContainer, View.TRANSLATION_Y, 0f, dp(16)),
                     ObjectAnimator.ofFloat(listView, View.ALPHA, 1f, 0f),
                     ObjectAnimator.ofFloat(topGradient, View.ALPHA, 1f, 0f),
                     ObjectAnimator.ofFloat(bottomGradient, View.ALPHA, 1f, 0f)
@@ -456,10 +463,23 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
                         canvas.restore();
 
                         canvas.save();
-                        canvas.translate(
-                            lerp(rect.right, bottomContainer.getX() + bottomInnerContainer.getX() + bottomPanel.getX() + sendButton.getX() + sendButton.getWidth(), animateOpenProgress) - animateEnterView.sendButtonContainer.getWidth(),
-                            lerp(rect.bottom, bottomContainer.getY() + bottomInnerContainer.getY() + bottomPanel.getY() + sendButton.getY() + sendButton.getHeight(), animateOpenProgress) - animateEnterView.sendButtonContainer.getHeight()
-                        );
+                        container.getLocationInWindow(containerLocation);
+                        final float sourceButtonX;
+                        final float sourceButtonY;
+                        if (animateEnterView.sendButtonContainer.isAttachedToWindow()) {
+                            animateEnterView.sendButtonContainer.getLocationInWindow(sourceButtonLocation);
+                            sourceButtonX = sourceButtonLocation[0] - containerLocation[0];
+                            sourceButtonY = sourceButtonLocation[1] - containerLocation[1];
+                        } else {
+                            sourceButtonX = rect.right - animateEnterView.sendButtonContainer.getWidth();
+                            sourceButtonY = rect.bottom - animateEnterView.sendButtonContainer.getHeight();
+                        }
+                        sendButton.getLocationInWindow(targetButtonLocation);
+                        final float targetButtonX = targetButtonLocation[0] - containerLocation[0] + sendButton.getWidth() / 2f + dp(20) - animateEnterView.sendButtonContainer.getWidth();
+                        final float targetButtonY = targetButtonLocation[1] - containerLocation[1] + (sendButton.getHeight() - animateEnterView.sendButtonContainer.getHeight()) / 2f;
+                        final float copyButtonX = lerp(sourceButtonX, targetButtonX, animateOpenProgress);
+                        final float copyButtonY = lerp(sourceButtonY, targetButtonY, animateOpenProgress);
+                        canvas.translate(copyButtonX, copyButtonY);
                         canvas.saveLayerAlpha(-dp(6), -dp(6), animateEnterView.sendButtonContainer.getWidth(), animateEnterView.sendButtonContainer.getHeight(), (int) (0xFF * (1.0f - animateOpenProgress)), Canvas.ALL_SAVE_FLAG);
                         animateEnterView.sendButtonContainer.draw(canvas);
                         canvas.restore();
@@ -782,7 +802,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
             if (table == null) {
                 final RichTableCell focused = listView.findFocusedTableCell();
                 if (focused != null && focused.getModel() != null) {
-                    final TL_iv.pageTableCell cur = listView.focusedCellOf(focused);
+                    final TLGen_PageTableCell cur = listView.focusedCellOf(focused);
                     if (cur != null) {
                         listView.enterCellSelectionMode(focused, cur);
                         table = focused;
@@ -1399,7 +1419,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
     private void onAiStyleSelection() {
         final RichEditorListView.SelectionEdit edit = listView.beginSelectionEdit();
         if (edit == null) return;
-        final TL_iv.RichMessage rich = edit.extractRichMessage();
+        final TLGen_RichMessage rich = edit.extractRichMessage();
         if (rich == null || rich.blocks.isEmpty()) return;
         new AIEditorAlert(getContext(), getResourceProvider())
             .setText(rich)
@@ -1829,7 +1849,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
                 chatAttachAlert.dismiss(true);
             }
             @Override
-            public void didSelectBot(TLRPC.User user) {}
+            public void didSelectBot(TLGen_User user) {}
             @Override
             public void onCameraOpened() {}
             @Override
@@ -2029,7 +2049,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
         if (sendBlocks.isEmpty()) return;
         ArrayList<TLRPC.Photo> sendPhotos = listView.collectPhotos();
         ArrayList<TLRPC.Document> sendDocs = listView.collectDocuments();
-        final ArrayList<TLRPC.InputUser> sendUsers = RichMessageButtonUsers.collect(currentAccount, sendBlocks);
+        final ArrayList<TLGen_InputUser> sendUsers = RichMessageButtonUsers.collect(currentAccount, sendBlocks);
         final long dialogId = chatActivity.getDialogId();
         final MessageObject replyToMsg = chatActivity.getReplyMessage();
         final MessageObject replyToTopMsg = chatActivity.getThreadMessage();
@@ -2120,7 +2140,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
         message.peer_id = MessagesController.getInstance(currentAccount).getPeer(dialogId);
         message.from_id = MessagesController.getInstance(currentAccount).getPeer(UserConfig.getInstance(currentAccount).getClientUserId());
         message.flags2 |= TLObject.FLAG_13;
-        message.rich_message = new TL_iv.RichMessage();
+        message.rich_message = new TLGen_RichMessage();
         message.rich_message.blocks = previewBlocks;
         message.rich_message.photos = listView.collectPhotos();
         message.rich_message.documents = listView.collectDocuments();
@@ -2219,7 +2239,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
         if (chatActivity == null) return false;
         if (editingMessageObject != null) return false;
         if (!listView.canUndo()) return false;
-        TL_iv.RichMessage rich = sent ? null : listView.buildDraftRichMessage();
+        TLGen_RichMessage rich = sent ? null : listView.buildDraftRichMessage();
         if (rich == null && onClearedCallback != null) {
             onClearedCallback.run();
         }
@@ -2455,7 +2475,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
 
     private void createEmojiView() {
         if (emojiView != null) return;
-        final TLRPC.ChatFull chatInfo = chatActivity != null ? chatActivity.getCurrentChatInfo() : null;
+        final TLGen_ChatFull chatInfo = chatActivity != null ? chatActivity.getCurrentChatInfo() : null;
         final boolean localPremiumEmojis = LocaleUtils.canUseLocalPremiumEmojis(currentAccount);
         emojiView = new EmojiView(this, true, false, false, getContext(), true, chatInfo, container, true, getResourceProvider(), false, false, localPremiumEmojis);
         emojiView.allowEmojisForNonPremium(localPremiumEmojis, false);

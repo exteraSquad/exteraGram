@@ -40,16 +40,20 @@ import androidx.annotation.Keep;
 import androidx.annotation.Nullable;
 
 import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.MessageMenuGroupingMode;
+import com.exteragram.messenger.utils.chats.GlassMenuHelper;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.AnimationNotificationsLocker;
 import org.telegram.messenger.FileLog;
+import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.PopupSwipeBackLayout;
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
+import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -253,7 +257,7 @@ public class ActionBarPopupWindow extends PopupWindow {
 
                 @Override
                 protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
-                    if (child instanceof GapView && backgroundDrawable != null) {
+                    if (child instanceof GapView && backgroundDrawable != null && !isGlassBackground()) {
                         return false;
                     }
                     return super.drawChild(canvas, child, drawingTime);
@@ -267,7 +271,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                     super.addView(child, index, params);
                     applyItemsOverrides(child);
 
-                    if (cascadeEnabled && child instanceof ActionBarMenuSubItem && ExteraConfig.getGroupMessageMenu()) {
+                    if (cascadeEnabled && child instanceof ActionBarMenuSubItem && ExteraConfig.getMessageMenuGroupingMode() != MessageMenuGroupingMode.OFF) {
                         int itemIndex = (int) IntStream.range(0, getChildCount())
                                 .mapToObj(this::getChildAt)
                                 .filter(childAt -> childAt instanceof ActionBarMenuSubItem && childAt.getVisibility() == View.VISIBLE)
@@ -326,6 +330,28 @@ public class ActionBarPopupWindow extends PopupWindow {
             if (backgroundColor != color && backgroundDrawable != null) {
                 backgroundDrawable.setColorFilter(new PorterDuffColorFilter(backgroundColor = color, PorterDuff.Mode.MULTIPLY));
             }
+        }
+
+        private boolean isGlassBackground() {
+            return backgroundDrawable instanceof BlurredBackgroundDrawable && gapStartY == -1000000;
+        }
+
+        private GlassMenuHelper.EnterAnimation glassEnterAnimation;
+
+        public void startGlassEnterAnimation(@Nullable Runnable onUpdate) {
+            if (glassEnterAnimation == null) {
+                glassEnterAnimation = new GlassMenuHelper.EnterAnimation();
+            }
+            glassEnterAnimation.start(this, onUpdate);
+        }
+
+        public boolean startGlassCloseAnimation() {
+            return glassEnterAnimation != null && glassEnterAnimation.startClose();
+        }
+
+        @Nullable
+        public GlassMenuHelper.EnterAnimation getGlassEnterAnimation() {
+            return glassEnterAnimation;
         }
 
         public void setGlassBackgroundFactory(@Nullable BlurredBackgroundDrawableViewFactory factory) {
@@ -420,6 +446,11 @@ public class ActionBarPopupWindow extends PopupWindow {
         }
 
         private void startChildAnimation(View child) {
+            if (child instanceof GapView) {
+                child.setAlpha(1f);
+                child.setTranslationY(0);
+                return;
+            }
             if (animationEnabled) {
                 AnimatorSet animatorSet = new AnimatorSet();
                 animatorSet.playTogether(
@@ -505,6 +536,13 @@ public class ActionBarPopupWindow extends PopupWindow {
 
         @Override
         protected void dispatchDraw(Canvas canvas) {
+            if (glassEnterAnimation != null && glassEnterAnimation.isRunning()) {
+                glassEnterAnimation.step(getContext());
+            }
+            final boolean glassEntering = glassEnterAnimation != null && glassEnterAnimation.isRunning();
+            if (!glassEntering && glassEnterAnimation != null && !glassEnterAnimation.isOpened()) {
+                return;
+            }
             if (swipeBackGravityRight) {
                 setTranslationX(getMeasuredWidth() * (1f - backScaleX));
                 if (topView != null) {
@@ -519,14 +557,17 @@ public class ActionBarPopupWindow extends PopupWindow {
             if (swipeBackGravityBottom) {
                 setTranslationY(getMeasuredHeight() * (1f - backScaleY));
             }
+            boolean skipGlassDraw = false;
             if (backgroundDrawable != null) {
                 int start = gapStartY - (scrollView == null ? 0 : scrollView.getScrollY());
                 int end = gapEndY - (scrollView == null ? 0 : scrollView.getScrollY());
                 boolean hasGap = false;
-                for (int i = 0; i < linearLayout.getChildCount(); i++) {
-                    if (linearLayout.getChildAt(i) instanceof GapView && linearLayout.getChildAt(i).getVisibility() == View.VISIBLE) {
-                        hasGap = true;
-                        break;
+                if (!isGlassBackground()) {
+                    for (int i = 0; i < linearLayout.getChildCount(); i++) {
+                        if (linearLayout.getChildAt(i) instanceof GapView && linearLayout.getChildAt(i).getVisibility() == View.VISIBLE) {
+                            hasGap = true;
+                            break;
+                        }
                     }
                 }
                 for (int a = 0; a < 2; a++) {
@@ -542,7 +583,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                         canvas.save();
                         canvas.clipRect(0, bgPaddings.top, getMeasuredWidth(), getMeasuredHeight());
                     }
-                    backgroundDrawable.setAlpha(applyAlpha ? backAlpha : 255);
+                    backgroundDrawable.setAlpha(glassEntering ? glassEnterAnimation.getBackgroundAlpha() : (applyAlpha ? backAlpha : 255));
                     if (shownFromBottom) {
                         final int height = getMeasuredHeight();
                         int scaledWidth = (int) (getMeasuredWidth() * backScaleX);
@@ -572,7 +613,17 @@ public class ActionBarPopupWindow extends PopupWindow {
                             AndroidUtilities.rectTmp2.set(left, (gapStartY < 0 ? 0 : -dp(16)), left + scaledWidth, (int) (getMeasuredHeight() * backScaleY) - subtractBackgroundHeight);
                         }
                     }
-                    if (reactionsEnterProgress != 1f) {
+                    if (glassEntering) {
+                        if (rect == null) {
+                            rect = new Rect();
+                        }
+                        rect.set(AndroidUtilities.rectTmp2);
+                        if (!glassEnterAnimation.applyBackgroundBounds(rect, AndroidUtilities.rectTmp2, LocaleController.isRTL, backgroundDrawable instanceof BlurredBackgroundDrawable ? (BlurredBackgroundDrawable) backgroundDrawable : null)) {
+                            skipGlassDraw = true;
+                            canvas.restoreToCount(saveCount);
+                            break;
+                        }
+                    } else if (reactionsEnterProgress != 1f) {
                         if (rect == null) {
                             rect = new Rect();
                         }
@@ -623,7 +674,33 @@ public class ActionBarPopupWindow extends PopupWindow {
                     canvas.restoreToCount(saveCount);
                 }
             }
-            if (reactionsEnterProgress != 1f) {
+            if (skipGlassDraw) {
+                if (glassEntering) {
+                    invalidate();
+                }
+                return;
+            }
+            final boolean clipGlass = isGlassBackground();
+            if (clipGlass) {
+                canvas.save();
+                canvas.clipPath(((BlurredBackgroundDrawable) backgroundDrawable).getPath());
+            }
+            if (glassEntering && rect != null) {
+                final float ca = glassEnterAnimation.getContentAlpha();
+                if (ca > 0.004f) {
+                    final float cs = glassEnterAnimation.getContentScale(rect, AndroidUtilities.rectTmp2);
+                    final float pivotX = LocaleController.isRTL ? AndroidUtilities.rectTmp2.left : AndroidUtilities.rectTmp2.right;
+                    final float pivotY = AndroidUtilities.rectTmp2.top;
+                    if (ca < 1f) {
+                        canvas.saveLayerAlpha((float) AndroidUtilities.rectTmp2.left, (float) AndroidUtilities.rectTmp2.top, AndroidUtilities.rectTmp2.right, AndroidUtilities.rectTmp2.bottom, (int) (255 * ca), Canvas.ALL_SAVE_FLAG);
+                    } else {
+                        canvas.save();
+                    }
+                    canvas.scale(cs, cs, pivotX, pivotY);
+                    super.dispatchDraw(canvas);
+                    canvas.restore();
+                }
+            } else if (reactionsEnterProgress != 1f) {
                 canvas.saveLayerAlpha((float) AndroidUtilities.rectTmp2.left, (float) AndroidUtilities.rectTmp2.top, AndroidUtilities.rectTmp2.right, AndroidUtilities.rectTmp2.bottom, (int) (255 * reactionsEnterProgress), Canvas.ALL_SAVE_FLAG);
                 float scale = 0.5f + reactionsEnterProgress * 0.5f;
                 canvas.scale(scale, scale, AndroidUtilities.rectTmp2.right, AndroidUtilities.rectTmp2.top);
@@ -631,6 +708,12 @@ public class ActionBarPopupWindow extends PopupWindow {
                 canvas.restore();
             } else {
                 super.dispatchDraw(canvas);
+            }
+            if (clipGlass) {
+                canvas.restore();
+            }
+            if (glassEntering) {
+                invalidate();
             }
         }
 
@@ -640,6 +723,54 @@ public class ActionBarPopupWindow extends PopupWindow {
 
         public int getItemsCount() {
             return linearLayout.getChildCount();
+        }
+
+        /**
+         * The rows of a glass menu go to the top and bottom edges of its shape with an inset there: the first and last
+         * rows grow by it (padded by it, their content stays), so their ripples reach the edges; an edge that is not a
+         * row is padded instead. The same on the nested pages; 0 takes it off.
+         */
+        public void setEdgeRowsInset(int inset) {
+            View first = null, last = null;
+            for (int a = 0, N = linearLayout.getChildCount(); a < N; a++) {
+                final View child = linearLayout.getChildAt(a);
+                if (child instanceof ActionBarMenuSubItem) {
+                    ((ActionBarMenuSubItem) child).setEdgeInsets(0, 0);
+                }
+                if (child.getVisibility() != GONE) {
+                    if (first == null) {
+                        first = child;
+                    }
+                    last = child;
+                }
+            }
+            int paddingTop = 0, paddingBottom = 0;
+            if (inset > 0 && first != null) {
+                final int top = first instanceof ActionBarMenuSubItem ? inset : 0;
+                final int bottom = last instanceof ActionBarMenuSubItem ? inset : 0;
+                paddingTop = inset - top;
+                paddingBottom = inset - bottom;
+                if (first == last) {
+                    if (top > 0 || bottom > 0) {
+                        ((ActionBarMenuSubItem) first).setEdgeInsets(top, bottom);
+                    }
+                } else {
+                    if (top > 0) {
+                        ((ActionBarMenuSubItem) first).setEdgeInsets(top, 0);
+                    }
+                    if (bottom > 0) {
+                        ((ActionBarMenuSubItem) last).setEdgeInsets(0, bottom);
+                    }
+                }
+            }
+            linearLayout.setPadding(linearLayout.getPaddingLeft(), paddingTop, linearLayout.getPaddingRight(), paddingBottom);
+            if (swipeBackLayout != null) {
+                for (int i = 1; i < swipeBackLayout.getChildCount(); i++) {
+                    if (swipeBackLayout.getChildAt(i) instanceof ActionBarPopupWindowLayout) {
+                        ((ActionBarPopupWindowLayout) swipeBackLayout.getChildAt(i)).setEdgeRowsInset(inset);
+                    }
+                }
+            }
         }
 
         public View getItemAt(int index) {
@@ -791,6 +922,9 @@ public class ActionBarPopupWindow extends PopupWindow {
         @Override
         protected void onDetachedFromWindow() {
             super.onDetachedFromWindow();
+            if (glassEnterAnimation != null) {
+                glassEnterAnimation.cancel();
+            }
             if (onScrollChangedListener != null && getViewTreeObserver().isAlive()) {
                 getViewTreeObserver().removeOnScrollChangedListener(onScrollChangedListener);
             }
@@ -829,6 +963,19 @@ public class ActionBarPopupWindow extends PopupWindow {
 
     public void setAnimationEnabled(boolean value) {
         animationEnabled = value;
+    }
+
+    // [NEWS-PREVIEW] kept, so another interceptor can run before it (PopupWindow has no getter)
+    private View.OnTouchListener touchInterceptor;
+
+    @Override
+    public void setTouchInterceptor(View.OnTouchListener l) {
+        touchInterceptor = l;
+        super.setTouchInterceptor(l);
+    }
+
+    public View.OnTouchListener getTouchInterceptor() {
+        return touchInterceptor;
     }
 
     @SuppressWarnings("PrivateAPI")
@@ -1153,9 +1300,13 @@ public class ActionBarPopupWindow extends PopupWindow {
             isClosingAnimated = true;
             ViewGroup viewGroup = (ViewGroup) getContentView();
             ActionBarPopupWindowLayout content = null;
-            for (int i = 0; i < viewGroup.getChildCount(); i++) {
-                if (viewGroup.getChildAt(i) instanceof ActionBarPopupWindowLayout) {
-                    content = (ActionBarPopupWindowLayout) viewGroup.getChildAt(i);
+            if (viewGroup instanceof ActionBarPopupWindowLayout) {
+                content = (ActionBarPopupWindowLayout) viewGroup;
+            } else {
+                for (int i = 0; i < viewGroup.getChildCount(); i++) {
+                    if (viewGroup.getChildAt(i) instanceof ActionBarPopupWindowLayout) {
+                        content = (ActionBarPopupWindowLayout) viewGroup.getChildAt(i);
+                    }
                 }
             }
             if (content != null) {
@@ -1169,7 +1320,10 @@ public class ActionBarPopupWindow extends PopupWindow {
                 }
             }
             windowAnimatorSet = new AnimatorSet();
-            if (outEmptyTime > 0) {
+            if (content != null && content.startGlassCloseAnimation()) {
+                windowAnimatorSet.playTogether(ValueAnimator.ofFloat(0, 1f));
+                windowAnimatorSet.setDuration(200);
+            } else if (outEmptyTime > 0) {
                 windowAnimatorSet.playTogether(ValueAnimator.ofFloat(0, 1f));
                 windowAnimatorSet.setDuration(outEmptyTime);
             } else if (scaleOut) {

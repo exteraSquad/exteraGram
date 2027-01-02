@@ -26,6 +26,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -229,36 +230,26 @@ public final class FeedAdController {
         return code != null && locales.contains(code.toLowerCase(Locale.ROOT));
     }
 
-    private void fetchHistory(org.telegram.messenger.Utilities.Callback2<TLRPC.messages_Messages, TLRPC.TL_error> callback) {
+    private void fetchHistory(org.telegram.messenger.Utilities.Callback2<TLGen_messages_Messages, TLRPC.TL_error> callback) {
         AccountInstance account = AccountInstance.getInstance(currentAccount);
-        TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
-        req.peer = account.getMessagesController().getInputPeer(-AD_CHANNEL_ID);
+        TLMethod_messages_getHistory req = new TLMethod_messages_getHistory();
         req.offset_id = 0;
         req.limit = HISTORY_LIMIT;
 
-        Runnable sendReq = () -> account.getConnectionsManager().sendRequest(req, (resp, error) -> AndroidUtilities.runOnUIThread(() -> {
-            if (error != null || !(resp instanceof TLRPC.messages_Messages)) {
-                callback.run(null, error);
-            } else {
-                callback.run((TLRPC.messages_Messages) resp, null);
+        ChatUtils.getInstance(currentAccount).resolveChannelInputPeer(AD_CHANNEL_ID, AD_CHANNEL_USERNAME, peer -> {
+            if (peer == null) {
+                callback.run(null, null);
+                return;
             }
-        }));
-
-        if (req.peer != null && req.peer.access_hash != 0L) {
-            sendReq.run();
-        } else {
-            ChatUtils.getInstance(currentAccount).resolveChannel(AD_CHANNEL_USERNAME, chat -> {
-                if (chat != null && chat.id == AD_CHANNEL_ID) {
-                    TLRPC.TL_inputPeerChannel peer = new TLRPC.TL_inputPeerChannel();
-                    peer.channel_id = chat.id;
-                    peer.access_hash = chat.access_hash;
-                    req.peer = peer;
-                    sendReq.run();
+            req.peer = peer;
+            account.getConnectionsManager().sendRequest(req, (resp, error) -> AndroidUtilities.runOnUIThread(() -> {
+                if (error != null || !(resp instanceof TLGen_messages_Messages)) {
+                    callback.run(null, error);
                 } else {
-                    callback.run(null, null);
+                    callback.run((TLGen_messages_Messages) resp, null);
                 }
-            });
-        }
+            }));
+        });
     }
 
     public List<FeedAd> getEligibleAds() {

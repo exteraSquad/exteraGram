@@ -1,0 +1,292 @@
+name: Build
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - '**/*.md'
+      - '.github/ISSUE_TEMPLATE/**'
+  workflow_dispatch:
+    inputs:
+      variants:
+        description: 'Variants separated by spaces, for example: fullAfatRelease liteArm64Debug fullBetaDebug'
+        type: string
+        required: true
+        default: 'fullAfatRelease liteAfatRelease'
+      retention_days:
+        description: 'Days to keep the APKs (1-90)'
+        type: number
+        required: true
+        default: 14
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - name: Resolve variants
+        id: plan
+        env:
+          REQUESTED: ${{ github.event_name == 'workflow_dispatch' && inputs.variants || vars.CI_PUSH_VARIANTS || 'fullBetaDebug liteBetaDebug' }}
+        run: |
+          set -f
+          declare -A seen
+          entries=()
+          for variant in ${REQUESTED//,/ }; do
+            if [[ "$variant" == none ]]; then
+              continue
+            fi
+            if [[ ! "$variant" =~ ^(full|lite)(Arm64|Armv7|X64|X86|Afat|Beta)(Debug|Release|NonMinifiedRelease)$ ]]; then
+              echo "::error::Unknown variant '$variant'. The name is <full|lite><Arm64|Armv7|X64|X86|Afat|Beta><Debug|Release|NonMinifiedRelease>, for example fullAfatRelease."
+              exit 1
+            fi
+            edition=${BASH_REMATCH[1]}
+            abi=${BASH_REMATCH[2]}
+            type=${BASH_REMATCH[3]}
+            if [[ $edition == full && ( $abi == X64 || $abi == X86 ) ]]; then
+              echo "::error::$variant does not exist: full is built for ARM only."
+              exit 1
+            fi
+            if [[ $abi == Beta && $type == Release ]]; then
+              echo "::error::$variant does not exist: beta has Debug and NonMinifiedRelease only."
+              exit 1
+            fi
+            if [[ -n "${seen[$variant]:-}" ]]; then
+              continue
+            fi
+            seen[$variant]=1
+            nasm=false
+            if [[ $abi == X64 || $abi == X86 ]]; then
+              nasm=true
+            fi
+            entries+=("{\"variant\":\"$variant\",\"nasm\":$nasm}")
+          done
+          if (( ${#entries[@]} == 0 )); then
+            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+              echo "::error::No variants given."
+              exit 1
+            fi
+            echo "Push builds are turned off by CI_PUSH_VARIANTS."
+            echo "matrix=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          matrix=$(IFS=,; echo "{\"include\":[${entries[*]}]}")
+          echo "$matrix"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: ${{ matrix.variant }}
+    needs: plan
+    if: needs.plan.outputs.matrix != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      VARIANT: ${{ matrix.variant }}
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_NOHASHDIR: 'true'
+      CCACHE_COMPILERCHECK: 'string:ndk-29.0.14206865'
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+    steps:
+      - name: Free disk space
+        run: |
+          sudo systemctl stop docker docker.socket containerd 2>/dev/null || true
+          sudo rm -rf \
+            /usr/share/dotnet /usr/local/.ghcup /opt/ghc /usr/local/share/boost /usr/share/swift \
+            /usr/local/share/powershell /opt/hostedtoolcache/CodeQL \
+            /opt/hostedtoolcache/Ruby /opt/hostedtoolcache/go /opt/hostedtoolcache/PyPy \
+            /opt/hostedtoolcache/node /opt/hostedtoolcache/graalpy \
+            /usr/local/lib/node_modules /usr/local/julia* /usr/share/miniconda \
+            /usr/local/aws-cli /usr/local/aws-sam-cli /opt/az /usr/share/az_* \
+            /usr/local/share/vcpkg /usr/share/sbt /usr/share/apache-maven* /usr/share/gradle-* \
+            /usr/local/share/chromium /opt/google/chrome /opt/microsoft/msedge \
+            /opt/microsoft/powershell /usr/lib/firefox \
+            /usr/local/share/gecko_driver /usr/local/share/chromedriver* /usr/local/share/edge_driver \
+            /usr/lib/google-cloud-sdk /var/lib/docker /var/lib/containerd \
+            /var/lib/mysql /var/lib/postgresql /usr/share/mysql* /usr/lib/postgresql \
+            /usr/local/share/rust /usr/local/cargo /usr/local/rustup /usr/share/R \
+            /opt/pipx /var/cache/apt/archives/*
+          find /opt/hostedtoolcache/Python -mindepth 1 -maxdepth 1 ! -name '3.11*' -exec sudo rm -rf {} + 2>/dev/null || true
+          find /opt/hostedtoolcache -maxdepth 1 -name 'Java_*' ! -name 'Java_Temurin-Hotspot_jdk' -exec sudo rm -rf {} + 2>/dev/null || true
+          find /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk -mindepth 1 -maxdepth 1 ! -name '17.*' -exec sudo rm -rf {} + 2>/dev/null || true
+          find /usr/lib/jvm -mindepth 1 -maxdepth 1 ! -name '*17*' -exec sudo rm -rf {} + 2>/dev/null || true
+          sdk_root="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          if [[ -d "$sdk_root" ]]; then
+            sudo rm -rf "$sdk_root/emulator" "$sdk_root/system-images" "$sdk_root/extras" "$sdk_root/add-ons" "$sdk_root/ndk-bundle"
+            find "$sdk_root/ndk" -mindepth 1 -maxdepth 1 ! -name '29.0.14206865' -exec sudo rm -rf {} + 2>/dev/null || true
+            find "$sdk_root/platforms" -mindepth 1 -maxdepth 1 ! -name 'android-36' ! -name 'android-37*' -exec sudo rm -rf {} + 2>/dev/null || true
+            find "$sdk_root/build-tools" -mindepth 1 -maxdepth 1 ! -name '36.0.0' -exec sudo rm -rf {} + 2>/dev/null || true
+            find "$sdk_root/cmake" -mindepth 1 -maxdepth 1 ! -name '3.22.1' -exec sudo rm -rf {} + 2>/dev/null || true
+          fi
+          df -h / /mnt 2>/dev/null || df -h /
+
+      - name: Add swap on small runners
+        run: |
+          mem_kb=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
+          if (( mem_kb < 12 * 1024 * 1024 )); then
+            sudo fallocate -l 6G /mnt/ci.swap && sudo chmod 600 /mnt/ci.swap && sudo mkswap /mnt/ci.swap > /dev/null \
+              && sudo swapon /mnt/ci.swap || echo "::warning::Could not add swap, the build may run out of memory."
+          fi
+          free -h
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Python 3.11
+        id: python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: 'platforms;android-36 platforms;android-37.0 build-tools;36.0.0 ndk;29.0.14206865 cmake;3.22.1'
+          log-accepted-android-sdk-licenses: false
+
+      - name: Install NASM
+        if: matrix.nasm
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends nasm
+
+      - name: Set up ccache
+        uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
+        with:
+          key: ${{ matrix.variant }}
+          max-size: 3G
+          evict-old-files: job
+          save: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-provider: basic
+
+      - name: Size Gradle to the runner
+        run: |
+          mem_mb=$(( $(awk '/MemTotal/ {print $2}' /proc/meminfo) / 1024 ))
+          if (( mem_mb < 12288 )); then
+            heap_mb=6144
+          else
+            heap_mb=8192
+          fi
+          workers=$(( $(nproc) / 2 ))
+          workers=$(( workers < 1 ? 1 : workers ))
+          gradle_home=${GRADLE_USER_HOME:-$HOME/.gradle}
+          mkdir -p "$gradle_home"
+          {
+            echo "org.gradle.jvmargs=-Xmx${heap_mb}m -XX:MaxMetaspaceSize=1536m -XX:+UseG1GC -Dfile.encoding=UTF-8"
+            echo "org.gradle.workers.max=$workers"
+            echo "kotlin.compiler.execution.strategy=in-process"
+            echo "ksp.classloader.cache.processors=false"
+            if (( workers == 1 )); then
+              echo "org.gradle.parallel=false"
+            fi
+          } >> "$gradle_home/gradle.properties"
+          cat <<'EOF' > "$RUNNER_TEMP/ci-ndk.gradle"
+          gradle.beforeProject { p ->
+              p.plugins.withId("com.android.library") {
+                  p.android.ndkVersion = "29.0.14206865"
+              }
+          }
+          EOF
+          cat "$gradle_home/gradle.properties"
+
+      - name: Write API keys and the signing keystore
+        env:
+          API_KEYS: ${{ secrets.API_KEYS }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [[ -z "$API_KEYS" || -z "$KEYSTORE_BASE64" ]]; then
+            echo "::error::Repository secrets API_KEYS and KEYSTORE_BASE64 are required."
+            exit 1
+          fi
+          umask 077
+          printf '%s\n' "$API_KEYS" | tr -d '\r' > API_KEYS
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > TMessagesProj/config/exteraGram.jks
+          value() {
+            sed -nE "s/^[[:space:]]*$1([[:space:]]*[=:][[:space:]]*|[[:space:]]+)//p" API_KEYS | tail -n 1
+          }
+          for key in APP_ID APP_HASH MAPS_V2_API SIGNING_KEY_ALIAS SIGNING_KEY_PASSWORD SIGNING_KEY_STORE_PASSWORD; do
+            if [[ -z "$(value "$key")" ]]; then
+              echo "::error::API_KEYS has no value for $key."
+              exit 1
+            fi
+          done
+          store_password=$(value SIGNING_KEY_STORE_PASSWORD)
+          echo "::add-mask::$store_password"
+          echo "::add-mask::$(value SIGNING_KEY_PASSWORD)"
+          if ! keytool -list -keystore TMessagesProj/config/exteraGram.jks -storepass "$store_password" \
+              -alias "$(value SIGNING_KEY_ALIAS)" > /dev/null; then
+            echo "::error::The keystore from KEYSTORE_BASE64 does not open with SIGNING_KEY_STORE_PASSWORD or has no key SIGNING_KEY_ALIAS."
+            exit 1
+          fi
+
+      - name: Build
+        env:
+          BUILD_PYTHON: ${{ steps.python.outputs.python-path }}
+        run: ./gradlew --no-daemon --init-script "$RUNNER_TEMP/ci-ndk.gradle" ":TMessagesProj:assemble${VARIANT^}" --stacktrace
+
+      - name: Collect the APK
+        id: apk
+        run: |
+          mapfile -t apks < <(find TMessagesProj/build/outputs/apk -type f -name '*.apk')
+          if (( ${#apks[@]} != 1 )); then
+            echo "::error::Expected one APK, found ${#apks[@]}: ${apks[*]}"
+            exit 1
+          fi
+          version=$(sed -n 's/^APP_VERSION_NAME=//p' gradle.properties)
+          apk="$RUNNER_TEMP/exteraGram-$version-$VARIANT-${GITHUB_SHA::7}.apk"
+          mv "${apks[0]}" "$apk"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          package=$("$tools/aapt2" dump badging "$apk" | sed -n '1p')
+          signer=$("$tools/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          {
+            echo "### $VARIANT"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| File | \`$(basename "$apk")\` |"
+            echo "| Size | $(du -h "$apk" | cut -f1) |"
+            echo "| Version | $(sed -nE "s/.*versionName='([^']*)'.*/\1/p" <<< "$package") ($(sed -nE "s/.*versionCode='([^']*)'.*/\1/p" <<< "$package")) |"
+            echo "| SHA-256 | \`$(sha256sum "$apk" | cut -d ' ' -f 1)\` |"
+            echo "| Signer SHA-256 | \`$signer\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "path=$apk" >> "$GITHUB_OUTPUT"
+          rm -rf TMessagesProj/.cxx
+          df -h / /mnt 2>/dev/null || df -h /
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ steps.apk.outputs.path }}
+          archive: false
+          overwrite: true
+          if-no-files-found: error
+          retention-days: ${{ inputs.retention_days || 7 }}

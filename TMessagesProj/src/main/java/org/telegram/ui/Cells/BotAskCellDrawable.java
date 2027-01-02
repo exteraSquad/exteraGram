@@ -23,7 +23,9 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
+import org.telegram.ui.ActionBar.ServiceType;
+import org.telegram.ui.ActionBar.ServiceFill;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.Text;
 
@@ -42,6 +44,7 @@ public class BotAskCellDrawable extends Drawable {
 
     private final int currentAccount;
     private final Theme.ResourcesProvider resourcesProvider;
+    private final ServiceFill serviceFill;
 
     private final Text title;
     private final Text text;
@@ -51,9 +54,10 @@ public class BotAskCellDrawable extends Drawable {
 
     private Paint dPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-    public BotAskCellDrawable(Context context, int currentAccount, Theme.ResourcesProvider resourcesProvider) {
+    public BotAskCellDrawable(Context context, int currentAccount, Theme.ResourcesProvider resourcesProvider, ServiceFill serviceFill) {
         this.currentAccount = currentAccount;
         this.resourcesProvider = resourcesProvider;
+        this.serviceFill = serviceFill;
 
         title = new Text(LocaleController.getString(R.string.BotForumAskForStartNewChatTitle), 14, AndroidUtilities.bold());
         title.align(Layout.Alignment.ALIGN_CENTER);
@@ -63,10 +67,7 @@ public class BotAskCellDrawable extends Drawable {
         text.align(Layout.Alignment.ALIGN_CENTER);
 
         botLogo = context.getResources().getDrawable(R.drawable.filled_topic_new_24).mutate();
-        botLogo.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN));
-
         groupsArrow = context.getResources().getDrawable(R.drawable.arrow_more).mutate();
-        groupsArrow.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN));
         groupsArrow.setAlpha((int) (255 * 0.6));
 
         dPaint.setColor(0xFF000000);
@@ -75,7 +76,7 @@ public class BotAskCellDrawable extends Drawable {
 
     public void set(long dialogId) {
         final int maxWidth = (int) (AndroidUtilities.displaySize.x * .95f);
-        final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+        final TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
 
         text.multiline(1);
         text.setMaxWidth(9999);
@@ -118,12 +119,19 @@ public class BotAskCellDrawable extends Drawable {
         return height;
     }
 
+    private int iconColor;
+
     public void draw(Canvas canvas) {
-        Paint backgroundPaint = Theme.getThemePaint(Theme.key_paint_chatActionBackground, resourcesProvider);
-        canvas.drawRoundRect(tmpRect, dp(16), dp(16), backgroundPaint);
-        if (hasGradientService()) {
-            canvas.drawRoundRect(tmpRect, dp(16), dp(16), Theme.getThemePaint(Theme.key_paint_chatActionBackgroundDarken, resourcesProvider));
+        final boolean compact = Theme.isCompactMode(resourcesProvider);
+        final int textColor = compact ? Theme.getColor(Theme.key_chat_compact_actionText, resourcesProvider) : Color.WHITE;
+        final int newIconColor = compact ? Theme.getColor(Theme.key_chat_compact_actionIcon, resourcesProvider) : Color.WHITE;
+        if (iconColor != newIconColor || botLogo.getColorFilter() == null) {
+            iconColor = newIconColor;
+            botLogo.setColorFilter(new PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN));
+            groupsArrow.setColorFilter(new PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN));
         }
+
+        canvas.drawRoundRect(tmpRect, dp(16), dp(16), serviceFill.getPaint(ServiceType.ACTION, 1f));
 
         canvas.save();
 
@@ -138,12 +146,12 @@ public class BotAskCellDrawable extends Drawable {
 
         canvas.translate(0, dp(PADDING_TEXT_TOP));
 
-        title.draw(canvas, tmpRect.centerX() - title.getWidth() / 2.0f, title.getHeight() / 2f, Color.WHITE, 1.0f);
+        title.draw(canvas, tmpRect.centerX() - title.getWidth() / 2.0f, title.getHeight() / 2f, textColor, 1.0f);
         canvas.translate(0, title.getHeight());
         canvas.translate(0, dp(TITLE_TEXT_GAP));
 
 
-        text.draw(canvas, tmpRect.centerX() - text.getWidth() / 2.0f, 0, Color.WHITE, 1.0f);
+        text.draw(canvas, tmpRect.centerX() - text.getWidth() / 2.0f, 0, textColor, 1.0f);
         canvas.translate(0, text.getHeight());
 
         canvas.translate(0, dp(PADDING_TEXT_BOTTOM));
@@ -152,10 +160,6 @@ public class BotAskCellDrawable extends Drawable {
         groupsArrow.draw(canvas);
 
         canvas.restore();
-    }
-
-    private boolean hasGradientService() {
-        return resourcesProvider != null ? resourcesProvider.hasGradientService() : Theme.hasGradientService();
     }
 
     @Override

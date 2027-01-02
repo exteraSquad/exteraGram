@@ -39,6 +39,7 @@ import androidx.core.graphics.ColorUtils;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.exteragram.messenger.badges.BadgesController;
+import com.exteragram.messenger.profile.ProfileExtrasController;
 import com.exteragram.messenger.utils.ui.UIUtil;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -61,6 +62,8 @@ import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
 
 import java.util.ArrayList;
 
+import kotlinx.coroutines.Job;
+
 public abstract class SupporterSheet extends BottomSheetWithRecyclerListView {
 
     private static final int BOTTOM_FADE = 16;
@@ -80,6 +83,9 @@ public abstract class SupporterSheet extends BottomSheetWithRecyclerListView {
     private boolean touched;
     private TextView titleView;
     private TextView subtitleView;
+    private View supporterSinceView;
+    private Job supporterSinceJob;
+    private ValueAnimator supporterSinceAnimator;
 
     public SupporterSheet(BaseFragment fragment, Theme.ResourcesProvider resourcesProvider) {
         this(fragment, false, resourcesProvider);
@@ -148,6 +154,7 @@ public abstract class SupporterSheet extends BottomSheetWithRecyclerListView {
         this.title = title;
         updateTitle();
         views.clear();
+        supporterSinceView = null;
         views.add(header);
 
         final var context = getContext();
@@ -207,6 +214,72 @@ public abstract class SupporterSheet extends BottomSheetWithRecyclerListView {
         addHeaderAccessory(container);
     }
 
+    protected void setSupporterSince(long userId) {
+        if (supporterSinceJob != null) {
+            supporterSinceJob.cancel(null);
+            supporterSinceJob = null;
+        }
+        if (supporterSinceAnimator != null) {
+            supporterSinceAnimator.cancel();
+            supporterSinceAnimator = null;
+        }
+        if (supporterSinceView != null) {
+            views.remove(supporterSinceView);
+            supporterSinceView = null;
+        }
+        int titleIndex = views.indexOf(titleView);
+        if (titleIndex < 0) {
+            return;
+        }
+
+        final RevealContainer container = new RevealContainer(getContext());
+        final TextView date = new TextView(getContext());
+        date.setTypeface(AndroidUtilities.regular());
+        date.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+        date.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
+        date.setGravity(Gravity.CENTER_HORIZONTAL);
+        date.setPadding(dp(22), dp(4), dp(22), dp(6));
+        container.addView(date, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP));
+
+        supporterSinceView = container;
+        views.add(titleIndex + 1, container);
+
+        String cached = ProfileExtrasController.formatSupporterSince(ProfileExtrasController.getSupporterSince(userId));
+        if (cached != null) {
+            date.setText(LocaleController.formatString(R.string.SupporterSince, cached));
+            container.setReveal(1f);
+            return;
+        }
+
+        date.setVisibility(View.GONE);
+        container.setReveal(0f);
+        supporterSinceJob = ProfileExtrasController.fetchSupporterSince(userId, iso -> {
+            if (isDismissed()) return;
+            String formatted = ProfileExtrasController.formatSupporterSince(iso);
+            if (formatted == null) return;
+            date.setText(LocaleController.formatString(R.string.SupporterSince, formatted));
+            date.setVisibility(View.VISIBLE);
+            if (!container.isLaidOut()) {
+                date.setAlpha(1f);
+                date.setTranslationY(0f);
+                container.setReveal(1f);
+                return;
+            }
+            date.setAlpha(0f);
+            date.setTranslationY(-dp(4));
+            supporterSinceAnimator = ValueAnimator.ofFloat(0f, 1f);
+            supporterSinceAnimator.setDuration(250);
+            supporterSinceAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            supporterSinceAnimator.addUpdateListener(anim -> {
+                float t = (float) anim.getAnimatedValue();
+                date.setAlpha(t);
+                date.setTranslationY(-dp(4) * (1f - t));
+                container.setReveal(t);
+            });
+            supporterSinceAnimator.start();
+        });
+    }
+
     protected TextView addCaptionBubble(CharSequence text) {
         final LinkSpanDrawable.LinksTextView bubble = new LinkSpanDrawable.LinksTextView(getContext(), resourcesProvider);
         bubble.setDisablePaddingsOffsetY(true);
@@ -224,7 +297,11 @@ public abstract class SupporterSheet extends BottomSheetWithRecyclerListView {
 
         FrameLayout container = new FrameLayout(getContext());
         container.addView(bubble, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 32, 10, 32, 4));
-        views.add(views.indexOf(titleView) + 1, container);
+        int anchor = supporterSinceView != null ? views.indexOf(supporterSinceView) : -1;
+        if (anchor < 0) {
+            anchor = views.indexOf(titleView);
+        }
+        views.add(anchor + 1, container);
         return bubble;
     }
 
@@ -390,10 +467,37 @@ public abstract class SupporterSheet extends BottomSheetWithRecyclerListView {
 
     @Override
     public void dismiss() {
+        if (supporterSinceJob != null) supporterSinceJob.cancel(null);
+        if (supporterSinceAnimator != null) {
+            supporterSinceAnimator.cancel();
+            supporterSinceAnimator = null;
+        }
         if (enterAnimator != null) {
             enterAnimator.cancel();
         }
         super.dismiss();
+    }
+
+    private static final class RevealContainer extends FrameLayout {
+        private float reveal;
+
+        RevealContainer(Context context) {
+            super(context);
+            setClipChildren(true);
+        }
+
+        void setReveal(float value) {
+            if (reveal != value) {
+                reveal = value;
+                requestLayout();
+            }
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+            setMeasuredDimension(getMeasuredWidth(), Math.round(getMeasuredHeight() * reveal));
+        }
     }
 
     public static class SupporterArrowHeader extends FrameLayout {

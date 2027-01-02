@@ -119,13 +119,13 @@ public final class ChatScreenshotExportBridge {
     }
 
     private static boolean isChatCovered(ChatActivity chat) {
-        if (chat.isInPreviewMode() || chat.getVisibleDialog() != null || chat.isTopicsPanelOpen() || BaseFragment.hasSheets(chat)) {
+        if (chat.isInPreviewMode() || chat.getVisibleDialog() != null || chat.isTopicsPanelOpen() || chat.isSearchCoveringChat() || BaseFragment.hasSheets(chat)) {
             return true;
         }
         if (chat.instantCameraView != null && chat.instantCameraView.getVisibility() == View.VISIBLE) {
             return true;
         }
-        if (chat.scrimPopupWindow != null && chat.scrimPopupWindow.isShowing()) {
+        if (chat.isMessageMenuShowing()) {
             return true;
         }
         return ContentPreviewViewer.hasInstance() && ContentPreviewViewer.getInstance().isVisible()

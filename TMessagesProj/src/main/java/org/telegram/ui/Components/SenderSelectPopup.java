@@ -45,7 +45,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -68,8 +68,8 @@ public class SenderSelectPopup extends ActionBarPopupWindow {
 
     protected boolean runningCustomSprings;
 
-    private TLRPC.Peer defPeer;
-    private TLRPC.TL_channels_sendAsPeers sendAsPeers;
+    private TLGen_Peer defPeer;
+    private TLGen_channels_SendAsPeers sendAsPeers;
     private final int currentAccount;
 
     private FrameLayout scrimPopupContainerLayout;
@@ -97,8 +97,8 @@ public class SenderSelectPopup extends ActionBarPopupWindow {
         ChatActivity parentFragment,
         MessagesController messagesController,
         boolean isChannel,
-        TLRPC.Peer defPeer,
-        TLRPC.TL_channels_sendAsPeers sendAsPeers,
+        TLGen_Peer defPeer,
+        TLGen_channels_SendAsPeers sendAsPeers,
         OnSelectCallback selectCallback,
         Theme.ResourcesProvider resourcesProvider
     ) {
@@ -153,7 +153,7 @@ public class SenderSelectPopup extends ActionBarPopupWindow {
 
         FrameLayout recyclerFrameLayout = new FrameLayout(context);
 
-        List<TLRPC.TL_sendAsPeer> peers = sendAsPeers.peers;
+        List<TLGen_SendAsPeer> peers = sendAsPeers.peers;
 
         recyclerView = new RecyclerListView(context);
         layoutManager = new LinearLayoutManager(context);
@@ -173,8 +173,8 @@ public class SenderSelectPopup extends ActionBarPopupWindow {
             @Override
             public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
                 SenderView senderView = (SenderView) holder.itemView;
-                TLRPC.TL_sendAsPeer peerObj = peers.get(position);
-                TLRPC.Peer peer = peerObj.peer;
+                TLGen_SendAsPeer peerObj = peers.get(position);
+                TLGen_Peer peer = peerObj.peer;
                 long peerId = 0;
 
                 if (peer.channel_id != 0)  {
@@ -185,7 +185,7 @@ public class SenderSelectPopup extends ActionBarPopupWindow {
                 }
 
                 if (peerId < 0) {
-                    TLRPC.Chat chat = messagesController.getChat(-peerId);
+                    TLGen_Chat chat = messagesController.getChat(-peerId);
                     if (chat != null) {
                         if (peerObj.premium_required) {
                             SpannableString str = new SpannableString(TextUtils.ellipsize(chat.title, senderView.title.getPaint(), maxWidth - AndroidUtilities.dp(100), TextUtils.TruncateAt.END) + " d");
@@ -206,7 +206,7 @@ public class SenderSelectPopup extends ActionBarPopupWindow {
                     }
                     senderView.avatar.setSelected(defPeer != null ? defPeer.channel_id == peer.channel_id : position == 0, false);
                 } else {
-                    TLRPC.User user = messagesController.getUser(peerId);
+                    TLGen_User user = messagesController.getUser(peerId);
                     if (user != null) {
                         senderView.title.setText(UserObject.getUserName(user));
                         senderView.subtitle.setText(LocaleController.getString(R.string.VoipGroupPersonalAccount));
@@ -233,7 +233,7 @@ public class SenderSelectPopup extends ActionBarPopupWindow {
             }
         });
         recyclerView.setOnItemClickListener((view, position) -> {
-            TLRPC.TL_sendAsPeer peerObj = peers.get(position);
+            TLGen_SendAsPeer peerObj = peers.get(position);
             if (clicked) {
                 return;
             }
@@ -317,18 +317,18 @@ public class SenderSelectPopup extends ActionBarPopupWindow {
             selectCallback.onPeerSelected(recyclerView, (SenderView) view, peerObj.peer);
         });
         recyclerView.setOnItemLongClickListener((view, position) -> {
-            TLRPC.TL_sendAsPeer peerObj = peers.get(position);
+            TLGen_SendAsPeer peerObj = peers.get(position);
             var peerId = MessageObject.getPeerId(peerObj.peer);
 
             if (peerId > 0) {
-                TLRPC.User user = messagesController.getUser(peerId);
+                TLGen_User user = messagesController.getUser(peerId);
                 if (user != null) {
                     AndroidUtilities.runOnUIThread(() -> {
                         MessagesController.getInstance(currentAccount).openChatOrProfileWith(user, null, parentFragment, 0, false);
                     }, 500);
                 }
             } else {
-                TLRPC.Chat chat = messagesController.getChat(-peerId);
+                TLGen_Chat chat = messagesController.getChat(-peerId);
                 if (chat != null) {
                     AndroidUtilities.runOnUIThread(() -> {
                         MessagesController.getInstance(currentAccount).openChatOrProfileWith(null, chat, parentFragment, 1, false);
@@ -398,12 +398,12 @@ public class SenderSelectPopup extends ActionBarPopupWindow {
         recyclerContainer.setPivotX(0);
         recyclerContainer.setPivotY(0);
 
-        List<TLRPC.TL_sendAsPeer> peers = sendAsPeers.peers;
+        List<TLGen_SendAsPeer> peers = sendAsPeers.peers;
         if (defPeer != null) {
             int itemHeight = AndroidUtilities.dp(14 + AVATAR_SIZE_DP);
             int totalRecyclerHeight = peers.size() * itemHeight;
             for (int i = 0; i < peers.size(); i++) {
-                TLRPC.Peer p = peers.get(i).peer;
+                TLGen_Peer p = peers.get(i).peer;
                 if (p.channel_id != 0 && p.channel_id == defPeer.channel_id || p.user_id != 0 && p.user_id == defPeer.user_id ||
                         p.chat_id != 0 && p.chat_id == defPeer.chat_id) {
                     int off = 0;
@@ -575,7 +575,7 @@ public class SenderSelectPopup extends ActionBarPopupWindow {
     }
 
     public interface OnSelectCallback {
-        void onPeerSelected(RecyclerView recyclerView, SenderView senderView, TLRPC.Peer peer);
+        void onPeerSelected(RecyclerView recyclerView, SenderView senderView, TLGen_Peer peer);
     }
 
     private class BackButtonFrameLayout extends FrameLayout {

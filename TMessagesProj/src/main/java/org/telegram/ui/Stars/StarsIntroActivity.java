@@ -99,6 +99,7 @@ import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stars;
 import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.ui.AccountFrozenAlert;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -135,7 +136,7 @@ import org.telegram.ui.Components.Premium.GLIcon.GLIconRenderer;
 import org.telegram.ui.Components.Premium.GLIcon.GLIconTextureView;
 import org.telegram.ui.Components.Premium.GLIcon.Icon3D;
 import org.telegram.ui.Components.Premium.StarParticlesView;
-import org.telegram.ui.Components.Premium.boosts.UserSelectorBottomSheet;
+import org.telegram.ui.Gifts.GiftRecipientSheet;
 import org.telegram.ui.Components.RLottieDrawable;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.ScaleStateListAnimator;
@@ -490,7 +491,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         giftButton.setText(sb2, false);
         giftButton.setOnClickListener(v -> {
             StarsController.getInstance(currentAccount).getGiftOptions();
-            UserSelectorBottomSheet.open(UserSelectorBottomSheet.TYPE_STARS, 0, BirthdayController.getInstance(currentAccount).getState());
+            GiftRecipientSheet.openStars(BirthdayController.getInstance(currentAccount).getState());
         });
         balanceLayout.addView(giftButton, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.CENTER, 20, 8, 20, 0));
 
@@ -501,7 +502,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         }
 
         BotStarsController.getInstance(currentAccount).preloadStarsStats(getUserConfig().getClientUserId());
-        final TLRPC.TL_payments_starsRevenueStats stats = BotStarsController.getInstance(currentAccount).getStarsRevenueStats(getUserConfig().getClientUserId());
+        final TLGen_payments_StarsRevenueStats stats = BotStarsController.getInstance(currentAccount).getStarsRevenueStats(getUserConfig().getClientUserId());
         updateButtonsLayouts(s.getBalance().amount > 0 && stats != null && stats.status != null && stats.status.overall_revenue.positive(), false);
 
         return fragmentView;
@@ -517,7 +518,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
 
         buyButton.setText(LocaleController.getString(s.getBalance().amount > 0 ? R.string.StarsBuyMore : R.string.StarsBuy), true);
 
-        final TLRPC.TL_payments_starsRevenueStats stats = BotStarsController.getInstance(currentAccount).getStarsRevenueStats(getUserConfig().getClientUserId());
+        final TLGen_payments_StarsRevenueStats stats = BotStarsController.getInstance(currentAccount).getStarsRevenueStats(getUserConfig().getClientUserId());
         updateButtonsLayouts(stats != null && stats.status != null && stats.status.overall_revenue.positive(), true);
     }
 
@@ -847,12 +848,12 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         items.add(UItem.asCustom(balanceLayout));
 
         if (giftButton != null) {
-            giftButton.setVisibility(getMessagesController().starsGiftsEnabled ? View.VISIBLE : View.GONE);
+            giftButton.setVisibility(getMessagesController().config.starsGiftsEnabled.get() ? View.VISIBLE : View.GONE);
         }
 
         items.add(UItem.asShadow(null));
 
-        if (getMessagesController().starrefConnectAllowed) {
+        if (getMessagesController().config.starrefConnectAllowed.get()) {
             items.add(AffiliateProgramFragment.ColorfulTextCell.Factory.as(BUTTON_AFFILIATE, getThemedColor(Theme.key_color_green), R.drawable.filled_earn_stars, applyNewSpan(getString(R.string.UserAffiliateProgramRowTitle)), getString(R.string.UserAffiliateProgramRowText)));
             items.add(UItem.asShadow(null));
         }
@@ -889,7 +890,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
             adapter.update(true);
         } else if (item.id == BUTTON_GIFT) {
             StarsController.getInstance(currentAccount).getGiftOptions();
-            UserSelectorBottomSheet.open(UserSelectorBottomSheet.TYPE_STARS, 0, BirthdayController.getInstance(currentAccount).getState());
+            GiftRecipientSheet.openStars(BirthdayController.getInstance(currentAccount).getState());
         } else if (item.id == BUTTON_SUBSCRIPTIONS_EXPAND) {
             StarsController.getInstance(currentAccount).loadSubscriptions();
             adapter.update(true);
@@ -900,8 +901,8 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
             }
             presentFragment(new ChannelAffiliateProgramsFragment(getUserConfig().getClientUserId()));
         } else if (item.instanceOf(StarTierView.Factory.class)) {
-            if (item.object instanceof TL_stars.TL_starsTopupOption) {
-                StarsController.getInstance(currentAccount).buy(getParentActivity(), (TL_stars.TL_starsTopupOption) item.object, (success, error) -> {
+            if (item.object instanceof TLGen_StarsTopupOption) {
+                StarsController.getInstance(currentAccount).buy(getParentActivity(), (TLGen_StarsTopupOption) item.object, (success, error) -> {
                     if (getContext() == null) return;
                     if (success) {
                         BulletinFactory.of(this).createSimpleBulletin(R.raw.stars_topup, getString(R.string.StarsAcquired), AndroidUtilities.replaceTags(formatPluralString("StarsAcquiredInfo", (int) item.longValue))).show();
@@ -913,8 +914,8 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                 }, null);
             }
         } else if (item.instanceOf(StarsSubscriptionView.Factory.class)) {
-            if (item.object instanceof TL_stars.StarsSubscription) {
-                showSubscriptionSheet(getContext(), currentAccount, (TL_stars.StarsSubscription) item.object, getResourceProvider());
+            if (item.object instanceof TLGen_StarsSubscription) {
+                showSubscriptionSheet(getContext(), currentAccount, (TLGen_StarsSubscription) item.object, getResourceProvider());
             }
         }
     }
@@ -1033,7 +1034,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                     tonAmount = tc.getBalanceAmount();
                 }
             } else {
-                TLRPC.TL_payments_starsRevenueStats stats = BotStarsController.getInstance(currentAccount).getStarsRevenueStats(dialogId);
+                TLGen_payments_StarsRevenueStats stats = BotStarsController.getInstance(currentAccount).getStarsRevenueStats(dialogId);
                 loading = stats == null || stats.status == null;
                 balance = stats != null && stats.status != null ? stats.status.current_balance.amount : 0;
             }
@@ -1208,7 +1209,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                 ((StarTierView) view).set(item.intValue, item.text, item.subtext, divider);
             }
 
-            public static UItem asStarTier(int id, int index, TL_stars.TL_starsTopupOption option) {
+            public static UItem asStarTier(int id, int index, TLGen_StarsTopupOption option) {
                 UItem item = UItem.ofFactory(StarTierView.Factory.class);
                 item.id = id;
                 item.intValue = index;
@@ -1219,7 +1220,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                 return item;
             }
 
-            public static UItem asStarTier(int id, int index, TL_stars.TL_starsGiftOption option) {
+            public static UItem asStarTier(int id, int index, TLGen_StarsGiftOption option) {
                 UItem item = UItem.ofFactory(StarTierView.Factory.class);
                 item.id = id;
                 item.intValue = index;
@@ -1638,6 +1639,11 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                     if ((long) args[0] == bot_id) {
                         listView.adapter.update(true);
                     }
+                } else if (id == NotificationCenter.walletUpdate) {
+                    // Gram Earnings withdrawals show the wallet's address, which may load after the history
+                    if (walletAddressFormatter != null && !TextUtils.equals(walletAddressShown, org.telegram.ui.Wallet.GramWallet.getInstance(currentAccount).getAddress())) {
+                        listView.adapter.update(true);
+                    }
                 }
             }
 
@@ -1648,6 +1654,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                     NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.botStarsTransactionsLoaded);
                 } else {
                     NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.starTransactionsLoaded);
+                    if (ton) NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.walletUpdate);
                 }
                 listView.adapter.update(false);
             }
@@ -1659,6 +1666,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                     NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.botStarsTransactionsLoaded);
                 } else {
                     NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.starTransactionsLoaded);
+                    if (ton) NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.walletUpdate);
                 }
             }
 
@@ -1675,8 +1683,16 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                     }
                 } else {
                     final StarsController c = StarsController.getInstance(currentAccount, ton);
-                    for (TL_stars.StarsTransaction t : c.transactions[type]) {
-                        items.add(StarsTransactionView.Factory.asTransaction(t, false));
+                    if (ton && org.telegram.ui.TON.GramEarningsWithdraw.isAvailable(currentAccount)) {
+                        if (walletAddressFormatter == null) {
+                            walletAddressFormatter = new org.telegram.ui.Wallet.TransactionCell.SmartWalletAddressFormatter();
+                        }
+                        walletAddressShown = org.telegram.ui.Wallet.GramWallet.getInstance(currentAccount).getAddress();
+                        org.telegram.ui.TON.GramEarningsWithdraw.fillHistory(currentAccount, type, c.transactions[type], items, walletAddressFormatter);
+                    } else {
+                        for (TL_stars.StarsTransaction t : c.transactions[type]) {
+                            items.add(StarsTransactionView.Factory.asTransaction(t, false));
+                        }
                     }
                     if (!c.didFullyLoadTransactions(type)) {
                         items.add(UItem.asFlicker(items.size(), FlickerLoadingView.DIALOG_CELL_TYPE));
@@ -1686,9 +1702,16 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                 }
             }
 
+            private org.telegram.ui.Wallet.TransactionCell.SmartWalletAddressFormatter walletAddressFormatter;
+            private String walletAddressShown;
+
             private void onClick(UItem item, View view, int position, float x, float y) {
                 if (item.object instanceof TL_stars.StarsTransaction) {
                     showTransactionSheet(getContext(), false, 0, currentAccount, (TL_stars.StarsTransaction) item.object, resourcesProvider);
+                } else if (item.object instanceof org.telegram.tgnet.tl.TL_wallet.walletTransaction) {
+                    // a Gram Earnings withdrawal: the Grams went to the wallet
+                    final BaseFragment fragment = LaunchActivity.getSafeLastFragment();
+                    if (fragment != null) fragment.presentFragment(new org.telegram.ui.Wallet.WalletActivity());
                 }
             }
 
@@ -1841,7 +1864,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
             final boolean isTon = transaction.amount instanceof TL_stars.TL_starsTonAmount;
             final boolean affiliate_to_bot = (transaction.flags & 131072) != 0;
             final boolean affiliate_to_channel = !affiliate_to_bot && (transaction.flags & 65536) != 0;
-            threeLines = did != 0 && !transaction.stargift_upgrade && !transaction.stargift_drop_original_details && !transaction.posts_search || transaction.subscription || transaction.floodskip || transaction.stargift != null && !transaction.stargift_upgrade && !transaction.stargift_drop_original_details || transaction.gift && transaction.peer instanceof TL_stars.TL_starsTransactionPeerFragment;
+            threeLines = did != 0 && !transaction.stargift_upgrade && !transaction.stargift_drop_original_details && !transaction.posts_search || transaction.subscription || transaction.floodskip || transaction.stargift != null && !transaction.stargift_upgrade && !transaction.stargift_drop_original_details || transaction.gift && transaction.peer instanceof TLGen_StarsTransactionPeer_starsTransactionPeerFragment;
             titleTextViewParams.bottomMargin = threeLines ? 0 : dp(4.33f);
             subtitleTextView.setVisibility(threeLines ? View.VISIBLE : View.GONE);
             dateTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, threeLines ? 13 : 14);
@@ -1883,13 +1906,13 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                     username = getString(R.string.StarsTransactionUnknown);
                     imageView.setImageDrawable(getPlatformDrawable("fragment"));
                 } else if (did >= 0) {
-                    TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(did);
+                    TLGen_User user = MessagesController.getInstance(currentAccount).getUser(did);
                     deleted = user == null;
                     avatarDrawable.setInfo(user);
                     imageView.setForUserOrChat(user, avatarDrawable);
                     username = UserObject.getUserName(user);
                 } else {
-                    TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
+                    TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
                     deleted = chat == null;
                     avatarDrawable.setInfo(chat);
                     imageView.setForUserOrChat(chat, avatarDrawable);
@@ -2018,13 +2041,13 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                 titleTextView.setText(getString(R.string.StarsTransactionFloodskip));
                 subtitleTextView.setText(LocaleController.formatPluralStringComma("StarsTransactionFloodskipMessages", transaction.floodskip_number));
                 imageView.setImageDrawable(getPlatformDrawable("api"));
-            } else if (transaction.peer instanceof TL_stars.TL_starsTransactionPeerAppStore) {
+            } else if (transaction.peer instanceof TLGen_StarsTransactionPeer_starsTransactionPeerAppStore) {
                 titleTextView.setText(getString(R.string.StarsTransactionInApp));
                 imageView.setImageDrawable(getPlatformDrawable("ios"));
-            } else if (transaction.peer instanceof TL_stars.TL_starsTransactionPeerPlayMarket) {
+            } else if (transaction.peer instanceof TLGen_StarsTransactionPeer_starsTransactionPeerPlayMarket) {
                 titleTextView.setText(getString(R.string.StarsTransactionInApp));
                 imageView.setImageDrawable(getPlatformDrawable("android"));
-            } else if (transaction.peer instanceof TL_stars.TL_starsTransactionPeerFragment) {
+            } else if (transaction.peer instanceof TLGen_StarsTransactionPeer_starsTransactionPeerFragment) {
                 if (transaction.gift) {
                     titleTextView.setText(LocaleController.getString(R.string.StarsGiftReceived));
                     subtitleTextView.setText(getString(isTon ? R.string.StarsTransactionTONFromFragment : R.string.StarsTransactionUnknown));
@@ -2033,13 +2056,13 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                     titleTextView.setText(getString(bot || (transaction.refund ? transaction.amount.positive() : transaction.amount.negative()) ? R.string.StarsTransactionWithdrawFragment : R.string.StarsTransactionFragment));
                 }
                 imageView.setImageDrawable(getPlatformDrawable("fragment"));
-            } else if (transaction.peer instanceof TL_stars.TL_starsTransactionPeerPremiumBot) {
+            } else if (transaction.peer instanceof TLGen_StarsTransactionPeer_starsTransactionPeerPremiumBot) {
                 titleTextView.setText(getString(R.string.StarsTransactionBot));
                 imageView.setImageDrawable(getPlatformDrawable("premiumbot"));
-            } else if (transaction.peer instanceof TL_stars.TL_starsTransactionPeerUnsupported) {
+            } else if (transaction.peer instanceof TLGen_StarsTransactionPeer_starsTransactionPeerUnsupported) {
                 titleTextView.setText(getString(R.string.StarsTransactionUnsupported));
                 imageView.setImageDrawable(getPlatformDrawable("?"));
-            } else if (transaction.peer instanceof TL_stars.TL_starsTransactionPeerAds) {
+            } else if (transaction.peer instanceof TLGen_StarsTransactionPeer_starsTransactionPeerAds) {
                 titleTextView.setText(getString(R.string.StarsTransactionAds));
                 imageView.setImageDrawable(getPlatformDrawable("ads"));
             } else {
@@ -2183,7 +2206,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
             priceLayout.addView(priceSubtitleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.RIGHT, 0, 0, 0, 0));
         }
 
-        public void set(TL_stars.StarsSubscription subscription, boolean divider) {
+        public void set(TLGen_StarsSubscription subscription, boolean divider) {
             long dialogId = DialogObject.getPeerDialogId(subscription.peer);
 
             threeLines = !TextUtils.isEmpty(subscription.title);
@@ -2191,14 +2214,14 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
             String name = "";
             boolean business;
             if (dialogId < 0) {
-                TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+                TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
                 AvatarDrawable avatarDrawable = new AvatarDrawable();
                 avatarDrawable.setInfo(chat);
                 imageView.setForUserOrChat(chat, avatarDrawable);
                 name = chat != null ? chat.title : null;
                 business = false;
             } else {
-                TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+                TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
                 AvatarDrawable avatarDrawable = new AvatarDrawable();
                 avatarDrawable.setInfo(user);
                 imageView.setForUserOrChat(user, avatarDrawable);
@@ -2286,10 +2309,10 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
             @Override
             public void bindView(View view, UItem item, boolean divider, UniversalAdapter adapter, UniversalRecyclerView listView) {
                 StarsSubscriptionView subscriptionView = (StarsSubscriptionView) view;
-                subscriptionView.set((TL_stars.StarsSubscription) item.object, divider);
+                subscriptionView.set((TLGen_StarsSubscription) item.object, divider);
             }
 
-            public static UItem asSubscription(TL_stars.StarsSubscription subscription) {
+            public static UItem asSubscription(TLGen_StarsSubscription subscription) {
                 UItem item = UItem.ofFactory(StarsSubscriptionView.Factory.class);
                 item.object = subscription;
                 return item;
@@ -2299,9 +2322,9 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
             public boolean equals(UItem a, UItem b) {
                 if (a == null && b == null) return true;
                 if (a == null || b == null) return false;
-                if (!(a.object instanceof TL_stars.StarsSubscription) || !(b.object instanceof TL_stars.StarsSubscription)) return false;
-                TL_stars.StarsSubscription subA = (TL_stars.StarsSubscription) a.object;
-                TL_stars.StarsSubscription subB = (TL_stars.StarsSubscription) b.object;
+                if (!(a.object instanceof TLGen_StarsSubscription) || !(b.object instanceof TLGen_StarsSubscription)) return false;
+                TLGen_StarsSubscription subA = (TLGen_StarsSubscription) a.object;
+                TLGen_StarsSubscription subB = (TLGen_StarsSubscription) b.object;
                 return TextUtils.equals(subA.id, subB.id);
             }
         }
@@ -2315,14 +2338,14 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         long userId,
         String purchase,
         long stars,
-        TLRPC.WebDocument photo,
+        TLGen_WebDocument photo,
         int subscription_period,
         Utilities.Callback<Utilities.Callback<Boolean>> whenConfirmed,
         Runnable whenDismissed
     ) {
         BottomSheet.Builder b = new BottomSheet.Builder(context, false, resourcesProvider);
 
-        TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(userId);
+        TLGen_User user = MessagesController.getInstance(currentAccount).getUser(userId);
 
         LinearLayout linearLayout = new LinearLayout(context);
         linearLayout.setOrientation(LinearLayout.VERTICAL);
@@ -2373,13 +2396,13 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
             imageView.setRoundRadius(dp(24));
             TLRPC.TL_messageMediaPaidMedia paidMedia = (TLRPC.TL_messageMediaPaidMedia) messageObject.messageOwner.media;
             if (!paidMedia.extended_media.isEmpty()) {
-                TLRPC.MessageExtendedMedia extMedia = paidMedia.extended_media.get(0);
+                TLGen_MessageExtendedMedia extMedia = paidMedia.extended_media.get(0);
                 ImageLocation location = null;
-                if (extMedia instanceof TLRPC.TL_messageExtendedMediaPreview) {
-                    TLRPC.TL_messageExtendedMediaPreview m = (TLRPC.TL_messageExtendedMediaPreview) extMedia;
+                if (extMedia instanceof TLGen_MessageExtendedMedia_messageExtendedMediaPreview) {
+                    TLGen_MessageExtendedMedia_messageExtendedMediaPreview m = (TLGen_MessageExtendedMedia_messageExtendedMediaPreview) extMedia;
                     location = ImageLocation.getForObject(m.thumb, messageObject.messageOwner);
-                } else if (extMedia instanceof TLRPC.TL_messageExtendedMedia) {
-                    TLRPC.MessageMedia media = ((TLRPC.TL_messageExtendedMedia) extMedia).media;
+                } else if (extMedia instanceof TLGen_MessageExtendedMedia_messageExtendedMedia) {
+                    TLRPC.MessageMedia media = ((TLGen_MessageExtendedMedia_messageExtendedMedia) extMedia).media;
                     if (media instanceof TLRPC.TL_messageMediaPhoto) {
                         location = ImageLocation.getForPhoto(FileLoader.getClosestPhotoSizeWithSize(media.photo.sizes, dp(80), true), media.photo);
                     } else if (media instanceof TLRPC.TL_messageMediaDocument) {
@@ -2474,7 +2497,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                 did = DialogObject.getPeerDialogId(messageObject.messageOwner.fwd_from.from_id);
             }
             if (did < 0 && messageObject.getFromChatId() > 0) {
-                final TLRPC.User _user = MessagesController.getInstance(currentAccount).getUser(messageObject.getFromChatId());
+                final TLGen_User _user = MessagesController.getInstance(currentAccount).getUser(messageObject.getFromChatId());
                 if (_user != null && _user.bot) {
                     did = _user.id;
                 }
@@ -2482,11 +2505,11 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
             final String chatTitle;
             final boolean isBot;
             if (did >= 0) {
-                final TLRPC.User _user = MessagesController.getInstance(currentAccount).getUser(did);
+                final TLGen_User _user = MessagesController.getInstance(currentAccount).getUser(did);
                 chatTitle = UserObject.getUserName(_user);
                 isBot = _user != null && _user.bot;
             } else {
-                TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
+                TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
                 chatTitle = chat == null ? "" : chat.title;
                 isBot = false;
             }
@@ -2494,13 +2517,13 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
             int photosCount = 0, videosCount = 0;
             TLRPC.TL_messageMediaPaidMedia paidMedia = (TLRPC.TL_messageMediaPaidMedia) messageObject.messageOwner.media;
             for (int i = 0; i < paidMedia.extended_media.size(); ++i) {
-                TLRPC.MessageExtendedMedia extMedia = paidMedia.extended_media.get(i);
+                TLGen_MessageExtendedMedia extMedia = paidMedia.extended_media.get(i);
                 boolean isVideo = false;
-                if (extMedia instanceof TLRPC.TL_messageExtendedMediaPreview) {
-                    TLRPC.TL_messageExtendedMediaPreview m = (TLRPC.TL_messageExtendedMediaPreview) extMedia;
+                if (extMedia instanceof TLGen_MessageExtendedMedia_messageExtendedMediaPreview) {
+                    TLGen_MessageExtendedMedia_messageExtendedMediaPreview m = (TLGen_MessageExtendedMedia_messageExtendedMediaPreview) extMedia;
                     isVideo = (m.flags & 4) != 0;
-                } else if (extMedia instanceof TLRPC.TL_messageExtendedMedia) {
-                    TLRPC.MessageMedia media = ((TLRPC.TL_messageExtendedMedia) extMedia).media;
+                } else if (extMedia instanceof TLGen_MessageExtendedMedia_messageExtendedMedia) {
+                    TLRPC.MessageMedia media = ((TLGen_MessageExtendedMedia_messageExtendedMedia) extMedia).media;
                     isVideo = media instanceof TLRPC.TL_messageMediaDocument;
                 }
                 if (isVideo) videosCount++;
@@ -2581,7 +2604,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         Context context,
         Theme.ResourcesProvider resourcesProvider,
         int currentAccount,
-        TLRPC.ChatInvite chatInvite,
+        TLGen_ChatInvite chatInvite,
         Utilities.Callback<Utilities.Callback<Boolean>> whenConfirmed,
         Runnable whenDismissed
     ) {
@@ -2824,11 +2847,11 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         public void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
             items.add(UItem.asHeader(getString(R.string.TelegramStarsChoose)));
             int stars = 1;
-            ArrayList<TL_stars.TL_starsTopupOption> options = StarsController.getInstance(currentAccount).getOptions();
+            ArrayList<TLGen_StarsTopupOption> options = StarsController.getInstance(currentAccount).getOptions();
             if (options != null && !options.isEmpty()) {
                 int hidden = 0;
                 for (int id = 0; id < options.size(); ++id) {
-                    TL_stars.TL_starsTopupOption option = options.get(id);
+                    TLGen_StarsTopupOption option = options.get(id);
                     if (option.extended && !expanded) {
                         hidden++;
                         continue;
@@ -2854,7 +2877,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                 adapter.update(true);
                 recyclerListView.smoothScrollBy(0, dp(300));
             } else if (item.instanceOf(StarTierView.Factory.class)) {
-                if (item.object instanceof TL_stars.TL_starsTopupOption) {
+                if (item.object instanceof TLGen_StarsTopupOption) {
                     Activity activity = AndroidUtilities.findActivity(getContext());
                     if (activity == null) {
                         activity = LaunchActivity.instance;
@@ -2862,7 +2885,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                     if (activity == null) {
                         return;
                     }
-                    StarsController.getInstance(currentAccount).buy(activity, (TL_stars.TL_starsTopupOption) item.object, (success, error) -> {
+                    StarsController.getInstance(currentAccount).buy(activity, (TLGen_StarsTopupOption) item.object, (success, error) -> {
                         if (getContext() == null) return;
                         dismiss();
                         StarsController.getInstance(currentAccount).invalidateTransactions(true);
@@ -2889,7 +2912,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         private final FrameLayout footerView;
         private final FireworksOverlay fireworksOverlay;
         private Runnable whenPurchased;
-        private final TLRPC.InputPeer purposePeer;
+        private final TLGen_InputPeer purposePeer;
         private final boolean canBuy;
 
         @Override
@@ -3108,7 +3131,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                 items.add(UItem.asHeader(getString(R.string.TelegramStarsChoose)));
             }
             int stars = 1;
-            ArrayList<TL_stars.TL_starsTopupOption> options = StarsController.getInstance(currentAccount).getOptions();
+            ArrayList<TLGen_StarsTopupOption> options = StarsController.getInstance(currentAccount).getOptions();
 
             if (!canBuy) {
 
@@ -3117,7 +3140,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                 int hidden = 0;
                 boolean shownNearest = false;
                 for (int id = 0; id < options.size(); ++id) {
-                    TL_stars.TL_starsTopupOption option = options.get(id);
+                    TLGen_StarsTopupOption option = options.get(id);
                     if (option.stars < starsNeeded) {
                         continue;
                     }
@@ -3135,7 +3158,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                     items.add(UItem.asHeader(getString(R.string.TelegramStarsChoose)));
                     count = 0;
                     for (int id = 0; id < options.size(); ++id) {
-                        TL_stars.TL_starsTopupOption option = options.get(id);
+                        TLGen_StarsTopupOption option = options.get(id);
                         if (option.stars < starsNeeded) {
                             continue;
                         }
@@ -3144,7 +3167,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                     }
                     if (count == 0) {
                         for (int id = 0; id < options.size(); ++id) {
-                            TL_stars.TL_starsTopupOption option = options.get(id);
+                            TLGen_StarsTopupOption option = options.get(id);
                             items.add(StarTierView.Factory.asStarTier(id, stars++, option));
                             count++;
                         }
@@ -3175,7 +3198,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                 expanded = !expanded;
                 adapter.update(true);
             } else if (item.instanceOf(StarTierView.Factory.class)) {
-                if (item.object instanceof TL_stars.TL_starsTopupOption) {
+                if (item.object instanceof TLGen_StarsTopupOption) {
                     Activity activity = AndroidUtilities.findActivity(getContext());
                     if (activity == null) {
                         activity = LaunchActivity.instance;
@@ -3183,7 +3206,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                     if (activity == null) {
                         return;
                     }
-                    StarsController.getInstance(currentAccount).buy(activity, (TL_stars.TL_starsTopupOption) item.object, (success, error) -> {
+                    StarsController.getInstance(currentAccount).buy(activity, (TLGen_StarsTopupOption) item.object, (success, error) -> {
                         if (getContext() == null) return;
                         if (success) {
                             BulletinFactory.of((FrameLayout) containerView, resourcesProvider).createSimpleBulletin(R.raw.stars_topup, getString(R.string.StarsAcquired), AndroidUtilities.replaceTags(formatPluralString("StarsAcquiredInfo", (int) item.longValue))).show();
@@ -3269,7 +3292,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         private final HeaderView headerView;
         private final FrameLayout footerView;
         private final FireworksOverlay fireworksOverlay;
-        private final TLRPC.User user;
+        private final TLGen_User user;
         private final Runnable whenPurchased;
 
         @Override
@@ -3303,7 +3326,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         public GiftStarsSheet(
             Context context,
             Theme.ResourcesProvider resourcesProvider,
-            TLRPC.User user,
+            TLGen_User user,
             Runnable whenPurchased
         ) {
             super(context, null, false, false, false, resourcesProvider);
@@ -3396,11 +3419,11 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
             items.add(UItem.asCustom(headerView));
             items.add(UItem.asHeader(getString(R.string.TelegramStarsChoose)));
             int stars = 1;
-            ArrayList<TL_stars.TL_starsGiftOption> options = StarsController.getInstance(currentAccount).getGiftOptions();
+            ArrayList<TLGen_StarsGiftOption> options = StarsController.getInstance(currentAccount).getGiftOptions();
             if (options != null && !options.isEmpty()) {
                 int hidden = 0;
                 for (int id = 0; id < options.size(); ++id) {
-                    TL_stars.TL_starsGiftOption option = options.get(id);
+                    TLGen_StarsGiftOption option = options.get(id);
                     if (!expanded && option.extended) {
                         hidden++;
                         continue;
@@ -3424,7 +3447,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                 adapter.update(true);
                 recyclerListView.smoothScrollBy(0, dp(200), CubicBezierInterpolator.EASE_OUT);
             } else if (item.instanceOf(StarTierView.Factory.class)) {
-                if (item.object instanceof TL_stars.TL_starsGiftOption) {
+                if (item.object instanceof TLGen_StarsGiftOption) {
                     Activity activity = AndroidUtilities.findActivity(getContext());
                     if (activity == null) {
                         activity = LaunchActivity.instance;
@@ -3433,7 +3456,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                         return;
                     }
                     final long userId = user.id;
-                    StarsController.getInstance(currentAccount).buyGift(activity, (TL_stars.TL_starsGiftOption) item.object, userId, (success, error) -> {
+                    StarsController.getInstance(currentAccount).buyGift(activity, (TLGen_StarsGiftOption) item.object, userId, (success, error) -> {
                         if (getContext() == null) return;
                         if ((success || error != null) && whenPurchased != null) {
                             whenPurchased.run();
@@ -3797,7 +3820,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         }
         if (t.gift) {
             if (t.sent_by != null) {
-                TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(DialogObject.getPeerDialogId(t.sent_by));
+                TLGen_User user = MessagesController.getInstance(currentAccount).getUser(DialogObject.getPeerDialogId(t.sent_by));
                 return getString(UserObject.isUserSelf(user) ? R.string.StarsGiftSent : R.string.StarsGiftReceived);
             }
             return getString(R.string.StarsGiftReceived);
@@ -3810,26 +3833,26 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
             if (did >= 0) {
                 return UserObject.getUserName(MessagesController.getInstance(UserConfig.selectedAccount).getUser(did));
             } else {
-                TLRPC.Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(-did);
+                TLGen_Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(-did);
                 return chat == null ? "" : chat.title;
             }
-        } else if (t.peer instanceof TL_stars.TL_starsTransactionPeerFragment) {
+        } else if (t.peer instanceof TLGen_StarsTransactionPeer_starsTransactionPeerFragment) {
             return getString(bot || (t.refund ? t.amount.positive() : t.amount.negative()) ? R.string.StarsTransactionWithdrawFragment : R.string.StarsTransactionFragment);
-        } else if (t.peer instanceof TL_stars.TL_starsTransactionPeerPremiumBot) {
+        } else if (t.peer instanceof TLGen_StarsTransactionPeer_starsTransactionPeerPremiumBot) {
             return getString(R.string.StarsTransactionBot);
-        } else if (t.peer instanceof TL_stars.TL_starsTransactionPeerAds) {
+        } else if (t.peer instanceof TLGen_StarsTransactionPeer_starsTransactionPeerAds) {
             return getString(R.string.StarsTransactionAds);
         } else {
             return getString(R.string.StarsTransactionUnsupported);
         }
     }
 
-    public static BottomSheet showTransactionSheet(Context context, int currentAccount, int date, TLRPC.Peer sent_by, TLRPC.Peer received_by, TLRPC.TL_messageActionPrizeStars action, Theme.ResourcesProvider resourcesProvider) {
+    public static BottomSheet showTransactionSheet(Context context, int currentAccount, int date, TLGen_Peer sent_by, TLGen_Peer received_by, TLGen_MessageAction_messageActionPrizeStars action, Theme.ResourcesProvider resourcesProvider) {
         TL_stars.StarsTransaction t = new TL_stars.StarsTransaction();
         t.title = null;
         t.description = null;
         t.photo = null;
-        t.peer = new TL_stars.TL_starsTransactionPeer();
+        t.peer = new TLGen_StarsTransactionPeer_starsTransactionPeer();
         t.peer.peer = action.boost_peer;
         t.date = date;
         t.amount = TL_stars.StarsAmount.ofStars(action.stars);
@@ -3842,12 +3865,12 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         return showTransactionSheet(context, false, 0, currentAccount, t, resourcesProvider);
     }
 
-    public static BottomSheet showTransactionSheet(Context context, int currentAccount, int date, TLRPC.Peer sent_by, TLRPC.Peer received_by, TLRPC.TL_messageActionGiftStars action, Theme.ResourcesProvider resourcesProvider) {
+    public static BottomSheet showTransactionSheet(Context context, int currentAccount, int date, TLGen_Peer sent_by, TLGen_Peer received_by, TLGen_MessageAction_messageActionGiftStars action, Theme.ResourcesProvider resourcesProvider) {
         TL_stars.StarsTransaction t = new TL_stars.StarsTransaction();
         t.title = null;
         t.description = null;
         t.photo = null;
-        t.peer = new TL_stars.TL_starsTransactionPeer();
+        t.peer = new TLGen_StarsTransactionPeer_starsTransactionPeer();
         t.peer.peer = sent_by;
         t.date = date;
         t.amount = TL_stars.StarsAmount.ofStars(action.stars);
@@ -3858,12 +3881,12 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         return showTransactionSheet(context, false, 0, currentAccount, t, resourcesProvider);
     }
 
-    public static BottomSheet showTransactionSheet(Context context, int currentAccount, int date, TLRPC.Peer sent_by, TLRPC.Peer received_by, TLRPC.TL_messageActionGiftTon action, Theme.ResourcesProvider resourcesProvider) {
+    public static BottomSheet showTransactionSheet(Context context, int currentAccount, int date, TLGen_Peer sent_by, TLGen_Peer received_by, TLGen_MessageAction_messageActionGiftTon action, Theme.ResourcesProvider resourcesProvider) {
         TL_stars.StarsTransaction t = new TL_stars.StarsTransaction();
         t.title = null;
         t.description = null;
         t.photo = null;
-        t.peer = new TL_stars.TL_starsTransactionPeer();
+        t.peer = new TLGen_StarsTransactionPeer_starsTransactionPeer();
         t.peer.peer = sent_by;
         t.date = date;
         t.amount = new TL_stars.TL_starsTonAmount();
@@ -3875,12 +3898,12 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         return showTransactionSheet(context, false, 0, currentAccount, t, resourcesProvider);
     }
 
-    public static BottomSheet showTransactionSheet(Context context, int currentAccount, int date, TLRPC.TL_messageActionPaymentRefunded action, Theme.ResourcesProvider resourcesProvider) {
+    public static BottomSheet showTransactionSheet(Context context, int currentAccount, int date, TLGen_MessageAction_messageActionPaymentRefunded action, Theme.ResourcesProvider resourcesProvider) {
         TL_stars.StarsTransaction t = new TL_stars.StarsTransaction();
         t.title = null;
         t.description = null;
         t.photo = null;
-        t.peer = new TL_stars.TL_starsTransactionPeer();
+        t.peer = new TLGen_StarsTransactionPeer_starsTransactionPeer();
         t.peer.peer = action.peer;
         t.date = date;
         t.amount = TL_stars.StarsAmount.ofStars(action.total_amount);
@@ -3889,12 +3912,12 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         return showTransactionSheet(context, false, 0, currentAccount, t, resourcesProvider);
     }
 
-    public static BottomSheet showTransactionSheet(Context context, boolean bot, int currentAccount, TLRPC.TL_payments_paymentReceiptStars receipt, Theme.ResourcesProvider resourcesProvider) {
+    public static BottomSheet showTransactionSheet(Context context, boolean bot, int currentAccount, TLGen_payments_PaymentReceipt_paymentReceiptStars receipt, Theme.ResourcesProvider resourcesProvider) {
         TL_stars.StarsTransaction t = new TL_stars.StarsTransaction();
         t.title = receipt.title;
         t.description = receipt.description;
         t.photo = receipt.photo;
-        t.peer = new TL_stars.TL_starsTransactionPeer();
+        t.peer = new TLGen_StarsTransactionPeer_starsTransactionPeer();
         t.peer.peer = MessagesController.getInstance(currentAccount).getPeer(receipt.bot_id);
         t.date = receipt.date;
         t.amount = TL_stars.StarsAmount.ofStars(-receipt.total_amount);
@@ -3976,7 +3999,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
             }
             if (set != null) {
                 for (int i = 0; i < set.packs.size(); ++i) {
-                    TLRPC.TL_stickerPack pack = set.packs.get(i);
+                    TLGen_StickerPack pack = set.packs.get(i);
                     if (TextUtils.equals(pack.emoticon, emoji) && !pack.documents.isEmpty()) {
                         long documentId = pack.documents.get(0);
                         for (int j = 0; j < set.documents.size(); ++j) {
@@ -4057,8 +4080,8 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         if (transaction.stargift_resale && transaction.stargift instanceof TL_stars.TL_starGiftUnique) {
             final TL_stars.TL_starGiftUnique gift = (TL_stars.TL_starGiftUnique) transaction.stargift;
 
-            final TL_stars.starGiftAttributeBackdrop backdrop = findAttribute(gift.attributes, TL_stars.starGiftAttributeBackdrop.class);
-            final TL_stars.starGiftAttributePattern pattern = findAttribute(gift.attributes, TL_stars.starGiftAttributePattern.class);
+            final TLGen_StarGiftAttribute_starGiftAttributeBackdrop backdrop = findAttribute(gift.attributes, TLGen_StarGiftAttribute_starGiftAttributeBackdrop.class);
+            final TLGen_StarGiftAttribute_starGiftAttributePattern pattern = findAttribute(gift.attributes, TLGen_StarGiftAttribute_starGiftAttributePattern.class);
 
             final AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable symbolDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(null, dp(20));
             final RadialGradient gradient = new RadialGradient(0, 0, dp(200), new int[] { backdrop.center_color | 0xFF000000, backdrop.edge_color | 0xFF000000 }, new float[] { 0, 1 }, Shader.TileMode.CLAMP);
@@ -4186,9 +4209,9 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                         TLRPC.TL_message msg = new TLRPC.TL_message();
                         msg.id = transaction.msg_id;
                         msg.dialog_id = did;
-                        msg.from_id = new TLRPC.TL_peerChannel();
+                        msg.from_id = new TLGen_Peer_peerChannel();
                         msg.from_id.channel_id = -did;
-                        msg.peer_id = new TLRPC.TL_peerChannel();
+                        msg.peer_id = new TLGen_Peer_peerChannel();
                         msg.peer_id.channel_id = -did;
                         msg.date = transaction.date;
                         msg.flags |= TLRPC.MESSAGE_FLAG_HAS_MEDIA;
@@ -4234,7 +4257,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                         }
                     });
                 });
-            } else if (transaction.peer instanceof TL_stars.TL_starsTransactionPeer) {
+            } else if (transaction.peer instanceof TLGen_StarsTransactionPeer_starsTransactionPeer) {
                 if (transaction.photo != null) {
                     imageView.setRoundRadius(dp(50));
                     imageView.setImage(ImageLocation.getForWebFile(WebFile.createWithWebDocument(transaction.photo)), "100_100", null, 0, null);
@@ -4243,11 +4266,11 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                     final long did = affiliate_to_channel ? DialogObject.getPeerDialogId(transaction.starref_peer) : transaction.subscription && bot ? dialogId : DialogObject.getPeerDialogId(transaction.peer.peer);
                     AvatarDrawable avatarDrawable = new AvatarDrawable();
                     if (did >= 0) {
-                        TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(did);
+                        TLGen_User user = MessagesController.getInstance(currentAccount).getUser(did);
                         avatarDrawable.setInfo(user);
                         imageView.setForUserOrChat(user, avatarDrawable);
                     } else {
-                        TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
+                        TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
                         avatarDrawable.setInfo(chat);
                         imageView.setForUserOrChat(chat, avatarDrawable);
                     }
@@ -4255,17 +4278,17 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                 linearLayout.addView(imageView, LayoutHelper.createLinear(100, 100, Gravity.CENTER, 0, 0, 0, 10));
             } else {
                 String platform = "?";
-                if (transaction.peer instanceof TL_stars.TL_starsTransactionPeerAppStore) {
+                if (transaction.peer instanceof TLGen_StarsTransactionPeer_starsTransactionPeerAppStore) {
                     platform = "ios";
-                } else if (transaction.peer instanceof TL_stars.TL_starsTransactionPeerPlayMarket) {
+                } else if (transaction.peer instanceof TLGen_StarsTransactionPeer_starsTransactionPeerPlayMarket) {
                     platform = "android";
-                } else if (transaction.peer instanceof TL_stars.TL_starsTransactionPeerPremiumBot) {
+                } else if (transaction.peer instanceof TLGen_StarsTransactionPeer_starsTransactionPeerPremiumBot) {
                     platform = "premiumbot";
-                } else if (transaction.peer instanceof TL_stars.TL_starsTransactionPeerFragment) {
+                } else if (transaction.peer instanceof TLGen_StarsTransactionPeer_starsTransactionPeerFragment) {
                     platform = "fragment";
-                } else if (transaction.peer instanceof TL_stars.TL_starsTransactionPeerAds) {
+                } else if (transaction.peer instanceof TLGen_StarsTransactionPeer_starsTransactionPeerAds) {
                     platform = "ads";
-                } else if (transaction.peer instanceof TL_stars.TL_starsTransactionPeerAPI) {
+                } else if (transaction.peer instanceof TLGen_StarsTransactionPeer_starsTransactionPeerAPI) {
                     platform = "api";
                 }
                 CombinedDrawable drawable = (CombinedDrawable) SessionCell.createDrawable(100, platform);
@@ -4318,7 +4341,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                             if (dialogId >= 0) {
                                 lastFragment.presentFragment(new PrivacyControlActivity(ContactsController.PRIVACY_RULES_TYPE_MESSAGES));
                             } else {
-                                TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+                                TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
                                 if (ChatObject.isChannelAndNotMegaGroup(chat)) {
                                     PostSuggestionsEditActivity fragment = new PostSuggestionsEditActivity(-dialogId);
                                     lastFragment.presentFragment(fragment);
@@ -4337,8 +4360,8 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                 textView.setText(text);
                 linearLayout.addView(textView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER, 36, 0, 36, 4));
             } else if (!(transaction.amount instanceof TL_stars.TL_starsTonAmount) && (giveaway || transaction.gift)) {
-                final TLRPC.User user =   transaction.sent_by == null ? null : MessagesController.getInstance(currentAccount).getUser(DialogObject.getPeerDialogId(transaction.sent_by));
-                final TLRPC.User received = transaction.sent_by == null ? null : MessagesController.getInstance(currentAccount).getUser(DialogObject.getPeerDialogId(transaction.received_by));
+                final TLGen_User user =   transaction.sent_by == null ? null : MessagesController.getInstance(currentAccount).getUser(DialogObject.getPeerDialogId(transaction.sent_by));
+                final TLGen_User received = transaction.sent_by == null ? null : MessagesController.getInstance(currentAccount).getUser(DialogObject.getPeerDialogId(transaction.received_by));
                 final boolean self = UserObject.isUserSelf(user);
 
                 if (self) {
@@ -4380,7 +4403,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                 if ((transaction.flags & 256) != 0 && transaction.msg_id > 0) {
                     final TableRow row = tableView.addRow(getString(R.string.StarGiftReason), getString(R.string.StarGiftReasonUpgrade));
                     final ButtonSpan.TextViewButtons rowTextView = (ButtonSpan.TextViewButtons) ((TableView.TableRowContent) row.getChildAt(1)).getChildAt(0);
-                    final TL_stars.TL_inputSavedStarGiftUser stargift = new TL_stars.TL_inputSavedStarGiftUser();
+                    final TLGen_InputSavedStarGift_inputSavedStarGiftUser stargift = new TLGen_InputSavedStarGift_inputSavedStarGiftUser();
                     stargift.msg_id = transaction.msg_id;
                     StarsController.getInstance(currentAccount).getUserStarGift(stargift, gift -> {
                         if (gift != null) {
@@ -4395,8 +4418,8 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                         }
                     });
                 }
-                if (transaction.peer instanceof TL_stars.TL_starsTransactionPeer) {
-                    final TL_stars.TL_starsTransactionPeer peer = (TL_stars.TL_starsTransactionPeer) transaction.peer;
+                if (transaction.peer instanceof TLGen_StarsTransactionPeer_starsTransactionPeer) {
+                    final TLGen_StarsTransactionPeer_starsTransactionPeer peer = (TLGen_StarsTransactionPeer_starsTransactionPeer) transaction.peer;
                     final long from_id = DialogObject.getPeerDialogId(peer.peer);
                     tableView.addRowUser(getString(R.string.StarGiftUpgradeGiftFrom), currentAccount, from_id, () -> {
                         sheet[0].dismiss();
@@ -4414,7 +4437,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                     });
                 }
                 final long selfId = UserConfig.getInstance(currentAccount).getClientUserId();
-                final TL_stars.TL_starsTransactionPeer peer = (TL_stars.TL_starsTransactionPeer) transaction.peer;
+                final TLGen_StarsTransactionPeer_starsTransactionPeer peer = (TLGen_StarsTransactionPeer_starsTransactionPeer) transaction.peer;
                 final long peerId = DialogObject.getPeerDialogId(peer.peer);
                 long from_id, to_id;
                 if (transaction.offer) {
@@ -4493,7 +4516,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
             } else if (!transaction.refund) {
                 final long selfId = dialogId == 0 ? UserConfig.getInstance(currentAccount).getClientUserId() : dialogId;
                 final long did = DialogObject.getPeerDialogId(transaction.peer.peer);
-                final TLRPC.User didUser = MessagesController.getInstance(currentAccount).getUser(did);
+                final TLGen_User didUser = MessagesController.getInstance(currentAccount).getUser(did);
                 if (positive) { // converted
                     if (did != selfId) {
                         tableView.addRowUser(getString(R.string.StarGiveawayPrizeFrom), currentAccount, did, () -> {
@@ -4550,7 +4573,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                     });
                 }
             }
-        } else if (transaction.peer instanceof TL_stars.TL_starsTransactionPeer) {
+        } else if (transaction.peer instanceof TLGen_StarsTransactionPeer_starsTransactionPeer) {
             final long did = DialogObject.getPeerDialogId(transaction.peer.peer);
             if (transaction.paid_message) {
                 tableView.addRowUser(getString(positive ? R.string.Gift2From : R.string.Gift2To), currentAccount, did, () -> {
@@ -4678,7 +4701,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                     }
                 });
             }
-        } else if (transaction.peer instanceof TL_stars.TL_starsTransactionPeerFragment) {
+        } else if (transaction.peer instanceof TLGen_StarsTransactionPeer_starsTransactionPeerFragment) {
             if (transaction.gift) {
                 LinkSpanDrawable.LinksTextView textView = new LinkSpanDrawable.LinksTextView(context, resourcesProvider);
                 textView.setPadding(dp(12.66f), dp(9.33f), dp(12.66f), dp(9.33f));
@@ -4712,20 +4735,20 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
             } else {
                 tableView.addRow(getString(R.string.StarsTransactionSource), getString(R.string.Fragment));
             }
-        } else if (transaction.peer instanceof TL_stars.TL_starsTransactionPeerAppStore) {
+        } else if (transaction.peer instanceof TLGen_StarsTransactionPeer_starsTransactionPeerAppStore) {
             tableView.addRow(getString(R.string.StarsTransactionSource), getString(R.string.AppStore));
-        } else if (transaction.peer instanceof TL_stars.TL_starsTransactionPeerPlayMarket) {
+        } else if (transaction.peer instanceof TLGen_StarsTransactionPeer_starsTransactionPeerPlayMarket) {
             tableView.addRow(getString(R.string.StarsTransactionSource), getString(R.string.PlayMarket));
-        } else if (transaction.peer instanceof TL_stars.TL_starsTransactionPeerPremiumBot) {
+        } else if (transaction.peer instanceof TLGen_StarsTransactionPeer_starsTransactionPeerPremiumBot) {
             tableView.addRow(getString(R.string.StarsTransactionSource), getString(R.string.StarsTransactionBot));
         }
 
-        if (transaction.peer instanceof TL_stars.TL_starsTransactionPeer && (transaction.flags & 256) != 0) {
+        if (transaction.peer instanceof TLGen_StarsTransactionPeer_starsTransactionPeer && (transaction.flags & 256) != 0) {
             long did = DialogObject.getPeerDialogId(transaction.peer.peer);
             if (bot) {
                 did = dialogId;
             }
-            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
+            TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
             if (chat != null) {
                 LinkSpanDrawable.LinksTextView textView = new LinkSpanDrawable.LinksTextView(context, resourcesProvider);
                 textView.setPadding(dp(12.66f), dp(9.33f), dp(12.66f), dp(9.33f));
@@ -4863,7 +4886,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         return sheet[0];
     }
 
-    public static BottomSheet showSubscriptionSheet(Context context, int currentAccount, TL_stars.StarsSubscription subscription, Theme.ResourcesProvider resourcesProvider) {
+    public static BottomSheet showSubscriptionSheet(Context context, int currentAccount, TLGen_StarsSubscription subscription, Theme.ResourcesProvider resourcesProvider) {
         if (subscription == null || context == null)
             return null;
 
@@ -4897,13 +4920,13 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         final String peerName;
         final boolean bot, business;
         if (did >= 0) {
-            final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(did);
+            final TLGen_User user = MessagesController.getInstance(currentAccount).getUser(did);
             peerObject = user;
             peerName = UserObject.getUserName(user);
             bot = UserObject.isBot(user);
             business = !bot;
         } else {
-            final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
+            final TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
             peerObject = chat;
             peerName = chat == null ? "" : chat.title;
             bot = false;
@@ -4916,11 +4939,11 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
             imageView.setRoundRadius(dp(50));
             AvatarDrawable avatarDrawable = new AvatarDrawable();
             if (did >= 0) {
-                TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(did);
+                TLGen_User user = MessagesController.getInstance(currentAccount).getUser(did);
                 avatarDrawable.setInfo(user);
                 imageView.setForUserOrChat(user, avatarDrawable);
             } else {
-                TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
+                TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
                 avatarDrawable.setInfo(chat);
                 imageView.setForUserOrChat(chat, avatarDrawable);
             }
@@ -4984,12 +5007,12 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         CharSequence username;
         boolean deleted = false;
         if (did >= 0) {
-            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(did);
+            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(did);
             deleted = user == null || UserObject.isDeleted(user);
             username = UserObject.getUserName(user);
             avatarSpan.setUser(user);
         } else {
-            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
+            TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
             deleted = chat == null;
             username = chat != null ? chat.title : "";
             avatarSpan.setChat(chat);
@@ -5061,9 +5084,9 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                     StarsController c = StarsController.getInstance(currentAccount);
                     final Runnable refulfill = () -> {
                         button.setLoading(true);
-                        TL_stars.TL_fulfillStarsSubscription req = new TL_stars.TL_fulfillStarsSubscription();
+                        TLMethod_payments_fulfillStarsSubscription req = new TLMethod_payments_fulfillStarsSubscription();
                         req.subscription_id = subscription.id;
-                        req.peer = new TLRPC.TL_inputPeerSelf();
+                        req.peer = new TLGen_InputPeer_inputPeerSelf();
                         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                             button.setLoading(false);
                             if (sheet[0] != null) {
@@ -5110,9 +5133,9 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                     button.setOnClickListener(v -> {
                         if (button.isLoading()) return;
                         button.setLoading(true);
-                        TL_stars.TL_changeStarsSubscription req = new TL_stars.TL_changeStarsSubscription();
+                        TLMethod_payments_changeStarsSubscription req = new TLMethod_payments_changeStarsSubscription();
                         req.canceled = false;
-                        req.peer = new TLRPC.TL_inputPeerSelf();
+                        req.peer = new TLGen_InputPeer_inputPeerSelf();
                         req.subscription_id = subscription.id;
                         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                             button.setLoading(false);
@@ -5146,9 +5169,9 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                 button.setOnClickListener(v -> {
                     if (button.isLoading()) return;
                     button.setLoading(true);
-                    TL_stars.TL_changeStarsSubscription req = new TL_stars.TL_changeStarsSubscription();
+                    TLMethod_payments_changeStarsSubscription req = new TLMethod_payments_changeStarsSubscription();
                     req.canceled = true;
-                    req.peer = new TLRPC.TL_inputPeerSelf();
+                    req.peer = new TLGen_InputPeer_inputPeerSelf();
                     req.subscription_id = subscription.id;
                     ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                         button.setLoading(false);
@@ -5191,12 +5214,12 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                     if (button.isLoading()) return;
                     button.setLoading(true);
                     if (subscription.chat_invite_hash != null) {
-                        TLRPC.TL_messages_checkChatInvite req = new TLRPC.TL_messages_checkChatInvite();
+                        TLMethod_messages_checkChatInvite req = new TLMethod_messages_checkChatInvite();
                         req.hash = subscription.chat_invite_hash;
                         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                             button.setLoading(false);
-                            if (res instanceof TLRPC.ChatInvite) {
-                                TLRPC.ChatInvite invite = (TLRPC.ChatInvite) res;
+                            if (res instanceof TLGen_ChatInvite) {
+                                TLGen_ChatInvite invite = (TLGen_ChatInvite) res;
                                 if (invite.subscription_pricing == null) { // wtf
                                     BulletinFactory.of(sheet[0].topBulletinContainer, resourcesProvider).createErrorBulletin(getString(R.string.UnknownError)).show(false);
                                     return;
@@ -5210,7 +5233,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                                             BaseFragment chatActivity = ChatActivity.of(dialogId);
                                             lastFragment.presentFragment(chatActivity);
 
-                                            TLRPC.Chat newChat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+                                            TLGen_Chat newChat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
                                             if (newChat != null) {
                                                 AndroidUtilities.runOnUIThread(() -> {
                                                     BulletinFactory.of(chatActivity).createSimpleBulletin(R.raw.stars_send, getString(R.string.StarsSubscriptionCompleted), AndroidUtilities.replaceTags(formatPluralString("StarsSubscriptionCompletedText", (int) stars, newChat.title))).show(true);
@@ -5481,9 +5504,9 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                 long input_stars = 0;
                 try {
                     input_stars = TextUtils.isEmpty(s) ? 0 : Long.parseLong(s.toString());
-                    if (input_stars > MessagesController.getInstance(UserConfig.selectedAccount).starsPaidPostAmountMax) {
+                    if (input_stars > MessagesController.getInstance(UserConfig.selectedAccount).config.starsPaidPostAmountMax.get()) {
                         ignore = true;
-                        editText.setText(Long.toString(input_stars = MessagesController.getInstance(UserConfig.selectedAccount).starsPaidPostAmountMax));
+                        editText.setText(Long.toString(input_stars = MessagesController.getInstance(UserConfig.selectedAccount).config.starsPaidPostAmountMax.get()));
                         editText.setSelection(editText.getText().length());
                         AndroidUtilities.shakeViewSpring(editTextContainer, shakeDp = -shakeDp);
                     }
@@ -5505,7 +5528,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                     subPriceView.setText("");
                 } else {
                     subPriceView.animate().alpha(1f).start();
-                    subPriceView.setText("≈" + BillingController.getInstance().formatCurrency((long) (input_stars / 1000.0 * MessagesController.getInstance(UserConfig.selectedAccount).starsUsdWithdrawRate1000), "USD"));
+                    subPriceView.setText("≈" + BillingController.getInstance().formatCurrency((long) (input_stars / 1000.0 * MessagesController.getInstance(UserConfig.selectedAccount).config.starsUsdWithdrawRate1000.get()), "USD"));
                 }
             }
         });
@@ -5687,7 +5710,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
 
         editText.setText(Long.toString(amount));
         dollarsView.setAlpha(1.0f);
-        dollarsView.setText("≈" + BillingController.getInstance().formatCurrency((long) (amount * (commission / 1000.0f) / 1000.0 * MessagesController.getInstance(UserConfig.selectedAccount).starsUsdWithdrawRate1000), "USD"));
+        dollarsView.setText("≈" + BillingController.getInstance().formatCurrency((long) (amount * (commission / 1000.0f) / 1000.0 * MessagesController.getInstance(UserConfig.selectedAccount).config.starsUsdWithdrawRate1000.get()), "USD"));
 
         editText.addTextChangedListener(new TextWatcher() {
             @Override
@@ -5735,7 +5758,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                     dollarsView.setText("");
                 } else {
                     dollarsView.animate().alpha(1f).start();
-                    dollarsView.setText("≈" + BillingController.getInstance().formatCurrency((long) (input_stars * (commission / 1000.0f) / 1000.0 * MessagesController.getInstance(UserConfig.selectedAccount).starsUsdWithdrawRate1000), "USD"));
+                    dollarsView.setText("≈" + BillingController.getInstance().formatCurrency((long) (input_stars * (commission / 1000.0f) / 1000.0 * MessagesController.getInstance(UserConfig.selectedAccount).config.starsUsdWithdrawRate1000.get()), "USD"));
                 }
             }
         });
@@ -5942,16 +5965,16 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         sb.setSpan(span, 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         rowTextView.setText(sb, TextView.BufferType.SPANNABLE);
 
-        TLRPC.TL_messages_getMessages req = new TLRPC.TL_messages_getMessages();
-        req.id.add(msg_id);
+        TLMethod_messages_getMessages req = new TLMethod_messages_getMessages();
+        req.id.add(MessagesController.getInputMessage(msg_id));
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> {
-            TLRPC.TL_messageActionStarGift action = null;
-            if (res instanceof TLRPC.messages_Messages) {
-                TLRPC.messages_Messages messages = (TLRPC.messages_Messages) res;
+            TLGen_MessageAction_messageActionStarGift action = null;
+            if (res instanceof TLGen_messages_Messages) {
+                TLGen_messages_Messages messages = (TLGen_messages_Messages) res;
                 for (int i = 0; i < messages.messages.size(); ++i) {
                     TLRPC.Message msg = messages.messages.get(i);
-                    if (msg != null && msg.action instanceof TLRPC.TL_messageActionStarGift) {
-                        action = (TLRPC.TL_messageActionStarGift) msg.action;
+                    if (msg != null && msg.action instanceof TLGen_MessageAction_messageActionStarGift) {
+                        action = (TLGen_MessageAction_messageActionStarGift) msg.action;
                         break;
                     }
                 }

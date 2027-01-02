@@ -23,6 +23,7 @@ import android.text.TextUtils;
 import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.components.QRCodeSheet;
 import com.exteragram.messenger.feed.ui.FeedActivity;
+import com.exteragram.messenger.feed.ui.FeedChannelsActivity;
 import com.exteragram.messenger.plugins.PluginsConstants;
 import com.exteragram.messenger.plugins.PluginsController;
 import com.exteragram.messenger.plugins.hooks.MenuItemRecord;
@@ -38,8 +39,9 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionIntroActivity;
 import org.telegram.ui.CallLogActivity;
 import org.telegram.ui.Components.ItemOptions;
@@ -79,7 +81,7 @@ public class MainMenuHelper {
     public record MenuContext(int currentAccount, BaseFragment fragment, Runnable archiveClick, Map<String, Object> pluginContextData) {
     }
 
-    public record AttachMenuBotInfo(int iconRes, CharSequence text, TLRPC.TL_attachMenuBot bot, Runnable onClick, Runnable onLongClick) {
+    public record AttachMenuBotInfo(int iconRes, CharSequence text, TLGen_AttachMenuBot bot, Runnable onClick, Runnable onLongClick) {
     }
 
     public static MenuContext createMenuContext(int currentAccount, BaseFragment fragment) {
@@ -127,6 +129,32 @@ public class MainMenuHelper {
         return resolveMenuItem(itemId, createMenuContext(currentAccount, fragment, archiveClickOverride, null));
     }
 
+    public static int eventIcon(MainMenuItem item, int icon) {
+        int eventType = Theme.getEventType();
+        if (eventType < 0) {
+            return icon;
+        }
+        return switch (item) {
+            case PROFILE -> eventIcon(eventType, R.drawable.left_status_profile_ny, R.drawable.left_status_profile_14, R.drawable.left_status_profile_hw);
+            case ARCHIVE -> eventIcon(eventType, R.drawable.msg_archive_ny, R.drawable.msg_archive_14, R.drawable.msg_archive_hw);
+            case NEW_GROUP -> eventIcon(eventType, R.drawable.msg_groups_ny, R.drawable.msg_groups_14, R.drawable.msg_groups_hw);
+            case CONTACTS -> eventIcon(eventType, R.drawable.msg_contacts_ny, R.drawable.msg_contacts_14, R.drawable.msg_contacts_hw);
+            case CALLS -> eventIcon(eventType, R.drawable.msg_calls_ny, R.drawable.msg_calls_14, R.drawable.msg_calls_hw);
+            case NEW_CHANNEL -> eventIcon(eventType, R.drawable.msg_channel_ny, R.drawable.msg_channel_14, R.drawable.msg_channel_hw);
+            case SAVED -> eventIcon(eventType, R.drawable.msg_saved_ny, R.drawable.msg_saved_14, R.drawable.msg_saved_hw);
+            case SETTINGS -> eventIcon(eventType, R.drawable.msg_settings_ny, R.drawable.msg_settings_14, R.drawable.msg_settings_hw);
+            default -> icon;
+        };
+    }
+
+    private static int eventIcon(int eventType, int newYear, int valentine, int halloween) {
+        return switch (eventType) {
+            case 0 -> newYear;
+            case 1 -> valentine;
+            default -> halloween;
+        };
+    }
+
     public static MenuItemInfo resolveMenuItem(int itemId, MenuContext menuContext) {
         var item = MainMenuItem.getById(itemId);
         if (item == null || menuContext.fragment() == null) {
@@ -144,14 +172,14 @@ public class MainMenuHelper {
                         fragment.presentFragment(walletActivity);
                     }, null)
                     : null;
-            case PROFILE -> new MenuItemInfo(R.drawable.left_status_profile, getString(R.string.MyProfile), () -> {
+            case PROFILE -> new MenuItemInfo(eventIcon(item, R.drawable.left_status_profile), getString(R.string.MyProfile), () -> {
                 var args = new Bundle();
                 args.putLong("user_id", UserConfig.getInstance(currentAccount).getClientUserId());
                 args.putBoolean("my_profile", true);
                 fragment.presentFragment(new ProfileActivity(args));
             }, null);
             case ARCHIVE -> new MenuItemInfo(
-                    R.drawable.msg_archive,
+                    eventIcon(item, R.drawable.msg_archive),
                     getString(R.string.ArchivedChats),
                     menuContext.archiveClick() != null ? menuContext.archiveClick() : () -> {
                         var args = new Bundle();
@@ -160,23 +188,23 @@ public class MainMenuHelper {
                     },
                     null
             );
-            case NEW_GROUP -> new MenuItemInfo(R.drawable.msg_groups, getString(R.string.NewGroup), () -> {
+            case NEW_GROUP -> new MenuItemInfo(eventIcon(item, R.drawable.msg_groups), getString(R.string.NewGroup), () -> {
                 var args = new Bundle();
                 fragment.presentFragment(new GroupCreateActivity(args));
             }, null);
-            case CONTACTS -> new MenuItemInfo(R.drawable.msg_contacts, getString(R.string.Contacts), () -> {
+            case CONTACTS -> new MenuItemInfo(eventIcon(item, R.drawable.msg_contacts), getString(R.string.Contacts), () -> {
                 var args = new Bundle();
                 args.putBoolean("needPhonebook", true);
                 args.putBoolean("needFinishFragment", false);
                 fragment.presentFragment(new ContactsActivity(args));
             }, null);
             case CALLS -> new MenuItemInfo(
-                    R.drawable.msg_calls,
+                    eventIcon(item, R.drawable.msg_calls),
                     getString(R.string.Calls),
                     () -> fragment.presentFragment(new CallLogActivity()),
                     null
             );
-            case NEW_CHANNEL -> new MenuItemInfo(R.drawable.msg_channel, getString(R.string.NewChannel), () -> {
+            case NEW_CHANNEL -> new MenuItemInfo(eventIcon(item, R.drawable.msg_channel), getString(R.string.NewChannel), () -> {
                 SharedPreferences preferences = MessagesController.getGlobalMainSettings();
                 if (!BuildVars.DEBUG_VERSION && preferences.getBoolean("channel_intro", false)) {
                     Bundle args = new Bundle();
@@ -187,19 +215,22 @@ public class MainMenuHelper {
                     preferences.edit().putBoolean("channel_intro", true).apply();
                 }
             }, null);
-            case SAVED -> new MenuItemInfo(R.drawable.msg_saved, getString(R.string.SavedMessages), () -> {
+            case SAVED -> new MenuItemInfo(eventIcon(item, R.drawable.msg_saved), getString(R.string.SavedMessages), () -> {
                 var args = new Bundle();
                 args.putLong("user_id", UserConfig.getInstance(currentAccount).getClientUserId());
                 fragment.presentFragment(new ChatActivity(args));
             }, null);
-            case FEED -> new MenuItemInfo(
-                            R.drawable.ic_feed,
-                            getString(R.string.Feed),
-                            () -> FeedActivity.presentFeed(fragment),
-                            null
-                    );
+            case FEED -> {
+                boolean news = MessagesController.getInstance(currentAccount).newsFeedAllowed();
+                yield new MenuItemInfo(
+                        R.drawable.ic_feed,
+                        getString(news ? R.string.NewsTitle : R.string.Feed),
+                        news ? () -> FeedActivity.presentNews(fragment) : () -> FeedActivity.presentFeed(fragment),
+                        () -> fragment.presentFragment(new FeedChannelsActivity())
+                );
+            }
             case SETTINGS -> new MenuItemInfo(
-                    R.drawable.msg_settings,
+                    eventIcon(item, R.drawable.msg_settings),
                     getString(R.string.Settings),
                     () -> fragment.presentFragment(new SettingsActivity()),
                     null
@@ -292,7 +323,7 @@ public class MainMenuHelper {
         }
 
         List<AttachMenuBotInfo> items = new ArrayList<>();
-        for (TLRPC.TL_attachMenuBot attachMenuBot : menuBots.bots) {
+        for (TLGen_AttachMenuBot attachMenuBot : menuBots.bots) {
             if (!attachMenuBot.show_in_side_menu) {
                 continue;
             }
@@ -399,12 +430,12 @@ public class MainMenuHelper {
         return items;
     }
 
-    private static Runnable createAttachMenuBotClickAction(MenuContext menuContext, TLRPC.TL_attachMenuBot attachMenuBot, LaunchActivity launchActivity) {
+    private static Runnable createAttachMenuBotClickAction(MenuContext menuContext, TLGen_AttachMenuBot attachMenuBot, LaunchActivity launchActivity) {
         return () -> {
             if (attachMenuBot.inactive || attachMenuBot.side_menu_disclaimer_needed) {
                 var context = menuContext.fragment().getContext() != null ? menuContext.fragment().getContext() : launchActivity;
                 WebAppDisclaimerAlert.show(context, allowSendMessage -> {
-                    TLRPC.TL_messages_toggleBotInAttachMenu botRequest = new TLRPC.TL_messages_toggleBotInAttachMenu();
+                    TLMethod_messages_toggleBotInAttachMenu botRequest = new TLMethod_messages_toggleBotInAttachMenu();
                     botRequest.bot = MessagesController.getInstance(menuContext.currentAccount()).getInputUser(attachMenuBot.bot_id);
                     botRequest.enabled = true;
                     botRequest.write_allowed = true;
@@ -527,7 +558,7 @@ public class MainMenuHelper {
                 : createPluginContextData(menuContext.currentAccount(), menuContext.fragment());
     }
 
-    private static int getAttachMenuBotIconRes(TLRPC.TL_attachMenuBot bot) {
+    private static int getAttachMenuBotIconRes(TLGen_AttachMenuBot bot) {
         return bot.bot_id == WALLET_BOT_ID ? R.drawable.menu_wallet : R.drawable.msg_bot;
     }
 

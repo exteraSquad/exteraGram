@@ -53,7 +53,7 @@ import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
@@ -342,6 +342,21 @@ public class ViewPagerFixed extends FrameLayout {
         tabsView.setDelegate(new TabsView.TabsViewDelegate() {
             @Override
             public void onPageSelected(int page, boolean forward) {
+                final boolean wasRebuilding = rebuilding;
+                cancelActiveTabTransition();
+                rebuilding = false;
+                if (page == currentPosition) {
+                    resetActiveTransition(!wasRebuilding);
+                    onTabPageSelected(page, forward);
+                    onTabAnimationUpdateInternal(false);
+                    return;
+                }
+                if (wasRebuilding) {
+                    clearSecondaryPage(false);
+                }
+                if (viewPages[0] != null) {
+                    setTranslationX(viewPages[0], 0);
+                }
                 animatingForward = forward;
                 nextPosition = page;
                 updateViewForIndex(1);
@@ -467,6 +482,88 @@ public class ViewPagerFixed extends FrameLayout {
 
     public boolean isTouch() {
         return startedTracking;
+    }
+
+    private boolean rebuilding;
+
+    private void cancelActiveTabTransition() {
+        boolean hadScroll = false;
+        if (tabsAnimation != null) {
+            tabsAnimation.removeAllListeners();
+            tabsAnimation.cancel();
+            tabsAnimation = null;
+            tabsAnimationInProgress = false;
+            if (rebuilding) {
+                if (tabsView != null) {
+                    tabsView.indicatorProgress2 = 1f;
+                    tabsView.listView.invalidateViews();
+                    tabsView.invalidate();
+                }
+            } else {
+                hadScroll = true;
+                notificationsLocker.unlock();
+            }
+        }
+        if (manualScrolling != null) {
+            manualScrolling.removeAllListeners();
+            manualScrolling.cancel();
+            manualScrolling = null;
+            hadScroll = true;
+            notificationsLocker.unlock();
+        }
+        if (startedTracking) {
+            startedTracking = false;
+            hadScroll = true;
+            notificationsLocker.unlock();
+        }
+        maybeStartTracking = false;
+        additionalOffset = 0;
+        if (velocityTracker != null) {
+            velocityTracker.recycle();
+            velocityTracker = null;
+        }
+        if (nextPosition < 0 && backProgress != 0) {
+            onBackProgress(backProgress = 0);
+        }
+        if (hadScroll) {
+            onScrollEnd();
+        }
+    }
+
+    private void clearSecondaryPage(boolean pool) {
+        if (viewPages[1] != null) {
+            if (pool) {
+                viewsByType.put(viewTypes[1], viewPages[1]);
+            }
+            removeView(viewPages[1]);
+            viewPages[1].setVisibility(View.GONE);
+            viewPages[1] = null;
+        }
+    }
+
+    private void resetActiveTransition(boolean poolSecondary) {
+        clearSecondaryPage(poolSecondary);
+        if (viewPages[0] != null) {
+            setTranslationX(viewPages[0], 0);
+        }
+        nextPosition = currentPosition;
+        currentProgress = 1f;
+    }
+
+    public void cancelTouchTransition() {
+        final boolean tabsAnimating = tabsView != null && (tabsView.animatingIndicator || tabsView.tabsAnimator != null && tabsView.tabsAnimator.isRunning());
+        if (tabsAnimation == null && manualScrolling == null && !startedTracking && !maybeStartTracking && viewPages[1] == null && !tabsAnimating) {
+            return;
+        }
+        final boolean wasRebuilding = rebuilding;
+        cancelActiveTabTransition();
+        rebuilding = false;
+        resetActiveTransition(!wasRebuilding);
+        if (tabsView != null) {
+            tabsView.cancelScrollAnimator();
+            tabsView.selectTab(currentPosition, currentPosition, 1f);
+        }
+        onTabAnimationUpdateInternal(false);
     }
 
     public void resetTouch() {
@@ -1074,6 +1171,7 @@ public class ViewPagerFixed extends FrameLayout {
                 @Override
                 public void onAnimationEnd(Animator animator) {
                     tabsAnimation = null;
+                    rebuilding = false;
                     if (viewPages[1] != null) {
                         removeView(viewPages[1]);
                         viewPages[1] = null;
@@ -1090,6 +1188,7 @@ public class ViewPagerFixed extends FrameLayout {
             });
             tabsView.setEnabled(false);
             tabsAnimationInProgress = true;
+            rebuilding = true;
             tabsAnimation.start();
 
         } else {
@@ -1813,6 +1912,16 @@ public class ViewPagerFixed extends FrameLayout {
             return animatingIndicatorProgress;
         }
 
+        private void cancelScrollAnimator() {
+            if (tabsAnimator != null) {
+                tabsAnimator.removeAllListeners();
+                tabsAnimator.cancel();
+                tabsAnimator = null;
+            }
+            animatingIndicator = false;
+            setEnabled(true);
+        }
+
         public void scrollToTab(int id, int position) {
             boolean scrollingForward = currentPosition < position;
             scrollingToChild = -1;
@@ -1986,6 +2095,9 @@ public class ViewPagerFixed extends FrameLayout {
 
         public void finishAddingTabs() {
             adapter.notifyDataSetChanged();
+            if (wrapContent) {
+                requestLayout();
+            }
         }
 
         public int getCurrentTabId() {
@@ -2109,10 +2221,27 @@ public class ViewPagerFixed extends FrameLayout {
             return result;
         }
 
+        private boolean wrapContent;
+
+        /** Measures to the tabs' own width (capped by the parent) instead of stretching them to fill it. */
+        public void setWrapContent(boolean wrapContent) {
+            if (this.wrapContent == wrapContent) return;
+            this.wrapContent = wrapContent;
+            requestLayout();
+        }
+
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            final int sides = getPaddingLeft() + getPaddingRight();
+            if (wrapContent) {
+                final int contentWidth = tabs.isEmpty() ? 0 : allTabsWidth + dp(7) + dp(7) + sides;
+                final int width = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED
+                    ? contentWidth
+                    : Math.min(contentWidth, MeasureSpec.getSize(widthMeasureSpec));
+                widthMeasureSpec = MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY);
+            }
             if (!tabs.isEmpty()) {
-                int width = MeasureSpec.getSize(widthMeasureSpec) - dp(7) - dp(7);
+                int width = MeasureSpec.getSize(widthMeasureSpec) - sides - dp(7) - dp(7);
                 int prevWidth = additionalTabWidth;
                 if (tabs.size() == 1 || selectorType == 9 || selectorType == 10) {
                     additionalTabWidth = 0;
@@ -2292,7 +2421,7 @@ public class ViewPagerFixed extends FrameLayout {
             invalidate();
             if (!isEditing && orderChanged) {
                 MessagesStorage.getInstance(UserConfig.selectedAccount).saveDialogFiltersOrder();
-                TLRPC.TL_messages_updateDialogFiltersOrder req = new TLRPC.TL_messages_updateDialogFiltersOrder();
+                TLMethod_messages_updateDialogFiltersOrder req = new TLMethod_messages_updateDialogFiltersOrder();
                 ArrayList<MessagesController.DialogFilter> filters = MessagesController.getInstance(UserConfig.selectedAccount).dialogFilters;
                 for (int a = 0, N = filters.size(); a < N; a++) {
                     MessagesController.DialogFilter filter = filters.get(a);
@@ -2389,40 +2518,6 @@ public class ViewPagerFixed extends FrameLayout {
                     if (v != null) {
                         return v;
                     }
-                }
-            }
-        }
-        return null;
-    }
-
-    public void drawForBlur(Canvas blurCanvas) {
-        for (int i = 0 ; i < viewPages.length; i++) {
-            if (viewPages[i] != null && viewPages[i].getVisibility() == View.VISIBLE) {
-                RecyclerListView recyclerListView = findRecyclerView(viewPages[i]);
-                if (recyclerListView != null) {
-                    for (int j = 0; j < recyclerListView.getChildCount(); j++) {
-                        View child = recyclerListView.getChildAt(j);
-                        if (child.getY() < dp(203) + dp(100)) {
-                            int restore = blurCanvas.save();
-                            blurCanvas.translate(viewPages[i].getX(), getY() + viewPages[i].getY() + recyclerListView.getY() + child.getY());
-                            child.draw(blurCanvas);
-                            blurCanvas.restoreToCount(restore);
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private RecyclerListView findRecyclerView(View view) {
-        if (view instanceof ViewGroup) {
-            ViewGroup viewGroup = (ViewGroup) view;
-            for (int i = 0; i < viewGroup.getChildCount(); i++) {
-                View child = viewGroup.getChildAt(i);
-                if (child instanceof RecyclerListView) {
-                    return (RecyclerListView) child;
-                } else if (child instanceof ViewGroup) {
-                    findRecyclerView(child);
                 }
             }
         }

@@ -14,7 +14,6 @@ import android.app.Activity;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.ColorFilter;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.PorterDuff;
@@ -116,8 +115,6 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
     private boolean applyTransformation;
     private boolean needScale;
     private final RectF dstRect = new RectF();
-    private final RectF[] dstRectBackground = new RectF[DrawingInBackgroundThreadDrawable.THREAD_COUNT];
-    private final Paint[] backgroundPaint = new Paint[DrawingInBackgroundThreadDrawable.THREAD_COUNT];
     protected volatile boolean isRunning;
     protected volatile boolean isRecycled;
     protected volatile RLottieNative nativePtr;
@@ -132,7 +129,7 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
     private static final Executor loadFrameRunnableQueue = Executors.newFixedThreadPool(4, r -> new Thread(r, "Lottie-" + threadId.getAndIncrement()));
     private static final Executor loadFrameRunnableQueueLimitFps = Executors.newFixedThreadPool(2, r -> new Thread(r, "LottieLow-" + threadId2.getAndIncrement()));
 
-    public static DispatchQueue lottieCacheGenerateQueue;
+    public static volatile DispatchQueue lottieCacheGenerateQueue;
 
     private File file;
     private boolean precache;
@@ -210,8 +207,16 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
     BitmapsCache bitmapsCache;
     int generateCacheFramePointer;
 
+    // BitmapsCache keeps shared static generator state, so there must be exactly one generator thread
     public static void createCacheGenQueue() {
-        lottieCacheGenerateQueue = new DispatchQueue("cache generator queue");
+        if (lottieCacheGenerateQueue != null) {
+            return;
+        }
+        synchronized (RLottieDrawable.class) {
+            if (lottieCacheGenerateQueue == null) {
+                lottieCacheGenerateQueue = new DispatchQueue("cache generator queue");
+            }
+        }
     }
 
     protected final void checkRunningTasks() {
@@ -680,6 +685,11 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
         speedMultiply *= multiplier;
     }
 
+    // call before the animation starts: the frame step and the Choreographer rate are taken when it starts
+    public final void setLimitFps(boolean limitFps) {
+        shouldLimitFps = limitFps && metaData[1] >= 60;
+    }
+
     public final int getCurrentFrame() {
         return currentFrame;
     }
@@ -1102,35 +1112,21 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
 
     @Override
     public final void draw(Canvas canvas) {
-        drawInternal(canvas, null, false, 0, 0);
-    }
-
-    public final void drawInBackground(Canvas canvas, float x, float y, float w, float h, int alpha, ColorFilter colorFilter, int threadIndex) {
-        if (dstRectBackground[threadIndex] == null) {
-            dstRectBackground[threadIndex] = new RectF();
-            backgroundPaint[threadIndex] = new Paint(Paint.ANTI_ALIAS_FLAG);
-            backgroundPaint[threadIndex].setFilterBitmap(true);
-        }
-        backgroundPaint[threadIndex].setAlpha(alpha);
-        backgroundPaint[threadIndex].setColorFilter(colorFilter);
-        dstRectBackground[threadIndex].set(x, y, x + w, y + h);
-        drawInternal(canvas, null,true, 0, threadIndex);
+        drawInternal(canvas, null, 0);
     }
 
     public final void draw(Canvas canvas, Paint paint) {
-        drawInternal(canvas, paint, false, 0, 0);
+        drawInternal(canvas, paint, 0);
     }
 
-    public final void drawInternal(Canvas canvas, Paint overridePaint, boolean drawInBackground, long time, int threadIndex) {
+    public final void drawInternal(Canvas canvas, Paint overridePaint, long time) {
         if (!canLoadFrames() || destroyWhenDone) {
             return;
         }
-        if (!drawInBackground) {
-            updateCurrentFrame(time, false);
-        }
+        updateCurrentFrame(time, false);
 
-        RectF rect = drawInBackground ? dstRectBackground[threadIndex] : dstRect;
-        Paint paint = overridePaint != null ? overridePaint : (drawInBackground ? backgroundPaint[threadIndex] : getPaint());
+        RectF rect = dstRect;
+        Paint paint = overridePaint != null ? overridePaint : getPaint();
 
         if (paint.getAlpha() == 0) {
             return;
@@ -1140,22 +1136,11 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
             return;
         }
 
-        float scaleX, scaleY;
-        boolean needScale;
-        if (!drawInBackground) {
-            rect.set(getBounds());
-            if (applyTransformation) {
-                this.scaleX = rect.width() / width;
-                this.scaleY = rect.height() / height;
-                applyTransformation = false;
-                this.needScale = !(Math.abs(rect.width() - width) < AndroidUtilities.dp(1) && Math.abs(rect.height() - height) < AndroidUtilities.dp(1));
-            }
-            scaleX = this.scaleX;
-            scaleY = this.scaleY;
-            needScale = this.needScale;
-        } else {
+        rect.set(getBounds());
+        if (applyTransformation) {
             scaleX = rect.width() / width;
             scaleY = rect.height() / height;
+            applyTransformation = false;
             needScale = !(Math.abs(rect.width() - width) < AndroidUtilities.dp(1) && Math.abs(rect.height() - height) < AndroidUtilities.dp(1));
         }
 
@@ -1168,10 +1153,6 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
             canvas.drawBitmap(renderingBitmap, 0, 0, paint);
             canvas.restore();
         }
-
-        //if (isRunning && !drawInBackground) {
-        //    invalidateInternal();
-        //}
     }
 
     @UiThread

@@ -51,8 +51,7 @@ import org.telegram.messenger.R
 import org.telegram.messenger.UserConfig
 import org.telegram.messenger.Utilities
 import org.telegram.messenger.browser.Browser
-import org.telegram.tgnet.TLRPC
-import org.telegram.tgnet.tl.TL_account
+import org.telegram.tlgen.*
 import org.telegram.ui.ActionBar.AlertDialog
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Components.BulletinFactory
@@ -288,7 +287,7 @@ class OtherPreferencesActivity : BasePreferencesActivity(), NotificationCenter.N
                 }
 
                 Utilities.globalQueue.postRunnable({
-                    connectionsManager.sendRequest(TL_account.deleteAccount().apply {
+                    connectionsManager.sendRequest(TLMethod_account_deleteAccount_layer142().apply {
                         reason = "ЭКСТЕРАГРАМ"
                     }) { response, error -> AndroidUtilities.runOnUIThread {
                         try {
@@ -297,7 +296,7 @@ class OtherPreferencesActivity : BasePreferencesActivity(), NotificationCenter.N
                             FileLog.e(e)
                         }
 
-                        if (response is TLRPC.TL_boolTrue) {
+                        if (TLGen_Bool.boolTrue.`is`(response)) {
                             messagesController.performLogout(0)
                             return@runOnUIThread
                         }

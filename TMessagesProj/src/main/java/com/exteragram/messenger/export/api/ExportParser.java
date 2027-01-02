@@ -26,9 +26,9 @@ import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
 import org.telegram.tgnet.tl.TL_keyboard;
 import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -84,42 +84,53 @@ public final class ExportParser {
         data = nonNull(data);
         ArrayList<ExportData.TextPart> result = new ArrayList<>();
         int size = data.length();
-        int offset = 0;
+        ArrayList<TLRPC.MessageEntity> valid = new ArrayList<>();
         if (entities != null) {
             for (TLRPC.MessageEntity entity : entities) {
-                int start = entity.offset;
-                int length = entity.length;
-                if (start < offset || length <= 0 || start + length > size) {
-                    continue;
+                if (entity != null && entity.offset >= 0 && entity.length > 0 && entity.offset + entity.length <= size) {
+                    valid.add(entity);
                 }
-                if (start > offset) {
-                    ExportData.TextPart plain = new ExportData.TextPart();
-                    plain.text = data.substring(offset, start);
-                    result.add(plain);
-                }
-                ExportData.TextPart part = new ExportData.TextPart();
-                part.type = textPartType(entity);
-                part.text = data.substring(start, start + length);
-                if (entity instanceof TLRPC.TL_messageEntityPre) {
-                    part.additional = nonNull(entity.language);
-                } else if (entity instanceof TLRPC.TL_messageEntityTextUrl) {
-                    part.additional = nonNull(entity.url);
-                } else if (entity instanceof TLRPC.TL_messageEntityMentionName mention) {
-                    part.additional = String.valueOf(mention.user_id);
-                } else if (entity instanceof TLRPC.TL_inputMessageEntityMentionName mention && mention.user_id != null) {
-                    part.additional = String.valueOf(mention.user_id.user_id);
-                } else if (entity instanceof TLRPC.TL_messageEntityCustomEmoji emoji) {
-                    part.additional = String.valueOf(emoji.document_id);
-                } else if (entity instanceof TLRPC.TL_messageEntityBlockquote) {
-                    part.additional = entity.collapsed ? "1" : "";
-                }
-                result.add(part);
-                offset = start + length;
             }
         }
-        if (size > offset) {
+        valid.sort(Comparator.comparingInt((TLRPC.MessageEntity e) -> e.offset)
+                .thenComparing((a, b) -> Integer.compare(b.length, a.length)));
+        int maxEnd = 0;
+        for (TLRPC.MessageEntity entity : valid) {
+            int start = entity.offset;
+            int length = entity.length;
+            if (start > maxEnd) {
+                ExportData.TextPart plain = new ExportData.TextPart();
+                plain.text = data.substring(maxEnd, start);
+                plain.offset = maxEnd;
+                plain.length = start - maxEnd;
+                result.add(plain);
+            }
+            ExportData.TextPart part = new ExportData.TextPart();
+            part.type = textPartType(entity);
+            part.text = data.substring(start, start + length);
+            part.offset = start;
+            part.length = length;
+            if (entity instanceof TLRPC.TL_messageEntityPre) {
+                part.additional = nonNull(entity.language);
+            } else if (entity instanceof TLRPC.TL_messageEntityTextUrl) {
+                part.additional = nonNull(entity.url);
+            } else if (entity instanceof TLRPC.TL_messageEntityMentionName mention) {
+                part.additional = String.valueOf(mention.user_id);
+            } else if (entity instanceof TLRPC.TL_inputMessageEntityMentionName mention && mention.user_id != null) {
+                part.additional = String.valueOf(mention.user_id.user_id);
+            } else if (entity instanceof TLRPC.TL_messageEntityCustomEmoji emoji) {
+                part.additional = String.valueOf(emoji.document_id);
+            } else if (entity instanceof TLRPC.TL_messageEntityBlockquote) {
+                part.additional = entity.collapsed ? "1" : "";
+            }
+            result.add(part);
+            maxEnd = Math.max(maxEnd, start + length);
+        }
+        if (size > maxEnd) {
             ExportData.TextPart plain = new ExportData.TextPart();
-            plain.text = data.substring(offset);
+            plain.text = data.substring(maxEnd);
+            plain.offset = maxEnd;
+            plain.length = size - maxEnd;
             result.add(plain);
         }
         return result;
@@ -172,20 +183,50 @@ public final class ExportParser {
         return text != null ? parseText(text.text, text.entities) : new ArrayList<>();
     }
 
-    public static String plainText(ArrayList<ExportData.TextPart> parts) {
+    public static String plainText(List<ExportData.TextPart> parts) {
+        if (parts == null || parts.isEmpty()) {
+            return "";
+        }
         StringBuilder result = new StringBuilder();
+        int pos = 0;
+        boolean hasRanges = false;
         for (ExportData.TextPart part : parts) {
-            result.append(part.text);
+            if (part.length > 0) {
+                hasRanges = true;
+                int end = part.offset + part.length;
+                if (end > pos) {
+                    int from = Math.max(0, pos - part.offset);
+                    if (from < part.text.length()) {
+                        result.append(part.text, from, part.text.length());
+                    }
+                    pos = end;
+                }
+            } else if (!hasRanges) {
+                result.append(part.text);
+            }
         }
         return result.toString();
     }
 
-    public static ExportData.ContactInfo parseContactInfo(TLRPC.User data) {
+    public static boolean hasOverlaps(List<ExportData.TextPart> parts) {
+        int maxEnd = 0;
+        for (ExportData.TextPart part : parts) {
+            if (part.length > 0) {
+                if (part.offset < maxEnd) {
+                    return true;
+                }
+                maxEnd = Math.max(maxEnd, part.offset + part.length);
+            }
+        }
+        return false;
+    }
+
+    public static ExportData.ContactInfo parseContactInfo(TLGen_User data) {
         ExportData.ContactInfo result = new ExportData.ContactInfo();
         if (data != null) {
             result.userId = data.id;
             result.colorIndex = colorIndex(UserObject.getColorId(data), data.id);
-            if (data instanceof TLRPC.TL_user) {
+            if (data instanceof TLGen_User_user) {
                 result.firstName = nonNull(data.first_name);
                 result.lastName = nonNull(data.last_name);
                 result.phoneNumber = nonNull(data.phone);
@@ -194,7 +235,7 @@ public final class ExportParser {
         return result;
     }
 
-    public static ExportData.User parseUser(TLRPC.User data) {
+    public static ExportData.User parseUser(TLGen_User data) {
         ExportData.User result = new ExportData.User();
         result.info = parseContactInfo(data);
         if (data == null) {
@@ -202,9 +243,9 @@ public final class ExportParser {
         }
         result.bareId = data.id;
         result.colorIndex = result.info.colorIndex;
-        TLRPC.TL_inputUser input = new TLRPC.TL_inputUser();
+        TLGen_InputUser_inputUser input = new TLGen_InputUser_inputUser();
         input.user_id = data.id;
-        if (data instanceof TLRPC.TL_user) {
+        if (data instanceof TLGen_User_user) {
             result.username = nonNull(UserObject.getPublicUsername(data));
             result.isBot = data.bot;
             result.isSelf = data.self;
@@ -216,7 +257,7 @@ public final class ExportParser {
         return result;
     }
 
-    public static ExportData.Chat parseChat(TLRPC.Chat data) {
+    public static ExportData.Chat parseChat(TLGen_Chat data) {
         ExportData.Chat result = new ExportData.Chat();
         if (data == null) {
             return result;
@@ -224,15 +265,15 @@ public final class ExportParser {
         result.bareId = data.id;
         result.title = nonNull(data.title);
         result.colorIndex = colorIndex(ChatObject.getColorId(data), data.id);
-        if (data instanceof TLRPC.TL_channel || data instanceof TLRPC.TL_channelForbidden) {
+        if (data instanceof TLGen_Chat_channel || data instanceof TLGen_Chat_channelForbidden) {
             result.isChannel = true;
             result.isBroadcast = data.broadcast;
             result.isSupergroup = data.megagroup;
-            TLRPC.TL_inputPeerChannel input = new TLRPC.TL_inputPeerChannel();
+            TLGen_InputPeer_inputPeerChannel input = new TLGen_InputPeer_inputPeerChannel();
             input.channel_id = data.id;
             input.access_hash = data.access_hash;
             result.input = input;
-            if (data instanceof TLRPC.TL_channel) {
+            if (data instanceof TLGen_Chat_channel) {
                 result.username = nonNull(ChatObject.getPublicUsername(data));
                 result.isMonoforum = data.monoforum;
                 result.hasMonoforumAdminRights = data.broadcast
@@ -240,26 +281,26 @@ public final class ExportParser {
                 result.monoforumLinkId = data.linked_monoforum_id;
             }
         } else {
-            TLRPC.TL_inputPeerChat input = new TLRPC.TL_inputPeerChat();
+            TLGen_InputPeer_inputPeerChat input = new TLGen_InputPeer_inputPeerChat();
             input.chat_id = data.id;
             result.input = input;
-            if (data instanceof TLRPC.TL_chat && data.migrated_to instanceof TLRPC.TL_inputChannel migratedTo) {
+            if (data instanceof TLGen_Chat_chat && data.migrated_to instanceof TLGen_InputChannel_inputChannel migratedTo) {
                 result.migratedToChannelId = migratedTo.channel_id;
             }
         }
         return result;
     }
 
-    public static HashMap<Long, ExportData.Peer> parsePeersLists(List<TLRPC.User> users, List<TLRPC.Chat> chats) {
+    public static HashMap<Long, ExportData.Peer> parsePeersLists(List<TLGen_User> users, List<TLGen_Chat> chats) {
         HashMap<Long, ExportData.Peer> result = new LinkedHashMap<>();
         if (users != null) {
-            for (TLRPC.User user : users) {
+            for (TLGen_User user : users) {
                 ExportData.User parsed = parseUser(user);
                 result.put(parsed.bareId, new ExportData.Peer(parsed));
             }
         }
         if (chats != null) {
-            for (TLRPC.Chat chat : chats) {
+            for (TLGen_Chat chat : chats) {
                 ExportData.Chat parsed = parseChat(chat);
                 result.put(-parsed.bareId, new ExportData.Peer(parsed));
             }
@@ -336,7 +377,7 @@ public final class ExportParser {
 
     public static ExportData.DialogInfo dialogInfoFromUser(ExportData.User user) {
         ExportData.DialogInfo result = new ExportData.DialogInfo();
-        TLRPC.TL_inputPeerUser input = new TLRPC.TL_inputPeerUser();
+        TLGen_InputPeer_inputPeerUser input = new TLGen_InputPeer_inputPeerUser();
         input.user_id = user.bareId;
         input.access_hash = user.input.access_hash;
         result.input = input;
@@ -363,7 +404,7 @@ public final class ExportParser {
         return result;
     }
 
-    public static ExportData.DialogsInfo parseDialogsInfo(TLRPC.messages_Dialogs data) {
+    public static ExportData.DialogsInfo parseDialogsInfo(TLGen_messages_Dialogs data) {
         ExportData.DialogsInfo result = new ExportData.DialogsInfo();
         HashMap<Long, ExportData.Peer> peers = parsePeersLists(data.users, data.chats);
         HashMap<String, Integer> topDates = new HashMap<>();
@@ -372,7 +413,7 @@ public final class ExportParser {
                 topDates.put(MessageObject.getPeerId(message.peer_id) + "_" + message.id, message.date);
             }
         }
-        for (TLRPC.Dialog dialog : data.dialogs) {
+        for (TLGen_Dialog dialog : data.dialogs) {
             long peerId = MessageObject.getPeerId(dialog.peer);
             ExportData.Peer peer = peers.get(peerId);
             ExportData.DialogInfo info;
@@ -392,9 +433,9 @@ public final class ExportParser {
         return result;
     }
 
-    public static ExportData.DialogsInfo parseLeftChannelsInfo(TLRPC.messages_Chats data) {
+    public static ExportData.DialogsInfo parseLeftChannelsInfo(TLGen_messages_Chats data) {
         ExportData.DialogsInfo result = new ExportData.DialogsInfo();
-        for (TLRPC.Chat chat : data.chats) {
+        for (TLGen_Chat chat : data.chats) {
             ExportData.DialogInfo info = dialogInfoFromChat(parseChat(chat));
             info.isLeftChannel = true;
             result.left.add(info);
@@ -403,8 +444,8 @@ public final class ExportParser {
     }
 
     public static boolean addMigrateFromSlice(ExportData.DialogInfo to, ExportData.DialogInfo from, int splitIndex, int splitsCount) {
-        boolean good = to.migratedFromInput instanceof TLRPC.TL_inputPeerEmpty
-                || (to.migratedFromInput instanceof TLRPC.TL_inputPeerChat chat && from.bareId() == chat.chat_id);
+        boolean good = to.migratedFromInput instanceof TLGen_InputPeer_inputPeerEmpty
+                || (to.migratedFromInput instanceof TLGen_InputPeer_inputPeerChat chat && from.bareId() == chat.chat_id);
         if (!good) {
             return false;
         }
@@ -436,7 +477,7 @@ public final class ExportParser {
         }
     }
 
-    public static ExportData.PersonalInfo parsePersonalInfo(TLRPC.TL_users_userFull data) {
+    public static ExportData.PersonalInfo parsePersonalInfo(TLGen_users_UserFull data) {
         ExportData.PersonalInfo result = new ExportData.PersonalInfo();
         if (!data.users.isEmpty()) {
             result.user = parseUser(data.users.get(0));
@@ -497,7 +538,7 @@ public final class ExportParser {
         }
         result.width = best.w;
         result.height = best.h;
-        TLRPC.TL_inputPhotoFileLocation location = new TLRPC.TL_inputPhotoFileLocation();
+        TLGen_InputFileLocation_inputPhotoFileLocation location = new TLGen_InputFileLocation_inputPhotoFileLocation();
         location.id = photo.id;
         location.access_hash = photo.access_hash;
         location.file_reference = photo.file_reference;
@@ -523,7 +564,7 @@ public final class ExportParser {
         parseAttributes(result, data.attributes);
 
         result.file.size = data.size;
-        TLRPC.TL_inputDocumentFileLocation location = new TLRPC.TL_inputDocumentFileLocation();
+        TLGen_InputFileLocation_inputDocumentFileLocation location = new TLGen_InputFileLocation_inputDocumentFileLocation();
         location.id = data.id;
         location.access_hash = data.access_hash;
         location.file_reference = data.file_reference;
@@ -642,7 +683,7 @@ public final class ExportParser {
         }
         result.width = best.w;
         result.height = best.h;
-        TLRPC.TL_inputDocumentFileLocation location = new TLRPC.TL_inputDocumentFileLocation();
+        TLGen_InputFileLocation_inputDocumentFileLocation location = new TLGen_InputFileLocation_inputDocumentFileLocation();
         location.id = document.id;
         location.access_hash = document.access_hash;
         location.file_reference = document.file_reference;
@@ -673,7 +714,16 @@ public final class ExportParser {
         result.out = data.out;
         result.selfId = context.selfPeerId;
         result.peerId = MessageObject.getPeerId(data.peer_id);
-        result.fromId = data.from_id != null ? MessageObject.getPeerId(data.from_id) : result.peerId;
+        long explicitFromId = data.from_id != null ? MessageObject.getPeerId(data.from_id) : 0;
+        boolean hasExplicitFrom = explicitFromId != 0
+                && ((data.flags & TLRPC.MESSAGE_FLAG_HAS_FROM_ID) != 0 || explicitFromId != result.peerId);
+        if (hasExplicitFrom) {
+            result.fromId = explicitFromId;
+        } else if (data.out && !data.post && result.peerId > 0 && result.selfId != 0) {
+            result.fromId = result.selfId;
+        } else {
+            result.fromId = result.peerId;
+        }
         if (data.reply_to instanceof TLRPC.TL_messageReplyHeader header && header.reply_to_msg_id != 0) {
             result.replyToMsgId = header.reply_to_msg_id;
             result.replyToPeerId = header.reply_to_peer_id != null ? MessageObject.getPeerId(header.reply_to_peer_id) : 0;
@@ -686,7 +736,7 @@ public final class ExportParser {
         }
         if (data instanceof TLRPC.TL_messageService) {
             result.action = data.action;
-            if (data.action instanceof TLRPC.TL_messageActionChatEditPhoto || data.action instanceof TLRPC.TL_messageActionSuggestProfilePhoto) {
+            if (data.action instanceof TLGen_MessageAction_messageActionChatEditPhoto || data.action instanceof TLGen_MessageAction_messageActionSuggestProfilePhoto) {
                 result.actionPhoto = parsePhoto(data.action.photo, mediaFolder + "photos/" + photoFileName(++context.photos, data.date));
             }
             return result;
@@ -695,7 +745,16 @@ public final class ExportParser {
         if (data.fwd_from != null) {
             result.forwardedFromId = data.fwd_from.from_id != null ? MessageObject.getPeerId(data.fwd_from.from_id) : 0;
             result.forwardedFromName = nonNull(data.fwd_from.from_name);
-            result.forwardedDate = data.fwd_from.date;
+            if (result.forwardedFromId == 0 && result.forwardedFromName.isEmpty()) {
+                if (data.fwd_from.saved_from_id != null) {
+                    result.forwardedFromId = MessageObject.getPeerId(data.fwd_from.saved_from_id);
+                } else if (!TextUtils.isEmpty(data.fwd_from.saved_from_name)) {
+                    result.forwardedFromName = data.fwd_from.saved_from_name;
+                } else if (data.fwd_from.saved_out && result.selfId != 0) {
+                    result.forwardedFromId = result.selfId;
+                }
+            }
+            result.forwardedDate = data.fwd_from.date != 0 ? data.fwd_from.date : data.fwd_from.saved_date;
             result.savedFromChatId = data.fwd_from.saved_from_peer != null ? MessageObject.getPeerId(data.fwd_from.saved_from_peer) : 0;
             result.forwarded = result.forwardedFromId != 0 || !result.forwardedFromName.isEmpty();
             result.showForwardedAsOriginal = result.forwarded && result.savedFromChatId != 0;
@@ -819,15 +878,15 @@ public final class ExportParser {
         }
         result.question = parseText(data.poll.question);
         result.closed = data.poll.closed;
-        HashMap<String, TLRPC.PollAnswerVoters> votes = new HashMap<>();
+        HashMap<String, TLGen_PollAnswerVoters> votes = new HashMap<>();
         if (data.results != null && data.results.results != null) {
             result.totalVotes = data.results.total_voters;
-            for (TLRPC.PollAnswerVoters voters : data.results.results) {
+            for (TLGen_PollAnswerVoters voters : data.results.results) {
                 votes.put(Base64.encodeToString(voters.option, Base64.NO_WRAP), voters);
             }
         }
         for (TLRPC.PollAnswer answer : data.poll.answers) {
-            TLRPC.PollAnswerVoters voters = answer.option != null ? votes.get(Base64.encodeToString(answer.option, Base64.NO_WRAP)) : null;
+            TLGen_PollAnswerVoters voters = answer.option != null ? votes.get(Base64.encodeToString(answer.option, Base64.NO_WRAP)) : null;
             result.answers.add(new ExportData.Poll.Answer(parseText(answer.text), voters != null ? voters.voters : 0, voters != null && voters.chosen));
         }
         return result;
@@ -839,11 +898,11 @@ public final class ExportParser {
             result.title = parseText(data.todo.title);
             result.othersCanAppend = data.todo.others_can_append;
             result.othersCanComplete = data.todo.others_can_complete;
-            for (TLRPC.TodoItem item : data.todo.list) {
+            for (TLGen_TodoItem item : data.todo.list) {
                 result.items.add(new ExportData.TodoList.Item(item.id, parseText(item.title)));
             }
         }
-        for (TLRPC.TodoCompletion completion : data.completions) {
+        for (TLGen_TodoCompletion completion : data.completions) {
             long peerId = completion.completed_by != null ? MessageObject.getPeerId(completion.completed_by) : 0;
             result.completions.put(completion.id, new ExportData.TodoList.Completion(peerId, completion.date));
         }
@@ -880,9 +939,9 @@ public final class ExportParser {
         return result;
     }
 
-    private static ExportData.GeoPoint parseGeoPoint(TLRPC.GeoPoint data) {
+    private static ExportData.GeoPoint parseGeoPoint(TLGen_GeoPoint data) {
         ExportData.GeoPoint result = new ExportData.GeoPoint();
-        if (data instanceof TLRPC.TL_geoPoint) {
+        if (data instanceof TLGen_GeoPoint_geoPoint) {
             result.latitude = data.lat;
             result.longitude = data._long;
             result.valid = true;
@@ -904,14 +963,14 @@ public final class ExportParser {
         return result;
     }
 
-    private static ArrayList<ExportData.Reaction> parseReactions(TLRPC.MessageReactions data) {
+    private static ArrayList<ExportData.Reaction> parseReactions(TLGen_MessageReactions data) {
         LinkedHashMap<String, ExportData.Reaction> reactions = new LinkedHashMap<>();
         for (TLRPC.ReactionCount count : data.results) {
             ExportData.Reaction reaction = parseReaction(count.reaction);
             reaction.count = count.count;
             reactions.putIfAbsent(reaction.id(), reaction);
         }
-        for (TLRPC.MessagePeerReaction recent : data.recent_reactions) {
+        for (TLGen_MessagePeerReaction recent : data.recent_reactions) {
             ExportData.Reaction parsed = parseReaction(recent.reaction);
             ExportData.Reaction reaction = reactions.get(parsed.id());
             if (reaction == null) {
@@ -982,7 +1041,7 @@ public final class ExportParser {
         return null;
     }
 
-    public static ExportData.MessagesSlice parseMessagesSlice(ExportData.ParseMediaContext context, TLRPC.messages_Messages data, String mediaFolder) {
+    public static ExportData.MessagesSlice parseMessagesSlice(ExportData.ParseMediaContext context, TLGen_messages_Messages data, String mediaFolder) {
         ExportData.MessagesSlice result = new ExportData.MessagesSlice();
         for (int i = data.messages.size() - 1; i >= 0; i--) {
             result.list.add(parseMessage(context, data.messages.get(i), mediaFolder));
@@ -1072,26 +1131,26 @@ public final class ExportParser {
         return result;
     }
 
-    public static boolean appendTopPeers(ExportData.ContactsList to, TLRPC.contacts_TopPeers data) {
-        if (data instanceof TLRPC.TL_contacts_topPeersDisabled) {
+    public static boolean appendTopPeers(ExportData.ContactsList to, TLGen_contacts_TopPeers data) {
+        if (data instanceof TLGen_contacts_TopPeers_topPeersDisabled) {
             return true;
         }
-        if (!(data instanceof TLRPC.TL_contacts_topPeers topPeers)) {
+        if (!(data instanceof TLGen_contacts_TopPeers_topPeers topPeers)) {
             return false;
         }
         HashMap<Long, ExportData.Peer> peers = parsePeersLists(topPeers.users, topPeers.chats);
-        for (TLRPC.TL_topPeerCategoryPeers category : topPeers.categories) {
+        for (TLGen_TopPeerCategoryPeers category : topPeers.categories) {
             ArrayList<ExportData.TopPeer> list;
-            if (category.category instanceof TLRPC.TL_topPeerCategoryCorrespondents) {
+            if (category.category == TLGen_TopPeerCategory.topPeerCategoryCorrespondents) {
                 list = to.correspondents;
-            } else if (category.category instanceof TLRPC.TL_topPeerCategoryBotsInline) {
+            } else if (category.category == TLGen_TopPeerCategory.topPeerCategoryBotsInline) {
                 list = to.inlineBots;
-            } else if (category.category instanceof TLRPC.TL_topPeerCategoryPhoneCalls) {
+            } else if (category.category == TLGen_TopPeerCategory.topPeerCategoryPhoneCalls) {
                 list = to.phoneCalls;
             } else {
                 continue;
             }
-            for (TLRPC.TL_topPeer topPeer : category.peers) {
+            for (TLGen_TopPeer topPeer : category.peers) {
                 long peerId = MessageObject.getPeerId(topPeer.peer);
                 ExportData.TopPeer parsed = new ExportData.TopPeer();
                 ExportData.Peer peer = peers.get(peerId);
@@ -1115,12 +1174,12 @@ public final class ExportParser {
         return indices;
     }
 
-    public static ExportData.SessionsList parseSessionsList(TL_account.authorizations sessions, TL_account.webAuthorizations webSessions) {
+    public static ExportData.SessionsList parseSessionsList(TLGen_account_Authorizations sessions, TLGen_account_WebAuthorizations webSessions) {
         ExportData.SessionsList result = new ExportData.SessionsList();
         result.list.addAll(sessions.authorizations);
         if (webSessions != null) {
             HashMap<Long, ExportData.Peer> users = parsePeersLists(webSessions.users, null);
-            for (TLRPC.TL_webAuthorization session : webSessions.authorizations) {
+            for (TLGen_WebAuthorization session : webSessions.authorizations) {
                 ExportData.Peer bot = users.get(session.bot_id);
                 result.webList.add(new ExportData.WebSession(
                         bot != null && bot.user != null ? bot.user.username : "",
@@ -1136,19 +1195,19 @@ public final class ExportParser {
         return result;
     }
 
-    public static int singleMessageDate(TLRPC.messages_Messages data) {
+    public static int singleMessageDate(TLGen_messages_Messages data) {
         if (data == null || data.messages.isEmpty() || data.messages.get(0) instanceof TLRPC.TL_messageEmpty) {
             return 0;
         }
         return data.messages.get(0).date;
     }
 
-    public static boolean singleMessageAfter(TLRPC.messages_Messages data, int date) {
+    public static boolean singleMessageAfter(TLGen_messages_Messages data, int date) {
         int single = singleMessageDate(data);
         return single > 0 && single > date;
     }
 
-    public static boolean singleMessageBefore(TLRPC.messages_Messages data, int date) {
+    public static boolean singleMessageBefore(TLGen_messages_Messages data, int date) {
         int single = singleMessageDate(data);
         return single > 0 && single < date;
     }
@@ -1164,7 +1223,7 @@ public final class ExportParser {
                 || to.dcId != from.dcId || to.data.getClass() != from.data.getClass()) {
             return false;
         }
-        if (to.data instanceof TLRPC.TL_inputPhotoFileLocation || to.data instanceof TLRPC.TL_inputDocumentFileLocation) {
+        if (to.data instanceof TLGen_InputFileLocation_inputPhotoFileLocation || to.data instanceof TLGen_InputFileLocation_inputDocumentFileLocation) {
             if (to.data.id != from.data.id || !Objects.equals(to.data.thumb_size, from.data.thumb_size)) {
                 return false;
             }
@@ -1175,9 +1234,9 @@ public final class ExportParser {
     }
 
     public static String computeLocationKey(ExportData.FileLocation location) {
-        if (location.data instanceof TLRPC.TL_inputDocumentFileLocation) {
+        if (location.data instanceof TLGen_InputFileLocation_inputDocumentFileLocation) {
             return location.dcId + "_doc_" + location.data.id + "_" + location.data.thumb_size;
-        } else if (location.data instanceof TLRPC.TL_inputPhotoFileLocation) {
+        } else if (location.data instanceof TLGen_InputFileLocation_inputPhotoFileLocation) {
             return location.dcId + "_photo_" + location.data.id + "_" + location.data.thumb_size;
         } else if (location.data instanceof TakeoutRequests.TL_inputTakeoutFileLocation) {
             return location.dcId + "_takeout";

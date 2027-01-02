@@ -30,8 +30,10 @@ import com.exteragram.messenger.messageexport.ui.MessageExportSheet;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
+import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.EmojiThemes;
+import org.telegram.ui.Cells.Messages.ChatItemType;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.BulletinFactory;
 
@@ -92,7 +94,7 @@ public final class MessageExport {
     }
 
     static boolean isChatSupported(ChatActivity fragment) {
-        if (fragment == null || fragment.isPeerNoForwards() || fragment.isReport()) {
+        if (fragment == null || fragment.isPeerNoForwards() || fragment.isReport() || fragment.getDialogId() == UserObject.VERIFY) {
             return false;
         }
         int mode = fragment.getChatMode();
@@ -111,7 +113,7 @@ public final class MessageExport {
             return false;
         }
         if (owner instanceof TLRPC.TL_messageService) {
-            return message.contentType == 0 || message.contentType == 1;
+            return message.contentType == ChatItemType.MESSAGE || message.contentType.isAction();
         }
         if (!(owner instanceof TLRPC.TL_message)) {
             return false;
@@ -119,7 +121,7 @@ public final class MessageExport {
         if (message.getId() <= 0 || message.isSending() || message.isEditing() || message.isSendError()) {
             return false;
         }
-        if (message.needDrawBluredPreview() || message.isVoiceOnce() || message.isRoundOnce() || message.isHiddenSensitive()) {
+        if (message.needDrawBluredPreview() || message.hasRevealedExtendedMedia() || message.isVoiceOnce() || message.isRoundOnce() || message.isHiddenSensitive()) {
             return false;
         }
         return !(owner.media instanceof TLRPC.TL_messageMediaPaidMedia);

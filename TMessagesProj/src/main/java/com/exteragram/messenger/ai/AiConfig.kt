@@ -85,12 +85,18 @@ fun decrypt(text: String?): String? {
 
 var saveHistory by BooleanPref(true)
 var responseStreaming by BooleanPref(true)
-var temperature by IntegerPref(10)
+var temperature by IntegerPref(10, 0..20)
 var showResponseOnly by BooleanPref(false)
 var insertAsQuote by BooleanPref(true)
 var onDeviceReasoning by BooleanPref(false)
 var onDevicePreviewModel by BooleanPref(false)
 var onDeviceFastModel by BooleanPref(false)
+
+@Suppress("unused")
+private val registerManualBackupKeys = run {
+    registerBackupKey(PreferencesUtils.BackupItem.ofBoolean(REPLACE_TELEGRAM_EDITOR_KEY))
+    registerBackupKey(PreferencesUtils.BackupItem.ofBoolean(REPLACE_TELEGRAM_SUMMARIES_KEY))
+}
 
 @JvmOverloads
 fun getReplaceTelegramEditor(account: Int = UserConfig.selectedAccount) =
@@ -104,9 +110,9 @@ fun getReplaceTelegramSummaries(account: Int = UserConfig.selectedAccount) =
 
 fun setReplaceTelegramSummaries(value: Boolean) = exteraEditor.putBoolean(REPLACE_TELEGRAM_SUMMARIES_KEY, value).apply()
 
-var selectedServiceId by NullableStringPref(null, "selectedServiceId")
-private var selectedServiceHash by IntegerPref(DEFAULT_SERVICE.legacyHash, LEGACY_SELECTED_SERVICE_KEY)
-var selectedRole by StringPref(Suggestions.entries[0].role.name)
+var selectedServiceId by NullableStringPref(null, "selectedServiceId", backup = false)
+private var selectedServiceHash by IntegerPref(DEFAULT_SERVICE.legacyHash, LEGACY_SELECTED_SERVICE_KEY, backup = false)
+var selectedRole by StringPref(Suggestions.entries[0].role.name) { it.isNotEmpty() && it.length <= 256 }
 
 fun getSelectedService(): Service {
     val services = getServices()

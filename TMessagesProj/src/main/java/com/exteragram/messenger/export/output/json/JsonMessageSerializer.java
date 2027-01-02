@@ -23,6 +23,7 @@ import com.exteragram.messenger.export.api.ExportParser;
 import org.telegram.messenger.MessageObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tlgen.*;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -206,78 +207,78 @@ final class JsonMessageSerializer {
         return context.serializeObject(values);
     }
 
-    private void serializeAction(TLRPC.MessageAction action) {
-        if (action instanceof TLRPC.TL_messageActionChatCreate) {
+    private void serializeAction(TLGen_MessageAction action) {
+        if (action instanceof TLGen_MessageAction_messageActionChatCreate) {
             pushActor();
             pushAction("create_group");
             push("title", action.title);
             pushUserNames(action.users, "members");
-        } else if (action instanceof TLRPC.TL_messageActionChatEditTitle) {
+        } else if (action instanceof TLGen_MessageAction_messageActionChatEditTitle) {
             pushActor();
             pushAction("edit_group_title");
             push("title", action.title);
-        } else if (action instanceof TLRPC.TL_messageActionChatEditPhoto) {
+        } else if (action instanceof TLGen_MessageAction_messageActionChatEditPhoto) {
             pushActor();
             pushAction("edit_group_photo");
             if (message.actionPhoto != null) {
                 pushPhoto(message.actionPhoto.image);
             }
-        } else if (action instanceof TLRPC.TL_messageActionChatDeletePhoto) {
+        } else if (action instanceof TLGen_MessageAction_messageActionChatDeletePhoto) {
             pushActor();
             pushAction("delete_group_photo");
-        } else if (action instanceof TLRPC.TL_messageActionChatAddUser) {
+        } else if (action instanceof TLGen_MessageAction_messageActionChatAddUser) {
             pushActor();
             pushAction("invite_members");
             pushUserNames(action.users, "members");
-        } else if (action instanceof TLRPC.TL_messageActionChatDeleteUser) {
+        } else if (action instanceof TLGen_MessageAction_messageActionChatDeleteUser) {
             pushActor();
             pushAction("remove_members");
             pushUserNames(List.of(action.user_id), "members");
-        } else if (action instanceof TLRPC.TL_messageActionChatJoinedByLink) {
+        } else if (action instanceof TLGen_MessageAction_messageActionChatJoinedByLink joined) {
             pushActor();
             pushAction("join_group_by_link");
-            pushBare("inviter", wrapUserName(action.inviter_id));
-        } else if (action instanceof TLRPC.TL_messageActionChannelCreate) {
+            pushBare("inviter", wrapUserName(joined.inviter_id));
+        } else if (action instanceof TLGen_MessageAction_messageActionChannelCreate) {
             pushActor();
             pushAction("create_channel");
             push("title", action.title);
-        } else if (action instanceof TLRPC.TL_messageActionChatMigrateTo) {
+        } else if (action instanceof TLGen_MessageAction_messageActionChatMigrateTo) {
             pushActor();
             pushAction("migrate_to_supergroup");
-        } else if (action instanceof TLRPC.TL_messageActionChannelMigrateFrom) {
+        } else if (action instanceof TLGen_MessageAction_messageActionChannelMigrateFrom) {
             pushActor();
             pushAction("migrate_from_group");
             push("title", action.title);
-        } else if (action instanceof TLRPC.TL_messageActionPinMessage) {
+        } else if (action instanceof TLGen_MessageAction_messageActionPinMessage) {
             pushActor();
             pushAction("pin_message");
             pushReplyToMsgId("message_id");
-        } else if (action instanceof TLRPC.TL_messageActionHistoryClear) {
+        } else if (action instanceof TLGen_MessageAction_messageActionHistoryClear) {
             pushActor();
             pushAction("clear_history");
-        } else if (action instanceof TLRPC.TL_messageActionGameScore) {
+        } else if (action instanceof TLGen_MessageAction_messageActionGameScore) {
             pushActor();
             pushAction("score_in_game");
             pushReplyToMsgId("game_message_id");
             push("score", action.score);
-        } else if (action instanceof TLRPC.TL_messageActionPaymentSent) {
+        } else if (action instanceof TLGen_MessageAction_messageActionPaymentSent sent) {
             pushAction("send_payment");
-            push("amount", action.total_amount);
-            push("currency", action.currency);
+            push("amount", sent.total_amount);
+            push("currency", sent.currency);
             pushReplyToMsgId("invoice_message_id");
-            if (action.recurring_used) {
+            if (sent.recurring_used) {
                 push("recurring", "used");
-            } else if (action.recurring_init) {
+            } else if (sent.recurring_init) {
                 push("recurring", "init");
             }
-        } else if (action instanceof TLRPC.TL_messageActionPhoneCall) {
+        } else if (action instanceof TLGen_MessageAction_messageActionPhoneCall) {
             pushActor();
             pushAction("phone_call");
             if (action.duration != 0) {
                 push("duration_seconds", action.duration);
             }
             push("discard_reason", discardReason(action.reason));
-        } else if (action instanceof TLRPC.TL_messageActionConferenceCall call) {
+        } else if (action instanceof TLGen_MessageAction_messageActionConferenceCall call) {
             pushActor();
             pushAction("conference_call");
             if (call.duration != 0) {
@@ -285,13 +286,13 @@ final class JsonMessageSerializer {
             }
             push("is_active", call.active);
             push("is_missed", call.missed);
-        } else if (action instanceof TLRPC.TL_messageActionScreenshotTaken) {
+        } else if (action instanceof TLGen_MessageAction_messageActionScreenshotTaken) {
             pushActor();
             pushAction("take_screenshot");
-        } else if (action instanceof TLRPC.TL_messageActionCustomAction) {
+        } else if (action instanceof TLGen_MessageAction_messageActionCustomAction custom) {
             pushActor();
-            push("information_text", action.message);
-        } else if (action instanceof TLRPC.TL_messageActionBotAllowed allowed) {
+            push("information_text", custom.message);
+        } else if (action instanceof TLGen_MessageAction_messageActionBotAllowed allowed) {
             if (allowed.attach_menu) {
                 pushAction("attach_menu_bot_allowed");
             } else if (allowed.from_request) {
@@ -304,17 +305,17 @@ final class JsonMessageSerializer {
                 pushAction("allow_sending_messages");
                 push("reason_domain", allowed.domain);
             }
-        } else if (action instanceof TLRPC.TL_messageActionSecureValuesSent sent) {
+        } else if (action instanceof TLGen_MessageAction_messageActionSecureValuesSent sent) {
             pushAction("send_passport_values");
             ArrayList<String> list = new ArrayList<>();
-            for (TLRPC.SecureValueType type : sent.types) {
+            for (TLGen_SecureValueType type : sent.types) {
                 list.add(JsonContext.serializeString(secureValueType(type)));
             }
             pushBare("values", context.serializeArray(list));
-        } else if (action instanceof TLRPC.TL_messageActionContactSignUp) {
+        } else if (action instanceof TLGen_MessageAction_messageActionContactSignUp) {
             pushActor();
             pushAction("joined_telegram");
-        } else if (action instanceof TLRPC.TL_messageActionGeoProximityReached reached) {
+        } else if (action instanceof TLGen_MessageAction_messageActionGeoProximityReached reached) {
             pushAction("proximity_reached");
             long fromId = reached.from_id != null ? MessageObject.getPeerId(reached.from_id) : 0;
             long toId = reached.to_id != null ? MessageObject.getPeerId(reached.to_id) : 0;
@@ -327,37 +328,37 @@ final class JsonMessageSerializer {
                 pushPeerId("to_id", toId);
             }
             push("distance", reached.distance);
-        } else if (action instanceof TLRPC.TL_messageActionGroupCall) {
+        } else if (action instanceof TLGen_MessageAction_messageActionGroupCall) {
             pushActor();
             pushAction("group_call");
             if (action.duration != 0) {
                 push("duration", action.duration);
             }
-        } else if (action instanceof TLRPC.TL_messageActionInviteToGroupCall) {
+        } else if (action instanceof TLGen_MessageAction_messageActionInviteToGroupCall) {
             pushActor();
             pushAction("invite_to_group_call");
             pushUserNames(action.users, "members");
-        } else if (action instanceof TLRPC.TL_messageActionSetMessagesTTL ttl) {
+        } else if (action instanceof TLGen_MessageAction_messageActionSetMessagesTTL ttl) {
             pushActor();
             pushAction("set_messages_ttl");
             push("period", ttl.period);
-        } else if (action instanceof TLRPC.TL_messageActionGroupCallScheduled scheduled) {
+        } else if (action instanceof TLGen_MessageAction_messageActionGroupCallScheduled scheduled) {
             pushActor();
             pushAction("group_call_scheduled");
             push("schedule_date", scheduled.schedule_date);
-        } else if (action instanceof TLRPC.TL_messageActionSetChatTheme theme) {
+        } else if (action instanceof TLGen_MessageAction_messageActionSetChatTheme theme) {
             pushActor();
             pushAction("edit_chat_theme");
-            if (theme.theme instanceof TLRPC.TL_chatTheme chatTheme) {
+            if (theme.theme instanceof TLGen_ChatTheme_chatTheme chatTheme) {
                 push("emoticon", chatTheme.emoticon);
             }
-        } else if (action instanceof TLRPC.TL_messageActionChatJoinedByRequest) {
+        } else if (action instanceof TLGen_MessageAction_messageActionChatJoinedByRequest) {
             pushActor();
             pushAction("join_group_by_request");
-        } else if (action instanceof TLRPC.TL_messageActionWebViewDataSent sent) {
+        } else if (action instanceof TLGen_MessageAction_messageActionWebViewDataSent sent) {
             pushAction("send_webview_data");
             push("text", sent.text);
-        } else if (action instanceof TLRPC.TL_messageActionGiftPremium) {
+        } else if (action instanceof TLGen_MessageAction_messageActionGiftPremium) {
             pushActor();
             pushAction("send_premium_gift");
             if (action.currency != null && action.amount != 0) {
@@ -365,36 +366,34 @@ final class JsonMessageSerializer {
             }
             if (action.days != 0) {
                 push("days", action.days);
-            } else if (action.months != 0) {
-                push("months", action.months);
             }
-        } else if (action instanceof TLRPC.TL_messageActionTopicCreate) {
+        } else if (action instanceof TLGen_MessageAction_messageActionTopicCreate) {
             pushActor();
             pushAction("topic_created");
             push("title", action.title);
-        } else if (action instanceof TLRPC.TL_messageActionTopicEdit edit) {
+        } else if (action instanceof TLGen_MessageAction_messageActionTopicEdit edit) {
             pushActor();
             pushAction("topic_edit");
             push("new_title", edit.title);
             if (edit.icon_emoji_id != 0) {
                 push("new_icon_emoji_id", edit.icon_emoji_id);
             }
-        } else if (action instanceof TLRPC.TL_messageActionSuggestProfilePhoto) {
+        } else if (action instanceof TLGen_MessageAction_messageActionSuggestProfilePhoto) {
             pushActor();
             pushAction("suggest_profile_photo");
             if (message.actionPhoto != null) {
                 pushPhoto(message.actionPhoto.image);
             }
-        } else if (action instanceof TLRPC.TL_messageActionRequestedPeer requested) {
+        } else if (action instanceof TLGen_MessageAction_messageActionRequestedPeer requested) {
             pushActor();
             pushAction("requested_peer");
             push("button_id", requested.button_id);
             ArrayList<String> list = new ArrayList<>();
-            for (TLRPC.Peer peer : requested.peers) {
+            for (TLGen_Peer peer : requested.peers) {
                 list.add(String.valueOf(MessageObject.getPeerId(peer)));
             }
             pushBare("peers", context.serializeArray(list));
-        } else if (action instanceof TLRPC.TL_messageActionGiftCode code) {
+        } else if (action instanceof TLGen_MessageAction_messageActionGiftCode code) {
             pushAction("gift_code_prize");
             push("gift_code", code.slug);
             if (code.boost_peer != null) {
@@ -403,22 +402,22 @@ final class JsonMessageSerializer {
             push("days", code.days);
             push("unclaimed", code.unclaimed);
             push("via_giveaway", code.via_giveaway);
-        } else if (action instanceof TLRPC.TL_messageActionGiveawayLaunch) {
+        } else if (action instanceof TLGen_MessageAction_messageActionGiveawayLaunch) {
             pushAction("giveaway_launch");
-        } else if (action instanceof TLRPC.TL_messageActionGiveawayResults results) {
+        } else if (action instanceof TLGen_MessageAction_messageActionGiveawayResults results) {
             pushAction("giveaway_results");
             push("winners", results.winners_count);
             push("unclaimed", results.unclaimed_count);
             push("stars", results.stars);
-        } else if (action instanceof TLRPC.TL_messageActionSetChatWallPaper wallPaper) {
+        } else if (action instanceof TLGen_MessageAction_messageActionSetChatWallPaper wallPaper) {
             pushActor();
             pushAction(wallPaper.same ? "set_same_chat_wallpaper" : "set_chat_wallpaper");
             pushReplyToMsgId("message_id");
-        } else if (action instanceof TLRPC.TL_messageActionBoostApply boost) {
+        } else if (action instanceof TLGen_MessageAction_messageActionBoostApply boost) {
             pushActor();
             pushAction("boost_apply");
             push("boosts", boost.boosts);
-        } else if (action instanceof TLRPC.TL_messageActionPaymentRefunded refunded) {
+        } else if (action instanceof TLGen_MessageAction_messageActionPaymentRefunded refunded) {
             pushAction("refunded_payment");
             push("amount", refunded.total_amount);
             push("currency", refunded.currency);
@@ -430,7 +429,7 @@ final class JsonMessageSerializer {
             if (refunded.charge != null) {
                 push("charge_id", refunded.charge.id);
             }
-        } else if (action instanceof TLRPC.TL_messageActionGiftStars gift) {
+        } else if (action instanceof TLGen_MessageAction_messageActionGiftStars gift) {
             pushActor();
             pushAction("send_stars_gift");
             if (gift.currency != null && gift.amount != 0) {
@@ -438,7 +437,7 @@ final class JsonMessageSerializer {
             }
             push("amount_whole", gift.stars);
             push("amount_nano", 0);
-        } else if (action instanceof TLRPC.TL_messageActionPrizeStars prize) {
+        } else if (action instanceof TLGen_MessageAction_messageActionPrizeStars prize) {
             pushActor();
             pushAction("stars_prize");
             if (prize.boost_peer != null) {
@@ -450,7 +449,7 @@ final class JsonMessageSerializer {
             push("is_unclaimed", prize.unclaimed);
             push("giveaway_msg_id", prize.giveaway_msg_id);
             push("transaction_id", prize.transaction_id);
-        } else if (action instanceof TLRPC.TL_messageActionStarGift gift) {
+        } else if (action instanceof TLGen_MessageAction_messageActionStarGift gift) {
             pushActor();
             pushAction("send_star_gift");
             if (gift.gift != null) {
@@ -462,17 +461,17 @@ final class JsonMessageSerializer {
             if (gift.message != null) {
                 pushBare("gift_text", context.serializeText(ExportParser.parseText(gift.message.text, gift.message.entities), false));
             }
-        } else if (action instanceof TLRPC.TL_messageActionPaidMessagesRefunded refunded) {
+        } else if (action instanceof TLGen_MessageAction_messageActionPaidMessagesRefunded refunded) {
             pushActor();
             pushAction("paid_messages_refund");
             push("messages_count", refunded.count);
             push("stars_count", refunded.stars);
-        } else if (action instanceof TLRPC.TL_messageActionPaidMessagesPrice price) {
+        } else if (action instanceof TLGen_MessageAction_messageActionPaidMessagesPrice price) {
             pushActor();
             pushAction("paid_messages_price_change");
             push("price_stars", price.stars);
             push("is_broadcast_messages_allowed", (price.flags & 1) != 0);
-        } else if (action instanceof TLRPC.TL_messageActionSuggestBirthday suggest && suggest.birthday != null) {
+        } else if (action instanceof TLGen_MessageAction_messageActionSuggestBirthday suggest && suggest.birthday != null) {
             pushActor();
             pushAction("suggest_birthday");
             push("day", suggest.birthday.day);
@@ -480,11 +479,11 @@ final class JsonMessageSerializer {
             if (suggest.birthday.year != 0) {
                 push("year", suggest.birthday.year);
             }
-        } else if (action instanceof TLRPC.TL_messageActionChatJoinedViaCommunity joined) {
+        } else if (action instanceof TLGen_MessageAction_messageActionChatJoinedViaCommunity joined) {
             pushActor();
             pushAction("join_group_via_community");
             push("community_id", joined.community_id);
-        } else if (action instanceof TLRPC.TL_messageActionChangeCommunity changed) {
+        } else if (action instanceof TLGen_MessageAction_messageActionChangeCommunity changed) {
             pushActor();
             pushAction("change_community");
             push("community_id", changed.community_id);
@@ -495,7 +494,7 @@ final class JsonMessageSerializer {
             pushActor();
             pushAction("set_same_chat_wallpaper");
             pushReplyToMsgId("message_id");
-        } else if (action instanceof TLRPC.TL_messageActionGiftTon gift) {
+        } else if (action instanceof TLGen_MessageAction_messageActionGiftTon gift) {
             pushActor();
             pushAction("send_ton_gift");
             if (gift.currency != null && gift.amount != 0) {
@@ -504,7 +503,7 @@ final class JsonMessageSerializer {
             push("amount_whole", gift.cryptoAmount / NANOS_IN_UNIT);
             push("amount_nano", gift.cryptoAmount % NANOS_IN_UNIT);
             push("transaction_id", gift.transaction_id);
-        } else if (action instanceof TLRPC.TL_messageActionGramTransfer transfer) {
+        } else if (action instanceof TLGen_MessageAction_messageActionGramTransfer transfer) {
             pushActor();
             pushAction("gram_transfer");
             push("amount_whole", transfer.amount / NANOS_IN_UNIT);
@@ -513,7 +512,7 @@ final class JsonMessageSerializer {
             push("transaction_id", transfer.transaction_id);
             push("comment_encrypted", transfer.comment_encrypted);
             push(transfer.comment_encrypted ? "encrypted_comment_base64" : "comment", transfer.comment);
-        } else if (action instanceof TLRPC.TL_messageActionStarGiftUnique gift) {
+        } else if (action instanceof TLGen_MessageAction_messageActionStarGiftUnique gift) {
             pushActor();
             pushAction("send_star_gift");
             push("is_unique", true);
@@ -526,7 +525,7 @@ final class JsonMessageSerializer {
             if (gift.message != null) {
                 pushBare("gift_text", context.serializeText(ExportParser.parseText(gift.message), false));
             }
-        } else if (action instanceof TLRPC.TL_messageActionStarGiftPurchaseOffer offer) {
+        } else if (action instanceof TLGen_MessageAction_messageActionStarGiftPurchaseOffer offer) {
             pushActor();
             pushAction("star_gift_purchase_offer");
             if (offer.gift != null) {
@@ -538,7 +537,7 @@ final class JsonMessageSerializer {
             if (offer.expires_at != 0) {
                 pushBare("expires", JsonContext.serializeDate(offer.expires_at));
             }
-        } else if (action instanceof TLRPC.TL_messageActionStarGiftPurchaseOfferDeclined offer) {
+        } else if (action instanceof TLGen_MessageAction_messageActionStarGiftPurchaseOfferDeclined offer) {
             pushActor();
             pushAction("star_gift_purchase_offer_declined");
             if (offer.gift != null) {
@@ -546,32 +545,32 @@ final class JsonMessageSerializer {
             }
             pushStarsAmount("price_amount", offer.price);
             push("expired", offer.expired);
-        } else if (action instanceof TLRPC.TL_messageActionTodoCompletions completions) {
+        } else if (action instanceof TLGen_MessageAction_messageActionTodoCompletions completions) {
             pushActor();
             pushAction("todo_completions");
             pushBare("completed", integerArray(completions.completed));
             pushBare("incompleted", integerArray(completions.incompleted));
-        } else if (action instanceof TLRPC.TL_messageActionTodoAppendTasks append) {
+        } else if (action instanceof TLGen_MessageAction_messageActionTodoAppendTasks append) {
             pushActor();
             pushAction("todo_append_tasks");
             context.push(JsonContext.ARRAY);
             ArrayList<String> items = new ArrayList<>();
-            for (TLRPC.TodoItem item : append.list) {
+            for (TLGen_TodoItem item : append.list) {
                 items.add(context.serializeObject(
                         new JsonContext.Item("text", context.serializeText(ExportParser.parseText(item.title), false)),
                         new JsonContext.Item("id", String.valueOf(item.id))));
             }
             context.pop();
             pushBare("items", context.serializeArray(items));
-        } else if (action instanceof TLRPC.TL_messageActionPollAppendAnswer append) {
+        } else if (action instanceof TLGen_MessageAction_messageActionPollAppendAnswer append) {
             pushActor();
             pushAction("poll_append_answer");
             push("option", pollAnswerText(append.answer));
-        } else if (action instanceof TLRPC.TL_messageActionPollDeleteAnswer delete) {
+        } else if (action instanceof TLGen_MessageAction_messageActionPollDeleteAnswer delete) {
             pushActor();
             pushAction("poll_delete_answer");
             push("option", pollAnswerText(delete.answer));
-        } else if (action instanceof TLRPC.TL_messageActionSuggestedPostApproval approval) {
+        } else if (action instanceof TLGen_MessageAction_messageActionSuggestedPostApproval approval) {
             pushActor();
             pushAction("process_suggested_post");
             if (approval.rejected) {
@@ -583,36 +582,36 @@ final class JsonMessageSerializer {
                     pushBare("scheduled_date", JsonContext.serializeDate(approval.schedule_date));
                 }
             }
-        } else if (action instanceof TLRPC.TL_messageActionSuggestedPostSuccess success) {
+        } else if (action instanceof TLGen_MessageAction_messageActionSuggestedPostSuccess success) {
             pushActor();
             pushAction("suggested_post_success");
             pushStarsAmount("price_amount", success.price);
-        } else if (action instanceof TLRPC.TL_messageActionSuggestedPostRefund refund) {
+        } else if (action instanceof TLGen_MessageAction_messageActionSuggestedPostRefund refund) {
             pushActor();
             pushAction("suggested_post_refund");
             push("user_initiated", refund.payer_initiated);
-        } else if (action instanceof TLRPC.TL_messageActionNoForwardsToggle toggle) {
+        } else if (action instanceof TLGen_MessageAction_messageActionNoForwardsToggle toggle) {
             pushActor();
             pushAction("no_forwards_toggle");
             push("new_value", toggle.new_value);
-        } else if (action instanceof TLRPC.TL_messageActionNoForwardsRequest request) {
+        } else if (action instanceof TLGen_MessageAction_messageActionNoForwardsRequest request) {
             pushActor();
             pushAction("no_forwards_request");
             push("expired", request.expired);
             push("new_value", request.new_value);
-        } else if (action instanceof TLRPC.TL_messageActionNewCreatorPending pending) {
+        } else if (action instanceof TLGen_MessageAction_messageActionNewCreatorPending pending) {
             pushActor();
             pushAction("new_creator_pending");
             pushBare("new_creator", wrapUserName(pending.new_creator_id));
-        } else if (action instanceof TLRPC.TL_messageActionChangeCreator change) {
+        } else if (action instanceof TLGen_MessageAction_messageActionChangeCreator change) {
             pushActor();
             pushAction("change_creator");
             pushBare("new_creator", wrapUserName(change.new_creator_id));
-        } else if (action instanceof TLRPC.TL_messageActionManagedBotCreated created) {
+        } else if (action instanceof TLGen_MessageAction_messageActionManagedBotCreated created) {
             pushActor();
             pushAction("managed_bot_created");
             pushBare("bot", wrapUserName(created.bot_id));
-        } else if (action instanceof TLRPC.TL_messageActionWalletTonConnectRequest request) {
+        } else if (action instanceof TLGen_MessageAction_messageActionWalletTonConnectRequest request) {
             pushActor();
             pushAction("ton_connect_request");
             push("session_id", request.session_id);
@@ -621,12 +620,12 @@ final class JsonMessageSerializer {
             push("trace_id", request.trace_id);
             push("accepted", request.accepted);
             push("declined", request.declined);
-        } else if (action instanceof TLRPC.TL_messageActionNoPaidMessagesTokenUsed) {
+        } else if (action instanceof TLGen_MessageAction_messageActionNoPaidMessagesTokenUsed) {
             pushActor();
             pushAction("no_paid_messages_token_used");
         } else if (action instanceof TLRPC.TL_messageActionAttachMenuBotAllowed) {
             pushAction("attach_menu_bot_allowed");
-        } else if (!(action instanceof TLRPC.TL_messageActionEmpty)) {
+        } else if (!(action instanceof TLGen_MessageAction_messageActionEmpty)) {
             pushActor();
             pushAction("unsupported");
         }
@@ -647,45 +646,45 @@ final class JsonMessageSerializer {
         return result.append(']').toString();
     }
 
-    private static String discardReason(TLRPC.PhoneCallDiscardReason reason) {
-        if (reason instanceof TLRPC.TL_phoneCallDiscardReasonBusy) {
+    private static String discardReason(TLGen_PhoneCallDiscardReason reason) {
+        if (reason instanceof TLGen_PhoneCallDiscardReason_phoneCallDiscardReasonBusy) {
             return "busy";
-        } else if (reason instanceof TLRPC.TL_phoneCallDiscardReasonDisconnect) {
+        } else if (reason instanceof TLGen_PhoneCallDiscardReason_phoneCallDiscardReasonDisconnect) {
             return "disconnect";
-        } else if (reason instanceof TLRPC.TL_phoneCallDiscardReasonHangup) {
+        } else if (reason instanceof TLGen_PhoneCallDiscardReason_phoneCallDiscardReasonHangup) {
             return "hangup";
-        } else if (reason instanceof TLRPC.TL_phoneCallDiscardReasonMissed) {
+        } else if (reason instanceof TLGen_PhoneCallDiscardReason_phoneCallDiscardReasonMissed) {
             return "missed";
         }
         return "";
     }
 
-    private static String secureValueType(TLRPC.SecureValueType type) {
-        if (type instanceof TLRPC.TL_secureValueTypePersonalDetails) {
+    private static String secureValueType(TLGen_SecureValueType type) {
+        if (type == TLGen_SecureValueType.secureValueTypePersonalDetails) {
             return "personal_details";
-        } else if (type instanceof TLRPC.TL_secureValueTypePassport) {
+        } else if (type == TLGen_SecureValueType.secureValueTypePassport) {
             return "passport";
-        } else if (type instanceof TLRPC.TL_secureValueTypeDriverLicense) {
+        } else if (type == TLGen_SecureValueType.secureValueTypeDriverLicense) {
             return "driver_license";
-        } else if (type instanceof TLRPC.TL_secureValueTypeIdentityCard) {
+        } else if (type == TLGen_SecureValueType.secureValueTypeIdentityCard) {
             return "identity_card";
-        } else if (type instanceof TLRPC.TL_secureValueTypeInternalPassport) {
+        } else if (type == TLGen_SecureValueType.secureValueTypeInternalPassport) {
             return "internal_passport";
-        } else if (type instanceof TLRPC.TL_secureValueTypeAddress) {
+        } else if (type == TLGen_SecureValueType.secureValueTypeAddress) {
             return "address_information";
-        } else if (type instanceof TLRPC.TL_secureValueTypeUtilityBill) {
+        } else if (type == TLGen_SecureValueType.secureValueTypeUtilityBill) {
             return "utility_bill";
-        } else if (type instanceof TLRPC.TL_secureValueTypeBankStatement) {
+        } else if (type == TLGen_SecureValueType.secureValueTypeBankStatement) {
             return "bank_statement";
-        } else if (type instanceof TLRPC.TL_secureValueTypeRentalAgreement) {
+        } else if (type == TLGen_SecureValueType.secureValueTypeRentalAgreement) {
             return "rental_agreement";
-        } else if (type instanceof TLRPC.TL_secureValueTypePassportRegistration) {
+        } else if (type == TLGen_SecureValueType.secureValueTypePassportRegistration) {
             return "passport_registration";
-        } else if (type instanceof TLRPC.TL_secureValueTypeTemporaryRegistration) {
+        } else if (type == TLGen_SecureValueType.secureValueTypeTemporaryRegistration) {
             return "temporary_registration";
-        } else if (type instanceof TLRPC.TL_secureValueTypePhone) {
+        } else if (type == TLGen_SecureValueType.secureValueTypePhone) {
             return "phone_number";
-        } else if (type instanceof TLRPC.TL_secureValueTypeEmail) {
+        } else if (type == TLGen_SecureValueType.secureValueTypeEmail) {
             return "email";
         }
         return "";

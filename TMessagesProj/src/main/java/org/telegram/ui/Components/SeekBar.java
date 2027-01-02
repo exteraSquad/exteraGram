@@ -221,6 +221,7 @@ public class SeekBar {
         };
         if (this.wavy != null) {
             this.wavy.setWaveStyle(2.5f, 2f, 20, 12, 3, 14);
+            this.wavy.setTimestamps(timestamps);
         }
     }
 
@@ -237,10 +238,12 @@ public class SeekBar {
         if (alpha < 1) {
             canvas.saveLayerAlpha(0, 0, width, height, (int) (255 * alpha), Canvas.ALL_SAVE_FLAG);
         }
-        if (wavy != null && (timestamps == null || timestamps.isEmpty())) {
+        if (wavy != null) {
+            updateTimestampAnimation();
             wavy.layout(0, 0, width - thumbWidth + AndroidUtilities.dp(4), height / 2 + AndroidUtilities.dp(16));
             wavy.setColors(progressColor, selected ? backgroundSelectedColor : backgroundColor, selected ? backgroundSelectedColor : cacheColor, 0, 0);
             wavy.setBufferedProgress(bufferedProgress);
+            wavy.setTimestampsAppearing(timestampsAppearing);
             final long now = SystemClock.uptimeMillis();
             wavy.setExternalDragging(pressed);
             wavy.setProgress((pressed ? draggingThumbX : thumbX) / (float) (width - thumbWidth), !pressed && now - lastWavyDrawTime < 100);
@@ -329,6 +332,9 @@ public class SeekBar {
         }
         lastCaption = null;
         lastVideoDuration = -1;
+        if (wavy != null) {
+            wavy.setTimestamps(null);
+        }
     }
 
     public void updateTimestamps(MessageObject messageObject, Long videoDuration) {
@@ -363,6 +369,9 @@ public class SeekBar {
             if (timestampLabel != null) {
                 timestampLabel[0] = timestampLabel[1] = null;
             }
+            if (wavy != null) {
+                wavy.setTimestamps(null);
+            }
             return;
         }
         Spanned spanned = (Spanned) text;
@@ -376,6 +385,9 @@ public class SeekBar {
             timestampsAppearing = 0;
             if (timestampLabel != null) {
                 timestampLabel[0] = timestampLabel[1] = null;
+            }
+            if (wavy != null) {
+                wavy.setTimestamps(null);
             }
             return;
         }
@@ -412,6 +424,9 @@ public class SeekBar {
                 return 0;
             }
         });
+        if (wavy != null) {
+            wavy.setTimestamps(timestamps);
+        }
     }
 
     private void drawProgressBar(Canvas canvas, RectF rect, Paint paint) {

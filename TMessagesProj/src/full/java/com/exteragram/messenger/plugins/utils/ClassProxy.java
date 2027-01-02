@@ -32,10 +32,13 @@ import com.exteragram.messenger.utils.AppUtils;
 
 import org.mvel2.MVEL;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.FileLog;
 import org.telegram.messenger.Utilities;
 
 import java.io.Serializable;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.nio.ByteBuffer;
@@ -57,8 +60,43 @@ public class ClassProxy {
     private static final String PYTHON_PEER_FIELD_NAME = "__extera_internal_python_peer__";
     private static final Object[] EMPTY_ARGS = new Object[0];
     private static final ConcurrentHashMap<String, Serializable> mvelExpressionCache = new ConcurrentHashMap<>();
-    private static final Object generatedClassLoaderLock = new Object();
-    private static volatile ClassLoader sharedGeneratedClassLoader;
+    private static final class GeneratedClasses extends ClassLoader {
+        static final GeneratedClasses INSTANCE = new GeneratedClasses();
+
+        private final ConcurrentHashMap<String, WeakReference<Class<?>>> classes = new ConcurrentHashMap<>();
+
+        private GeneratedClasses() {
+            super(ApplicationLoader.applicationContext.getClassLoader());
+        }
+
+        void register(Class<?> clazz) {
+            classes.values().removeIf(ref -> ref.get() == null);
+            classes.put(clazz.getName(), new WeakReference<>(clazz));
+        }
+
+        @Override
+        protected Class<?> findClass(String name) throws ClassNotFoundException {
+            WeakReference<Class<?>> ref = classes.get(name);
+            Class<?> clazz = ref != null ? ref.get() : null;
+            if (clazz == null) {
+                throw new ClassNotFoundException(name);
+            }
+            return clazz;
+        }
+    }
+
+    public static void releaseProxyClass(Class<?> proxyClass) {
+        if (proxyClass == null || !(proxyClass.getClassLoader() instanceof InMemoryDexClassLoader)) {
+            return;
+        }
+        try {
+            Field field = proxyClass.getDeclaredField("staticHandler");
+            field.setAccessible(true);
+            field.set(null, null);
+        } catch (ReflectiveOperationException e) {
+            FileLog.e(e);
+        }
+    }
 
     @Keep
     public static void runPythonRunnable(PyObject callback) {
@@ -243,7 +281,8 @@ public class ClassProxy {
                         methodSpec.returnType != null ? methodSpec.returnType : Void.TYPE,
                         methodSpec.parameterTypes != null ? methodSpec.parameterTypes : new Class<?>[0],
                         methodSpec.modifiers != 0 ? methodSpec.modifiers : Modifier.PUBLIC,
-                        handlerField
+                        handlerField,
+                        null
                 );
             }
         }
@@ -253,25 +292,16 @@ public class ClassProxy {
         }
 
         byte[] dexBytes = dexMaker.generate();
-        Class<?> proxyClass;
-        synchronized (generatedClassLoaderLock) {
-            ClassLoader parentLoader = sharedGeneratedClassLoader;
-            if (parentLoader == null) {
-                parentLoader = ApplicationLoader.applicationContext.getClassLoader();
-            }
+        InMemoryDexClassLoader loader = new InMemoryDexClassLoader(
+                ByteBuffer.wrap(dexBytes),
+                GeneratedClasses.INSTANCE
+        );
+        Class<?> proxyClass = loader.loadClass(fullClassName);
 
-            InMemoryDexClassLoader loader = new InMemoryDexClassLoader(
-                    ByteBuffer.wrap(dexBytes),
-                    parentLoader
-            );
-
-            proxyClass = loader.loadClass(fullClassName);
-            sharedGeneratedClassLoader = loader;
-        }
-
-        java.lang.reflect.Field field = proxyClass.getDeclaredField("staticHandler");
+        Field field = proxyClass.getDeclaredField("staticHandler");
         field.setAccessible(true);
         field.set(null, handler);
+        GeneratedClasses.INSTANCE.register(proxyClass);
 
         return proxyClass;
     }
@@ -400,6 +430,8 @@ public class ClassProxy {
         for (int i = 0; i < params.length; i++) boxedLocals[i] = code.newLocal(TypeId.OBJECT);
 
         Local zero = code.newLocal(TypeId.INT);
+        Local noHandler = code.newLocal(handlerType);
+        Label released = new Label();
 
         Local[] superArgs = new Local[params.length];
         for (int i = 0; i < params.length; i++) superArgs[i] = code.newLocal(paramTypes[i]);
@@ -416,6 +448,9 @@ public class ClassProxy {
         for (int i = 0; i < params.length; i++) {
             code.move(superArgs[i], code.getParameter(i, paramTypes[i]));
         }
+
+        code.loadConstant(noHandler, null);
+        code.compare(Comparison.EQ, released, handler, noHandler);
 
         code.loadConstant(size, params.length);
         code.newArray(argsArray, size);
@@ -452,6 +487,10 @@ public class ClassProxy {
         code.invokeInterface(runMethod, null, handler, thisRef, name, argsArray);
 
         code.returnVoid();
+
+        code.mark(released);
+        code.invokeDirect(superType.getConstructor(paramTypes), null, thisRef, superArgs);
+        code.returnVoid();
     }
 
     @SuppressWarnings("rawtypes")
@@ -478,11 +517,11 @@ public class ClassProxy {
             return;
         }
 
-        generateHandlerMethod(dex, proxyType, methodName, method.getReturnType(), params, Modifier.PUBLIC, handlerField);
+        generateHandlerMethod(dex, proxyType, methodName, method.getReturnType(), params, Modifier.PUBLIC, handlerField, method);
     }
 
     @SuppressWarnings("rawtypes")
-    private static void generateHandlerMethod(DexMaker dex, TypeId<?> proxyType, String methodName, Class<?> methodReturnType, Class<?>[] params, int modifiers, FieldId handlerField) {
+    private static void generateHandlerMethod(DexMaker dex, TypeId<?> proxyType, String methodName, Class<?> methodReturnType, Class<?>[] params, int modifiers, FieldId handlerField, Method superMethod) {
         TypeId<?>[] paramTypes = new TypeId[params.length];
         for (int i = 0; i < params.length; i++) paramTypes[i] = TypeId.get(params[i]);
 
@@ -505,24 +544,32 @@ public class ClassProxy {
         if (!returnType.equals(TypeId.VOID)) result = code.newLocal(returnType);
 
         Local handler = code.newLocal(TypeId.get(Utilities.Callback3Return.class));
+        Local noHandler = code.newLocal(TypeId.get(Utilities.Callback3Return.class));
         Local name = code.newLocal(TypeId.STRING);
         Local argsArray = code.newLocal(TypeId.get(Object[].class));
         Local size = code.newLocal(TypeId.INT);
         Local resultObj = code.newLocal(TypeId.OBJECT);
         Local tmpIdx = code.newLocal(TypeId.INT);
+        Local[] paramLocals = new Local[params.length];
+        for (int i = 0; i < params.length; i++) {
+            paramLocals[i] = code.getParameter(i, paramTypes[i]);
+        }
 
         Local[] boxedLocals = new Local[params.length];
         for (int i = 0; i < params.length; i++) {
             boxedLocals[i] = code.newLocal(TypeId.OBJECT);
         }
 
+        Label released = new Label();
         code.sget(handlerField, handler);
+        code.loadConstant(noHandler, null);
+        code.compare(Comparison.EQ, released, handler, noHandler);
         code.loadConstant(name, buildMethodSignature(methodName, params));
 
         code.loadConstant(size, params.length);
         code.newArray(argsArray, size);
         for (int i = 0; i < params.length; i++) {
-            Local param = code.getParameter(i, paramTypes[i]);
+            Local param = paramLocals[i];
             MethodId boxMethod = TypeId.get(TypeHelper.class).getMethod(TypeId.OBJECT, "box", params[i].isPrimitive() ? paramTypes[i] : TypeId.OBJECT);
             code.invokeStatic(boxMethod, boxedLocals[i], param);
             code.loadConstant(tmpIdx, i);
@@ -541,6 +588,22 @@ public class ClassProxy {
             } else {
                 code.cast(result, resultObj);
             }
+            code.returnValue(result);
+        }
+
+        code.mark(released);
+        boolean callSuper = superMethod != null
+                && !Modifier.isAbstract(superMethod.getModifiers())
+                && !superMethod.getDeclaringClass().isInterface();
+        if (callSuper) {
+            MethodId superMethodId = TypeId.get(superMethod.getDeclaringClass()).getMethod(returnType, superMethod.getName(), paramTypes);
+            code.invokeSuper(superMethodId, result, thisRef, paramLocals);
+        } else if (result != null) {
+            code.loadConstant(result, defaultValueForType(methodReturnType));
+        }
+        if (result == null) {
+            code.returnVoid();
+        } else {
             code.returnValue(result);
         }
     }

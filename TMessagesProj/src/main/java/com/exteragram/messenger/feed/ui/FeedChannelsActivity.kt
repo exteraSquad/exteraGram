@@ -24,12 +24,13 @@ import com.exteragram.messenger.feed.FeedController
 import com.exteragram.messenger.preferences.BasePreferencesActivity
 import com.exteragram.messenger.showFeedTab
 import com.exteragram.messenger.showFeedUnreadCounter
+import com.exteragram.messenger.telegramNews
 import com.exteragram.messenger.widePostsInFeed
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.R
-import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*
 import org.telegram.ui.ActionBar.ActionBar
 import org.telegram.ui.ActionBar.ActionBarMenuItem
 import org.telegram.ui.ActionBar.INavigationLayout.REBUILD_FLAG_REBUILD_LAST
@@ -37,6 +38,8 @@ import org.telegram.ui.ChatActivity
 import org.telegram.ui.Components.ItemOptions
 import org.telegram.ui.Components.UItem
 import org.telegram.ui.Components.UniversalAdapter
+import org.telegram.ui.MainTabsActivity
+import org.telegram.ui.NewsSettingsActivity
 import java.util.ArrayList
 import java.util.Locale
 
@@ -47,7 +50,9 @@ class FeedChannelsActivity : BasePreferencesActivity(), NotificationCenter.Notif
         WIDE_POSTS,
         UNREAD_COUNTER,
         ARCHIVE,
-        CREATE_CATEGORY;
+        CREATE_CATEGORY,
+        TELEGRAM_NEWS,
+        NEWS_SETTINGS;
 
         val id: Int = ordinal + 1000
     }
@@ -58,7 +63,7 @@ class FeedChannelsActivity : BasePreferencesActivity(), NotificationCenter.Notif
         private const val MENU_OTHER = 3
         private const val CATEGORY_ITEM_BASE = 2000
 
-        private val BY_TITLE = Comparator<TLRPC.Chat> { c1, c2 ->
+        private val BY_TITLE = Comparator<TLGen_Chat> { c1, c2 ->
             val t1 = c1.title?.lowercase() ?: ""
             val t2 = c2.title?.lowercase() ?: ""
             t1.compareTo(t2)
@@ -66,7 +71,7 @@ class FeedChannelsActivity : BasePreferencesActivity(), NotificationCenter.Notif
     }
 
     private var otherItem: ActionBarMenuItem? = null
-    private val channels = ArrayList<TLRPC.Chat>()
+    private val channels = ArrayList<TLGen_Chat>()
     private var query: String? = null
     private var searching = false
 
@@ -188,6 +193,12 @@ class FeedChannelsActivity : BasePreferencesActivity(), NotificationCenter.Notif
             items.add(uCheck(SettingItem.UNREAD_COUNTER.id, getString(R.string.FeedUnreadCounter), showFeedUnreadCounter, linkAlias = "feedUnreadCounter"))
             items.add(uCheck(SettingItem.ARCHIVE.id, getString(R.string.FeedIncludeArchived), config.isIncludeArchived(), linkAlias = "feedIncludeArchived"))
             items.add(UItem.asShadow(getString(R.string.FeedIncludeArchivedInfo)))
+            if (messagesController.newsFeedAvailable()) {
+                items.add(UItem.asHeader(getString(R.string.NewsTitle)))
+                items.add(uCheck(SettingItem.TELEGRAM_NEWS.id, getString(R.string.FeedTelegramNews), telegramNews, subtext = getString(R.string.FeedTelegramNewsInfo), linkAlias = "feedTelegramNews"))
+                items.add(uButton(SettingItem.NEWS_SETTINGS.id, getString(R.string.NewsSettings), linkAlias = "feedNewsSettings"))
+                items.add(UItem.asShadow())
+            }
             addCategoriesSection(items, adapter)
         }
 
@@ -246,7 +257,7 @@ class FeedChannelsActivity : BasePreferencesActivity(), NotificationCenter.Notif
             presentFragment(FeedCategoryEditActivity(category.id, false))
             return
         }
-        val chat = item.`object` as? TLRPC.Chat
+        val chat = item.`object` as? TLGen_Chat
         if (chat != null) {
             toggleBooleanSettingAndRefresh(item) { included ->
                 FeedConfig.getInstance(currentAccount).setExcluded(-chat.id, !included)
@@ -260,6 +271,10 @@ class FeedChannelsActivity : BasePreferencesActivity(), NotificationCenter.Notif
                 toggleBooleanSettingAndRefresh(item) { showFeedTab = it }
                 listView.adapter?.update(true)
                 notificationCenter.postNotificationName(NotificationCenter.feedTabVisibleToggled)
+            }
+            SettingItem.TELEGRAM_NEWS -> {
+                toggleBooleanSettingAndRefresh(item) { telegramNews = it }
+                notificationCenter.postNotificationName(NotificationCenter.callTabsVisibleToggled)
             }
             SettingItem.WIDE_POSTS -> {
                 toggleBooleanSettingAndRefresh(item) { widePostsInFeed = it }
@@ -275,11 +290,19 @@ class FeedChannelsActivity : BasePreferencesActivity(), NotificationCenter.Notif
                 reloadChannels()
             }
             SettingItem.CREATE_CATEGORY -> presentFragment(FeedCategoryEditActivity(0, false))
+            SettingItem.NEWS_SETTINGS -> {
+                if (parentLayout?.backgroundFragment is NewsSettingsActivity) {
+                    finishFragment()
+                    return
+                }
+                val tabs = parentLayout?.fragmentStack?.firstOrNull { it is MainTabsActivity } as? MainTabsActivity
+                if (tabs != null) tabs.openNewsSettings() else presentFragment(NewsSettingsActivity(null))
+            }
         }
     }
 
     override fun onLongClick(item: UItem, view: View, position: Int, x: Float, y: Float): Boolean {
-        val chat = (item.`object` as? TLRPC.Chat) ?: return super.onLongClick(item, view, position, x, y)
+        val chat = (item.`object` as? TLGen_Chat) ?: return super.onLongClick(item, view, position, x, y)
         ItemOptions.makeOptions(this, view).apply {
             setScrimViewBackground(listView.getClipBackground(view))
             add(R.drawable.msg_channel, getString(R.string.OpenChannel2)) { presentFragment(ChatActivity.of(-chat.id)) }

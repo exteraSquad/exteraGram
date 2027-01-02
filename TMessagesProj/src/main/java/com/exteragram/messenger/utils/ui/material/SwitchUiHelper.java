@@ -123,23 +123,51 @@ public final class SwitchUiHelper {
         return scaled(MATERIAL3_TRACK_OUTLINE_WIDTH);
     }
 
+    private static final int COLOR_CACHE_SLOTS = 4;
+    private static final int[] cachedSurface = new int[COLOR_CACHE_SLOTS];
+    private static final int[] cachedTrackInput = new int[COLOR_CACHE_SLOTS];
+    private static final boolean[] cachedMonet = new boolean[COLOR_CACHE_SLOTS];
+    private static final int[] cachedTrackColor = new int[COLOR_CACHE_SLOTS];
+    private static final int[] cachedThumbColor = new int[COLOR_CACHE_SLOTS];
+    private static final boolean[] cachedValid = new boolean[COLOR_CACHE_SLOTS];
+    private static int nextCacheSlot;
+
+    private static int resolveSlot(int trackColorKey, Theme.ResourcesProvider resourcesProvider) {
+        final int surfaceColor = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
+        final int trackInput = Theme.getColor(trackColorKey, resourcesProvider);
+        final boolean monet = Theme.isCurrentThemeMonet(resourcesProvider);
+        for (int i = 0; i < COLOR_CACHE_SLOTS; i++) {
+            if (cachedValid[i] && cachedSurface[i] == surfaceColor && cachedTrackInput[i] == trackInput && cachedMonet[i] == monet) {
+                return i;
+            }
+        }
+        final boolean lightSurface = ColorTones.isLightSurface(surfaceColor);
+        final int track = ColorTones.withTone(trackInput, lightSurface ? MATERIAL3_LIGHT_TRACK_TONE : MATERIAL3_DARK_TRACK_TONE, MATERIAL3_TRACK_MAX_CHROMA);
+        final int outline = ColorTones.withTone(trackInput, lightSurface ? MATERIAL3_LIGHT_OUTLINE_TONE : MATERIAL3_DARK_OUTLINE_TONE, MATERIAL3_TRACK_MAX_CHROMA);
+        final int thumb = monet ? outline : ColorUtils.blendARGB(track, outline, lightSurface ? NON_MONET_LIGHT_OUTLINE_OPACITY : NON_MONET_DARK_OUTLINE_OPACITY);
+        final int slot = nextCacheSlot;
+        nextCacheSlot = (nextCacheSlot + 1) % COLOR_CACHE_SLOTS;
+        cachedSurface[slot] = surfaceColor;
+        cachedTrackInput[slot] = trackInput;
+        cachedMonet[slot] = monet;
+        cachedTrackColor[slot] = track;
+        cachedThumbColor[slot] = thumb;
+        cachedValid[slot] = true;
+        return slot;
+    }
+
     public static int getUnselectedTrackColor(int trackColorKey, Theme.ResourcesProvider resourcesProvider) {
         if (!isMaterial3SwitchStyle()) {
             return Theme.getColor(trackColorKey, resourcesProvider);
         }
-        return trackAtTone(trackColorKey, resourcesProvider, MATERIAL3_LIGHT_TRACK_TONE, MATERIAL3_DARK_TRACK_TONE);
+        return cachedTrackColor[resolveSlot(trackColorKey, resourcesProvider)];
     }
 
     public static int getUnselectedThumbColor(int trackColorKey, int thumbColorKey, Theme.ResourcesProvider resourcesProvider) {
         if (!isMaterial3SwitchStyle()) {
             return Theme.getColor(thumbColorKey, resourcesProvider);
         }
-        final int outline = trackAtTone(trackColorKey, resourcesProvider, MATERIAL3_LIGHT_OUTLINE_TONE, MATERIAL3_DARK_OUTLINE_TONE);
-        if (Theme.isCurrentThemeMonet(resourcesProvider)) {
-            return outline;
-        }
-        final int track = trackAtTone(trackColorKey, resourcesProvider, MATERIAL3_LIGHT_TRACK_TONE, MATERIAL3_DARK_TRACK_TONE);
-        return ColorUtils.blendARGB(track, outline, isLightSurface(resourcesProvider) ? NON_MONET_LIGHT_OUTLINE_OPACITY : NON_MONET_DARK_OUTLINE_OPACITY);
+        return cachedThumbColor[resolveSlot(trackColorKey, resourcesProvider)];
     }
 
     public static int getSelectedThumbColor(int thumbCheckedColorKey, Theme.ResourcesProvider resourcesProvider) {
@@ -147,14 +175,6 @@ public final class SwitchUiHelper {
             return Theme.getColor(Theme.key_switchTrackBlueThumbChecked, resourcesProvider);
         }
         return Theme.getColor(thumbCheckedColorKey, resourcesProvider);
-    }
-
-    private static boolean isLightSurface(Theme.ResourcesProvider resourcesProvider) {
-        return ColorTones.isLightSurface(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
-    }
-
-    private static int trackAtTone(int trackColorKey, Theme.ResourcesProvider resourcesProvider, float lightTone, float darkTone) {
-        return ColorTones.withTone(Theme.getColor(trackColorKey, resourcesProvider), isLightSurface(resourcesProvider) ? lightTone : darkTone, MATERIAL3_TRACK_MAX_CHROMA);
     }
 
     public static float getThumbCenterX(int viewWidth, float thumbPosition) {

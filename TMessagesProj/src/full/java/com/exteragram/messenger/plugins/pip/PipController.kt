@@ -15,6 +15,7 @@
 package com.exteragram.messenger.plugins.pip
 
 import com.exteragram.messenger.plugins.PluginsController
+import com.exteragram.messenger.plugins.updates.sha256Hex
 import com.exteragram.messenger.utils.network.ExteraHttpClient
 import com.google.gson.Gson
 import com.google.gson.JsonObject
@@ -30,7 +31,6 @@ import org.telegram.messenger.FileLog
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
-import java.security.MessageDigest
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
@@ -236,10 +236,12 @@ object PipController {
         val versionToUse = synchronized(lock) {
             if (delegate?.isCancelled() == true) throw IOException("Installation cancelled")
 
-            val activeVersionEntry = registry[pkg]?.entries?.firstOrNull { it.value.isNotEmpty() }
+            val activeVersionEntry = registry[pkg]?.entries?.firstOrNull { entry ->
+                entry.value.any { it != pluginId }
+            }
             if (activeVersionEntry != null) {
                 val activeVersion = activeVersionEntry.key
-                val users = activeVersionEntry.value.joinToString(", ")
+                val users = activeVersionEntry.value.filter { it != pluginId }.joinToString(", ")
 
                 if (checkVersionSatisfies(activeVersion, specs)) {
                     FileLog.d("PipController: Reusing active version $activeVersion of $pkg (used by $users) for $pluginId")
@@ -288,8 +290,12 @@ object PipController {
             for (depReq in dependencies) {
                 if (delegate?.isCancelled() == true) throw IOException("Installation cancelled")
                 val (depPkg, depSpecs) = parseRequirement(depReq)
+                val normalizedDepPkg = normalizePackageName(depPkg)
+                if (PREINSTALLED_PACKAGES.contains(normalizedDepPkg)) {
+                    continue
+                }
                 resolveAndInstall(
-                    normalizePackageName(depPkg),
+                    normalizedDepPkg,
                     depSpecs,
                     installedAccumulator,
                     pluginId,
@@ -510,7 +516,7 @@ object PipController {
             }
 
             if (selectedCandidate.expectedSha256 != null) {
-                val calculatedSha256 = calculateSha256(wheelFile)
+                val calculatedSha256 = wheelFile.sha256Hex()
                 if (!calculatedSha256.equals(selectedCandidate.expectedSha256, ignoreCase = true)) {
                     throw IOException("Checksum mismatch")
                 }
@@ -1034,18 +1040,6 @@ object PipController {
         override fun available(): Int = delegate.available()
 
         override fun close() = delegate.close()
-    }
-
-    private fun calculateSha256(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { fis ->
-            val buffer = ByteArray(8192)
-            var bytesRead: Int
-            while (fis.read(buffer).also { bytesRead = it } != -1) {
-                digest.update(buffer, 0, bytesRead)
-            }
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun parseVersion(version: String): ParsedVersion {

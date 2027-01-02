@@ -1,5 +1,6 @@
 package org.telegram.ui.Components;
 
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
 
@@ -48,7 +49,6 @@ import android.view.animation.DecelerateInterpolator;
 import android.view.inputmethod.EditorInfo;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
-import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.annotation.IdRes;
@@ -558,7 +558,7 @@ public class PasscodeView extends FrameLayout implements NotificationCenter.Noti
                     glassBitmap = Bitmap.createBitmap(GLASS_WIDTH, Math.max(1, Math.round(GLASS_WIDTH * h / (float) w)), Bitmap.Config.ARGB_8888);
                     glassCanvas = new Canvas(glassBitmap);
                     glassSource.setBitmap(glassBitmap);
-                    glassSource.setParentSize(w, h, 0);
+                    glassSource.setParentSize(w, h);
                 }
             }
 
@@ -582,6 +582,8 @@ public class PasscodeView extends FrameLayout implements NotificationCenter.Noti
                         backgroundDrawable.setBounds(0, 0, getMeasuredWidth(), getMeasuredHeight());
                         backgroundDrawable.draw(canvas);
                     } else {
+                        // a negative value (system bar insets) would leave the bottom edge uncovered
+                        final int keyboardHeight = Math.max(0, PasscodeView.this.keyboardHeight);
                         float scaleX = (float) getMeasuredWidth() / (float) backgroundDrawable.getIntrinsicWidth();
                         float scaleY = (float) (getMeasuredHeight() + keyboardHeight) / (float) backgroundDrawable.getIntrinsicHeight();
                         float scale = Math.max(scaleX, scaleY);

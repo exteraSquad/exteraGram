@@ -46,7 +46,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.AvatarDrawable;
@@ -74,7 +74,7 @@ public class ChannelRecommendationsCell {
     private int currentAccount;
     private long dialogId;
     private MessageObject msg;
-    private TLRPC.Chat currentChat;
+    private TLGen_Chat currentChat;
     public long chatId;
 
     private final TextPaint serviceTextPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -139,7 +139,7 @@ public class ChannelRecommendationsCell {
         ArrayList<TLObject> chats = rec == null || rec.chats == null ? new ArrayList<>() : new ArrayList<>(rec.chats);
         for (int i = 0; i < chats.size(); ++i) {
             final TLObject obj = chats.get(i);
-            if (obj instanceof TLRPC.Chat && !ChatObject.isNotInChat((TLRPC.Chat) obj)) {
+            if (obj instanceof TLGen_Chat && !ChatObject.isNotInChat((TLGen_Chat) obj)) {
                 chats.remove(i);
                 i--;
             }
@@ -148,7 +148,7 @@ public class ChannelRecommendationsCell {
         if (!loading) {
             int count = chats.size();
             if (!UserConfig.getInstance(currentAccount).isPremium() && rec.more > 0) {
-                count = Math.min(count - 1, MessagesController.getInstance(currentAccount).recommendedChannelsLimitDefault);
+                count = Math.min(count - 1, MessagesController.getInstance(currentAccount).config.recommendedChannelsLimitDefault.get());
             }
             count = Math.min(count, 10);
             for (int i = 0; i < count; ++i) {
@@ -511,12 +511,12 @@ public class ChannelRecommendationsCell {
         }
 
         private String getSubscribersCount(TLObject obj) {
-            if (obj instanceof TLRPC.Chat) {
-                final TLRPC.Chat chat = (TLRPC.Chat) obj;
+            if (obj instanceof TLGen_Chat) {
+                final TLGen_Chat chat = (TLGen_Chat) obj;
                 if (chat.participants_count <= 1) return null;
                 return LocaleController.formatShortNumber(chat.participants_count, null);
-            } else if (obj instanceof TLRPC.User) {
-                final TLRPC.User user = (TLRPC.User) obj;
+            } else if (obj instanceof TLGen_User) {
+                final TLGen_User user = (TLGen_User) obj;
                 if (user.bot_active_users <= 1) return null;
                 return LocaleController.formatShortNumber(user.bot_active_users, null);
             }
@@ -562,10 +562,10 @@ public class ChannelRecommendationsCell {
 
             nameTextPaint.setTextSize(dp(11));
             CharSequence title;
-            if (chat instanceof TLRPC.Chat) {
-                title = ((TLRPC.Chat) chat).title;
-            } else if (chat instanceof TLRPC.User) {
-                title = UserObject.getUserName((TLRPC.User) chat);
+            if (chat instanceof TLGen_Chat) {
+                title = ((TLGen_Chat) chat).title;
+            } else if (chat instanceof TLGen_User) {
+                title = UserObject.getUserName((TLGen_User) chat);
             } else {
                 title = "";
             }

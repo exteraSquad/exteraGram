@@ -29,8 +29,10 @@ import org.telegram.messenger.R
 import org.telegram.messenger.SendMessagesHelper
 import org.telegram.tgnet.TLObject
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.Components.BulletinFactory
+import org.telegram.ui.LaunchActivity
 import java.io.File
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
@@ -99,9 +101,13 @@ class PluginsController private constructor() : PluginsHooks {
     fun loadPluginSettings(pluginId: String?) {
     }
 
+    fun getPluginSettingTitle(pluginId: String?, linkAlias: String?): String? = null
+
     fun getMenuItemsForLocation(menuType: String?, builder: MenuContextBuilder?): List<MenuItemRecord> = Collections.emptyList()
 
     fun getMenuItemsForLocation(menuType: String?, contextData: Map<String, Any>?): List<MenuItemRecord> = Collections.emptyList()
+
+    override fun hasEventHooks(): Boolean = false
 
     override fun executePreRequestHook(requestName: String, account: Int, request: TLObject?): TLObject? = request
 
@@ -112,9 +118,9 @@ class PluginsController private constructor() : PluginsHooks {
         error: TLRPC.TL_error?,
     ): PluginsHooks.PostRequestResult = PluginsHooks.PostRequestResult(response, error)
 
-    override fun executeUpdateHook(updateName: String, account: Int, update: TLRPC.Update?): TLRPC.Update? = update
+    override fun executeUpdateHook(updateName: String, account: Int, update: TLGen_Update?): TLGen_Update? = update
 
-    override fun executeUpdatesHook(containerName: String, account: Int, updates: TLRPC.Updates?): TLRPC.Updates? = updates
+    override fun executeUpdatesHook(containerName: String, account: Int, updates: TLGen_Updates?): TLGen_Updates? = updates
 
     override fun executeSendMessageHook(
         account: Int,
@@ -139,9 +145,9 @@ class PluginsController private constructor() : PluginsHooks {
 
         fun executeOnAppEvent(eventType: String)
 
-        fun executeUpdateHook(updateName: String, account: Int, update: TLRPC.Update?, pluginId: String): HookResult<TLRPC.Update>
+        fun executeUpdateHook(updateName: String, account: Int, update: TLGen_Update?, pluginId: String): HookResult<TLGen_Update>
 
-        fun executeUpdatesHook(containerName: String, account: Int, updates: TLRPC.Updates?, pluginId: String): HookResult<TLRPC.Updates>
+        fun executeUpdatesHook(containerName: String, account: Int, updates: TLGen_Updates?, pluginId: String): HookResult<TLGen_Updates>
 
         fun executeSendMessageHook(
             account: Int,
@@ -197,6 +203,11 @@ class PluginsController private constructor() : PluginsHooks {
         }
 
         @JvmStatic
+        fun mayBePluginFileName(fileName: String?): Boolean {
+            return fileName?.lowercase(java.util.Locale.ROOT)?.endsWith(PluginsConstants.PLUGINS_EXT) == true
+        }
+
+        @JvmStatic
         fun isPlugin(messageObject: MessageObject?): Boolean {
             return messageObject?.documentName?.lowercase()?.endsWith(PluginsConstants.PLUGINS_EXT) == true
         }
@@ -208,10 +219,15 @@ class PluginsController private constructor() : PluginsHooks {
 
         @JvmStatic
         fun openPluginSettings(pluginId: String?) {
+            openPluginSettings(pluginId, null)
         }
 
         @JvmStatic
         fun openPluginSettings(pluginId: String?, linkAlias: String?) {
+            val fragment = LaunchActivity.getLastFragment() ?: return
+            BulletinFactory.of(fragment)
+                .createSimpleBulletin(R.raw.error, LocaleController.getString(R.string.PluginsNotSupported))
+                .show()
         }
     }
 }

@@ -44,13 +44,14 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.Components.BackgroundGradientDrawable;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.LayoutHelper;
-import org.telegram.ui.Components.MotionBackgroundDrawable;
 import org.telegram.ui.Components.Reactions.ReactionsLayoutInBubble;
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -88,11 +89,11 @@ public class SwipeActionsCell extends FrameLayout implements CustomPreferenceCel
         message.date = (int) (System.currentTimeMillis() / 1000) - 60 * 60;
         message.dialog_id = 1;
         message.flags = 259;
-        message.from_id = new TLRPC.TL_peerUser();
+        message.from_id = new TLGen_Peer_peerUser();
         message.from_id.user_id = UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId();
         message.id = 1;
         message.out = false;
-        message.peer_id = new TLRPC.TL_peerUser();
+        message.peer_id = new TLGen_Peer_peerUser();
         message.peer_id.user_id = 0;
 
         final TLRPC.TL_message replied = new TLRPC.TL_message();
@@ -100,12 +101,12 @@ public class SwipeActionsCell extends FrameLayout implements CustomPreferenceCel
         replied.date = message.date;
         replied.dialog_id = 1;
         replied.flags = 259;
-        replied.from_id = new TLRPC.TL_peerUser();
+        replied.from_id = new TLGen_Peer_peerUser();
         replied.from_id.user_id = message.from_id.user_id;
         replied.id = 2;
         replied.media = new TLRPC.TL_messageMediaEmpty();
         replied.out = true;
-        replied.peer_id = new TLRPC.TL_peerUser();
+        replied.peer_id = new TLGen_Peer_peerUser();
         replied.peer_id.user_id = 1;
 
         message.reply_to = new TLRPC.TL_messageReplyHeader();
@@ -113,13 +114,13 @@ public class SwipeActionsCell extends FrameLayout implements CustomPreferenceCel
         message.reply_to.reply_to_msg_id = replied.id;
         message.flags |= 8;
 
-        final MessageObject messageObject = new MessageObject(UserConfig.selectedAccount, message, true, false);
-        messageObject.replyMessageObject = new MessageObject(UserConfig.selectedAccount, replied, true, false);
+        final MessageObject messageObject = BubblePreviewMessageCell.createMessageObject(UserConfig.selectedAccount, message);
+        messageObject.replyMessageObject = BubblePreviewMessageCell.createMessageObject(UserConfig.selectedAccount, replied);
         messageObject.customReplyName = LocaleController.getString(R.string.FromYou);
-        messageObject.resetLayout();
         messageObject.eventId = 1;
 
-        messageCell = new ChatMessageCell(context, UserConfig.selectedAccount);
+        final BubblePreviewMessageCell.BubbleResourcesProvider bubbleResourcesProvider = new BubblePreviewMessageCell.BubbleResourcesProvider(context, null, true);
+        messageCell = new BubblePreviewMessageCell(context, UserConfig.selectedAccount, bubbleResourcesProvider);
         messageCell.isChat = false;
         messageCell.setFullyDraw(true);
         messageCell.setMessageObject(messageObject, null, false, false, false);

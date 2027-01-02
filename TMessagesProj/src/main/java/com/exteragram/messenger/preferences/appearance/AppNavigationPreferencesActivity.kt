@@ -20,6 +20,7 @@ import android.os.Build
 import android.view.View
 import androidx.core.content.ContextCompat
 import com.exteragram.messenger.*
+import com.exteragram.messenger.drawer.MainMenuHelper
 import com.exteragram.messenger.drawer.MainMenuItem
 import com.exteragram.messenger.drawer.ensureSettingsVisibility
 import com.exteragram.messenger.drawer.getDefaultMainMenuLayout
@@ -29,7 +30,7 @@ import com.exteragram.messenger.drawer.saveMainMenuLayout
 import com.exteragram.messenger.config.*
 import com.exteragram.messenger.plugins.PluginsController
 import com.exteragram.messenger.preferences.BasePreferencesActivity
-import com.exteragram.messenger.preferences.components.AltSeekbar
+import com.exteragram.messenger.preferences.components.SliderCell
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.MediaDataController
@@ -55,7 +56,6 @@ class AppNavigationPreferencesActivity : BasePreferencesActivity() {
 
     private var reorderIcon: Drawable? = null
     private var resetItem: ActionBarMenuItem? = null
-    private var predictiveBackSeekbar: AltSeekbar? = null
 
     enum class AppNavigationItem {
         DRAWER,
@@ -64,7 +64,8 @@ class AppNavigationPreferencesActivity : BasePreferencesActivity() {
         PREDICTIVE_BACK_ANIMATION,
         TRANSITION_ANIMATION,
         TABLET_MODE,
-        HIDE_NAVIGATION_BAR_LABELS;
+        HIDE_NAVIGATION_BAR_LABELS,
+        EVENT_ICONS;
 
         companion object {
             private const val BASE_ID = 150
@@ -85,6 +86,7 @@ class AppNavigationPreferencesActivity : BasePreferencesActivity() {
     private lateinit var tabletModeOptions: Array<CharSequence>
     private lateinit var bottomNavigationModes: Array<CharSequence>
     private lateinit var transitionAnimations: Array<CharSequence>
+    private lateinit var eventIconSets: Array<CharSequence>
 
     companion object {
         private const val DIVIDER_BASE_ID = -2000
@@ -108,6 +110,13 @@ class AppNavigationPreferencesActivity : BasePreferencesActivity() {
             getString(R.string.Default),
             getString(R.string.TransitionAnimationAosp),
             getString(R.string.TransitionAnimationSpring)
+        )
+        eventIconSets = arrayOf(
+            getString(R.string.DependsOnTheDate),
+            getString(R.string.Default),
+            getString(R.string.NewYear),
+            getString(R.string.ValentinesDay),
+            getString(R.string.Halloween)
         )
     }
 
@@ -145,42 +154,9 @@ class AppNavigationPreferencesActivity : BasePreferencesActivity() {
     override fun createView(context: Context): View {
         val view = super.createView(context)
 
-        if (Build.VERSION.SDK_INT >= 34) {
-            val seekbar = object : AltSeekbar(
-                context,
-                { value ->
-                    val wasOff = isPredictiveBackOff(predictiveBackIntensity)
-                    val isOff = isPredictiveBackOff(value)
-                    predictiveBackIntensity = value
-                    predictiveBackSeekbar?.updateHeader(value)
-                    if (wasOff != isOff) showRestartBulletin()
-                },
-                0, PredictiveBackAnimationHelper.MAX_INTENSITY.toInt(),
-                getString(R.string.PredictiveBackIntensity),
-                getString(R.string.BlurOff), getString(R.string.PredictiveBackMax)
-            ) {
-                override fun getTextForHeader(): CharSequence {
-                    val rounded = (currentValue * 10f).roundToInt() / 10f
-                    return when {
-                        rounded <= 0 -> leftTextView.text.toString().uppercase(Locale.US)
-                        rounded >= PredictiveBackAnimationHelper.MAX_INTENSITY -> rightTextView.text.toString().uppercase(Locale.US)
-                        rounded == rounded.toInt().toFloat() -> rounded.toInt().toString()
-                        else -> String.format(Locale.US, "%.1f", rounded)
-                    }
-                }
-
-                override fun useExactEndpointHaptic(): Boolean = true
-            }
-            predictiveBackSeekbar = seekbar
-            val intensity = predictiveBackIntensity.coerceAtMost(PredictiveBackAnimationHelper.MAX_INTENSITY)
-            if (intensity != predictiveBackIntensity)
-                predictiveBackIntensity = intensity
-            seekbar.setProgress(intensity)
-        }
-
         resetItem = actionBar.createMenu().addItem(0, R.drawable.msg_reset).apply {
             contentDescription = getString(R.string.Reset)
-            setOnClickListener { resetToDefault() }
+            setOnClickListener { confirmResetToDefault() }
         }
 
         updateResetButtonVisibility(false)
@@ -191,10 +167,51 @@ class AppNavigationPreferencesActivity : BasePreferencesActivity() {
         return view
     }
 
+    override fun clearViews() {
+        resetItem = null
+        super.clearViews()
+    }
+
     private fun isPredictiveBackOff(value: Float): Boolean = (value * 10f).roundToInt() / 10f <= 0
 
+    private fun predictiveBackSliderItem(): UItem {
+        val max = PredictiveBackAnimationHelper.MAX_INTENSITY
+        val intensity = predictiveBackIntensity.coerceIn(0f, max)
+        if (intensity != predictiveBackIntensity)
+            predictiveBackIntensity = intensity
+        val left = getString(R.string.BlurOff)
+        val right = getString(R.string.PredictiveBackMax)
+        val data = SliderCell.Data.continuous(
+            key = "predictiveBackAnimation",
+            title = getString(R.string.PredictiveBackIntensity),
+            min = 0f,
+            max = max,
+            value = intensity,
+            leftLabel = left,
+            rightLabel = right,
+            onChanged = { value ->
+                val wasOff = isPredictiveBackOff(predictiveBackIntensity)
+                val isOff = isPredictiveBackOff(value)
+                predictiveBackIntensity = value
+                if (wasOff != isOff) showRestartBulletin()
+            },
+            defaultValue = 1.0f,
+            formatValue = { value ->
+                val rounded = (value * 10f).roundToInt() / 10f
+                when {
+                    rounded <= 0 -> left.uppercase(Locale.getDefault())
+                    rounded >= max -> right.uppercase(Locale.getDefault())
+                    rounded == rounded.toInt().toFloat() -> rounded.toInt().toString()
+                    else -> String.format(Locale.US, "%.1f", rounded)
+                }
+            },
+        )
+        return SliderCell.of(AppNavigationItem.PREDICTIVE_BACK_ANIMATION.id, data)
+            .setLinkAlias("predictiveBackAnimation", this)
+    }
+
     override fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
-        val allowPredictive = Build.VERSION.SDK_INT >= 34 && predictiveBackSeekbar != null
+        val allowPredictive = Build.VERSION.SDK_INT >= 34
         reorderIcon = reorderIcon ?: ContextCompat.getDrawable(context, R.drawable.list_reorder)
 
         items.add(UItem.asHeader(getString(R.string.General)))
@@ -204,12 +221,15 @@ class AppNavigationPreferencesActivity : BasePreferencesActivity() {
         items.add(uButton(AppNavigationItem.TRANSITION_ANIMATION.id, getString(R.string.TransitionAnimation), value = transitionAnimations[transitionAnimation.ordinal], linkAlias = "transitionAnimation"))
         items.add(UItem.asShadow(getString(R.string.TransitionAnimationInfo)))
 
-        items.addIf(allowPredictive, UItem.asCustom(AppNavigationItem.PREDICTIVE_BACK_ANIMATION.id, predictiveBackSeekbar).setLinkAlias("predictiveBackAnimation", this))
-        items.addIf(allowPredictive, UItem.asShadow(getString(R.string.PredictiveBackInfo)))
+        if (allowPredictive) {
+            items.add(predictiveBackSliderItem())
+            items.add(UItem.asShadow(getString(R.string.PredictiveBackInfo)))
+        }
 
         items.add(UItem.asHeader(getString(R.string.AppNavigation)))
         items.add(uCheck(AppNavigationItem.DRAWER.id, getString(R.string.NavigationDrawer), navigationDrawer, linkAlias = "navigationDrawer"))
         items.addIf(navigationDrawer, uCheck(AppNavigationItem.IMMERSIVE_ANIMATION.id, getString(R.string.NavigationDrawerImmersiveAnimation), immersiveDrawerAnimation, linkAlias = "immersiveDrawerAnimation"))
+        items.add(uButton(AppNavigationItem.EVENT_ICONS.id, getString(R.string.DrawerIconSet), value = eventIconSets[eventType.coerceIn(0, eventIconSets.lastIndex)], linkAlias = "eventType"))
         items.add(UItem.asShadow(getString(R.string.NavigationDrawerInfo)))
 
         addMenuSection(items, adapter, getString(R.string.MainMenuItems), mainMenuLayout, true)
@@ -254,7 +274,7 @@ class AppNavigationPreferencesActivity : BasePreferencesActivity() {
 
     private fun createMenuItem(id: Int, info: ItemInfo?): UItem? = when {
         id <= DIVIDER_BASE_ID || id == MainMenuItem.DIVIDER.id -> uButton(id, getString(R.string.ArticleCommandDivider), icon = R.drawable.msg_block, searchable = false)
-        info != null -> uButton(id, info.name, icon = info.iconRes, searchable = false)
+        info != null -> uButton(id, info.name, icon = MainMenuItem.getById(id)?.let { MainMenuHelper.eventIcon(it, info.iconRes) } ?: info.iconRes, searchable = false)
         else -> null
     }?.apply { object2 = reorderIcon }
 
@@ -337,6 +357,16 @@ class AppNavigationPreferencesActivity : BasePreferencesActivity() {
                             SharedConfig.setAnimationsEnabled(true)
                         }
                     }
+                AppNavigationItem.EVENT_ICONS ->
+                    showListDialog(
+                        item, eventIconSets,
+                        intArrayOf(R.drawable.msg_calendar2, R.drawable.msg_block, R.drawable.msg_settings_ny, R.drawable.msg_saved_14, R.drawable.msg_contacts_hw),
+                        getString(R.string.DrawerIconSet), eventType,
+                        { i ->
+                            eventType = i
+                            notificationCenter.postNotificationName(NotificationCenter.mainUserInfoChanged)
+                        }
+                    )
                 AppNavigationItem.TABLET_MODE ->
                     showListDialog(item, tabletModeOptions, getString(R.string.TabletMode), tabletMode) { i ->
                         tabletMode = i
@@ -420,6 +450,14 @@ class AppNavigationPreferencesActivity : BasePreferencesActivity() {
         resetItem ?: return
         val isModified = mainMenuLayout != getDefaultMainMenuLayout()
         AndroidUtilities.updateViewVisibilityAnimated(resetItem, isModified, 0.5f, animated)
+    }
+
+    private fun confirmResetToDefault() {
+        showConfirmResetDialog(
+            getString(R.string.MainMenuResetTitle),
+            getString(R.string.MainMenuResetInfo),
+            ::resetToDefault
+        )
     }
 
     private fun resetToDefault() {

@@ -70,8 +70,8 @@ import org.telegram.messenger.Utilities;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tlgen.*;
 import org.telegram.ui.AccountFrozenAlert;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -151,7 +151,7 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
     private final GLIconTextureView icon3dView;
 
     private final MessageObject messageObject;
-    private final ArrayList<TLRPC.MessageReactor> reactors;
+    private final ArrayList<TLGen_MessageReactor> reactors;
 
     private final BalanceCloud balanceCloud;
 
@@ -193,7 +193,7 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
         long dialogId,
         ChatActivity chatActivity,
         MessageObject messageObject,
-        ArrayList<TLRPC.MessageReactor> reactors,
+        ArrayList<TLGen_MessageReactor> reactors,
         boolean sendEnabled,
         boolean liveStories,
         long sendAs,
@@ -218,10 +218,10 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
             new StarsIntroActivity.StarsOptionsSheet(context, resourcesProvider).show();
         });
 
-        TLRPC.MessageReactor me = null;
+        TLGen_MessageReactor me = null;
         final long selfId = UserConfig.getInstance(currentAccount).getClientUserId();
         if (reactors != null) {
-            for (TLRPC.MessageReactor reactor : reactors) {
+            for (TLGen_MessageReactor reactor : reactors) {
                 long reactorDialogId = DialogObject.getPeerDialogId(reactor.peer_id);
                 if (reactor.anonymous && reactor.my) {
                     reactorDialogId = selfId;
@@ -233,7 +233,7 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
         }
         final boolean withTopSenders = reactors != null && !reactors.isEmpty();
         if (liveStories) {
-            TLRPC.MessageReactor myReactor = null;
+            TLGen_MessageReactor myReactor = null;
             if (reactors != null) {
                 for (int i = 0; i < reactors.size(); ++i) {
                     if (reactors.get(i).my) {
@@ -289,7 +289,7 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
             }
         };
         int[] steps_arr = new int[] { 1, 50, 100, /*250,*/ 500, 1_000, 2_000, 5_000, 7_500, 10_000 };
-        final long max = MessagesController.getInstance(currentAccount).starsPaidReactionAmountMax;
+        final long max = MessagesController.getInstance(currentAccount).config.starsPaidReactionAmountMax.get();
         ArrayList<Integer> steps = new ArrayList<>();
         for (int i = 0; i < steps_arr.length; ++i) {
             if (steps_arr[i] > max) {
@@ -381,7 +381,7 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
         topLayoutTextLayout.setOrientation(LinearLayout.VERTICAL);
         topLayout.addView(topLayoutTextLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.FILL_HORIZONTAL, 0, liveStories ? 0 : sendEnabled ? 135 + 44 : 45, 0, 15));
 
-        TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+        TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
         statusView = new TextView(context);
         ThemeBind.textColor(statusView, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
         statusView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
@@ -601,10 +601,10 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
             ItemOptions i = ItemOptions.makeOptions(containerView, resourcesProvider, dialogSelectorInnerLayout);
             for (TLObject obj : chats) {
                 long did;
-                if (obj instanceof TLRPC.User) {
-                    did = ((TLRPC.User) obj).id;
-                } else if (obj instanceof TLRPC.Chat) {
-                    TLRPC.Chat lchat = (TLRPC.Chat) obj;
+                if (obj instanceof TLGen_User) {
+                    did = ((TLGen_User) obj).id;
+                } else if (obj instanceof TLGen_Chat) {
+                    TLGen_Chat lchat = (TLGen_Chat) obj;
                     if (!ChatObject.isChannelAndNotMegaGroup(lchat))
                         continue;
                     did = -lchat.id;
@@ -665,7 +665,7 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
         if (reactors != null) {
             long top = 0;
             for (int i = 0; i < reactors.size(); ++i) {
-                final TLRPC.MessageReactor reactor = reactors.get(i);
+                final TLGen_MessageReactor reactor = reactors.get(i);
                 long count = reactor.count;
                 if (count > top) top = count;
             }
@@ -699,11 +699,11 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
             avatarDrawable.setColor(Theme.getColor(Theme.key_avatar_backgroundGray, resourcesProvider), Theme.getColor(Theme.key_avatar_backgroundGray, resourcesProvider));
             dialogImageView.setForUserOrChat(null, avatarDrawable);
         } else if (peer >= 0) {
-            TLRPC.User _user = MessagesController.getInstance(currentAccount).getUser(peer);
+            TLGen_User _user = MessagesController.getInstance(currentAccount).getUser(peer);
             avatarDrawable.setInfo(_user);
             dialogImageView.setForUserOrChat(_user, avatarDrawable);
         } else {
-            TLRPC.Chat _chat = MessagesController.getInstance(currentAccount).getChat(-peer);
+            TLGen_Chat _chat = MessagesController.getInstance(currentAccount).getChat(-peer);
             avatarDrawable.setInfo(_chat);
             dialogImageView.setForUserOrChat(_chat, avatarDrawable);
         }
@@ -732,7 +732,7 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
         if (liveStories) return false;
         final ArrayList<TLObject> objects = BotStarsController.getInstance(currentAccount).getAdminedChannels();
         for (Object o : objects) {
-            if (o instanceof TLRPC.Chat && ChatObject.isChannelAndNotMegaGroup((TLRPC.Chat) o)) {
+            if (o instanceof TLGen_Chat && ChatObject.isChannelAndNotMegaGroup((TLGen_Chat) o)) {
                 return true;
             }
         }
@@ -766,7 +766,7 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
             long existingStars = 0;
             if (reactors != null) {
                 for (int i = 0; i < reactors.size(); ++i) {
-                    final TLRPC.MessageReactor reactor = reactors.get(i);
+                    final TLGen_MessageReactor reactor = reactors.get(i);
                     long dialogId = DialogObject.getPeerDialogId(reactor.peer_id);
                     if (reactor.anonymous) {
                         if (reactor.my) {
@@ -801,21 +801,21 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
             messageObject.setMyPaidReactionDialogId(peer);
 
             final StarsController.MessageId key = StarsController.MessageId.from(messageObject);
-            TLRPC.TL_messages_togglePaidReactionPrivacy req = new TLRPC.TL_messages_togglePaidReactionPrivacy();
+            TLMethod_messages_togglePaidReactionPrivacy req = new TLMethod_messages_togglePaidReactionPrivacy();
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(key.did);
             req.msg_id = key.mid;
             if (peer == 0) {
-                req.privacy = new TL_stars.paidReactionPrivacyDefault();
+                req.isPrivate = new TL_stars.paidReactionPrivacyDefault();
             } else if (peer == UserObject.ANONYMOUS) {
-                req.privacy = new TL_stars.paidReactionPrivacyAnonymous();
+                req.isPrivate = new TL_stars.paidReactionPrivacyAnonymous();
             } else {
-                req.privacy = new TL_stars.paidReactionPrivacyPeer();
-                req.privacy.peer = MessagesController.getInstance(currentAccount).getInputPeer(peer);
+                req.isPrivate = new TL_stars.paidReactionPrivacyPeer();
+                req.isPrivate.peer = MessagesController.getInstance(currentAccount).getInputPeer(peer);
             }
             NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.starReactionAnonymousUpdate, key.did, key.mid, peer);
 
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> {
-                if (res instanceof TLRPC.TL_boolTrue) {
+                if (TLGen_Bool.boolTrue.is(res)) {
                     MessagesStorage.getInstance(currentAccount).putMessages(new ArrayList<>(Arrays.asList(messageObject.messageOwner)), true, true, true, 0, 0, 0);
                 }
             });
@@ -2078,13 +2078,13 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
 
                 String name;
                 if (did >= 0) {
-                    TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(did);
+                    TLGen_User user = MessagesController.getInstance(currentAccount).getUser(did);
                     name = UserObject.getForcedFirstName(user);
 
                     avatarDrawable.setInfo(user);
                     imageReceiver.setForUserOrChat(user, avatarDrawable);
                 } else {
-                    TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
+                    TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
                     name = chat == null ? "" : chat.title;
 
                     avatarDrawable.setInfo(chat);
@@ -2140,13 +2140,13 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
                     if (anonymous) {
                         name = LocaleController.getString(R.string.StarsReactionAnonymous);
                     } else if (did >= 0) {
-                        TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(did);
+                        TLGen_User user = MessagesController.getInstance(currentAccount).getUser(did);
                         name = UserObject.getForcedFirstName(user);
 
                         avatarDrawable.setInfo(user);
                         imageReceiver.setForUserOrChat(user, avatarDrawable);
                     } else {
-                        TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
+                        TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
                         name = chat == null ? "" : chat.title;
 
                         avatarDrawable.setInfo(chat);

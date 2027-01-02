@@ -14,6 +14,7 @@
 
 package com.exteragram.messenger.export.ui;
 
+import android.app.Activity;
 import android.content.Context;
 import android.net.Uri;
 import android.text.TextUtils;
@@ -22,10 +23,12 @@ import android.webkit.WebResourceResponse;
 
 import com.exteragram.messenger.export.ExportController;
 
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.browser.Browser;
+import org.telegram.ui.ActionBar.Theme;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -37,13 +40,19 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public final class ExportBrowser {
 
     private static final String HOST = "export.localhost";
+    private static final String FILE_HOST_SUFFIX = ".html.localhost";
     private static final String[] MAIN_FILES = {"export_results.html", "messages.html"};
 
     private static volatile File root;
+    private static final Map<String, LocalFile> files = new ConcurrentHashMap<>();
+
+    private record LocalFile(File file, String name) {
+    }
 
     private ExportBrowser() {
     }
@@ -68,12 +77,57 @@ public final class ExportBrowser {
         return Browser.openInTelegramBrowser(context, "https://" + HOST + "/" + Uri.encode(directory.getName()) + "/" + main, null);
     }
 
-    public static boolean isExportUrl(String url) {
-        return url != null && isExportUri(Uri.parse(url));
+    public static boolean openFile(Context context, File file, String name) {
+        if (TextUtils.isEmpty(name)) {
+            return false;
+        }
+        File canonical;
+        try {
+            canonical = file.getCanonicalFile();
+        } catch (IOException e) {
+            FileLog.e(e);
+            return false;
+        }
+        String id = Utilities.MD5(canonical.getPath());
+        if (id == null || !canonical.isFile()) {
+            return false;
+        }
+        id = id.substring(0, 16);
+        files.put(id, new LocalFile(canonical, name));
+        return Browser.openInTelegramBrowser(context, "https://" + id + FILE_HOST_SUFFIX + "/" + Uri.encode(name), null);
     }
 
-    public static boolean isExportUri(Uri uri) {
-        return uri != null && HOST.equalsIgnoreCase(uri.getHost());
+    public static boolean openInExternalApp(Activity activity, String url, Theme.ResourcesProvider resourcesProvider) {
+        if (!isLocalUrl(url)) {
+            return false;
+        }
+        Uri uri = Uri.parse(url);
+        try {
+            File file = resolve(uri);
+            if (file != null) {
+                AndroidUtilities.openForView(file, uri.getLastPathSegment(), "text/html", activity, resourcesProvider, false);
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        return true;
+    }
+
+    public static String getTitle(String url, String title) {
+        if (!isLocalUrl(url)) {
+            return title;
+        }
+        Uri uri = Uri.parse(url);
+        return TextUtils.isEmpty(title) || title.contains(uri.getHost()) ? uri.getLastPathSegment() : title;
+    }
+
+    public static boolean isLocalUrl(String url) {
+        return url != null && isLocalUri(Uri.parse(url));
+    }
+
+    public static boolean isLocalUri(Uri uri) {
+        String host = uri == null ? null : uri.getHost();
+        return host != null && (HOST.equalsIgnoreCase(host) || host.toLowerCase(Locale.ROOT).endsWith(FILE_HOST_SUFFIX));
     }
 
     public static WebResourceResponse intercept(Uri uri, Map<String, String> requestHeaders) {
@@ -118,7 +172,7 @@ public final class ExportBrowser {
                 headers.put("Content-Range", "bytes " + start + "-" + end + "/" + length);
             }
             String mime = mimeType(file.getName());
-            String encoding = mime.startsWith("text/") || mime.endsWith("/json") || mime.endsWith("/javascript") ? "utf-8" : null;
+            String encoding = mime.startsWith("text/") && !mime.equals("text/html") || mime.endsWith("/json") || mime.endsWith("/javascript") ? "utf-8" : null;
             return new WebResourceResponse(mime, encoding, partial ? 206 : 200, partial ? "Partial Content" : "OK", headers, new BoundedStream(input, count));
         } catch (Exception e) {
             FileLog.e(e);
@@ -127,6 +181,12 @@ public final class ExportBrowser {
     }
 
     private static File resolve(Uri uri) throws IOException {
+        String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+        if (host.endsWith(FILE_HOST_SUFFIX)) {
+            LocalFile local = files.get(host.substring(0, host.length() - FILE_HOST_SUFFIX.length()));
+            List<String> segments = uri.getPathSegments();
+            return local != null && segments.size() == 1 && local.name().equals(segments.get(0)) && local.file().isFile() ? local.file() : null;
+        }
         File directory = root;
         if (directory == null) {
             ExportController.LastExport last = ExportController.getInstance(UserConfig.selectedAccount).getLastExport();

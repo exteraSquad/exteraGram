@@ -25,8 +25,11 @@ import com.exteragram.messenger.plugins.analyzer.AnalyzerUpdate
 import com.exteragram.messenger.plugins.analyzer.AnalyzerUpdater
 import com.exteragram.messenger.plugins.analyzer.PluginAnalyzer
 import com.exteragram.messenger.plugins.catalog.PluginCatalogController
+import com.exteragram.messenger.plugins.debug.console.DebugConsoleController
 import com.exteragram.messenger.plugins.ui.components.UnknownSourcesBottomSheet
+import com.exteragram.messenger.plugins.ui.components.withBadge
 import com.exteragram.messenger.pluginsCompactView
+import com.exteragram.messenger.pluginsDebugConsole
 import com.exteragram.messenger.pluginsDevMode
 import com.exteragram.messenger.pluginsDisableArtOpts
 import com.exteragram.messenger.pluginsEngine
@@ -36,7 +39,6 @@ import com.exteragram.messenger.pluginsSafeMode
 import com.exteragram.messenger.pluginsStaticAnalysis
 import com.exteragram.messenger.pluginsUnknownSources
 import com.exteragram.messenger.preferences.BasePreferencesActivity
-import com.exteragram.messenger.preferences.utils.SettingsRegistry
 import com.exteragram.messenger.security.SensitiveRequestSwitch
 import com.exteragram.messenger.utils.text.LocaleUtils
 import org.telegram.messenger.LocaleController
@@ -44,6 +46,8 @@ import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.R
 import org.telegram.messenger.browser.Browser
+import org.telegram.ui.ActionBar.AlertDialog
+import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Cells.TextCheckCell
 import org.telegram.ui.Components.BulletinFactory
 import org.telegram.ui.Components.UItem
@@ -66,13 +70,15 @@ class PluginsInfoActivity : BasePreferencesActivity(),
         UNKNOWN_SOURCES,
         STATIC_ANALYSIS,
         SENSITIVE_REQUESTS,
-        CHECK_ANALYZER_UPDATES;
+        CHECK_ANALYZER_UPDATES,
+        DEBUG_CONSOLE;
 
         fun getId(): Int = ordinal + 1
     }
 
     private var analyzerVersion: String? = null
     private var analyzerUpdatePending = false
+    private var analyzerInstalled = true
 
     override fun getTitle(): String = getString(R.string.PluginsEngine)
 
@@ -84,6 +90,13 @@ class PluginsInfoActivity : BasePreferencesActivity(),
             addObserver(this@PluginsInfoActivity, NotificationCenter.pluginAnalyzerUpdateChanged)
         }
         PythonPluginsEngine.Updater.notifyWhenChangeStatus = true
+        if (pluginsEngine && !PluginsController.getInstance().isRuntimeReady()) {
+            PluginsController.getInstance().ensureRuntimeStarted {
+                if (fragmentView != null && !finishing) {
+                    listView.adapter.update(true)
+                }
+            }
+        }
         return true
     }
 
@@ -120,28 +133,35 @@ class PluginsInfoActivity : BasePreferencesActivity(),
     }
 
     private fun refreshAnalyzerInfo() {
-        PluginAnalyzer.getUpdateInfo { version, pending ->
+        if (!AnalyzerUpdate.enabled) return
+        PluginAnalyzer.getUpdateInfo { info ->
             if (fragmentView == null || finishing) return@getUpdateInfo
-            if (analyzerVersion != version || analyzerUpdatePending != pending) {
-                analyzerVersion = version
-                analyzerUpdatePending = pending
+            if (analyzerVersion != info.version || analyzerUpdatePending != info.pending || analyzerInstalled != info.installed) {
+                analyzerVersion = info.version
+                analyzerUpdatePending = info.pending
+                analyzerInstalled = info.installed
                 listView.adapter.update(true)
             }
         }
     }
 
     private fun analyzerSubtitle(): CharSequence {
-        val version = analyzerVersion?.let { "v$it" }
         return when (AnalyzerUpdater.status) {
             AnalyzerUpdater.Status.CHECKING -> getString(R.string.CheckingForUpdates)
             AnalyzerUpdater.Status.LOADING -> getString(R.string.LoadingUpdate)
             AnalyzerUpdater.Status.FAILED -> getString(R.string.PluginComponentUpdateFailed)
             AnalyzerUpdater.Status.CURRENT, AnalyzerUpdater.Status.IDLE -> when {
+                !analyzerInstalled -> getString(R.string.PluginAnalyzerMissing)
                 analyzerUpdatePending -> getString(R.string.PluginAnalyzerUpdatePending)
-                AnalyzerUpdater.status == AnalyzerUpdater.Status.CURRENT -> getString(R.string.LatestVersionInstalled) + (version?.let { " ($it)" } ?: "")
-                else -> version ?: getString(R.string.PluginAnalyzerBundled)
+                AnalyzerUpdater.status == AnalyzerUpdater.Status.CURRENT -> getString(R.string.LatestVersionInstalled)
+                analyzerVersion != null -> getString(R.string.PluginsPySdkCheckUpdates)
+                else -> getString(R.string.PluginAnalyzerBundled)
             }
         }
+    }
+
+    private fun UItem.withVersionChip(version: String?): UItem = apply {
+        text = withBadge(text, version, getThemedColor(Theme.key_windowBackgroundWhiteBlueText4))
     }
 
     override fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
@@ -157,6 +177,21 @@ class PluginsInfoActivity : BasePreferencesActivity(),
                 .setSearchable(this)
                 .setLinkAlias("pluginsDeveloperMode", this),
         )
+        if (pluginsDevMode) {
+            items.add(
+                UItem.asCheck(
+                    PreferenceItem.DEBUG_CONSOLE.getId(),
+                    getString(R.string.PluginsDebugConsole),
+                    R.drawable.formatting_code
+                )
+                    .setChecked(pluginsDebugConsole)
+                    .setEnabled(pluginsEngine && !pluginsSafeMode)
+                    .setSearchable(this)
+                    .setValue(getString(R.string.PluginsDebugConsoleInfo))
+                    .setMultiline(true)
+                    .setLinkAlias("pluginsDebugConsole", this),
+            )
+        }
         items.add(
             UItem.asCheck(
                 PreferenceItem.COMPACT_VIEW.getId(),
@@ -241,21 +276,21 @@ class PluginsInfoActivity : BasePreferencesActivity(),
         items.add(
             UItem.asHeader(
                 PreferenceItem.SDK_HEADER.getId(),
-                if (SettingsRegistry.markAsNewFeature("Plugins-Python-SDK")) LocaleUtils.applyNewSpan(
-                    getString(R.string.PluginSdkComponents)
-                ) else getString(R.string.PluginSdkComponents),
+                getString(R.string.PluginSdkComponents),
             ),
         )
         val sdkStatus = PythonPluginsEngine.Updater.status
         val checkingAnalyzer = AnalyzerUpdater.status == AnalyzerUpdater.Status.CHECKING
+        val sdkVersion = PythonPluginsEngine.Updater.getVersionLabel()
         items.add(
             uButton(
                 PreferenceItem.CHECK_SDK_UPDATES.getId(),
                 "Python SDK",
                 icon = R.drawable.msg_plugins,
-                subtext = PythonPluginsEngine.Updater.getStateString(),
+                subtext = PythonPluginsEngine.Updater.getStateString(sdkVersion != null),
                 linkAlias = "pluginsPySdkCheckUpdates",
-            ).setEnabled(!checkingAnalyzer && (sdkStatus == 0 || sdkStatus == 2 || sdkStatus == 5)),
+            ).setEnabled(!checkingAnalyzer && (sdkStatus == 0 || sdkStatus == 2 || sdkStatus == 5))
+                .withVersionChip(sdkVersion),
         )
         if (AnalyzerUpdate.enabled) {
             items.add(
@@ -265,7 +300,8 @@ class PluginsInfoActivity : BasePreferencesActivity(),
                     icon = R.drawable.msg_policy,
                     subtext = analyzerSubtitle(),
                     linkAlias = "pluginAnalyzerCheckUpdates",
-                ).setEnabled(sdkStatus != 1 && AnalyzerUpdater.canCheck),
+                ).setEnabled(sdkStatus != 1 && AnalyzerUpdater.canCheck)
+                    .withVersionChip(analyzerVersion?.takeIf { analyzerInstalled }?.let { "v$it" }),
             )
         }
         items.add(
@@ -345,6 +381,27 @@ class PluginsInfoActivity : BasePreferencesActivity(),
                         .show()
                 }
 
+                PreferenceItem.DEBUG_CONSOLE -> {
+                    val toggle = Runnable {
+                        toggleBooleanSettingAndRefresh(item) { value ->
+                            pluginsDebugConsole = value
+                            DebugConsoleController.update()
+                        }
+                    }
+                    if (pluginsDebugConsole) {
+                        toggle.run()
+                    } else {
+                        showDialog(
+                            AlertDialog.Builder(parentActivity)
+                                .setTitle(getString(R.string.PluginsDebugConsole))
+                                .setMessage(getString(R.string.PluginsDebugConsoleWarning))
+                                .setPositiveButton(getString(R.string.Continue)) { _, _ -> toggle.run() }
+                                .setNegativeButton(getString(R.string.Cancel), null)
+                                .create()
+                        )
+                    }
+                }
+
                 PreferenceItem.COMPACT_VIEW -> toggleBooleanSettingAndRefresh(item) { value ->
                     pluginsCompactView = value
                     NotificationCenter.getGlobalInstance()
@@ -373,6 +430,7 @@ class PluginsInfoActivity : BasePreferencesActivity(),
                             }
                         }
                         PluginsController.getInstance().restart(value)
+                        DebugConsoleController.update()
                     }
                 }
 

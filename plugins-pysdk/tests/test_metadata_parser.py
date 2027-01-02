@@ -95,6 +95,14 @@ class MetadataParserTest(unittest.TestCase):
         with self.assertRaisesRegex(Exception, "Failed to parse metadata"):
             self.parse('__id__ = "probe"\nx = """unterminated\n')
 
+    def test_icon_int_coerced_to_string(self):
+        metadata = self.parse('__id__ = "probe"\n__icon__ = 4945000417177110371\n')
+        self.assertEqual(metadata["icon"], "4945000417177110371")
+
+    def test_icon_bool_is_not_coerced_to_string(self):
+        metadata = self.parse('__id__ = "probe"\n__icon__ = True\n')
+        self.assertIs(metadata["icon"], True)
+
 
 if __name__ == "__main__":
     unittest.main()

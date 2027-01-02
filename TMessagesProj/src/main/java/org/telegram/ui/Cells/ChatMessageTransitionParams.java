@@ -152,6 +152,9 @@ public class ChatMessageTransitionParams {
     public boolean lastDrawingEdited;
 
     boolean animateReplaceCaptionLayout;
+    /** the replaced caption is the same transcription, shown as a preview before or after the change */
+    boolean animateTranscriptionPreview;
+    boolean lastDrawingTranscriptionPreview;
     MessageObject.TextLayoutBlocks animateOutCaptionLayout;
     public MessageObject.TextLayoutBlocks lastDrawingCaptionLayout;
     public boolean lastDrawingSummarized;
@@ -325,6 +328,7 @@ public class ChatMessageTransitionParams {
         lastDrawingCaptionY = cell.captionY;
 
         lastDrawingCaptionLayout = cell.captionLayout;
+        lastDrawingTranscriptionPreview = cell.transcriptionPreview;
         lastDrawingSummarized = cell.currentMessageObject != null ? cell.currentMessageObject.summarized : false;
         lastDrawBotButtons.clear();
         if (!cell.botButtons.isEmpty()) {
@@ -660,12 +664,17 @@ public class ChatMessageTransitionParams {
             String oldCaption = lastDrawingCaptionLayout == null ? null : lastDrawingCaptionLayout.text.toString();
             String currentCaption = cell.captionLayout == null ? null : cell.captionLayout.text.toString();
             if (
-                (lastDrawingSideMenuEnabled != cell.isSideMenuEnabled || lastDrawingSummarized != summarized) && (cell.captionLayout == null ? 0 : cell.captionLayout.textWidth) != (lastDrawingCaptionLayout == null ? 0 : lastDrawingCaptionLayout.textWidth) ||
-                (currentCaption == null) != (oldCaption == null) ||
-                (oldCaption != null && !oldCaption.equals(currentCaption))
+                !cell.isTranscriptionAnimating() && (
+                    (lastDrawingSideMenuEnabled != cell.isSideMenuEnabled || lastDrawingSummarized != summarized) && (cell.captionLayout == null ? 0 : cell.captionLayout.textWidth) != (lastDrawingCaptionLayout == null ? 0 : lastDrawingCaptionLayout.textWidth) ||
+                    (currentCaption == null) != (oldCaption == null) ||
+                    (oldCaption != null && !oldCaption.equals(currentCaption))
+                )
             ) {
                 animateReplaceCaptionLayout = true;
                 animateOutCaptionLayout = lastDrawingCaptionLayout;
+                animateTranscriptionPreview = oldCaption != null && currentCaption != null && cell.transcriptionPreview != lastDrawingTranscriptionPreview
+                    && lastDrawingSideMenuEnabled == cell.isSideMenuEnabled && lastDrawingSummarized == summarized
+                    && (cell.transcriptionPreview ? oldCaption.startsWith(currentCaption) : currentCaption.startsWith(oldCaption));
                 animateOutAnimateEmoji = AnimatedEmojiSpan.update(AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES, cell, null, animateOutCaptionLayout == null ? null : animateOutCaptionLayout.textLayoutBlocks);
                 cell.animatedEmojiStack = AnimatedEmojiSpan.update(AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES, cell, cell.animatedEmojiStack, cell.captionLayout == null ? null : cell.captionLayout.textLayoutBlocks);
                 if (lastDrawingSideMenuEnabled != cell.isSideMenuEnabled || lastDrawingSummarized != summarized) {
@@ -676,7 +685,7 @@ public class ChatMessageTransitionParams {
                 changed = true;
             } else {
                 cell.updateCaptionLayout();
-                if (lastDrawingCaptionX != cell.captionX || lastDrawingCaptionY != cell.captionY) {
+                if (!cell.isTranscriptionAnimating() && lastDrawingCaptionLayout != null && (lastDrawingCaptionX != cell.captionX || lastDrawingCaptionY != cell.captionY)) {
                     moveCaption = true;
                     captionFromX = lastDrawingCaptionX;
                     captionFromY = lastDrawingCaptionY;
@@ -842,7 +851,8 @@ public class ChatMessageTransitionParams {
             animateFactCheckHeightFrom = lastDrawingFactCheckHeight;
             changed = true;
         }
-        if (lastDrawingFactCheckExpanded != (cell.getPrimaryMessageObject() != null && cell.getPrimaryMessageObject().factCheckExpanded)) {
+        final MessageObject primaryMessage = cell.getPrimaryMessageObject();
+        if (lastDrawingFactCheckExpanded != (primaryMessage != null && primaryMessage.factCheckExpanded)) {
             animateFactCheckExpanded = true;
             changed = true;
         }
@@ -855,7 +865,7 @@ public class ChatMessageTransitionParams {
             changed = true;
         }
 
-        if (!MessageObject.expandedQuotesEquals(lastDrawingExpandedQuotes, cell.currentMessageObject != null ? cell.currentMessageObject.expandedQuotes : null)) {
+        if (!MessageObject.expandedQuotesEquals(lastDrawingExpandedQuotes, primaryMessage != null ? primaryMessage.expandedQuotes : null)) {
             animateExpandedQuotes = true;
             animateExpandedQuotesFrom = lastDrawingExpandedQuotes;
             changed = true;
@@ -961,6 +971,7 @@ public class ChatMessageTransitionParams {
         animateTimeLayout = null;
         animateEditedEnter = false;
         animateReplaceCaptionLayout = false;
+        animateTranscriptionPreview = false;
         transformGroupToSingleMessage = false;
         animateOutCaptionLayout = null;
         AnimatedEmojiSpan.release(cell, animateOutAnimateEmoji);
@@ -968,6 +979,10 @@ public class ChatMessageTransitionParams {
         moveCaption = false;
         animateDrawingTimeAlpha = false;
         transitionBotButtons.clear();
+        if (animateButton && cell.radialProgress != null) {
+            int buttonSize = cell.documentAttachType == ChatMessageCell.DOCUMENT_ATTACH_TYPE_DOCUMENT && cell.drawPhotoImage ? dp(48) : dp(44);
+            cell.radialProgress.setProgressRect(cell.buttonX, cell.buttonY, cell.buttonX + buttonSize, cell.buttonY + buttonSize);
+        }
         animateButton = false;
         animateBotButtonsChanged = false;
         animateWidthForButton = false;

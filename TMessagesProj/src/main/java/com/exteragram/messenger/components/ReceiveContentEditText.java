@@ -23,7 +23,6 @@ import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
-import android.content.ContextWrapper;
 import android.graphics.Rect;
 import android.os.Build;
 import android.text.Editable;
@@ -47,6 +46,8 @@ import androidx.core.view.inputmethod.InputConnectionCompat;
 import androidx.core.widget.TextViewOnReceiveContentListener;
 
 import com.exteragram.messenger.inline.InlineMathController;
+
+import org.telegram.messenger.AndroidUtilities;
 
 @SuppressLint({"RestrictedApi", "AppCompatCustomView"})
 public class ReceiveContentEditText extends EditText implements OnReceiveContentViewBehavior {
@@ -223,7 +224,7 @@ public class ReceiveContentEditText extends EditText implements OnReceiveContent
                 || ViewCompat.getOnReceiveContentMimeTypes(this) == null) {
             return false;
         }
-        Activity activity = findActivity();
+        Activity activity = AndroidUtilities.findActivity(getContext());
         if (activity == null) {
             return false;
         }
@@ -234,18 +235,6 @@ public class ReceiveContentEditText extends EditText implements OnReceiveContent
             return OnDropApi24Impl.onDropForTextView(event, this, activity);
         }
         return false;
-    }
-
-    @Nullable
-    private Activity findActivity() {
-        Context context = getContext();
-        while (context instanceof ContextWrapper) {
-            if (context instanceof Activity) {
-                return (Activity) context;
-            }
-            context = ((ContextWrapper) context).getBaseContext();
-        }
-        return null;
     }
 
     private static final class OnDropApi24Impl {

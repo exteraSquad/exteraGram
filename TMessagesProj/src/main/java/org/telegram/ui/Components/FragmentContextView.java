@@ -84,12 +84,13 @@ import org.telegram.messenger.voip.GroupCallMessagesController;
 import org.telegram.messenger.voip.VoIPService;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_phone;
 import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.ActionBarMenuSlider;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.ActionBar.INavigationLayout;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.ChatActivity;
@@ -101,7 +102,9 @@ import org.telegram.ui.DialogsActivity;
 import org.telegram.ui.GroupCallActivity;
 import org.telegram.ui.LaunchActivity;
 import org.telegram.ui.LocationActivity;
+import org.telegram.ui.MainTabsActivity;
 import org.telegram.ui.Stories.LivePlayer;
+import org.telegram.ui.TopicsFragment;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -679,8 +682,8 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
             if (voIPService.groupCall != null) {
                 AccountInstance accountInstance = AccountInstance.getInstance(voIPService.getAccount());
                 ChatObject.Call call = voIPService.groupCall;
-                TLRPC.Chat chat = voIPService.getChat();
-                TLRPC.GroupCallParticipant participant = call.participants.get(voIPService.getSelfId());
+                TLGen_Chat chat = voIPService.getChat();
+                TLGen_GroupCallParticipant participant = call.participants.get(voIPService.getSelfId());
                 if (participant != null && !participant.can_self_unmute && participant.muted && !ChatObject.canManageCalls(chat)) {
                     return;
                 }
@@ -716,8 +719,8 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                 if (fragment instanceof DialogsActivity) {
                     builder.setMessage(getString(R.string.StopLiveLocationAlertAllText));
                 } else {
-                    TLRPC.Chat chat = chatActivity.getCurrentChat();
-                    TLRPC.User user = chatActivity.getCurrentUser();
+                    TLGen_Chat chat = chatActivity.getCurrentChat();
+                    TLGen_User user = chatActivity.getCurrentUser();
                     if (chat != null) {
                         builder.setMessage(AndroidUtilities.replaceTags(LocaleController.formatString("StopLiveLocationAlertToGroupText", R.string.StopLiveLocationAlertToGroupText, chat.title)));
                     } else if (user != null) {
@@ -867,7 +870,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                     } else if (DialogObject.isUserDialog(did)) {
                         args.putLong("user_id", did);
                     } else {
-                        TLRPC.Chat chat = MessagesController.getInstance(messageAccount).getChat(-did);
+                        TLGen_Chat chat = MessagesController.getInstance(messageAccount).getChat(-did);
                         if (chat != null && chat.migrated_to != null) {
                             args.putLong("migrated_to", did);
                             did = -chat.migrated_to.channel_id;
@@ -1590,6 +1593,16 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
     }
 
     @Override
+    public void onWindowFocusChanged(boolean hasWindowFocus) {
+        super.onWindowFocusChanged(hasWindowFocus);
+        if (miniPlayer != null) {
+            miniPlayer.onWindowFocusChanged(hasWindowFocus);
+        } else if (hasWindowFocus && currentStyle == STYLE_AUDIO_PLAYER && isShown()) {
+            invalidate();
+        }
+    }
+
+    @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         super.onMeasure(widthMeasureSpec, AndroidUtilities.dp2(getStyleHeight()));
         if (currentStyle == STYLE_AUDIO_PLAYER && miniPlayer != null && miniPlayer.getSwipeShrink() > 0) {
@@ -1627,7 +1640,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                     if (currentCallState == VoIPService.STATE_WAIT_INIT || currentCallState == VoIPService.STATE_WAIT_INIT_ACK || currentCallState == VoIPService.STATE_CREATING || currentCallState == VoIPService.STATE_RECONNECTING) {
 
                     } else if (muteButton != null) {
-                        TLRPC.GroupCallParticipant participant = sharedInstance.groupCall.participants.get(sharedInstance.getSelfId());
+                        TLGen_GroupCallParticipant participant = sharedInstance.groupCall.participants.get(sharedInstance.getSelfId());
                         if (participant != null && !participant.can_self_unmute && participant.muted && !ChatObject.canManageCalls(sharedInstance.getChat())) {
                             sharedInstance.setMicMute(true, false, false);
                             final long now = SystemClock.uptimeMillis();
@@ -1681,8 +1694,12 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                 capsuleBlobDrawable.setAmplitude(Math.max(speakerAmplitude, micAmplitude));
             }
             avatars.invalidate();
-        } else if (id == NotificationCenter.messagePlayingProgressDidChanged || id == NotificationCenter.messagePlayingDidSeek) {
-            if (currentStyle == STYLE_AUDIO_PLAYER) {
+        } else if (id == NotificationCenter.messagePlayingProgressDidChanged) {
+            if (currentStyle == STYLE_AUDIO_PLAYER && (miniPlayer == null ? isShown() && hasWindowFocus() : miniPlayer.canAnimateProgress())) {
+                invalidate();
+            }
+        } else if (id == NotificationCenter.messagePlayingDidSeek) {
+            if (currentStyle == STYLE_AUDIO_PLAYER && isShown()) {
                 invalidate();
             }
         }
@@ -1788,11 +1805,11 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                     LocationController.SharingLocationInfo info = infos.get(0);
                     long dialogId = info.messageObject.getDialogId();
                     if (DialogObject.isUserDialog(dialogId)) {
-                        TLRPC.User user = MessagesController.getInstance(info.messageObject.currentAccount).getUser(dialogId);
+                        TLGen_User user = MessagesController.getInstance(info.messageObject.currentAccount).getUser(dialogId);
                         param = UserObject.getFirstName(user);
                         str = getString(R.string.AttachLiveLocationIsSharing);
                     } else {
-                        TLRPC.Chat chat = MessagesController.getInstance(info.messageObject.currentAccount).getChat(-dialogId);
+                        TLGen_Chat chat = MessagesController.getInstance(info.messageObject.currentAccount).getChat(-dialogId);
                         if (chat != null) {
                             param = chat.title;
                         } else {
@@ -1839,7 +1856,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
         }
 
         int locationSharingCount = 0;
-        TLRPC.User notYouUser = null;
+        TLGen_User notYouUser = null;
         if (messages != null) {
             long currentUserId = UserConfig.getInstance(currentAccount).getClientUserId();
             int date = ConnectionsManager.getInstance(currentAccount).getCurrentTime();
@@ -1906,11 +1923,60 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
         titleTextView.setText(stringBuilder, false);
     }
 
+    private boolean shouldSuppressAudioPlayer() {
+        if (isLocation || fragment == null || applyingView != null) {
+            return false;
+        }
+        if (!AndroidUtilities.isTablet() || !AndroidUtilities.isTabletTwoPane()) {
+            return false;
+        }
+        INavigationLayout parentLayout = fragment.getParentLayout();
+        if (parentLayout == null || !parentLayout.isRightLayout()) {
+            return false;
+        }
+        Activity parentActivity = fragment.getParentActivity();
+        if (!(parentActivity instanceof LaunchActivity)) {
+            return false;
+        }
+        INavigationLayout leftLayout = ((LaunchActivity) parentActivity).getActionBarLayout();
+        if (leftLayout == null || leftLayout.getView() == null || leftLayout.getView().getVisibility() != VISIBLE) {
+            return false;
+        }
+        BaseFragment leftFragment = leftLayout.getLastFragment();
+        if (leftFragment instanceof MainTabsActivity) {
+            leftFragment = ((MainTabsActivity) leftFragment).getCurrentVisibleFragment();
+        }
+        return leftFragment instanceof DialogsActivity && ((DialogsActivity) leftFragment).getFragmentContextView() != null;
+    }
+
+    public void recheckPlayer() {
+        if (!isLocation) {
+            checkPlayer(false);
+        }
+    }
+
+    public static void recheckRightPanePlayer(Activity parentActivity) {
+        if (!AndroidUtilities.isTablet() || !AndroidUtilities.isTabletTwoPane() || !(parentActivity instanceof LaunchActivity)) {
+            return;
+        }
+        INavigationLayout rightLayout = ((LaunchActivity) parentActivity).getRightActionBarLayout();
+        BaseFragment rightFragment = rightLayout != null ? rightLayout.getLastFragment() : null;
+        FragmentContextView contextView = null;
+        if (rightFragment instanceof ChatActivity) {
+            contextView = ((ChatActivity) rightFragment).getFragmentContextView();
+        } else if (rightFragment instanceof TopicsFragment) {
+            contextView = ((TopicsFragment) rightFragment).getFragmentContextView();
+        }
+        if (contextView != null) {
+            contextView.recheckPlayer();
+        }
+    }
+
     private void checkPlayer(boolean create) {
         if (visible && (currentStyle == STYLE_CONNECTING_GROUP_CALL || currentStyle == STYLE_ACTIVE_GROUP_CALL || (currentStyle == STYLE_INACTIVE_GROUP_CALL || currentStyle == STYLE_IMPORTING_MESSAGES) && !isPlayingVoice())) {
             return;
         }
-        MessageObject messageObject = MediaController.getInstance().getPlayingMessageObject();
+        MessageObject messageObject = shouldSuppressAudioPlayer() ? null : MediaController.getInstance().getPlayingMessageObject();
         View fragmentView = fragment.getFragmentView();
         if (!create && fragmentView != null) {
             if (fragmentView.getParent() == null || ((View) fragmentView.getParent()).getVisibility() != VISIBLE) {
@@ -2401,7 +2467,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
             groupActive = false;
         } else {
             callAvailable = !GroupCallActivity.groupCallUiVisible && supportsCalls && voIPService != null && !voIPService.isHangingUp();
-            if (voIPService != null && voIPService.groupCall != null && voIPService.groupCall.call instanceof TLRPC.TL_groupCallDiscarded) {
+            if (voIPService != null && voIPService.groupCall != null && voIPService.groupCall.call instanceof TLGen_GroupCall_groupCallDiscarded) {
                 callAvailable = false;
             }
             groupActive = false;
@@ -2510,7 +2576,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                 updateStyle(STYLE_INACTIVE_GROUP_CALL);
 
                 ChatObject.Call call = chatActivity.getGroupCall();
-                TLRPC.Chat chat = chatActivity.getCurrentChat();
+                TLGen_Chat chat = chatActivity.getCurrentChat();
                 if (call.isScheduled()) {
                     if (gradientPaint == null) {
                         gradientTextPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -2641,7 +2707,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
             }
         }
         ChatObject.Call call;
-        TLRPC.User userCall;
+        TLGen_User userCall;
         if (avatars.avatarsDrawable.transitionProgressAnimator == null) {
             int currentAccount;
             if (currentStyle == STYLE_INACTIVE_GROUP_CALL) {
@@ -2856,7 +2922,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                     titleTextView.setText(service.groupCall.call.title, false);
                 } else {
                     if (chatActivity != null && chatActivity.getCurrentChat() != null && chatActivity.getCurrentChat().id == service.getChat().id) {
-                        TLRPC.Chat chat = chatActivity.getCurrentChat();
+                        TLGen_Chat chat = chatActivity.getCurrentChat();
                         if (VoIPService.hasRtmpStream()) {
                             titleTextView.setText(getString(R.string.VoipChannelViewVoiceChat), false);
                         } else {
@@ -2871,7 +2937,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                     }
                 }
             } else if (service.getUser() != null) {
-                TLRPC.User user = service.getUser();
+                TLGen_User user = service.getUser();
                 if (chatActivity != null && chatActivity.getCurrentUser() != null && chatActivity.getCurrentUser().id == user.id) {
                     titleTextView.setText(getString(R.string.ReturnToCall));
                 } else {
@@ -2904,7 +2970,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
             fragment.getConnectionsManager().cancelRequest(toggleGroupCallStartSubscriptionReqId, true);
             toggleGroupCallStartSubscriptionReqId = 0;
         }
-        TL_phone.toggleGroupCallStartSubscription req = new TL_phone.toggleGroupCallStartSubscription();
+        TLMethod_phone_toggleGroupCallStartSubscription req = new TLMethod_phone_toggleGroupCallStartSubscription();
         req.call = call.getInputGroupCall();
         call.call.schedule_start_subscribed = willBeNotified = !willBeNotified;
         req.subscribed = willBeNotified;

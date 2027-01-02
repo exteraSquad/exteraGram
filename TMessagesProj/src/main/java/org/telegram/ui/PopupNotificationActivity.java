@@ -64,6 +64,7 @@ import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.messenger.MessageObject;
 import org.telegram.tgnet.tl.TL_keyboard;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -115,8 +116,8 @@ public class PopupNotificationActivity extends Activity implements NotificationC
 
     private int classGuid;
     private int lastResumedAccount = -1;
-    private TLRPC.User currentUser;
-    private TLRPC.Chat currentChat;
+    private TLGen_User currentUser;
+    private TLGen_Chat currentChat;
     private boolean finished = false;
     private CharSequence lastPrintString;
     private MessageObject currentMessageObject = null;
@@ -950,7 +951,7 @@ public class PopupNotificationActivity extends Activity implements NotificationC
                 messageText.setVisibility(View.GONE);
                 messageText.setText(messageObject.messageText);
                 imageView.setVisibility(View.VISIBLE);
-                TLRPC.GeoPoint geoPoint = messageObject.messageOwner.media.geo;
+                TLGen_GeoPoint geoPoint = messageObject.messageOwner.media.geo;
                 double lat = geoPoint.lat;
                 double lon = geoPoint._long;
 
@@ -1368,7 +1369,7 @@ public class PopupNotificationActivity extends Activity implements NotificationC
             if (printString == null || printString.length() == 0) {
                 lastPrintString = null;
                 setTypingAnimation(false);
-                TLRPC.User user = MessagesController.getInstance(currentMessageObject.currentAccount).getUser(currentUser.id);
+                TLGen_User user = MessagesController.getInstance(currentMessageObject.currentAccount).getUser(currentUser.id);
                 if (user != null) {
                     currentUser = user;
                 }
@@ -1386,7 +1387,7 @@ public class PopupNotificationActivity extends Activity implements NotificationC
             return;
         }
         if (currentChat != null) {
-            TLRPC.Chat chat = MessagesController.getInstance(currentMessageObject.currentAccount).getChat(currentChat.id);
+            TLGen_Chat chat = MessagesController.getInstance(currentMessageObject.currentAccount).getChat(currentChat.id);
             if (chat == null) {
                 return;
             }
@@ -1396,7 +1397,7 @@ public class PopupNotificationActivity extends Activity implements NotificationC
                 avatarImageView.setForUserOrChat(chat, avatarDrawable);
             }
         } else if (currentUser != null) {
-            TLRPC.User user = MessagesController.getInstance(currentMessageObject.currentAccount).getUser(currentUser.id);
+            TLGen_User user = MessagesController.getInstance(currentMessageObject.currentAccount).getUser(currentUser.id);
             if (user == null) {
                 return;
             }

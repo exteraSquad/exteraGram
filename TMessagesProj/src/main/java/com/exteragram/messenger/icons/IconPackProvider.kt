@@ -24,10 +24,10 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import org.telegram.messenger.ApplicationLoader
 import org.telegram.messenger.R
+import org.telegram.messenger.Utilities
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.FileOutputStream
-import java.security.MessageDigest
 
 class IconPackProvider : ContentProvider() {
 
@@ -112,9 +112,7 @@ class IconPackProvider : ContentProvider() {
     private fun getRasterizedIcon(source: File): File? {
         val density = context?.resources?.displayMetrics?.densityDpi ?: return null
         val cacheKey = "${source.canonicalPath}:${source.lastModified()}:${source.length()}:$density"
-        val digest = MessageDigest.getInstance("SHA-256")
-            .digest(cacheKey.toByteArray())
-            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        val digest = Utilities.SHA256(cacheKey) ?: return null
         return materializeCacheFile("$digest.png") { context, output ->
             val bitmap = IconManager.createBitmapFromFile(
                 source.absolutePath,

@@ -14,15 +14,21 @@
 
 package com.exteragram.messenger.utils.ui;
 
+import static org.telegram.messenger.AndroidUtilities.dpf2;
+
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 
+import androidx.annotation.Nullable;
+import androidx.core.graphics.ColorUtils;
+
 import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.GlassOutlineStyle;
 
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.blur3.drawable.GlassRim;
 
 public final class GlassUiHelper {
 
@@ -46,6 +52,28 @@ public final class GlassUiHelper {
     }
 
     private GlassUiHelper() {
+    }
+
+    public static int searchFieldOverlayColor(Theme.ResourcesProvider resourcesProvider) {
+        final boolean isDark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
+        return Theme.multAlpha(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider), isDark ? 0.07f : 0.05f);
+    }
+
+    public static int dialogsSearchFieldColor(Theme.ResourcesProvider resourcesProvider) {
+        return ColorUtils.compositeColors(searchFieldOverlayColor(resourcesProvider), Theme.getColor(MonetUtils.dialogsBackgroundKey(), resourcesProvider));
+    }
+
+    @Nullable
+    public static GlassRim createMenuRim(boolean dark) {
+        final GlassOutlineStyle style = ExteraConfig.getGlassOutlineStyle();
+        if (style == GlassOutlineStyle.GLARE) {
+            final float width = dpf2(0.55f);
+            return GlassRim.of(GlassRim.LIGHT_TOP, width, dark ? 0x20FFFFFF : 0xFFFFFFFF, width, dark ? 0x14FFFFFF : 0xFFFFFFFF, 0, 0);
+        }
+        if (style == GlassOutlineStyle.SOLID) {
+            return new GlassRim(GlassRim.LIGHT_TOP, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, dpf2(0.66f), dark ? 0x24FFFFFF : 0x17000000);
+        }
+        return null;
     }
 
     public static boolean drawOutline(Canvas c, Path shape, RectF r, float radius, float alpha) {

@@ -46,8 +46,6 @@ import org.telegram.ui.Components.CubicBezierInterpolator
 import org.telegram.ui.Components.QuoteSpan
 import org.telegram.ui.Components.TextStyleSpan
 
-import java.text.DecimalFormatSymbols
-import java.util.Locale
 
 class InlineMathController(private val view: TextView, private val delegate: Delegate?) {
 
@@ -85,8 +83,6 @@ class InlineMathController(private val view: TextView, private val delegate: Del
         }
     }
 
-    private var decimalSeparator = '.'
-    private var separatorLocale: Locale? = null
 
     private var undoStart = -1
     private var undoEnd = -1
@@ -247,14 +243,7 @@ class InlineMathController(private val view: TextView, private val delegate: Del
         }
     }
 
-    private fun options(): MathOptions {
-        val locale = LocaleController.getInstance().currentLocale ?: Locale.US
-        if (locale != separatorLocale) {
-            separatorLocale = locale
-            decimalSeparator = DecimalFormatSymbols.getInstance(locale).decimalSeparator
-        }
-        return InlineResults.options(rates, decimalSeparator)
-    }
+    private fun options(): MathOptions = InlineResults.options(rates, InlineResults.decimalSeparator())
 
     private fun update() {
         if (!dirty) {

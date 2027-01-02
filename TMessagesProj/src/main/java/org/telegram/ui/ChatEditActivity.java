@@ -68,8 +68,7 @@ import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_bots;
-import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.SimpleActionBarDoneButton;
 import org.telegram.ui.ActionBar.SimpleActionBarMenu;
@@ -148,6 +147,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
     private ShadowSectionCell settingsTopSectionCell;
     private TextCell locationCell;
     private TextCell typeCell;
+    private TextCell collectibleLinksCell;
     private TextCell linkedCell;
     private TextCell suggestedCell;
     private PeerColorActivity.ChangeNameColorCell colorCell;
@@ -203,16 +203,16 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
     private TLRPC.FileLocation avatar;
 
     private long chatId;
-    private TLRPC.Chat currentChat;
-    private TLRPC.ChatFull info;
+    private TLGen_Chat currentChat;
+    private TLGen_ChatFull info;
 
     private TLRPC.TL_chatAdminRights chatAdminRights;
     private TLRPC.TL_chatBannedRights chatBannedRights;
     private TLRPC.TL_chatBannedRights chatDefaultBannedRights;
 
     private long userId;
-    private TLRPC.User currentUser;
-    private TLRPC.UserFull userInfo;
+    private TLGen_User currentUser;
+    private TLGen_UserFull userInfo;
 
     private boolean forum, canForum;
     private boolean forumTabs;
@@ -221,8 +221,8 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
     private boolean isChannel;
 
     private boolean historyHidden;
-    private TLRPC.ChatReactions availableReactions;
-    private TL_stories.TL_premium_boostsStatus boostsStatus;
+    private TLGen_ChatReactions availableReactions;
+    private TLGen_premium_BoostsStatus boostsStatus;
 
     private boolean createAfterUpload;
     private boolean donePressed;
@@ -244,12 +244,12 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
 
             TLRPC.FileLocation photoBig = null;
             if (currentUser != null) {
-                TLRPC.User user = userId == 0 ? null : getMessagesController().getUser(userId);
+                TLGen_User user = userId == 0 ? null : getMessagesController().getUser(userId);
                 if (user != null && user.photo != null && user.photo.photo_big != null) {
                     photoBig = user.photo.photo_big;
                 }
             } else {
-                TLRPC.Chat chat = getMessagesController().getChat(chatId);
+                TLGen_Chat chat = getMessagesController().getChat(chatId);
                 if (chat != null && chat.photo != null && chat.photo.photo_big != null) {
                     photoBig = chat.photo.photo_big;
                 }
@@ -289,10 +289,9 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
             if (userId == 0) {
                 return true;
             }
-            TLRPC.TL_photos_updateProfilePhoto req = new TLRPC.TL_photos_updateProfilePhoto();
+            TLMethod_photos_updateProfilePhoto req = new TLMethod_photos_updateProfilePhoto();
             req.bot = getMessagesController().getInputUser(userId);
-            req.flags |= 2;
-            req.id = new TLRPC.TL_inputPhotoEmpty();
+            req.id = new TLGen_InputPhoto_inputPhotoEmpty();
             getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 avatarImage.setImageDrawable(avatarDrawable);
                 setAvatarCell.setTextAndIcon(getString("ChatSetPhotoOrVideo", R.string.ChatSetPhotoOrVideo), R.drawable.msg_addphoto, true);
@@ -331,7 +330,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
         userId = args.getLong("user_id", 0);
 
         if (chatId != 0) {
-            TLRPC.Chat chat = getMessagesController().getChat(chatId);
+            TLGen_Chat chat = getMessagesController().getChat(chatId);
             imageUpdater = new ImageUpdater(true, chat != null && ChatObject.isChannelAndNotMegaGroup(chat) ? ImageUpdater.FOR_TYPE_CHANNEL : ImageUpdater.FOR_TYPE_GROUP, true);
         } else {
             imageUpdater = new ImageUpdater(false, ImageUpdater.FOR_TYPE_USER, false);
@@ -368,7 +367,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
                 if (userInfo == null) {
                     HashSet<Long> set = new HashSet<>();
                     set.add(userId);
-                    List<TLRPC.UserFull> fulls = MessagesStorage.getInstance(currentAccount).loadUserInfos(set);
+                    List<TLGen_UserFull> fulls = MessagesStorage.getInstance(currentAccount).loadUserInfos(set);
                     if (!fulls.isEmpty()) {
                         userInfo = fulls.get(0);
                     } else {
@@ -389,7 +388,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
             forum = currentChat.forum;
             forumTabs = currentChat.forum_tabs;
             forumSidebar = currentChat.forum_sidebar;
-            canForum = userId == 0 && (forum || Math.max(info == null ? 0 : info.participants_count, currentChat.participants_count) >= getMessagesController().forumUpgradeParticipantsMin) && (info == null || info.linked_chat_id == 0);
+            canForum = userId == 0 && (forum || Math.max(info == null ? 0 : info.participants_count, currentChat.participants_count) >= getMessagesController().config.forumUpgradeParticipantsMin.get()) && (info == null || info.linked_chat_id == 0);
             getNotificationCenter().addWeakObserver(this, NotificationCenter.chatInfoDidLoad);
             getNotificationCenter().addWeakObserver(this, NotificationCenter.chatSwitchedForum);
             getNotificationCenter().addWeakObserver(this, NotificationCenter.chatAvailableReactionsUpdated);
@@ -420,13 +419,13 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
     }
 
     private void loadLinksCount() {
-        TLRPC.TL_messages_getExportedChatInvites req = new TLRPC.TL_messages_getExportedChatInvites();
+        TLMethod_messages_getExportedChatInvites req = new TLMethod_messages_getExportedChatInvites();
         req.peer = getMessagesController().getInputPeer(-chatId);
         req.admin_id = getMessagesController().getInputUser(getUserConfig().getCurrentUser());
         req.limit = 0;
         getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (error == null) {
-                TLRPC.TL_messages_exportedChatInvites invites = (TLRPC.TL_messages_exportedChatInvites) response;
+                TLGen_messages_ExportedChatInvites invites = (TLGen_messages_ExportedChatInvites) response;
                 info.invitesCount = invites.count;
                 getMessagesStorage().saveChatLinksCount(chatId, info.invitesCount);
                 updateFields(false, false);
@@ -741,7 +740,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
                 if (imageUpdater.isUploadingImage()) {
                     return;
                 }
-                TLRPC.User user = userId == 0 ? null : getMessagesController().getUser(userId);
+                TLGen_User user = userId == 0 ? null : getMessagesController().getUser(userId);
                 if (user != null) {
                     if (user.photo != null && user.photo.photo_big != null) {
                         PhotoViewer.getInstance().setParentActivity(ChatEditActivity.this);
@@ -753,7 +752,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
                     return;
                 }
 
-                TLRPC.Chat chat = getMessagesController().getChat(chatId);
+                TLGen_Chat chat = getMessagesController().getChat(chatId);
                 if (chat.photo != null && chat.photo.photo_big != null) {
                     PhotoViewer.getInstance().setParentActivity(ChatEditActivity.this);
                     if (chat.photo.dc_id != 0) {
@@ -885,11 +884,11 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
                     }
                     LocationActivity fragment = new LocationActivity(LocationActivity.LOCATION_TYPE_GROUP);
                     fragment.setDialogId(-chatId);
-                    if (info != null && info.location instanceof TLRPC.TL_channelLocation) {
-                        fragment.setInitialLocation((TLRPC.TL_channelLocation) info.location);
+                    if (info != null && info.location instanceof TLGen_ChannelLocation_channelLocation) {
+                        fragment.setInitialLocation((TLGen_ChannelLocation_channelLocation) info.location);
                     }
                     fragment.setDelegate((location, live, notify, scheduleDate, payStars) -> {
-                        TLRPC.TL_channelLocation channelLocation = new TLRPC.TL_channelLocation();
+                        TLGen_ChannelLocation_channelLocation channelLocation = new TLGen_ChannelLocation_channelLocation();
                         channelLocation.address = location.address;
                         channelLocation.geo_point = location.geo;
 
@@ -911,6 +910,12 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
                     fragment.setInfo(info);
                     presentFragment(fragment);
                 });
+            } else if (!currentChat.creator && ChatObject.isChannel(currentChat) && ChatObject.hasAdminRights(currentChat) && ChatEditTypeActivity.hasCollectibleLinks(currentChat)) {
+                collectibleLinksCell = new TextCell(context);
+                ThemeBind.selectorBackground(collectibleLinksCell, Theme.getSelectorDrawable(true), ThemeBind.of(Theme.key_windowBackgroundWhite), ThemeBind.of(Theme.key_listSelector));
+                collectibleLinksCell.setTextAndIcon(getString(R.string.ChannelCollectibleLinks), R.drawable.msg_link2, true);
+                typeEditContainer.addView(collectibleLinksCell, LayoutHelper.createLinear(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                collectibleLinksCell.setOnClickListener(v -> presentFragment(ChatEditTypeActivity.linksOnly(chatId)));
             }
 
             if (ChatObject.isChannel(currentChat) && (isChannel && ChatObject.canUserDoAdminAction(currentChat, ChatObject.ACTION_CHANGE_INFO) || !isChannel && ChatObject.canUserDoAdminAction(currentChat, ChatObject.ACTION_PIN))) {
@@ -959,7 +964,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
                 autoTranslationCell.setTextAndCheckAndIcon(getString(R.string.ChannelAutotranslation), currentChat.autotranslation, R.drawable.msg_translate, false);
                 getMessagesController().getBoostsController().getBoostsStats(dialogId, boostsStatus -> {
                     if (boostsStatus != null) {
-                        autoTranslationCell.getCheckBox().setIcon(boostsStatus.level < getMessagesController().channelAutotranslationLevelMin ? R.drawable.permission_locked : 0);
+                        autoTranslationCell.getCheckBox().setIcon(boostsStatus.level < getMessagesController().config.channelAutotranslationLevelMin.get() ? R.drawable.permission_locked : 0);
                     }
                 });
                 typeEditContainer.addView(autoTranslationCell, LayoutHelper.createLinear(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -978,9 +983,9 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
                             currentChat.level = boostsStatus.level;
                             getMessagesController().putChat(currentChat, false);
                         }
-                        autoTranslationCell.getCheckBox().setIcon(boostsStatus.level < getMessagesController().channelAutotranslationLevelMin ? R.drawable.permission_locked : 0);
+                        autoTranslationCell.getCheckBox().setIcon(boostsStatus.level < getMessagesController().config.channelAutotranslationLevelMin.get() ? R.drawable.permission_locked : 0);
 
-                        if (newValue && boostsStatus.level < getMessagesController().channelAutotranslationLevelMin) {
+                        if (newValue && boostsStatus.level < getMessagesController().config.channelAutotranslationLevelMin.get()) {
                             autoTranslationCell.setChecked(false);
                             loading[0] = false;
                             getMessagesController().getBoostsController().userCanBoostChannel(dialogId, boostsStatus, canApplyBoost -> {
@@ -990,7 +995,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
                                 limitReachedBottomSheet.setCanApplyBoost(canApplyBoost);
                                 limitReachedBottomSheet.setBoostsStats(boostsStatus, true);
                                 limitReachedBottomSheet.setDialogId(dialogId);
-                                TLRPC.Chat channel = getMessagesController().getChat(-dialogId);
+                                TLGen_Chat channel = getMessagesController().getChat(-dialogId);
                                 if (channel != null) {
                                     limitReachedBottomSheet.showStatisticButtonInLink(() -> {
                                         presentFragment(StatisticActivity.create(channel));
@@ -1001,15 +1006,15 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
                             return;
                         }
 
-                        final TLRPC.TL_channels_toggleAutotranslation req = new TLRPC.TL_channels_toggleAutotranslation();
+                        final TLMethod_channels_toggleAutotranslation req = new TLMethod_channels_toggleAutotranslation();
                         req.channel = getMessagesController().getInputChannel(currentChat);
                         req.enabled = newValue;
                         autoTranslationCell.setChecked(newValue);
                         loading[0] = false;
                         progressDialog.dismiss();
                         getConnectionsManager().sendRequest(req, (res, err) -> {
-                            if (res instanceof TLRPC.Updates) {
-                                getMessagesController().processUpdates((TLRPC.Updates) res, false);
+                            if (res instanceof TLGen_Updates) {
+                                getMessagesController().processUpdates((TLGen_Updates) res, false);
                                 AndroidUtilities.runOnUIThread(() -> {
                                     currentChat.autotranslation = newValue;
                                     getMessagesController().putChat(currentChat, false);
@@ -1109,7 +1114,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
                         if (!(info == null || info.linked_chat_id == 0)) {
                             text = AndroidUtilities.replaceTags(getString("ChannelTopicsDiscussionForbidden", R.string.ChannelTopicsDiscussionForbidden));
                         } else {
-                            text = AndroidUtilities.replaceTags(LocaleController.formatPluralString("ChannelTopicsForbidden", getMessagesController().forumUpgradeParticipantsMin));
+                            text = AndroidUtilities.replaceTags(LocaleController.formatPluralString("ChannelTopicsForbidden", getMessagesController().config.forumUpgradeParticipantsMin.get()));
                         }
                         BulletinFactory.of(this).createSimpleBulletin(R.raw.topics, text).show();
                         try {
@@ -1186,7 +1191,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
             doneButton = simpleActionBar.createDoneButton(done_button, getString(R.string.Save));
         }
 
-        if (locationCell != null || /*signCell != null ||*/ historyCell != null || typeCell != null || linkedCell != null || forumsCell != null) {
+        if (locationCell != null || /*signCell != null ||*/ historyCell != null || typeCell != null || collectibleLinksCell != null || linkedCell != null || forumsCell != null) {
             settingsSectionCell = new TextInfoPrivacyCell(context, 12, resourceProvider);
             if (forumsCell != null) {
                 settingsSectionCell.setText(getString(R.string.ForumToggleDescription));
@@ -1329,7 +1334,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
             if (channelAffiliateProgramsCell != null) {
                 infoContainer.addView(channelAffiliateProgramsCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
             }
-            if (channelAffiliateProgramsCell != null && getMessagesController().starrefConnectAllowed && ChatObject.isChannelAndNotMegaGroup(currentChat)) {
+            if (channelAffiliateProgramsCell != null && getMessagesController().config.starrefConnectAllowed.get() && ChatObject.isChannelAndNotMegaGroup(currentChat)) {
                 channelAffiliateProgramsCell.setVisibility(View.VISIBLE);
             }
             if (logCell != null) {
@@ -1361,7 +1366,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
             if (userInfo != null) {
                 botAffiliateProgramCell.setValue(userInfo.starref_program == null ? getString(R.string.AffiliateProgramBotOff) : String.format(Locale.US, "%.1f%%", userInfo.starref_program.commission_permille / 10.0f), false);
             }
-            if (!getMessagesController().starrefProgramAllowed) {
+            if (!getMessagesController().config.starrefProgramAllowed.get()) {
                 botAffiliateProgramCell.setVisibility(View.GONE);
             }
 
@@ -1643,7 +1648,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
         }
         if (currentUser.usernames.size() > 1) {
             int usernamesActive = 0;
-            for (TLRPC.TL_username username : currentUser.usernames) {
+            for (TLGen_Username username : currentUser.usernames) {
                 if (username.active) {
                     usernamesActive++;
                 }
@@ -1661,10 +1666,9 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
             if (userId == 0) {
                 MessagesController.getInstance(currentAccount).changeChatAvatar(chatId, null, null, null, null, 0, null, null, null, null);
             } else {
-                TLRPC.TL_photos_updateProfilePhoto req = new TLRPC.TL_photos_updateProfilePhoto();
+                TLMethod_photos_updateProfilePhoto req = new TLMethod_photos_updateProfilePhoto();
                 req.bot = getMessagesController().getInputUser(userId);
-                req.flags |= 2;
-                req.id = new TLRPC.TL_inputPhotoEmpty();
+                req.id = new TLGen_InputPhoto_inputPhotoEmpty();
                 getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                     avatarImage.setImageDrawable(avatarDrawable);
                     setAvatarCell.setTextAndIcon(getString("ChatSetPhotoOrVideo", R.string.ChatSetPhotoOrVideo), R.drawable.msg_addphoto, true);
@@ -1735,12 +1739,12 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
         }
     }
 
-    private String getActiveUsername(TLRPC.User user) {
+    private String getActiveUsername(TLGen_User user) {
         if (user.username != null) {
             return user.username;
         }
 
-        for (TLRPC.TL_username username : user.usernames) {
+        for (TLGen_Username username : user.usernames) {
             if (username.active) {
                 return username.username;
             }
@@ -1755,8 +1759,8 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
         if (avatarImage == null || hasUploadedPhoto) {
             return;
         }
-        TLRPC.Chat chat = getMessagesController().getChat(chatId);
-        TLRPC.User user = userId == 0 ? null : getMessagesController().getUser(userId);
+        TLGen_Chat chat = getMessagesController().getChat(chatId);
+        TLGen_User user = userId == 0 ? null : getMessagesController().getUser(userId);
         if (chat == null && user == null) {
             return;
         }
@@ -1788,7 +1792,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
         if (PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible()) {
             PhotoViewer.getInstance().checkCurrentImageVisibility();
         }
-        if (channelAffiliateProgramsCell != null && getMessagesController().starrefConnectAllowed && ChatObject.isChannelAndNotMegaGroup(currentChat)) {
+        if (channelAffiliateProgramsCell != null && getMessagesController().config.starrefConnectAllowed.get() && ChatObject.isChannelAndNotMegaGroup(currentChat)) {
             channelAffiliateProgramsCell.setVisibility(View.VISIBLE);
         }
     }
@@ -1798,7 +1802,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
             canForum = false;
             return;
         }
-        canForum = (forum || Math.max(info == null ? 0 : info.participants_count, currentChat.participants_count) >= getMessagesController().forumUpgradeParticipantsMin) && (info == null || info.linked_chat_id == 0);
+        canForum = (forum || Math.max(info == null ? 0 : info.participants_count, currentChat.participants_count) >= getMessagesController().config.forumUpgradeParticipantsMin.get()) && (info == null || info.linked_chat_id == 0);
         if (forumsCell != null) {
             forumsCell.getCheckBox().setIcon(canForum ? 0 : R.drawable.permission_locked);
         }
@@ -1807,7 +1811,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.chatInfoDidLoad) {
-            TLRPC.ChatFull chatFull = (TLRPC.ChatFull) args[0];
+            TLGen_ChatFull chatFull = (TLGen_ChatFull) args[0];
             if (chatFull.id == chatId) {
                 if (info == null && descriptionTextView != null) {
                     descriptionTextView.setText(chatFull.about);
@@ -1844,7 +1848,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
                 updatePublicLinksCount();
             }
         } else if (id == NotificationCenter.channelRightsUpdated) {
-            TLRPC.Chat chat = (TLRPC.Chat) args[0];
+            TLGen_Chat chat = (TLGen_Chat) args[0];
             if (chat != null && chat.id == chatId && (
                 chatAdminRights != null && !chatAdminRights.equals(chat.admin_rights) ||
                 chatBannedRights != null && !chatBannedRights.equals(chat.banned_rights) ||
@@ -1940,7 +1944,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
     }
 
     @Override
-    public void didUploadPhoto(final TLRPC.InputFile photo, final TLRPC.InputFile video, double videoStartTimestamp, String videoPath, final TLRPC.PhotoSize bigSize, final TLRPC.PhotoSize smallSize, boolean isVideo, TLRPC.VideoSize emojiMarkup) {
+    public void didUploadPhoto(final TLGen_InputFile photo, final TLGen_InputFile video, double videoStartTimestamp, String videoPath, final TLRPC.PhotoSize bigSize, final TLRPC.PhotoSize smallSize, boolean isVideo, TLRPC.VideoSize emojiMarkup) {
         AndroidUtilities.runOnUIThread(() -> {
             avatar = smallSize.location;
             if (photo != null || video != null || emojiMarkup != null) {
@@ -1953,7 +1957,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
                         getMessagesController().putUser(currentUser, true);
                     }
 
-                    TLRPC.TL_photos_uploadProfilePhoto req = new TLRPC.TL_photos_uploadProfilePhoto();
+                    TLMethod_photos_uploadProfilePhoto req = new TLMethod_photos_uploadProfilePhoto();
                     if (photo != null) {
                         req.file = photo;
                         req.flags |= 1;
@@ -2085,20 +2089,17 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
         }
         donePressed = true;
         if (currentUser != null) {
-            TL_bots.setBotInfo req = new TL_bots.setBotInfo();
+            TLMethod_bots_setBotInfo req = new TLMethod_bots_setBotInfo();
             req.bot = getMessagesController().getInputUser(currentUser);
-            req.flags |= 4;
             req.lang_code = "";
 
             if (!currentUser.first_name.equals(nameTextView.getText().toString())) {
                 req.name = nameTextView.getText().toString();
-                req.flags |= 8;
             }
 
             String about = userInfo != null && userInfo.about != null ? userInfo.about : "";
             if (descriptionTextView != null && !about.equals(descriptionTextView.getText().toString())) {
                 req.about = descriptionTextView.getText().toString();
-                req.flags |= 1;
             }
 
             progressDialog = new AlertDialog(getParentActivity(), AlertDialog.ALERT_TYPE_SPINNER);
@@ -2270,7 +2271,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
         }
     }
 
-    public void setInfo(TLRPC.UserFull userFull) {
+    public void setInfo(TLGen_UserFull userFull) {
         userInfo = userFull;
         if (userFull != null) {
             if (currentUser == null) {
@@ -2291,7 +2292,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
         }
     }
 
-    public void setInfo(TLRPC.ChatFull chatFull) {
+    public void setInfo(TLGen_ChatFull chatFull) {
         info = chatFull;
         if (chatFull != null) {
             if (currentChat == null) {
@@ -2301,7 +2302,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
             availableReactions = info.available_reactions;
             preloadedReactions.clear();
             preloadedReactions.addAll(ReactionsUtils.startPreloadReactions(currentChat, info));
-            if (channelAffiliateProgramsCell != null && getMessagesController().starrefConnectAllowed && ChatObject.isChannelAndNotMegaGroup(currentChat)) {
+            if (channelAffiliateProgramsCell != null && getMessagesController().config.starrefConnectAllowed.get() && ChatObject.isChannelAndNotMegaGroup(currentChat)) {
                 channelAffiliateProgramsCell.setVisibility(View.VISIBLE);
             }
         }
@@ -2310,7 +2311,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
 
     private void updateFields(boolean updateChat, boolean animated) {
         if (updateChat) {
-            TLRPC.Chat chat = getMessagesController().getChat(chatId);
+            TLGen_Chat chat = getMessagesController().getChat(chatId);
             if (chat != null) {
                 currentChat = chat;
             }
@@ -2318,7 +2319,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
         boolean isPrivate = !ChatObject.isPublic(currentChat);
 
         if (settingsSectionCell != null) {
-            settingsSectionCell.setVisibility(/*signCell == null && */typeCell == null && (linkedCell == null || linkedCell.getVisibility() != View.VISIBLE) && (historyCell == null || historyCell.getVisibility() != View.VISIBLE) && (locationCell == null || locationCell.getVisibility() != View.VISIBLE) ? View.GONE : View.VISIBLE);
+            settingsSectionCell.setVisibility(/*signCell == null && */typeCell == null && collectibleLinksCell == null && (linkedCell == null || linkedCell.getVisibility() != View.VISIBLE) && (historyCell == null || historyCell.getVisibility() != View.VISIBLE) && (locationCell == null || locationCell.getVisibility() != View.VISIBLE) ? View.GONE : View.VISIBLE);
         }
 
         if (logCell != null) {
@@ -2333,7 +2334,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
                 if (info.linked_chat_id == 0) {
                     linkedCell.setTextAndValueAndIcon(getString("Discussion", R.string.Discussion), getString("DiscussionInfoShort", R.string.DiscussionInfoShort), R.drawable.msg_discuss, true);
                 } else {
-                    TLRPC.Chat chat = getMessagesController().getChat(info.linked_chat_id);
+                    TLGen_Chat chat = getMessagesController().getChat(info.linked_chat_id);
                     if (chat == null) {
                         linkedCell.setVisibility(View.GONE);
                     } else {
@@ -2359,8 +2360,8 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
         if (locationCell != null) {
             if (info != null && info.can_set_location) {
                 locationCell.setVisibility(View.VISIBLE);
-                if (info.location instanceof TLRPC.TL_channelLocation) {
-                    TLRPC.TL_channelLocation location = (TLRPC.TL_channelLocation) info.location;
+                if (info.location instanceof TLGen_ChannelLocation_channelLocation) {
+                    TLGen_ChannelLocation_channelLocation location = (TLGen_ChannelLocation_channelLocation) info.location;
                     locationCell.setTextAndValue(getString("AttachLocation", R.string.AttachLocation), location.address, animated, true);
                 } else {
                     locationCell.setTextAndValue(getString("AttachLocation", R.string.AttachLocation), "Unknown address", animated, true);
@@ -2371,7 +2372,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
         }
 
         if (typeCell != null) {
-            if (info != null && info.location instanceof TLRPC.TL_channelLocation) {
+            if (info != null && info.location instanceof TLGen_ChannelLocation_channelLocation) {
                 String link;
                 if (isPrivate) {
                     link = getString("TypeLocationGroupEdit", R.string.TypeLocationGroupEdit);
@@ -2399,7 +2400,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
             String type = historyHidden && !forum ? getString("ChatHistoryHidden", R.string.ChatHistoryHidden) : getString("ChatHistoryVisible", R.string.ChatHistoryVisible);
             historyCell.setTextAndValueAndIcon(getString("ChatHistoryShort", R.string.ChatHistoryShort), type, animated, R.drawable.msg_discuss, forumsCell != null);
             historyCell.setEnabled(!forum);
-            updateHistoryShow(!forum && isPrivate && (info == null || info.linked_chat_id == 0) && !(info != null && info.location instanceof TLRPC.TL_channelLocation), animated);
+            updateHistoryShow(!forum && isPrivate && (info == null || info.linked_chat_id == 0) && !(info != null && info.location instanceof TLGen_ChannelLocation_channelLocation), animated);
         }
 
         if (membersCell != null) {
@@ -2516,14 +2517,14 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
     }
 
     private void getRealChannelAdminCount() {
-        TLRPC.TL_channels_getParticipants req = new TLRPC.TL_channels_getParticipants();
+        TLMethod_channels_getParticipants req = new TLMethod_channels_getParticipants();
         req.channel = getMessagesController().getInputChannel(chatId);
-        req.filter = new TLRPC.TL_channelParticipantsAdmins();
+        req.filter = new TLGen_ChannelParticipantsFilter_channelParticipantsAdmins();
         int reqId = getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (adminCell == null || response == null) {
                 return;
             }
-            TLRPC.TL_channels_channelParticipants res = (TLRPC.TL_channels_channelParticipants) response;
+            TLGen_channels_ChannelParticipants_channelParticipants res = (TLGen_channels_ChannelParticipants_channelParticipants) response;
             realAdminCount = res.count;
             adminCell.setTextAndValueAndIcon(LocaleController.getString(R.string.ChannelAdministrators), String.format("%d", res.count), R.drawable.msg_admins, true);
         }));
@@ -2547,7 +2548,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
 
         final boolean allowed = forced != null ? forced >= 0 : currentChat.broadcast_messages_allowed;
         if (allowed) {
-            final TLRPC.Chat mfChat = getMessagesController().getChat(currentChat.linked_monoforum_id);
+            final TLGen_Chat mfChat = getMessagesController().getChat(currentChat.linked_monoforum_id);
             final long stars = forced != null ? forced : (mfChat != null ? mfChat.send_paid_messages_stars : 0);
             suggestedCell.setTextAndValueAndIcon(
                 (LocaleController.getString(R.string.PostSuggestions)),
@@ -2637,22 +2638,22 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
     }
 
     private void updateReactionsCell(boolean animated) {
-        final TLRPC.ChatFull chat = getMessagesController().getChatFull(chatId);
+        final TLGen_ChatFull chat = getMessagesController().getChatFull(chatId);
         boolean isChannelAndNotMegaGroup = ChatObject.isChannelAndNotMegaGroup(currentChat);
         String finalString;
-        if (availableReactions == null || availableReactions instanceof TLRPC.TL_chatReactionsNone) {
+        if (availableReactions == null || availableReactions instanceof TLGen_ChatReactions_chatReactionsNone) {
             finalString = getString(R.string.ReactionsOff);
             if (chat != null && chat.paid_reactions_available) {
                 finalString = "1";
             }
-        } else if (availableReactions instanceof TLRPC.TL_chatReactionsSome) {
-            TLRPC.TL_chatReactionsSome someReactions = (TLRPC.TL_chatReactionsSome) availableReactions;
+        } else if (availableReactions instanceof TLGen_ChatReactions_chatReactionsSome) {
+            TLGen_ChatReactions_chatReactionsSome someReactions = (TLGen_ChatReactions_chatReactionsSome) availableReactions;
             int count = 0;
             for (int i = 0; i < someReactions.reactions.size(); i++) {
                 TLRPC.Reaction someReaction = someReactions.reactions.get(i);
                 if (someReaction instanceof TLRPC.TL_reactionEmoji) {
                     TLRPC.TL_reactionEmoji tl_reactionEmoji = (TLRPC.TL_reactionEmoji) someReaction;
-                    TLRPC.TL_availableReaction reaction = getMediaDataController().getReactionsMap().get(tl_reactionEmoji.emoticon);
+                    TLGen_AvailableReaction reaction = getMediaDataController().getReactionsMap().get(tl_reactionEmoji.emoticon);
                     if (reaction != null && !reaction.inactive) {
                         count++;
                     }

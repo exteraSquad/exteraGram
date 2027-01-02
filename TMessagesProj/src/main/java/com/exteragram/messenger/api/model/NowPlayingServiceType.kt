@@ -20,5 +20,6 @@ import org.telegram.messenger.R
 enum class NowPlayingServiceType(val displayName: String) {
     NONE(LocaleController.getString(R.string.None)),
     LAST_FM("Last.fm"),
-    STATS_FM("Stats.fm");
+    STATS_FM("stats.fm"),
+    LISTENBRAINZ("ListenBrainz");
 }

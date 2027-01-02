@@ -52,7 +52,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BackDrawable;
@@ -234,7 +234,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
 
     public void loadExceptions(Runnable onDone) {
         MediaDataController.getInstance(currentAccount).loadHints(true);
-        final ArrayList<TLRPC.TL_topPeer> topPeers = new ArrayList<>(MediaDataController.getInstance(currentAccount).hints);
+        final ArrayList<TLGen_TopPeer> topPeers = new ArrayList<>(MediaDataController.getInstance(currentAccount).hints);
         MessagesStorage.getInstance(currentAccount).getStorageQueue().postRunnable(() -> {
             ArrayList<NotificationException> usersResult = new ArrayList<>();
             ArrayList<NotificationException> chatsResult = new ArrayList<>();
@@ -247,8 +247,8 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
             ArrayList<Long> chatsToLoad = new ArrayList<>();
             ArrayList<Integer> encryptedChatsToLoad = new ArrayList<>();
 
-            ArrayList<TLRPC.User> users = new ArrayList<>();
-            ArrayList<TLRPC.Chat> chats = new ArrayList<>();
+            ArrayList<TLGen_User> users = new ArrayList<>();
+            ArrayList<TLGen_Chat> chats = new ArrayList<>();
             ArrayList<TLRPC.EncryptedChat> encryptedChats = new ArrayList<>();
             long selfId = UserConfig.getInstance(currentAccount).clientUserId;
 
@@ -283,7 +283,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                                 encryptedChatsToLoad.add(encryptedChatId);
                                 waitingForLoadExceptions.put(did, exception);
                             } else {
-                                TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(encryptedChat.user_id);
+                                TLGen_User user = MessagesController.getInstance(currentAccount).getUser(encryptedChat.user_id);
                                 if (user == null) {
                                     usersToLoad.add(encryptedChat.user_id);
                                     waitingForLoadExceptions.put(encryptedChat.user_id, exception);
@@ -293,7 +293,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                             }
                             usersResult.add(exception);
                         } else if (DialogObject.isUserDialog(did)) {
-                            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(did);
+                            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(did);
                             if (user == null) {
                                 usersToLoad.add(did);
                                 waitingForLoadExceptions.put(did, exception);
@@ -302,7 +302,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                             }
                             usersResult.add(exception);
                         } else {
-                            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
+                            TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
                             if (chat == null) {
                                 chatsToLoad.add(-did);
                                 waitingForLoadExceptions.put(did, exception);
@@ -332,7 +332,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                             exception.notify = ((Boolean) entry.getValue()) ? 0 : Integer.MAX_VALUE;
                             exception.story = true;
                             if (DialogObject.isUserDialog(did)) {
-                                TLRPC.User user = getMessagesController().getUser(did);
+                                TLGen_User user = getMessagesController().getUser(did);
                                 if (user == null) {
                                     usersToLoad.add(did);
                                     waitingForLoadExceptions.put(did, exception);
@@ -349,7 +349,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
             if (topPeers != null) {
                 Collections.sort(topPeers, Comparator.comparingDouble(a -> a.rating));
                 for (int i = Math.max(0, topPeers.size() - 5); i < topPeers.size(); ++i) {
-                    TLRPC.TL_topPeer topPeer = topPeers.get(i);
+                    TLGen_TopPeer topPeer = topPeers.get(i);
                     final long did = DialogObject.getPeerDialogId(topPeer.peer);
                     if (!customStories.contains(did)) {
                         NotificationsSettingsActivity.NotificationException exception = new NotificationsSettingsActivity.NotificationException();
@@ -358,7 +358,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                         exception.auto = true;
                         exception.story = true;
                         if (DialogObject.isUserDialog(did)) {
-                            TLRPC.User user = getMessagesController().getUser(did);
+                            TLGen_User user = getMessagesController().getUser(did);
                             if (user == null) {
                                 usersToLoad.add(did);
                                 waitingForLoadExceptions.put(did, exception);
@@ -386,7 +386,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                     FileLog.e(e);
                 }
                 for (int a = 0, size = chats.size(); a < size; a++) {
-                    TLRPC.Chat chat = chats.get(a);
+                    TLGen_Chat chat = chats.get(a);
                     if (chat.left || chat.kicked || chat.migrated_to != null) {
                         continue;
                     }
@@ -402,7 +402,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                     }
                 }
                 for (int a = 0, size = users.size(); a < size; a++) {
-                    TLRPC.User user = users.get(a);
+                    TLGen_User user = users.get(a);
                     if (user.deleted) {
                         continue;
                     }
@@ -620,7 +620,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                         return;
                     }
                     reseting = true;
-                    TL_account.resetNotifySettings req = new TL_account.resetNotifySettings();
+                    TLMethod_account_resetNotifySettings req = new TLMethod_account_resetNotifySettings();
                     ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                         getMessagesController().enableJoined = true;
                         reseting = false;
@@ -683,7 +683,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                 MessagesController.getInstance(currentAccount).enableJoined = !enabled;
                 editor.putBoolean("EnableContactJoined", !enabled);
                 editor.apply();
-                TL_account.setContactSignUpNotification req = new TL_account.setContactSignUpNotification();
+                TLMethod_account_setContactSignUpNotification req = new TLMethod_account_setContactSignUpNotification();
                 req.silent = enabled;
                 ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
 
@@ -733,15 +733,15 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                 editor.apply();
                 getNotificationsController().updateBadge();
             } else if (position == notificationsServiceConnectionRow) {
-                SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
-                enabled = preferences.getBoolean("pushConnection", getMessagesController().backgroundConnection);
+                SharedPreferences preferences = MessagesController.getGlobalNotificationsSettings();
+                enabled = preferences.getBoolean("pushConnection", getMessagesController().config.backgroundConnection.get());
                 SharedPreferences.Editor editor = preferences.edit();
                 editor.putBoolean("pushConnection", !enabled);
                 editor.apply();
-                if (!enabled) {
-                    ConnectionsManager.getInstance(currentAccount).setPushConnectionEnabled(true);
-                } else {
-                    ConnectionsManager.getInstance(currentAccount).setPushConnectionEnabled(false);
+                for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+                    if (UserConfig.getInstance(a).isClientActivated()) {
+                        ConnectionsManager.getInstance(a).setPushConnectionEnabled(!enabled);
+                    }
                 }
             } else if (position == accountsAllRow) {
                 SharedPreferences preferences = MessagesController.getGlobalNotificationsSettings();
@@ -757,8 +757,8 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                     presentFragment(new AccountNotificationsActivity());
                 }
             } else if (position == notificationsServiceRow) {
-                SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
-                enabled = preferences.getBoolean("pushService", getMessagesController().keepAliveService);
+                SharedPreferences preferences = MessagesController.getGlobalNotificationsSettings();
+                enabled = preferences.getBoolean("pushService", getMessagesController().config.keepAliveService.get());
                 SharedPreferences.Editor editor = preferences.edit();
                 editor.putBoolean("pushService", !enabled);
                 editor.apply();
@@ -1027,9 +1027,9 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                     } else if (position == androidAutoAlertRow) {
                         checkCell.setTextAndCheck("Android Auto", preferences.getBoolean("EnableAutoNotifications", false), true);
                     } else if (position == notificationsServiceRow) {
-                        checkCell.setTextAndValueAndCheck(getString("NotificationsService", R.string.NotificationsService), getString("NotificationsServiceInfo", R.string.NotificationsServiceInfo), preferences.getBoolean("pushService", getMessagesController().keepAliveService), true, true);
+                        checkCell.setTextAndValueAndCheck(getString("NotificationsService", R.string.NotificationsService), getString("NotificationsServiceInfo", R.string.NotificationsServiceInfo), MessagesController.getGlobalNotificationsSettings().getBoolean("pushService", getMessagesController().config.keepAliveService.get()), true, true);
                     } else if (position == notificationsServiceConnectionRow) {
-                        checkCell.setTextAndValueAndCheck(getString("NotificationsServiceConnection", R.string.NotificationsServiceConnection), getString("NotificationsServiceConnectionInfo", R.string.NotificationsServiceConnectionInfo), preferences.getBoolean("pushConnection", getMessagesController().backgroundConnection), true, true);
+                        checkCell.setTextAndValueAndCheck(getString("NotificationsServiceConnection", R.string.NotificationsServiceConnection), getString("NotificationsServiceConnectionInfo", R.string.NotificationsServiceConnectionInfo), MessagesController.getGlobalNotificationsSettings().getBoolean("pushConnection", getMessagesController().config.backgroundConnection.get()), true, true);
                     } else if (position == badgeNumberShowRow) {
                         checkCell.setTextAndCheck(getString("BadgeNumberShow", R.string.BadgeNumberShow), getNotificationsController().showBadgeNumber, true);
                     } else if (position == badgeNumberMutedRow) {

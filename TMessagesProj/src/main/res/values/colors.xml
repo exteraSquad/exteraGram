@@ -22,4 +22,10 @@
     <color name="mGreen200">#A5D6A7</color>  
     <color name="mGreen500">#4CAF50</color>  
     <color name="mGreen800">#2E7D32</color>   
+    <color name="mError10">#410E0B</color>
+    <color name="mError20">#601410</color>
+    <color name="mError30">#8C1D18</color>
+    <color name="mError40">#B3261E</color>
+    <color name="mError80">#F2B8B5</color>
+    <color name="mError90">#F9DEDC</color>
 </resources>

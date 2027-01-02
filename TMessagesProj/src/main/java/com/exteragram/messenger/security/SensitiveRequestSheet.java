@@ -42,6 +42,7 @@ import android.view.accessibility.AccessibilityManager;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.TableRow;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -59,7 +60,7 @@ import org.telegram.ui.Components.TableView;
 import org.telegram.ui.Stars.StarsIntroActivity;
 import org.telegram.ui.Stars.StarsController;
 import org.telegram.tgnet.tl.TL_stars;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -155,7 +156,19 @@ public class SensitiveRequestSheet extends BottomSheet {
         subtitle.setVisibility(TextUtils.isEmpty(category) ? View.GONE : View.VISIBLE);
         linearLayout.addView(subtitle, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 24, 6, 24, 0));
 
-        tableView = new TableView(context, resourcesProvider);
+        tableView = new TableView(context, resourcesProvider) {
+            @Override
+            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                final int maxTitleWidth = (MeasureSpec.getSize(widthMeasureSpec) - getPaddingLeft() - getPaddingRight()) / 2;
+                for (int i = 0; i < getChildCount(); i++) {
+                    if (getChildAt(i) instanceof TableRow row && row.getChildCount() > 1 && row.getChildAt(0) instanceof TableRowTitle title && title.getMaxWidth() != maxTitleWidth) {
+                        title.setMaxWidth(maxTitleWidth);
+                    }
+                }
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+            }
+        };
+        tableView.setColumnShrinkable(1, true);
         fillTable();
         linearLayout.addView(tableView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 16, 20, 16, 0));
 
@@ -398,7 +411,7 @@ public class SensitiveRequestSheet extends BottomSheet {
         for (int i = 0; i + 1 < details.length; i += 2) {
             addDetailRow(tableView, (int) details[i], details[i + 1], texts);
         }
-        if (constructor == TL_stars.TL_payments_sendStarsForm.constructor || constructor == TLRPC.TL_payments_sendPaymentForm.constructor) {
+        if (constructor == TLMethod_payments_sendStarsForm.constructor || constructor == TLMethod_payments_sendPaymentForm.constructor) {
             boolean hasForm = false;
             for (int i = 0; i + 1 < details.length; i += 2) {
                 hasForm |= details[i] == DETAIL_FORM;

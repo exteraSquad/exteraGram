@@ -36,8 +36,10 @@ import androidx.annotation.DrawableRes;
 import androidx.core.content.ContextCompat;
 
 import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.inline.InlineHighlights;
 import com.exteragram.messenger.utils.network.RemoteUtils;
 import com.exteragram.messenger.utils.ui.ColorRectSpan;
+import com.exteragram.messenger.utils.ui.MonetUtils;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
@@ -52,6 +54,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AlertsCreator;
@@ -112,7 +115,7 @@ public class LocaleUtils {
             case 0 -> title = LocaleController.getString(R.string.exteraAppName);
             case 3 -> title = LocaleController.getString(R.string.FilterChats);
             default -> {
-                TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
+                TLGen_User user = UserConfig.getInstance(account).getCurrentUser();
                 title = actionBarTitle == 1 && !TextUtils.isEmpty(UserObject.getPublicUsername(user)) ? UserObject.getPublicUsername(user) : UserObject.getFirstName(user);
             }
         }
@@ -282,15 +285,23 @@ public class LocaleUtils {
         if (message == null || message.length == 0 || message[0] == null) {
             return;
         }
-        Spannable spannable = message[0] instanceof Spannable ? (Spannable) message[0] : Spannable.Factory.getInstance().newSpannable(message[0].toString());
-        Matcher matcher = MARKDOWN_LINK_PATTERN.matcher(spannable);
-        ArrayList<String> sources = new ArrayList<>();
-        ArrayList<CharSequence> destinations = new ArrayList<>();
+        CharSequence source = message[0];
+        Matcher matcher = MARKDOWN_LINK_PATTERN.matcher(source);
+        SpannableStringBuilder builder = null;
+        int offset = 0;
         while (matcher.find()) {
+            int matchStart = matcher.start();
+            int matchEnd = matcher.end();
             int textStart = matcher.start(1);
             int textEnd = matcher.end(1);
-            if (textStart >= 0 && textEnd >= 0 && textStart <= textEnd && textEnd <= spannable.length()) {
-                SpannableStringBuilder destination = new SpannableStringBuilder(spannable.subSequence(textStart, textEnd));
+            if (textStart >= matchStart && textEnd >= textStart && textEnd <= matchEnd) {
+                if (builder == null) {
+                    builder = new SpannableStringBuilder(source);
+                }
+                int start = matchStart + offset;
+                int textLen = textEnd - textStart;
+                builder.delete(textEnd + offset, matchEnd + offset);
+                builder.delete(start, textStart + offset);
                 var urlSpan = new URLSpanReplacement(ensureUrlHasHttps(matcher.group(2))) {
                     @Override
                     public void onClick(View widget) {
@@ -300,16 +311,12 @@ public class LocaleUtils {
                         AlertsCreator.showOpenUrlAlert(widget.getContext(), getURL(), true, true, true, false, 0, null, null);
                     }
                 };
-                destination.setSpan(urlSpan, 0, destination.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                sources.add(matcher.group(0));
-                destinations.add(destination);
+                builder.setSpan(urlSpan, start, start + textLen, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                offset += textLen - (matchEnd - matchStart);
             }
         }
-        if (!sources.isEmpty()) {
-            message[0] = TextUtils.replace(message[0],
-                    sources.toArray(new String[0]),
-                    destinations.toArray(new CharSequence[0])
-            );
+        if (builder != null) {
+            message[0] = builder;
         }
     }
 
@@ -325,7 +332,9 @@ public class LocaleUtils {
         span.setText(badge == null ? "" : badge.toString());
         span.setTypeface(AndroidUtilities.bold());
         span.setColor(Theme.getColor(backgroundColorKey));
-        span.setTextColor(Theme.getColor(textColorKey));
+        span.setTextColor(backgroundColorKey == Theme.key_chats_unreadCounterMuted && textColorKey == Theme.key_chats_unreadCounterText
+                ? MonetUtils.mutedCounterTextColor()
+                : Theme.getColor(textColorKey));
         spannableStringBuilder.setSpan(span, spannableStringBuilder.length() - 1, spannableStringBuilder.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return spannableStringBuilder;
     }
@@ -439,7 +448,7 @@ public class LocaleUtils {
 
         HashSet<Long> groupEmoji = null;
         if (dialogId < 0) {
-            TLRPC.ChatFull chatInfo = MessagesController.getInstance(currentAccount).getChatFull(-dialogId);
+            TLGen_ChatFull chatInfo = MessagesController.getInstance(currentAccount).getChatFull(-dialogId);
             if (chatInfo != null && chatInfo.emojiset != null) {
                 TLRPC.TL_messages_stickerSet stickerSet = MediaDataController.getInstance(currentAccount).getGroupStickerSetById(chatInfo.emojiset);
                 if (stickerSet != null && stickerSet.documents != null) {
@@ -521,6 +530,10 @@ public class LocaleUtils {
         copyIcon.setBounds(0, 0, dp(22), dp(22));
         copyText.setSpan(new ImageSpan(copyIcon, ImageSpan.ALIGN_BOTTOM), 0, 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
         return copyText;
+    }
+
+    public static CharSequence insertPreviews(CharSequence cs) {
+        return InlineHighlights.insert(insertHexColorsPreview(cs));
     }
 
     public static CharSequence insertHexColorsPreview(CharSequence cs) {

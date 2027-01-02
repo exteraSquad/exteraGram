@@ -12,8 +12,6 @@ import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
-import com.exteragram.messenger.profilecolor.ProfileColorTheme;
-
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
@@ -55,13 +53,10 @@ public class ChatNotificationsPopupWrapper {
 
     public int type;
 
-    private final Theme.ResourcesProvider resourcesProvider;
-
     public ChatNotificationsPopupWrapper(Context context, int currentAccount, PopupSwipeBackLayout swipeBackLayout, boolean createBackground, boolean isProfile, Callback callback, Theme.ResourcesProvider resourcesProvider) {
         this.currentAccount = currentAccount;
         this.callback = callback;
         this.isProfile = isProfile;
-        this.resourcesProvider = resourcesProvider;
         windowLayout = new ActionBarPopupWindow.ActionBarPopupWindowLayout(context, createBackground ? R.drawable.popup_fixed_alert : 0, resourcesProvider) {
             Path path = new Path();
 
@@ -107,7 +102,7 @@ public class ChatNotificationsPopupWrapper {
         ActionBarMenuSubItem item = ActionBarMenuItem.addItem(windowLayout, R.drawable.msg_mute_period, LocaleController.getString(R.string.MuteForPopup), false, resourcesProvider);
         item.setOnClickListener(view -> {
             dismiss();
-            AlertsCreator.createMuteForPickerDialog(context, ProfileColorTheme.unwrap(resourcesProvider), (notify, inSecond, scheduleRepeatPeriod) -> {
+            AlertsCreator.createMuteForPickerDialog(context, resourcesProvider, (notify, inSecond, scheduleRepeatPeriod) -> {
                 AndroidUtilities.runOnUIThread(() -> {
                     if (inSecond != 0) {
                         SharedPreferences sharedPreferences = MessagesController.getNotificationsSettings(currentAccount);
@@ -229,7 +224,7 @@ public class ChatNotificationsPopupWrapper {
             muteForLastSelected2.setVisibility(View.GONE);
         }
 
-        setMuteButtonColorKey(muteUnmuteButton, color, resourcesProvider);
+        setMuteButtonColorKey(muteUnmuteButton, color);
 
         if (topicExceptions == null || topicExceptions.isEmpty()) {
             gap.setVisibility(View.GONE);
@@ -326,8 +321,8 @@ public class ChatNotificationsPopupWrapper {
     }
 
     // same as setColors(Theme.getColor(key)) + setSelectorColor(multAlpha(.1f)), following theme changes when the item resolves the same color
-    private static void setMuteButtonColorKey(ActionBarMenuSubItem item, int key, Theme.ResourcesProvider resourcesProvider) {
-        final int color = Theme.getColor(key, resourcesProvider);
+    private static void setMuteButtonColorKey(ActionBarMenuSubItem item, int key) {
+        final int color = Theme.getColor(key);
         item.setColorKeys(key, key);
         item.setSelectorColorKey(key, .1f);
         if (item.getTextView() == null || item.getTextView().getCurrentTextColor() != color) {
@@ -429,7 +424,7 @@ public class ChatNotificationsPopupWrapper {
                 }
             }
 
-            setMuteButtonColorKey(muteUnmuteButton, color, fragment.getPopupResourceProvider());
+            setMuteButtonColorKey(muteUnmuteButton, color);
         };
         update.run();
 

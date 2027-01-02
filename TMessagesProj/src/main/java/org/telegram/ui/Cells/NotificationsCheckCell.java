@@ -82,7 +82,6 @@ public class NotificationsCheckCell extends FrameLayout {
         textView = new TextView(context);
         ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
         textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-        textView.setTypeface(AndroidUtilities.regular());
         textView.setLines(1);
         textView.setMaxLines(1);
         textView.setSingleLine(true);
@@ -180,7 +179,7 @@ public class NotificationsCheckCell extends FrameLayout {
         if (multiline) {
             multilineValueTextView.setVisibility(View.VISIBLE);
             valueTextView.setVisibility(View.GONE);
-            multilineValueTextView.setPadding(0, 0, 0, dp(8));
+            multilineValueTextView.setPadding(0, 0, 0, dp(13));
         } else {
             multilineValueTextView.setVisibility(View.GONE);
             valueTextView.setVisibility(View.VISIBLE);
@@ -220,13 +219,13 @@ public class NotificationsCheckCell extends FrameLayout {
                 getMeasuredHeight() - 1,
                 getMeasuredWidth() - (LocaleController.isRTL ? dp(imageView != null ? textOffset - AndroidUtilities.dp(2) : 20) : 0),
                 getMeasuredHeight() - 1,
-                Theme.getThemePaint(Theme.key_paint_divider, resourcesProvider)
+                Theme.dividerPaint
             );
         }
         if (drawLine) {
             int x = LocaleController.isRTL ? dp(76) : getMeasuredWidth() - dp(76) - 1;
             int y = (getMeasuredHeight() - dp(22)) / 2;
-            canvas.drawRect(x, y, x + 2, y + dp(22), Theme.getThemePaint(Theme.key_paint_divider, resourcesProvider));
+            canvas.drawRect(x, y, x + 2, y + dp(22), Theme.dividerPaint);
         }
     }
 

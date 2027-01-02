@@ -48,6 +48,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.exteragram.messenger.api.dto.BoostySubscriberDTO;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.BottomSheet;
@@ -202,10 +203,15 @@ public class BoostyBottomSheet extends BottomSheet {
 
                 canvas.save();
                 canvas.clipPath(path);
-                starDrawable.onDraw(canvas);
+                boolean drawParticles = LiteMode.isEnabled(LiteMode.FLAG_PARTICLES);
+                if (drawParticles) {
+                    starDrawable.onDraw(canvas);
+                }
                 super.dispatchDraw(canvas);
                 canvas.restore();
-                invalidate();
+                if (drawParticles && isShowing() && getWindowVisibility() == VISIBLE) {
+                    postInvalidateOnAnimation();
+                }
             }
         };
 

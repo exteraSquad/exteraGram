@@ -1,26 +1,81 @@
 package org.telegram.ui.Components;
 
+import android.app.Activity;
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.view.TextureView;
 import android.view.View;
 import android.widget.FrameLayout;
 
-import com.exteragram.messenger.CameraType;
-import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.camera.InstantCameraZoomSlider;
 
-import org.telegram.messenger.AppGlobalConfig;
 import org.telegram.messenger.ImageReceiver;
-import org.telegram.messenger.UserConfig;
-import org.telegram.utils.settings.SharedSettings;
+import org.telegram.messenger.MediaController;
+import org.telegram.messenger.VideoEditedInfo;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
 import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider;
 
-/** Common UI contract implemented by the legacy and Camera2 round-video views. */
+import java.util.ArrayList;
+
+/** UI contract of the round-video camera view used by chats and story replies. */
 public abstract class InstantCameraViewBase extends FrameLayout {
+
+    /** Host of the round-video camera. */
+    public interface Delegate {
+
+        View getFragmentView();
+        void sendMedia(MediaController.PhotoEntry entry, VideoEditedInfo videoEditedInfo, boolean notify, int scheduleDate, int scheduleRepeatPeriod, boolean b1, long stars);
+        Activity getParentActivity();
+        int getClassGuid();
+        long getDialogId();
+
+        default boolean isSecretChat() {
+            return false;
+        }
+
+        default boolean isInScheduleMode() {
+            return false;
+        }
+
+        /** The record lock / stop island's centre in window coordinates (the row of camera islands sits on its line).
+         *  False while unknown. */
+        default boolean getRecordControlsAnchor(int[] outCenterInWindow) {
+            return false;
+        }
+
+        /** The recording is locked (the finger is off the button). */
+        default boolean isRecordLocked() {
+            return false;
+        }
+
+        /** How far the record button is slid towards cancel now (px, ≤ 0): the genie's mouth follows it. */
+        default float getRecordButtonSlide() {
+            return 0f;
+        }
+
+        /** The preview's trash island centre in window coordinates (the deleted circle's dust goes into it). */
+        default boolean getRecordTrashAnchor(int[] outCenterInWindow) {
+            return false;
+        }
+
+        /** The camera's last frame at the stop, for the preview strip's placeholder until the file is ready. */
+        default void setRecordPlaceholderFrame(Bitmap frame) {
+        }
+
+        /** The frames captured while recording, as the preview strip will show them; the receiver owns them. */
+        default void setRecordPlaceholderKeyframes(ArrayList<Bitmap> keyframes) {
+            for (Bitmap bitmap : keyframes) bitmap.recycle();
+        }
+
+        /** Deleted from the preview: the composer crumbles the circle into dust and sucks it into its trash
+         *  ({@code circle} in window coordinates). False: it can't (the camera closes as usual). */
+        default boolean dustRecordCircle(Bitmap picture, RectF circle, Runnable onDone) {
+            return false;
+        }
+    }
 
     /** Receives camera visibility changes used by ChatActivity animations. */
     public interface AnimationCallback {
@@ -47,23 +102,14 @@ public abstract class InstantCameraViewBase extends FrameLayout {
         super(context);
     }
 
-    /** Creates the currently selected round-video implementation. */
+    /** Creates the round-video camera view. */
     public static InstantCameraViewBase create(
             Context context,
-            InstantCameraView.Delegate delegate,
+            Delegate delegate,
             Theme.ResourcesProvider resourcesProvider,
             boolean isNewDesign
     ) {
-        return isCamera2Enabled(UserConfig.selectedAccount) && ExteraConfig.getCameraType() != CameraType.CAMERA_1
-                ? new InstantCameraView2(context, delegate, resourcesProvider, isNewDesign)
-                : new InstantCameraView(context, delegate, resourcesProvider, isNewDesign);
-    }
-
-    /** Returns whether the Camera2 implementation is used: the local choice, else the server flag. */
-    public static boolean isCamera2Enabled(int account) {
-        return SharedSettings.roundVideoCamera2Enabled.isSet() ?
-            SharedSettings.roundVideoCamera2Enabled.get() :
-            !AppGlobalConfig.getInstance(account).roundVideoRecorderV2Disabled.get();
+        return new InstantCameraView2(context, delegate, resourcesProvider, isNewDesign);
     }
 
     /** Sets the host animation callback. */

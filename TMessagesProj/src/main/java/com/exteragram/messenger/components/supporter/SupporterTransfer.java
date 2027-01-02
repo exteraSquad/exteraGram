@@ -36,7 +36,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.browser.Browser;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -54,7 +54,7 @@ public final class SupporterTransfer {
     }
 
     public static boolean canTransfer(int account) {
-        final TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
+        final TLGen_User user = UserConfig.getInstance(account).getCurrentUser();
         return user != null && BadgesController.INSTANCE.isSupporter(user.id) && !BadgesController.INSTANCE.isDeveloper(user);
     }
 
@@ -82,7 +82,7 @@ public final class SupporterTransfer {
     }
 
     private static void confirm(BaseFragment fragment, int fromAccount, int toAccount, Theme.ResourcesProvider resourcesProvider) {
-        final TLRPC.User target = UserConfig.getInstance(toAccount).getCurrentUser();
+        final TLGen_User target = UserConfig.getInstance(toAccount).getCurrentUser();
         final Integer number = BadgesController.INSTANCE.getNumber(UserConfig.getInstance(fromAccount).getClientUserId());
         final String badge = number != null ? BadgesController.formatNumber(number) : "";
         AlertDialog.Builder builder = new AlertDialog.Builder(fragment.getParentActivity(), resourcesProvider);

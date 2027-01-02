@@ -33,6 +33,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.view.Window;
+import android.view.WindowInsets;
 import android.view.accessibility.AccessibilityManager;
 import android.widget.FrameLayout;
 import android.widget.ScrollView;
@@ -42,6 +43,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.graphics.ColorUtils;
 import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import org.telegram.messenger.AccountInstance;
@@ -68,9 +70,13 @@ import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.ui.ArticleViewer;
 import org.telegram.ui.Components.Bulletin;
 import org.telegram.ui.Components.BulletinFactory;
+import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
+import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl;
+import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.SectionsScrollView;
+import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider;
 import org.telegram.ui.LaunchActivity;
 import org.telegram.ui.Stories.StoryViewer;
 import org.telegram.ui.bots.BotWebViewAttachedSheet;
@@ -311,7 +317,7 @@ public abstract class BaseFragment {
             if (useFadeDrawableForActionBar() && header != null) {
                 header.setBackground(simpleGlass.createActionBarFadeDrawable(header));
             }
-            BaseFragmentSimpleGlass.setListViewParams(listViewForSimpleGlass, mSystemInsets.top, mSystemInsets.bottom, ActionBar.getCurrentActionBarHeight(), 0);
+            BaseFragmentSimpleGlass.setListViewParams(listViewForSimpleGlass, getSimpleGlassTopInset(), mSystemInsets.bottom, ActionBar.getCurrentActionBarHeight(), 0);
 
             if (drawEdgeNavigationBar()) {
                 navigationBarFadeView = new View(context);
@@ -412,6 +418,13 @@ public abstract class BaseFragment {
     }
 
     public void clearViews() {
+        glassEngine.unregisterViewsUnder(fragmentView);
+        glassEngine.unregisterViewsUnder(actionBar);
+        glassEngine.unregisterViewsUnder(simpleActionBar);
+        glassEngine.setRoot(null);
+        if (simpleGlass != null) {
+            simpleGlass.clearViews();
+        }
         if (fragmentView != null) {
             ViewGroup parent = (ViewGroup) fragmentView.getParent();
             if (parent != null) {
@@ -515,6 +528,15 @@ public abstract class BaseFragment {
         return false;
     }
 
+    /**
+     * Whether an {@link org.telegram.ui.Components.ItemOptions} item lifted out of this screen's content passes under the
+     * views declaring themselves {@link org.telegram.ui.Components.ItemOptions.ScrimOccluder} (glass pills floating over
+     * the content) instead of being clipped to the content's rect. For screens whose content runs under its header.
+     */
+    public boolean clipsScrimUnderOccluders() {
+        return false;
+    }
+
     public SimpleActionBar createSimpleActionBar(Context context) {
         final SimpleActionBar simpleActionBar = new SimpleActionBar(context, getResourceProvider());
         if (inPreviewMode || inBubbleMode || parentLayout != null && parentLayout.isLayersLayout()) {
@@ -567,6 +589,63 @@ public abstract class BaseFragment {
             root.addView(simpleMenuOverlay, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
         return simpleMenuOverlay;
+    }
+
+    @Nullable
+    private SimpleButtonMenuHost simpleButtonMenuHost;
+
+    /**
+     * Shows the menu of {@code options} growing out of {@code button}, a button of the content without glass of its own
+     * (an icon, a value of a row), on the glass of this screen's simple header; as a popup on other screens.
+     * With {@code down} the menu grows down out of the button and rises over it only as far as it has to.
+     */
+    public void showSimpleMenu(View button, ItemOptions options, boolean down) {
+        showSimpleMenu(button, options, down, 0, 0);
+    }
+
+    /** As {@link #showSimpleMenu(View, ItemOptions, boolean)}, the open menu moved by {@code shiftX, shiftY} px. */
+    public void showSimpleMenu(View button, ItemOptions options, boolean down, int shiftX, int shiftY) {
+        if (!(options.getLayout() instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout) || !showSimpleMenu(button, null, shiftX, shiftY, (ActionBarPopupWindow.ActionBarPopupWindowLayout) options.getLayout(), down, null)) {
+            options.show();
+            return;
+        }
+        // without a popup window ItemOptions#dismiss only runs this
+        options.setOnDismiss(() -> closeOpenMenuOverlay(true));
+    }
+
+    /**
+     * As {@link #showSimpleMenu(View, ItemOptions, boolean)} for a ready menu layout (without a background of its own);
+     * false when this screen has no simple glass or the button is not laid out, then nothing is shown.
+     */
+    public boolean showSimpleMenu(View button, ActionBarPopupWindow.ActionBarPopupWindowLayout content, boolean down, @Nullable Runnable onClosed) {
+        return showSimpleMenu(button, null, 0, 0, content, down, onClosed);
+    }
+
+    /**
+     * As {@link #showSimpleMenu(View, ActionBarPopupWindow.ActionBarPopupWindowLayout, boolean, Runnable)}, the glass
+     * starting at {@code startRect} of the button (null for the whole button), the open menu moved by {@code shiftX, shiftY} px.
+     */
+    public boolean showSimpleMenu(View button, @Nullable RectF startRect, int shiftX, int shiftY, ActionBarPopupWindow.ActionBarPopupWindowLayout content, boolean down, @Nullable Runnable onClosed) {
+        if (simpleGlass == null || simpleActionBar == null || !button.isAttachedToWindow() || button.getWidth() <= 0) {
+            return false;
+        }
+        final SimpleActionBarMenuOverlay overlay = getSimpleMenuOverlay();
+        if (overlay == null) {
+            return false;
+        }
+        if (overlay.isOpened()) {
+            return true;
+        }
+        if (simpleButtonMenuHost == null) {
+            simpleButtonMenuHost = new SimpleButtonMenuHost(overlay, simpleGlass, getResourceProvider());
+        }
+        simpleButtonMenuHost.setButton(button);
+        simpleButtonMenuHost.setMenuDown(down);
+        simpleButtonMenuHost.setStartRect(startRect);
+        simpleButtonMenuHost.setMenuShift(shiftX, shiftY);
+        overlay.setOnClosed(onClosed);
+        overlay.open(simpleButtonMenuHost, content);
+        return true;
     }
 
     public ActionBar createActionBar(Context context) {
@@ -746,7 +825,22 @@ public abstract class BaseFragment {
 
     }
 
+    /**
+     * Closes a menu open in the screen's overlay. A back press must close it first: a focused text field in it
+     * (a search of the menu) keeps the keys, so the press reaches the screen (or its sheet) instead of the overlay.
+     */
+    public boolean closeOpenMenuOverlay(boolean invoked) {
+        if (simpleMenuOverlay != null && simpleMenuOverlay.isOpened()) {
+            if (invoked) simpleMenuOverlay.close(true);
+            return true;
+        }
+        return false;
+    }
+
     public boolean onBackPressed(boolean invoked) {
+        if (closeOpenMenuOverlay(invoked)) {
+            return false;
+        }
         if (hasShownSheet()) {
             if (invoked) closeSheet();
             return false;
@@ -755,6 +849,10 @@ public abstract class BaseFragment {
     }
 
     public PredictiveBackHandler getPredictiveBackHandler() {
+        final AttachedSheet sheet = getLastSheet();
+        if (sheet instanceof StoryViewer && ((StoryViewer) sheet).canCloseByPredictiveBack()) {
+            return ((StoryViewer) sheet).predictiveBackHandler;
+        }
         return null;
     }
 
@@ -1161,10 +1259,19 @@ public abstract class BaseFragment {
         actionBarLayout[0].setIsSheet(true);
         LaunchActivity.instance.sheetFragmentsStack.add(actionBarLayout[0]);
         fragment.onTransitionAnimationStart(true, false);
+        // an edge-to-edge screen lies under the navigation bar and gets the window insets the sheet's container takes
+        final boolean edgeToEdge = fragment.isSupportEdgeToEdge();
         bottomSheet[0] = new BottomSheet(getParentActivity(), true, fragment.getResourceProvider()) {
             {
                 occupyNavigationBar = params != null && params.occupyNavigationBar;
-                drawNavigationBar = !occupyNavigationBar;
+                occupyNavigationBarWithoutKeyboard = edgeToEdge && !occupyNavigationBar;
+                // stays at the top of the window; with the keyboard it ends above it
+                useSmoothKeyboard = edgeToEdge && !occupyNavigationBar;
+                drawNavigationBar = !occupyNavigationBar && !edgeToEdge;
+                if (!edgeToEdge && fragment.useSimpleActionBar()) {
+                    // the simple glass screens have the gray window background under their sections
+                    behindKeyboardColorKey = Theme.key_windowBackgroundGray;
+                }
                 actionBarLayout[0].setFragmentStack(new ArrayList<>());
                 actionBarLayout[0].addFragmentToStack(fragment);
                 actionBarLayout[0].showLastFragment();
@@ -1185,8 +1292,10 @@ public abstract class BaseFragment {
             protected void onCreate(Bundle savedInstanceState) {
                 super.onCreate(savedInstanceState);
                 actionBarLayout[0].setWindow(bottomSheet[0].getWindow());
-                if (params == null || !params.occupyNavigationBar) {
-                    fixNavigationBarKey(Theme.key_dialogBackgroundGray);
+                if (edgeToEdge && (params == null || !params.occupyNavigationBar)) {
+                    AndroidUtilities.setLightNavigationBar(bottomSheet[0], AndroidUtilities.computePerceivedBrightness(fragment.getNavigationBarColor()) >= .721f);
+                } else if (params == null || !params.occupyNavigationBar) {
+                    fixNavigationBarKey(fragment.useSimpleActionBar() ? Theme.key_windowBackgroundGray : Theme.key_dialogBackgroundGray);
                 } else {
                     AndroidUtilities.setLightNavigationBar(bottomSheet[0], true);
                 }
@@ -1207,6 +1316,15 @@ public abstract class BaseFragment {
                         if (!lastFragment.isSwipeBackEnabled(event)) {
                             return false;
                         }
+                        // as in ActionBarLayout: a row that can scroll back under the finger takes the swipe
+                        final View root = lastFragment.getFragmentView();
+                        if (event != null && root instanceof ViewGroup && root.isAttachedToWindow()) {
+                            final int[] location = new int[2];
+                            root.getLocationOnScreen(location);
+                            if (ActionBarLayout.findScrollingChild((ViewGroup) root, event.getRawX() - location[0], event.getRawY() - location[1]) != null) {
+                                return false;
+                            }
+                        }
                     }
                     return true;
                 }
@@ -1216,6 +1334,13 @@ public abstract class BaseFragment {
             @Override
             public void onBackPressed() {
                 if (actionBarLayout[0] == null || actionBarLayout[0].getFragmentStack().size() <= 1) {
+                    // the screen's open menu, its header's search field or its own back action (a selection) goes first, the sheet stays
+                    if (actionBarLayout[0] != null && !actionBarLayout[0].getFragmentStack().isEmpty()) {
+                        final BaseFragment fragment = actionBarLayout[0].getFragmentStack().get(0);
+                        if (fragment.closeOpenMenuOverlay(true) || fragment.simpleActionBar != null && fragment.simpleActionBar.onBackPressed() || !fragment.onBackPressed(true)) {
+                            return;
+                        }
+                    }
                     super.onBackPressed();
                 } else {
                     actionBarLayout[0].onBackPressed();
@@ -1244,9 +1369,28 @@ public abstract class BaseFragment {
 
             @Override
             protected void onInsetsChanged() {
+                final WindowInsets lastInsets = getLastInsets();
+                if (edgeToEdge && actionBarLayout[0] != null && lastInsets != null) {
+                    // the container ends above the keyboard and takes the side insets itself
+                    final Insets systemInsets = AndroidUtilities.getDefaultWindowInsets(WindowInsetsCompat.toWindowInsetsCompat(lastInsets), false);
+                    final boolean keyboardShown = lastInsets.getSystemWindowInsetBottom() > AndroidUtilities.navigationBarHeight + dp(10);
+                    final Insets insets = Insets.of(0, systemInsets.top, 0, keyboardShown ? 0 : systemInsets.bottom);
+                    ViewCompat.dispatchApplyWindowInsets(actionBarLayout[0].getView(), new WindowInsetsCompat.Builder()
+                        .setInsets(WindowInsetsCompat.Type.systemBars(), insets)
+                        .setInsetsIgnoringVisibility(WindowInsetsCompat.Type.systemBars(), insets)
+                        .build());
+                }
                 if (actionBarLayout[0] != null) {
                     for (BaseFragment baseFragment : actionBarLayout[0].getFragmentStack()) {
                         if (baseFragment.getFragmentView() != null) {
+                            if (!edgeToEdge && baseFragment.listViewForSimpleGlass != null) {
+                                // the sheet consumes the window insets: the fragment goes under the status bar,
+                                // while the sheet keeps the navigation bar below it
+                                final WindowInsetsCompat insets = new WindowInsetsCompat.Builder()
+                                    .setInsets(WindowInsetsCompat.Type.systemBars(), Insets.of(0, getStatusBarHeight(), 0, occupyNavigationBar ? getBottomInset() : 0))
+                                    .build();
+                                baseFragment.onInsetsInternal(baseFragment.getFragmentView(), insets);
+                            }
                             baseFragment.getFragmentView().requestLayout();
                         }
                     }
@@ -1345,10 +1489,6 @@ public abstract class BaseFragment {
 
     public Theme.ResourcesProvider getResourceProvider() {
         return resourceProvider;
-    }
-
-    public Theme.ResourcesProvider getPopupResourceProvider() {
-        return getResourceProvider();
     }
 
     protected boolean allowPresentFragment() {
@@ -1525,11 +1665,40 @@ public abstract class BaseFragment {
 
     private @Nullable BaseFragmentSimpleGlass simpleGlass;
 
+    /**
+     * The colours of the glass of this screen's long-press menus ({@code ItemOptions}), the look of its header's menus;
+     * null for the usual popup menus.
+     */
+    @Nullable
+    public BlurredBackgroundColorProvider getItemOptionsGlassColors() {
+        return null;
+    }
+
+    /** The background of this screen, the color of its simple glass where there is nothing under it. */
+    protected int getSimpleGlassBackgroundColorKey() {
+        return Theme.key_windowBackgroundGray;
+    }
+
     protected BaseFragmentSimpleGlass getBaseSimpleGlass() {
         if (simpleGlass == null) {
-            simpleGlass = new BaseFragmentSimpleGlass(glassEngine, () -> getThemedColor(Theme.key_windowBackgroundGray));
+            simpleGlass = new BaseFragmentSimpleGlass(glassEngine, () -> getThemedColor(getSimpleGlassBackgroundColorKey()));
         }
         return simpleGlass;
+    }
+
+    /**
+     * A bulletin of this screen with the simple glass goes on its glass, like the header; its usual background stays on
+     * other screens, or when the bulletin has a background of its own.
+     */
+    public void setupBulletinGlass(@NonNull Bulletin bulletin) {
+        final Bulletin.Layout layout = bulletin.getLayout();
+        if (simpleGlass == null || fragmentView == null || layout == null || !layout.canHaveGlassBackground()) {
+            return;
+        }
+        final BlurredBackgroundDrawable glass = simpleGlass.factory.create(layout)
+            .setColorProvider(BlurredBackgroundProviderImpl.bulletin(getResourceProvider()))
+            .setRadius(dp(bulletin.isPillStyle() ? 24 : 16));
+        layout.setGlassBackground(glass, () -> glassEngine.unregisterDrawable(glass));
     }
 
     /**
@@ -1672,13 +1841,24 @@ public abstract class BaseFragment {
 
     protected Insets mSystemInsets = Insets.NONE;
 
+    /**
+     * The top inset of a simple glass list: the header's. A header occupying the status bar keeps its row under it even
+     * where the window gives the fragment no top inset (a sheet), and the list starts under that row.
+     */
+    protected int getSimpleGlassTopInset() {
+        if (simpleActionBar != null && simpleActionBar.getOccupyStatusBar()) {
+            return Math.max(mSystemInsets.top, AndroidUtilities.statusBarHeight);
+        }
+        return mSystemInsets.top;
+    }
+
     public WindowInsetsCompat onInsetsInternal(@NonNull View view, @NonNull WindowInsetsCompat windowInsets) {
         // stable: bars hidden over the fragment (the photo viewer hiding its controls) do not move its content
         // away from the headers, which keep their place under the status bar
         final Insets insets = AndroidUtilities.getDefaultWindowInsets(windowInsets, false);
         mSystemInsets = insets;
         if (listViewForSimpleGlass != null) {
-            BaseFragmentSimpleGlass.setListViewParams(listViewForSimpleGlass, mSystemInsets.top, mSystemInsets.bottom, ActionBar.getCurrentActionBarHeight(), 0);
+            BaseFragmentSimpleGlass.setListViewParams(listViewForSimpleGlass, getSimpleGlassTopInset(), mSystemInsets.bottom, ActionBar.getCurrentActionBarHeight(), 0);
         }
         if (navigationBarFadeView != null) {
             final int visibility = mSystemInsets.bottom >= dp(40) ? View.VISIBLE : View.GONE;

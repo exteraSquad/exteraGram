@@ -118,7 +118,7 @@ public class BrowserHistory {
     }
 
     public static void pushHistory(BrowserHistory.Entry entry) {
-        if (entry == null || entry.meta == null || ExportBrowser.isExportUrl(entry.url)) return;
+        if (entry == null || entry.meta == null || ExportBrowser.isLocalUrl(entry.url)) return;
         preloadHistory();
         BrowserHistory.Entry existingEntry = historyById.get(entry.id);
         if (existingEntry != null) {

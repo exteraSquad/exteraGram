@@ -42,6 +42,7 @@ import org.telegram.messenger.audioinfo.AudioInfo;
 import org.telegram.messenger.utils.TextWatcherImpl;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -67,9 +68,9 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
     private final BoolAnimator animatorFadeVisible = new BoolAnimator(ANIMATOR_ID_FADE_VISIBLE, this, CubicBezierInterpolator.EASE_OUT_QUINT, 380);
 
     private final FrameLayout frameLayout;
-    private final FragmentSearchField searchField;
+    private final ChatAttachAlert.AttachSearchField searchField;
     private UniversalRecyclerView listView;
-    private final View fadeView;
+    private final ChatAttachAlert.LayoutTopFadeView fadeView;
 
     private DialogsActivityTopPanelLayout topPanelLayout;
 
@@ -92,7 +93,6 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
     private AudioSelectDelegate delegate;
 
     private MessageObject playingAudio;
-    private float currentPanTranslationProgress;
 
     public interface AudioSelectDelegate {
         void didSelectAudio(ArrayList<MessageObject> audios, CharSequence caption, boolean notify, int scheduleDate, int scheduleRepeatPeriod, long effectId, boolean invertMedia, long payStars);
@@ -107,11 +107,18 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
         NotificationCenter.getInstance(parentAlert.currentAccount).addWeakObserver(this, NotificationCenter.musicListLoaded);
         loadAudio();
 
-        fadeView = new ChatAttachAlert.SearchFadeView(context, Theme.key_windowBackgroundWhite, resourcesProvider);
-        fadeView.setVisibility(INVISIBLE);
-
         frameLayout = new FrameLayout(context);
         searchField = new ChatAttachAlert.AttachSearchField(context, parentAlert, resourcesProvider);
+        // under the search field and the player's panel when it is shown
+        fadeView = new ChatAttachAlert.LayoutTopFadeView(context, parentAlert, () -> {
+            final float search = searchField.getBottom();
+            if (topPanelLayout == null) {
+                return search;
+            }
+            // the panel's glass, as DialogsActivityTopPanelLayout places it
+            final float panelBottom = topPanelLayout.getTop() + topPanelLayout.getPaddingTop() + topPanelLayout.getPaddingBottom() + topPanelLayout.getMetadata().getTotalHeight() - dp(14);
+            return Math.max(search, AndroidUtilities.lerp(search, panelBottom, topPanelLayout.getMetadata().getTotalVisibility()));
+        });
         searchField.setPadding(dp(4), dp(4), dp(4), dp(4));
         searchField.editText.addTextChangedListener(new TextWatcherImpl() {
             @Override
@@ -146,13 +153,14 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
         searchField.editText.setHint(LocaleController.getString(R.string.SearchMusic));
         frameLayout.addView(fadeView, LayoutHelper.createFrameMatchParent());
         MarginLayoutParams lp = LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.TOP | Gravity.LEFT, 7, 8, 7, 4);
-        lp.topMargin += AndroidUtilities.statusBarHeight;
+        lp.topMargin += parentAlert.getSafeInsetTop();
         frameLayout.addView(searchField, lp);
 
         topPanelLayout = new DialogsActivityTopPanelLayout(context);
         topPanelLayout.setPadding(dp(11), dp(21), dp(11), dp(21));
         topPanelLayout.setOnAnimatedHeightChangedListener(() -> {
             checkUi_listViewPadding();
+            fadeView.invalidate();
 
             parentAlert.updateLayout(ChatAttachAlertAudioLayout.this, true, 0);
         });
@@ -171,13 +179,13 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
             topPanelLayout.setCallFragmentContextView(fragmentContextView);
         }
         lp = LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.LEFT, 0, 8, 0, 4);
-        lp.topMargin += AndroidUtilities.statusBarHeight + dp(48 - 21);
+        lp.topMargin += parentAlert.getSafeInsetTop() + dp(48 - 21);
         frameLayout.addView(topPanelLayout, lp);
 
         listView = new UniversalRecyclerView(context, alert.currentAccount, 0, this::fillItems, this::onItemClick, this::onItemLongClick, resourcesProvider) {
             @Override
             protected boolean allowSelectChildAtPosition(float x, float y) {
-                return y >= parentAlert.scrollOffsetY[0] + AndroidUtilities.dp(30) + (!parentAlert.inBubbleMode ? AndroidUtilities.statusBarHeight : 0);
+                return y >= parentAlert.getSheetMetrics().itemTop[0] + AndroidUtilities.dp(30) + (!parentAlert.inBubbleMode ? parentAlert.getSafeInsetTop() : 0);
             }
             @Override
             protected void onLayout(boolean changed, int l, int t, int r, int b) {
@@ -192,7 +200,6 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
         listView.adapter.setApplyBackground(false);
         listView.setSections();
         setBlur3Capture(listView);
-        iBlur3CaptureView = listView;
         occupyStatusBar = true;
         occupyNavigationBar = true;
         listView.setClipToPadding(false);
@@ -219,20 +226,27 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
         savedMusicList = new MessagesController.SavedMusicList(parentAlert.currentAccount, UserConfig.getInstance(parentAlert.currentAccount).getClientUserId());
     }
 
+    /** The player panel changes height while another tab is shown: the sheet's scrolling is that tab's. */
+    private void setAllowNestedScrollIfShown(boolean allow) {
+        if (parentAlert.getCurrentAttachLayout() == this || parentAlert.getNextAttachLayout() == this) {
+            parentAlert.setAllowNestedScroll(allow);
+        }
+    }
+
     private void checkUi_listViewPadding() {
         int padding;
         if (parentAlert.sizeNotifierFrameLayout.measureKeyboardHeight() > AndroidUtilities.dp(20)) {
             padding = AndroidUtilities.dp(8);
-            parentAlert.setAllowNestedScroll(false);
+            setAllowNestedScrollIfShown(false);
         } else {
-            if (!AndroidUtilities.isTablet() && AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y) {
+            if (parentAlert.isLandscapeSheet()) {
                 padding = (int) (preMeasuredAvailableHeight / 3.5f);
             } else {
                 padding = (preMeasuredAvailableHeight / 5 * 2);
             }
-            parentAlert.setAllowNestedScroll(true);
+            setAllowNestedScrollIfShown(true);
         }
-        padding += AndroidUtilities.statusBarHeight;
+        padding += parentAlert.getSafeInsetTop();
         padding += dp(56);
         padding += topPanelLayout.getAnimatedHeightWithPadding(0);
         listView.setPadding/*WithoutRequestLayout*/(0, padding, 0, listPaddingBottom);
@@ -575,7 +589,7 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
         if (top == Integer.MAX_VALUE) {
             return Integer.MAX_VALUE;
         }
-        top = top - dp(56) - (int) topPanelLayout.getAnimatedHeightWithPadding(0) - AndroidUtilities.statusBarHeight - dp(8);
+        top = top - dp(56) - (int) topPanelLayout.getAnimatedHeightWithPadding(0) - parentAlert.getSafeInsetTop() - dp(8);
         int newOffset = top > 0 && hadFirstChild ? top : 0;
         if (top >= 0 && hadFirstChild) {
             newOffset = top;
@@ -739,8 +753,8 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
                     final TLRPC.TL_message message = new TLRPC.TL_message();
                     message.out = true;
                     message.id = id;
-                    message.peer_id = new TLRPC.TL_peerUser();
-                    message.from_id = new TLRPC.TL_peerUser();
+                    message.peer_id = new TLGen_Peer_peerUser();
+                    message.from_id = new TLGen_Peer_peerUser();
                     message.peer_id.user_id = message.from_id.user_id = UserConfig.getInstance(parentAlert.currentAccount).getClientUserId();
                     message.date = (int) (System.currentTimeMillis() / 1000);
                     message.message = "";
@@ -837,8 +851,8 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
             searchChatsRequestId = -1;
         }
 
-        final TLRPC.TL_messages_searchGlobal req = new TLRPC.TL_messages_searchGlobal();
-        req.filter = new TLRPC.TL_inputMessagesFilterMusic();
+        final TLMethod_messages_searchGlobal req = new TLMethod_messages_searchGlobal();
+        req.filter = new TLGen_MessagesFilter_inputMessagesFilterMusic();
         lastSearchChatsQuery = query;
         req.q = query == null ? "" : query;
         req.limit = foundInChats.isEmpty() ? 3 : 15;
@@ -850,7 +864,7 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
         } else {
             req.offset_rate = 0;
             req.offset_id = 0;
-            req.offset_peer = new TLRPC.TL_inputPeerEmpty();
+            req.offset_peer = new TLGen_InputPeer_inputPeerEmpty();
         }
 
         searchChatsRequestId = connectionsManager.sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> {
@@ -897,7 +911,7 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
     private String lastSearchGlobalQuery;
     private final Runnable searchGlobalRunnable = this::searchGlobal;
     private boolean searchGlobalHasMore;
-    private TLRPC.User globalAudioBot;
+    private TLGen_User globalAudioBot;
     private boolean resolvingGlobalAudioBot;
     private boolean failedToResolveGlobalAudioBot;
     private String globalAudioOffset;
@@ -948,8 +962,8 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
             return;
         }
 
-        final TLRPC.User self = UserConfig.getInstance(account).getCurrentUser();
-        final TLRPC.TL_messages_getInlineBotResults req = new TLRPC.TL_messages_getInlineBotResults();
+        final TLGen_User self = UserConfig.getInstance(account).getCurrentUser();
+        final TLMethod_messages_getInlineBotResults req = new TLMethod_messages_getInlineBotResults();
         req.bot = messagesController.getInputUser(globalAudioBot);
         req.peer = MessagesController.getInputPeer(self);
         req.offset = foundGlobal.isEmpty() || globalAudioOffset == null ? "" : globalAudioOffset;
@@ -959,15 +973,15 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
             loadingSearchGlobal = false;
             if (res != null) {
                 messagesController.putUsers(res.users, false);
-                for (TLRPC.BotInlineResult r : res.results) {
-                    if (r instanceof TLRPC.TL_botInlineMediaResult) {
-                        final TLRPC.TL_botInlineMediaResult rMedia = (TLRPC.TL_botInlineMediaResult) r;
+                for (TLGen_BotInlineResult r : res.results) {
+                    if (r instanceof TLGen_BotInlineResult_botInlineMediaResult) {
+                        final TLGen_BotInlineResult_botInlineMediaResult rMedia = (TLGen_BotInlineResult_botInlineMediaResult) r;
                         if (rMedia.document != null) {
                             final TLRPC.TL_message message = new TLRPC.TL_message();
                             message.out = true;
                             message.id = globalAudioMessageId--;
-                            message.peer_id = new TLRPC.TL_peerUser();
-                            message.from_id = new TLRPC.TL_peerUser();
+                            message.peer_id = new TLGen_Peer_peerUser();
+                            message.from_id = new TLGen_Peer_peerUser();
                             message.peer_id.user_id = message.from_id.user_id = UserConfig.getInstance(account).getClientUserId();
                             message.date = (int) (System.currentTimeMillis() / 1000);
                             message.message = "";
@@ -1010,16 +1024,14 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
     }
 
     @Override
-    public void onContainerTranslationUpdated(float currentPanTranslationY) {
-        this.currentPanTranslationProgress = currentPanTranslationY;
-        super.onContainerTranslationUpdated(currentPanTranslationY);
+    public void onContainerTranslationUpdated() {
+        super.onContainerTranslationUpdated();
     }
 
     @Override
     public void onFactorChanged(int id, float factor, float fraction, FactorAnimator callee) {
         if (id == ANIMATOR_ID_FADE_VISIBLE) {
-            fadeView.setAlpha(factor);
-            fadeView.setVisibility(factor > 0 ? VISIBLE : INVISIBLE);
+            fadeView.setFadeAlpha(factor);
         }
     }
 
@@ -1129,5 +1141,19 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_TEXTCOLOR, new Class[]{SharedAudioCell.class}, Theme.chat_contextResult_descriptionTextPaint, null, null, Theme.key_windowBackgroundWhiteGrayText2));
 
         return themeDescriptions;
+    }
+
+    @Override
+    public boolean onBackPressed() {
+        if (searchField.leaveSearch()) {
+            return true;
+        }
+        return super.onBackPressed();
+    }
+
+    @Override
+    public boolean tabsFollowKeyboard() {
+        // the keyboard is for the search: the tabs stay behind it
+        return false;
     }
 }

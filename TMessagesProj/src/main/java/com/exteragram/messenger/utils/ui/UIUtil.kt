@@ -19,15 +19,30 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.view.View
 import androidx.annotation.ColorInt
 import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.createBitmap
 import com.exteragram.messenger.squareFab
 import org.telegram.messenger.AndroidUtilities
+import org.telegram.messenger.ChatObject
+import org.telegram.messenger.DialogObject
+import org.telegram.messenger.LocaleController
+import org.telegram.messenger.MessagesController
+import org.telegram.messenger.MessagesStorage
+import org.telegram.messenger.R
+import org.telegram.messenger.UserConfig
+import org.telegram.messenger.UserObject
+import org.telegram.messenger.browser.Browser
+import org.telegram.tgnet.TLObject
+import org.telegram.tlgen.*
+import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.ActionBar.Theme
-import org.telegram.ui.Cells.BaseCell
+import org.telegram.ui.Cells.RippleDrawableSafe
+import org.telegram.ui.Cells.TextCell
 import org.telegram.ui.Components.ScaleStateListAnimator
+import org.telegram.ui.DialogsActivity
 import java.util.WeakHashMap
 import kotlin.math.ceil
 import kotlin.math.max
@@ -94,7 +109,7 @@ object UIUtil {
         }
 
         val updateRipple: (Float) -> Unit = { aFloat ->
-            (view.background as? BaseCell.RippleDrawableSafe)?.let { b ->
+            (view.background as? RippleDrawableSafe)?.let { b ->
                 (b.mask as? Theme.RippleRadMaskDrawable)?.let { m ->
                     val widthDp = view.width / AndroidUtilities.density
                     val heightDp = view.height / AndroidUtilities.density
@@ -116,6 +131,12 @@ object UIUtil {
         ScaleStateListAnimator.apply(view, effectiveScale, tension, updateRipple, updateRipple)
         view.stateListAnimator?.jumpToCurrentState()
         updateRipple(if (view.isPressed) 1f else 0f)
+    }
+
+    @JvmStatic
+    fun removeScaleStateListAnimator(view: View) {
+        scaleAnimatorRelayoutListeners.remove(view)?.let(view::removeOnLayoutChangeListener)
+        view.stateListAnimator = null
     }
 
     @JvmStatic
@@ -202,12 +223,16 @@ object UIUtil {
         -128f, 23f, 20f, 0.225f,
     )
 
+    @JvmOverloads
     fun drawNowPlayingPattern(
         canvas: Canvas,
         pattern: Drawable,
         w: Float,
         h: Float,
-        alpha: Float
+        alpha: Float,
+        excludeCx: Float = 0f,
+        excludeCy: Float = 0f,
+        excludeRadius: Float = 0f
     ) {
         if (alpha <= 0.0f) return
 
@@ -217,12 +242,24 @@ object UIUtil {
             val y = nowPlayingPattern[i + 1]
             val size = nowPlayingPattern[i + 2]
             val thisAlpha = nowPlayingPattern[i + 3]
+            val cx = w + AndroidUtilities.dpf2(x)
+            val cy = h / 2f + AndroidUtilities.dpf2(y)
+            val half = AndroidUtilities.dpf2(size) / 2.0f
+            if (excludeRadius > 0f) {
+                val dx = cx - excludeCx
+                val dy = cy - excludeCy
+                val minDist = excludeRadius + half
+                if (dx * dx + dy * dy < minDist * minDist) {
+                    i += 4
+                    continue
+                }
+            }
 
             pattern.setBounds(
-                (w + AndroidUtilities.dpf2(x) - AndroidUtilities.dpf2(size) / 2.0f).toInt(),
-                (h / 2f + AndroidUtilities.dpf2(y) - AndroidUtilities.dpf2(size) / 2.0f).toInt(),
-                (w + AndroidUtilities.dpf2(x) + AndroidUtilities.dpf2(size) / 2.0f).toInt(),
-                (h / 2f + AndroidUtilities.dpf2(y) + AndroidUtilities.dpf2(size) / 2.0f).toInt()
+                (cx - half).toInt(),
+                (cy - half).toInt(),
+                (cx + half).toInt(),
+                (cy + half).toInt()
             )
             pattern.alpha = (0xFF * alpha * thisAlpha).toInt()
             pattern.draw(canvas)
@@ -252,5 +289,95 @@ object UIUtil {
         Color.colorToHSV(color, hsv)
         transform(hsv)
         return Color.HSVToColor(Color.alpha(color), hsv)
+    }
+}
+
+class SearchQuickAction private constructor(private val query: String, private val url: String, private val account: Int) {
+    fun bind(cell: TextCell) {
+        cell.setTextAndIcon(LocaleController.formatString(R.string.SearchOpenTarget, query), R.drawable.msg_link2, false)
+    }
+
+    fun open(fragment: BaseFragment) {
+        if (fragment.isFinished || fragment.currentAccount != account || UserConfig.selectedAccount != account) return
+        val activity = fragment.parentActivity ?: return
+        Browser.openUrl(activity, Uri.parse(url).normalizeScheme())
+    }
+
+    companion object {
+        private val telegramLink = Regex("""(https?://)?(t\.me|telegram\.me|telegram\.dog)/(\S+)""", RegexOption.IGNORE_CASE)
+        private val profilePath = Regex("""([A-Za-z0-9_]+)/*(?:#\S*)?""")
+        private val deepLink = Regex("""tg://\S+""", RegexOption.IGNORE_CASE)
+        private val peerId = Regex("-?[0-9]{1,19}")
+
+        @JvmStatic
+        fun peerQuery(query: String): String {
+            val link = telegramLink.matchEntire(query) ?: return query
+            return profilePath.matchEntire(link.groupValues[3])?.groupValues?.get(1) ?: query
+        }
+
+        @JvmStatic
+        fun forLink(query: String, account: Int): SearchQuickAction? {
+            if (deepLink.matches(query)) return SearchQuickAction(query, query, account)
+            val match = telegramLink.matchEntire(query) ?: return null
+            if (profilePath.matches(match.groupValues[3])) return null
+            val url = if (match.groups[1] == null) "https://$query" else query
+            return SearchQuickAction(query, url, account)
+        }
+
+        @JvmStatic
+        fun mergeCachedPeersOnStorageQueue(
+            query: String,
+            account: Int,
+            globalSearch: Boolean,
+            dialogsType: Int,
+            filterDialogIds: List<Long>?,
+            results: MutableList<Any>,
+            names: MutableList<CharSequence>
+        ) {
+            if (!peerId.matches(query)) return
+            val id = query.toLongOrNull() ?: return
+            if (id == 0L || id == Long.MIN_VALUE || id < 0 && !globalSearch) return
+            val controller = MessagesController.getInstance(account)
+
+            fun addPeer(dialogId: Long): Boolean {
+                if (results.any { it is TLObject && DialogObject.getDialogId(it) == dialogId }) return true
+                val peer = controller.getUserOrChat(dialogId) ?: run {
+                    if (!globalSearch) return false
+                    val storage = MessagesStorage.getInstance(account)
+                    if (dialogId > 0) storage.getUser(dialogId) else storage.getChat(-dialogId)
+                } ?: return false
+                val allowed = when (dialogsType) {
+                    DialogsActivity.DIALOGS_TYPE_BOT_REQUEST_PEER -> filterDialogIds?.contains(dialogId) == true
+                    DialogsActivity.DIALOGS_TYPE_USERS_ONLY -> peer is TLGen_User && peer.id != UserConfig.getInstance(account).clientUserId
+                    DialogsActivity.DIALOGS_TYPE_IMPORT_HISTORY_USERS -> peer is TLGen_User
+                    DialogsActivity.DIALOGS_TYPE_ADD_USERS_TO -> peer is TLGen_Chat
+                    DialogsActivity.DIALOGS_TYPE_CHANNELS_ONLY -> peer is TLGen_Chat && ChatObject.isChannelAndNotMegaGroup(peer)
+                    DialogsActivity.DIALOGS_TYPE_GROUPS_ONLY,
+                    DialogsActivity.DIALOGS_TYPE_IMPORT_HISTORY_GROUPS -> peer is TLGen_Chat && !ChatObject.isChannelAndNotMegaGroup(peer)
+                    else -> true
+                }
+                if (!allowed) return false
+                val name = when (peer) {
+                    is TLGen_User -> UserObject.getUserName(peer)
+                    is TLGen_Chat -> {
+                        if (peer.migrated_to != null || ChatObject.isKickedFromChat(peer)) return false
+                        if (peer.left && !(ChatObject.isChannel(peer) && ChatObject.isPublic(peer))) return false
+                        peer.title.orEmpty()
+                    }
+                    else -> return false
+                }
+                results.add(0, peer)
+                names.add(0, name)
+                return true
+            }
+
+            if (id > 0) {
+                addPeer(id)
+                addPeer(-id)
+            } else if (!addPeer(id) && query.startsWith("-100")) {
+                val chatId = query.drop(4).toLongOrNull() ?: return
+                if (chatId > 0) addPeer(-chatId)
+            }
+        }
     }
 }

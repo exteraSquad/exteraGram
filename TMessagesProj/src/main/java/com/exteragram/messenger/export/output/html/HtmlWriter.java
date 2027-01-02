@@ -24,7 +24,8 @@ import com.exteragram.messenger.export.output.ExportFiles;
 import com.exteragram.messenger.export.output.OutputFile;
 import com.exteragram.messenger.export.output.Result;
 
-import org.telegram.tgnet.TLRPC;
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -342,7 +343,7 @@ public class HtmlWriter extends AbstractWriter {
             String title = !document.songTitle.isEmpty() ? document.songTitle : !document.name.isEmpty() ? document.name : "Unknown Track";
             String performer = !document.songPerformer.isEmpty() ? document.songPerformer : "Unknown Artist";
             block.append(profileMusic.pushAudioEntry(path.isEmpty() ? "File unavailable" : path, performer + " - " + title,
-                    List.of(skipStatus(document.file, "File")), document.duration > 0 ? ExportFormat.duration(document.duration) : "", path));
+                    List.of(skipStatus(document.file, "File")), document.duration > 0 ? AndroidUtilities.formatDuration(document.duration, false) : "", path));
         }
         return profileMusic.writeBlock(block.toString());
     }
@@ -461,7 +462,7 @@ public class HtmlWriter extends AbstractWriter {
         block.append(file.pushDiv("page_body list_page"));
         block.append(file.pushAbout(ExportEnvironment.ABOUT_SESSIONS, false));
         block.append(file.pushDiv("entry_list"));
-        for (TLRPC.TL_authorization session : data.list) {
+        for (TLGen_Authorization session : data.list) {
             String appName = session.app_name == null || session.app_name.isEmpty() ? "Unknown" : session.app_name;
             String region = session.region != null ? session.region : "";
             String country = session.country != null ? session.country : "";
@@ -750,6 +751,34 @@ public class HtmlWriter extends AbstractWriter {
         }
         block.append(summary.pushAbout(ExportEnvironment.ABOUT_TELEGRAM, summaryNeedDivider));
         result = summary.writeBlock(block.toString());
-        return result.isSuccess() ? summary.close() : result;
+        HtmlContext file = summary;
+        summary = null;
+        if (!result.isSuccess()) {
+            file.closeQuietly();
+            return result;
+        }
+        return file.close();
+    }
+
+    @Override
+    public void close() {
+        closeQuietly(summary);
+        summary = null;
+        closeQuietly(userpics);
+        userpics = null;
+        closeQuietly(stories);
+        stories = null;
+        closeQuietly(profileMusic);
+        profileMusic = null;
+        closeQuietly(chats);
+        chats = null;
+        closeQuietly(chat);
+        chat = null;
+    }
+
+    private static void closeQuietly(HtmlContext context) {
+        if (context != null) {
+            context.closeQuietly();
+        }
     }
 }

@@ -25,6 +25,9 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.DispatchQueue;
 
 import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 public class AdBlockManager {
 
@@ -41,17 +44,29 @@ public class AdBlockManager {
             "https://cdn.jsdelivr.net/gh/dimisa-RUAdList/RUAdListCDN@main/lists/ruadlist.ubo.min.txt"
     };
 
-    private static final long PRELOAD_DELAY = 10_000;
-
+    private static final Object waitLock = new Object();
     private static final ArrayList<Runnable> readyCallbacks = new ArrayList<>();
     private static DispatchQueue queue;
     private static boolean loading;
+    private static volatile boolean networkDownloadOnly;
+    private static volatile CountDownLatch buildLatch;
 
     private static synchronized DispatchQueue getQueue() {
         if (queue == null) {
             queue = new DispatchQueue("AdBlockManager");
         }
         return queue;
+    }
+
+    private static void releaseBuildLatch() {
+        CountDownLatch latch;
+        synchronized (waitLock) {
+            latch = buildLatch;
+            buildLatch = null;
+        }
+        if (latch != null) {
+            latch.countDown();
+        }
     }
 
     public static boolean isAvailable() {
@@ -62,47 +77,84 @@ public class AdBlockManager {
         return ExteraConfig.getEnableAdBlock() && AdBlock.isReady();
     }
 
-    public static void initialize() {
-        if (ExteraConfig.getEnableAdBlock()) {
-            getQueue().postRunnable(() -> load(null));
+    public static boolean isBuilding() {
+        return buildLatch != null;
+    }
+
+    public static void post(Runnable runnable) {
+        getQueue().postRunnable(runnable);
+    }
+
+    public static void awaitReady(long timeoutMs) {
+        if (AdBlock.isReady() || !ExteraConfig.getEnableAdBlock()) {
+            return;
+        }
+        CountDownLatch latch = buildLatch;
+        if (latch == null) {
+            return;
+        }
+        try {
+            latch.await(timeoutMs, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 
-    public static void preload() {
-        if (ExteraConfig.getEnableAdBlock()) {
-            getQueue().postRunnable(() -> load(null), PRELOAD_DELAY);
+    public static void initialize() {
+        if (!ExteraConfig.getEnableAdBlock() || AdBlock.isReady() || !isAvailable()) {
+            return;
         }
+        synchronized (waitLock) {
+            if (!AdBlock.isReady() && !networkDownloadOnly && buildLatch == null) {
+                buildLatch = new CountDownLatch(1);
+            }
+        }
+        getQueue().postRunnable(() -> load(null));
     }
 
     public static void setEnabled(boolean enabled, @Nullable Runnable onReady) {
         ExteraConfig.setEnableAdBlock(enabled);
+        if (!enabled) {
+            networkDownloadOnly = false;
+            releaseBuildLatch();
+        }
         getQueue().postRunnable(() -> {
             if (enabled) {
                 load(onReady);
             } else {
+                loading = false;
+                networkDownloadOnly = false;
                 readyCallbacks.clear();
                 AdBlock.destroy();
+                releaseBuildLatch();
             }
         });
     }
 
     private static void load(Runnable onReady) {
         if (!ExteraConfig.getEnableAdBlock()) {
+            networkDownloadOnly = false;
+            releaseBuildLatch();
             return;
         }
         if (AdBlock.isReady()) {
+            networkDownloadOnly = false;
+            releaseBuildLatch();
             if (onReady != null) {
                 AndroidUtilities.runOnUIThread(onReady);
             }
             return;
         }
         if (!RemoteUtils.getBooleanConfigValue(RemoteUtils.USE_ADBLOCK, false) || !NativeAdBlock.loadLibraries()) {
+            networkDownloadOnly = false;
+            releaseBuildLatch();
             return;
         }
         if (onReady != null) {
             readyCallbacks.add(onReady);
         }
         if (loading) {
+            releaseBuildLatch();
             return;
         }
         loading = true;
@@ -113,18 +165,26 @@ public class AdBlockManager {
         }
 
         var subscriptions = SubscriptionsManager.getInstance();
-        if (subscriptions.hasFilters()) {
-            build();
+        var filterPaths = subscriptions.getSubscriptionFilePaths();
+        if (!filterPaths.isEmpty()) {
+            try {
+                build(filterPaths);
+            } finally {
+                releaseBuildLatch();
+            }
             subscriptions.update(FILTERS, null);
         } else {
-            subscriptions.update(FILTERS, () -> getQueue().postRunnable(AdBlockManager::build));
+            networkDownloadOnly = true;
+            releaseBuildLatch();
+            subscriptions.update(FILTERS, () -> getQueue().postRunnable(() -> build(subscriptions.getSubscriptionFilePaths())));
         }
     }
 
-    private static void build() {
+    private static void build(List<String> filterPaths) {
         loading = false;
+        networkDownloadOnly = false;
         if (ExteraConfig.getEnableAdBlock()) {
-            AdBlock.build();
+            AdBlock.build(filterPaths);
         }
         if (readyCallbacks.isEmpty()) {
             return;

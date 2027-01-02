@@ -20,6 +20,8 @@ import android.widget.FrameLayout;
 
 import androidx.annotation.Nullable;
 
+import com.exteragram.messenger.utils.ui.MonetUtils;
+
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.SettingsActivity;
@@ -61,7 +63,7 @@ public class PillIconBadgeView extends FrameLayout {
         background.setDrawBorder(resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark());
         boolean monet = followMonet && Theme.isCurrentThemeMonet();
         background.setColor(colorTop, colorBottom, monet);
-        iconView.setColor(monet ? Theme.getColor(Theme.key_chats_actionIcon, resourcesProvider) : PillColors.foreground(colorTop, colorBottom));
+        iconView.setColor(monet ? MonetUtils.iconForeground(colorTop, colorBottom) : PillColors.foreground(colorTop, colorBottom));
         invalidate();
     }
 }

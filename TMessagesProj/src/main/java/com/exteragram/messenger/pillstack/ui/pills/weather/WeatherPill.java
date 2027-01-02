@@ -29,6 +29,7 @@ import androidx.annotation.DrawableRes;
 import com.exteragram.messenger.pillstack.core.PillType;
 import com.exteragram.messenger.pillstack.ui.pills.BasePill;
 import com.exteragram.messenger.pillstack.core.PillStackConfig;
+import com.exteragram.messenger.utils.ui.MonetUtils;
 
 import org.telegram.messenger.Emoji;
 import org.telegram.messenger.LocaleController;
@@ -45,7 +46,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.ui.Stories.recorder.Weather;
 
 @SuppressLint("ViewConstructor")
-public class WeatherPill extends BasePill implements NotificationCenter.NotificationCenterDelegate {
+public class WeatherPill extends BasePill {
 
     private final ImageView iconView;
     private final AnimatedTextView textView;
@@ -82,6 +83,14 @@ public class WeatherPill extends BasePill implements NotificationCenter.Notifica
         if (cached != null) {
             setData(cached, false);
         }
+
+        NotificationCenter.getGlobalInstance().listen(this, NotificationCenter.pillStackSettingsChanged, args -> {
+            if (!PillStackConfig.shouldUpdatePill(args, getPillId()) || !isActive() || !isAttachedToWindow()) {
+                return;
+            }
+            PillStackConfig.checkAndClearPendingUpdate(getPillId());
+            onUpdateData(true);
+        });
     }
 
     @Override
@@ -146,29 +155,6 @@ public class WeatherPill extends BasePill implements NotificationCenter.Notifica
                 postDelayed(() -> setErrorState(true), 300);
             }
         });
-    }
-
-    @Override
-    protected void onAttachedToWindow() {
-        super.onAttachedToWindow();
-        NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.pillStackSettingsChanged);
-    }
-
-    @Override
-    protected void onDetachedFromWindow() {
-        super.onDetachedFromWindow();
-        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.pillStackSettingsChanged);
-    }
-
-    @Override
-    public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == NotificationCenter.pillStackSettingsChanged) {
-            if (!PillStackConfig.shouldUpdatePill(args, getPillId())) {
-                return;
-            }
-            PillStackConfig.checkAndClearPendingUpdate(getPillId());
-            onUpdateData(true);
-        }
     }
 
     private void setLocationState(int textResId, boolean animate) {
@@ -259,7 +245,7 @@ public class WeatherPill extends BasePill implements NotificationCenter.Notifica
     @Override
     public void updateColors() {
         int textColor = getThemedColor(Theme.key_windowBackgroundWhiteBlackText, 0.75f);
-        int backgroundColor = Theme.isCurrentThemeDark() ? getThemedColor(Theme.key_windowBackgroundWhite) : Theme.multAlpha(textColor, 0.09f);
+        int backgroundColor = Theme.isCurrentThemeDark() ? getThemedColor(MonetUtils.dialogsBackgroundKey()) : Theme.multAlpha(textColor, 0.09f);
         layout.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(14), backgroundColor, Theme.multAlpha(textColor, 0.1f)));
         textView.setTextColor(textColor);
         iconView.setColorFilter(new PorterDuffColorFilter(textColor, PorterDuff.Mode.MULTIPLY));

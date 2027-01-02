@@ -33,6 +33,8 @@ import androidx.core.content.ContextCompat;
 
 import com.exteragram.messenger.camera.CameraXSession;
 
+import org.telegram.messenger.AndroidUtilities;
+
 import java.io.IOException;
 
 final class RoundVideoCameraXController extends RoundVideoCamera {
@@ -75,6 +77,14 @@ final class RoundVideoCameraXController extends RoundVideoCamera {
     private volatile boolean stopping;
     private volatile boolean cameraConfigured;
     private volatile boolean awaitingSwitchPreviewFrame;
+    private volatile boolean firstFrameReceived;
+    private boolean livePreviewFrameReported;
+    private volatile boolean dualBindFailed;
+    private RoundVideoDisplayState displayState;
+    private RoundVideoDisplayLog displayLog;
+    private volatile int frameHeight;
+    private volatile float[] shapeRadii;
+    private volatile boolean previewShapeByView;
     private boolean opening;
     private boolean pipelineReady;
     private boolean switchingCamera;
@@ -129,6 +139,8 @@ final class RoundVideoCameraXController extends RoundVideoCamera {
         cameraConfigured = false;
         pipelineReady = false;
         switchingCamera = false;
+        firstFrameReceived = false;
+        livePreviewFrameReported = false;
         commonStartRecorder = null;
         segmentStartedNs = SystemClock.elapsedRealtimeNanos();
         diagnostics.log("CameraX segment start: facing=" + facing
@@ -177,6 +189,90 @@ final class RoundVideoCameraXController extends RoundVideoCamera {
     }
 
     @Override
+    boolean isDualActive() {
+        CameraXSession session = cameraXSession;
+        return pipelineDual && session != null && session.isDualMode();
+    }
+
+    @Override
+    void setDualPip(boolean on, float cx, float cy, float radius, float alpha, float swap) {
+        RoundVideoGlProcessor processor = glProcessor;
+        if (processor != null) processor.setDualPip(on, cx, cy, radius, alpha, swap);
+    }
+
+    @Override
+    boolean isPipCutShown() {
+        RoundVideoGlProcessor processor = glProcessor;
+        return processor != null && processor.isPipCutShown();
+    }
+
+    @Override
+    void setDualSwapTimeline(float from, float to, long startUptimeMs) {
+        RoundVideoGlProcessor processor = glProcessor;
+        if (processor != null) processor.setDualSwapTimeline(from, to, startUptimeMs);
+    }
+
+    @Override
+    void setDisplay(@NonNull RoundVideoDisplayState state, @NonNull RoundVideoDisplayLog log) {
+        displayState = state;
+        displayLog = log;
+    }
+
+    @Override
+    boolean isDualRuledOut() {
+        int height = frameHeight;
+        return !dualCameraEnabled || dualBindFailed || height != 0 && height <= outputSize;
+    }
+
+    @Override
+    boolean isDualRecordable() {
+        return frameHeight > outputSize;
+    }
+
+    private int chooseFrameHeight(boolean dual, int frameRate) {
+        if (dual && displayState != null) {
+            int packed = RoundVideoFramePacking.frameHeight(outputSize);
+            if (RoundVideoCodecRecorder.supportsSize(outputSize, packed, frameRate)) {
+                return packed;
+            }
+            diagnostics.log("CameraX packed frame unsupported by encoder: " + outputSize + "x" + packed);
+        }
+        return outputSize;
+    }
+
+    @Override
+    void armFlip() {
+        RoundVideoGlProcessor processor = glProcessor;
+        if (processor != null) processor.armFlip();
+    }
+
+    @Override
+    void setShapeRadii(float[] radii) {
+        shapeRadii = radii;
+        RoundVideoGlProcessor processor = glProcessor;
+        if (processor != null) processor.setShapeRadii(radii);
+    }
+
+    @Override
+    void setWindowFrameCost(long costNs) {
+        RoundVideoGlProcessor processor = glProcessor;
+        if (processor != null) processor.setWindowFrameCost(costNs);
+    }
+
+    @Override
+    boolean isShapeTurning() {
+        RoundVideoGlProcessor processor = glProcessor;
+        return processor != null && processor.isShapeTurning();
+    }
+
+    @Override
+    void setPreviewShapeByView(boolean byView) {
+        previewShapeByView = byView;
+        RoundVideoGlProcessor processor = glProcessor;
+        if (processor != null) processor.setPreviewShapeByView(byView);
+    }
+
+    @Override
     boolean setZoom(float progress) {
         CameraXSession session = cameraXSession;
         if (!active || session == null) return false;
@@ -217,6 +313,14 @@ final class RoundVideoCameraXController extends RoundVideoCamera {
         CameraXSession session = cameraXSession;
         if (!active || session == null) return false;
         session.setTorchEnabled(enabled);
+        return true;
+    }
+
+    @Override
+    boolean setStandbyTorchEnabled(boolean enabled) {
+        CameraXSession session = cameraXSession;
+        if (!active || session == null) return false;
+        session.setStandbyTorchEnabled(enabled);
         return true;
     }
 
@@ -311,10 +415,14 @@ final class RoundVideoCameraXController extends RoundVideoCamera {
         if (cameraXSession != session || !active) return;
         opening = false;
         if (!session.isReady()) {
+            closeCamera();
             reportError(new IllegalStateException("Unable to bind CameraX camera"));
             return;
         }
         updateActiveCamera(session);
+        if (dualCameraEnabled && !session.isDualMode()) {
+            dualBindFailed = true;
+        }
         diagnostics.log("CameraX bound: id=" + session.getActiveCameraId()
                 + ", dual=" + session.isDualMode()
                 + ", facing=" + activeFacing
@@ -339,11 +447,15 @@ final class RoundVideoCameraXController extends RoundVideoCamera {
     ) {
         if (!active || stopping) return;
         try {
+            if (frameHeight == 0) {
+                frameHeight = chooseFrameHeight(dual, frameRate.getValue());
+            }
             RoundVideoCodecRecorder codecRecorder = new RoundVideoCodecRecorder(
                     writer,
                     timelineOffsetUs,
                     outputSize,
-                    videoBitrate,
+                    frameHeight,
+                    frameHeight > outputSize ? videoBitrate * 3 / 2 : videoBitrate,
                     audioBitrate,
                     frameRate.getValue(),
                     diagnostics,
@@ -367,7 +479,20 @@ final class RoundVideoCameraXController extends RoundVideoCamera {
                     codecRecorder,
                     this::reportError
             );
-            processor.setFirstFrameListener(() -> postToWorker(this::startRecordingAfterFirstFrame));
+            processor.setFirstFrameListener(() -> {
+                firstFrameReceived = true;
+                postToWorker(this::startRecordingAfterFirstFrame);
+            });
+            if (displayState != null && displayLog != null) {
+                displayLog.startSegment();
+                processor.setDisplay(frameHeight, displayState, displayLog, codecRecorder::requestSyncFrame);
+            }
+            processor.setShapeRadii(shapeRadii);
+            processor.setPreviewShapeByView(previewShapeByView);
+            final long keyframeOffsetUs = timelineOffsetUs;
+            processor.setKeyframeListener(AndroidUtilities.dp(56),
+                    (presentationTimeUs, bitmap) -> callback.onKeyframe(keyframeOffsetUs + presentationTimeUs, bitmap));
+            processor.setPreviewReveal(timelineOffsetUs == 0);
             glProcessor = processor;
             pipelineDual = dual;
             processor.start();
@@ -618,6 +743,8 @@ final class RoundVideoCameraXController extends RoundVideoCamera {
         switchingCamera = false;
         cameraConfigured = false;
         awaitingSwitchPreviewFrame = false;
+        firstFrameReceived = false;
+        livePreviewFrameReported = false;
         SurfaceRequest primary = pendingPrimaryRequest;
         SurfaceRequest secondary = pendingSecondaryRequest;
         pendingPrimaryRequest = null;
@@ -707,9 +834,15 @@ final class RoundVideoCameraXController extends RoundVideoCamera {
 
                 @Override
                 public void onSurfaceTextureUpdated(@NonNull SurfaceTexture surfaceTexture) {
+                    RoundVideoGlProcessor processor = glProcessor;
+                    if (processor != null) processor.onPreviewShown(surfaceTexture.getTimestamp());
                     if (awaitingSwitchPreviewFrame) {
                         awaitingSwitchPreviewFrame = false;
                         callback.onCameraSwitchFirstFrame();
+                    }
+                    if (!livePreviewFrameReported && firstFrameReceived) {
+                        livePreviewFrameReported = true;
+                        callback.onLivePreviewFirstFrame();
                     }
                 }
             };

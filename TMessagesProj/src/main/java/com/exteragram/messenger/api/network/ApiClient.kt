@@ -25,7 +25,7 @@ import retrofit2.converter.gson.GsonConverterFactory
 
 object ApiClient {
 
-    private const val BASE_URL = "https://api.exteragram.app/api/v1/"
+    private const val BASE_URL = "https://api.exteragram.app/api/"
 
     internal val requestsEnabled: Boolean
         get() = !disableApiRequests

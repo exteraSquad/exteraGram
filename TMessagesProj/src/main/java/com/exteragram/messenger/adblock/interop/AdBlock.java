@@ -20,6 +20,7 @@ import com.exteragram.messenger.adblock.data.BlockResult;
 import com.exteragram.messenger.adblock.data.UrlCosmeticResources;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 public class AdBlock {
@@ -31,8 +32,11 @@ public class AdBlock {
     }
 
     public static void build() {
-        var subscriptionFiles = SubscriptionsManager.getInstance().getSubscriptionFilePaths();
-        if (subscriptionFiles.isEmpty()) {
+        build(SubscriptionsManager.getInstance().getSubscriptionFilePaths());
+    }
+
+    public static void build(List<String> subscriptionFiles) {
+        if (subscriptionFiles == null || subscriptionFiles.isEmpty()) {
             return;
         }
 

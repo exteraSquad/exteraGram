@@ -95,6 +95,7 @@ import androidx.viewpager.widget.ViewPager;
 import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.IconPackType;
 import com.exteragram.messenger.icons.IconManager;
+import com.exteragram.messenger.voip.GroupCallVolume;
 
 import org.telegram.messenger.AccountInstance;
 import org.telegram.messenger.AndroidUtilities;
@@ -102,7 +103,6 @@ import org.telegram.messenger.BotWebViewVibrationEffect;
 import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.DialogObject;
-import org.telegram.messenger.DispatchQueue;
 import org.telegram.messenger.Emoji;
 import org.telegram.messenger.EmojiData;
 import org.telegram.messenger.FileLoader;
@@ -122,6 +122,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.support.LongSparseIntArray;
+import org.telegram.messenger.voip.CallAudioDevice;
 import org.telegram.messenger.voip.GroupCallMessage;
 import org.telegram.messenger.voip.GroupCallMessagesController;
 import org.telegram.messenger.voip.Instance;
@@ -131,9 +132,7 @@ import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.Vector;
-import org.telegram.tgnet.tl.TL_account;
-import org.telegram.tgnet.tl.TL_phone;
-import org.telegram.tgnet.tl.TL_update;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
@@ -202,17 +201,17 @@ import org.telegram.ui.Components.inset.WindowInsetsStateHolder;
 import org.telegram.ui.Components.conference.message.GroupCallMessageCell;
 import org.telegram.ui.Components.conference.message.GroupCallMessagesListView;
 import org.telegram.ui.Components.voip.CellFlickerDrawable;
+import org.telegram.ui.Components.voip.LiveCaptionsDrawable;
+import org.telegram.ui.Components.voip.LiveCaptionsView;
+import org.telegram.ui.Dictation.LiveCaptions;
+import org.telegram.ui.Dictation.SpeechSettingsActivity;
 import org.telegram.ui.Components.conference.GroupCallActivityButtonsLayout;
 import org.telegram.ui.Components.voip.GroupCallGridCell;
 import org.telegram.ui.Components.voip.GroupCallMiniTextureView;
 import org.telegram.ui.Components.voip.GroupCallRenderersContainer;
 import org.telegram.ui.Components.voip.GroupCallStatusIcon;
 import org.telegram.ui.Components.voip.PrivateVideoPreviewDialog;
-import org.telegram.ui.Components.voip.RtmpStreamPipContent;
-import org.telegram.ui.Components.voip.VoIPTextureView;
 import org.telegram.ui.Components.voip.VoIPToggleButton;
-import org.telegram.ui.Stories.recorder.DominantColors;
-import org.webrtc.voiceengine.WebRtcAudioTrack;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -245,6 +244,10 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
     private static final int noise_item = 11;
     private static final int comments_enable_item = 12;
     private static final int comments_disable_item = 13;
+    private static final int live_captions_item = 14;
+    private static final int local_volume_item = 15;
+    private static final int LOCAL_TOGGLE_MUTE = 12;
+    private static final int LOCAL_RESET = 13;
     private static final int user_item_gap = 0;
 
     private static final int MUTE_BUTTON_STATE_UNMUTE = 0;
@@ -273,7 +276,6 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
     private final VoIPToggleButton messageButton;
     private final VoIPToggleButton muteButton;
     private final RLottieImageView muteButtonIcon;
-    private final ImageView expandOrMinimizeButton;
 
     private final Paint callMessageEnterContainerBgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final FrameLayout callMessageEnterContainer;
@@ -330,6 +332,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
 
     private long creatingServiceTime;
     private boolean callInitied;
+    private boolean handingOverToRtmpStream;
 
     private final RectF rect = new RectF();
 
@@ -340,12 +343,12 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
 
     PrivateVideoPreviewDialog previewDialog;
 
-    private TLRPC.Peer selfPeer;
+    private TLGen_Peer selfPeer;
     private TLObject userSwitchObject;
 
     private final Paint listViewBackgroundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-    private final ArrayList<TLRPC.GroupCallParticipant> oldParticipants = new ArrayList<>();
+    private final ArrayList<TLGen_GroupCallParticipant> oldParticipants = new ArrayList<>();
     private final ArrayList<ChatObject.VideoParticipant> oldVideoParticipants = new ArrayList<>();
     private final ArrayList<Long> oldInvited = new ArrayList<>();
     private final ArrayList<Long> oldShadyJoin = new ArrayList<>();
@@ -367,15 +370,13 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
     private final Matrix radialMatrix;
     private final Paint radialPaint;
 
-    private LightningView textureLightningView;
-
     private float switchToButtonProgress;
     private float switchToButtonInt2;
     private ValueAnimator scheduleAnimator;
 
-    private TLRPC.InputPeer schedulePeer;
+    private TLGen_InputPeer schedulePeer;
     @Nullable
-    public TLRPC.Chat currentChat;
+    public TLGen_Chat currentChat;
     public ChatObject.Call call;
     private final boolean scheduleHasFewPeers;
     private final String scheduledHash;
@@ -384,8 +385,6 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
     private final AudioPlayerAlert.ClippingTextViewSwitcher titleTextView;
     private final TextView liveLabelTextView;
     private final Paint liveLabelPaint;
-    private ValueAnimator liveLabelBgColorAnimator;
-    private float textureLightningViewAnimatingAlpha;
     private final LinearLayout titleLayout;
     private final ActionBarMenuItem otherItem;
     private final ActionBarMenuItem pipItem;
@@ -394,6 +393,11 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
     private final ActionBarMenuSubItem editTitleItem;
     private ActionBarMenuSubItem soundItem;
     private final ActionBarMenuSubItem noiseItem;
+    private final ActionBarMenuSubItem localVolumeItem;
+    private final ActionBarMenuSubItem liveCaptionsItem;
+    private final LiveCaptionsDrawable liveCaptionsDrawable;
+    private final LiveCaptionsView liveCaptionsView;
+    private final LiveCaptions liveCaptions;
     private final ActionBarMenuSubItem permissionItem;
     private final ActionBarMenuSubItem recordItem;
     private final ActionBarMenuSubItem screenItem;
@@ -404,7 +408,6 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
     private final ActionBarMenuSubItem disableComments;
     private final LinearLayout menuItemsContainer;
     private final View soundItemDivider;
-    private WatchersView watchersView;
     private final WindowInsetsStateHolder windowInsetsStateHolder = new WindowInsetsStateHolder(this::checkInsets);
 
     private Runnable updateCallRecordRunnable;
@@ -412,7 +415,6 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
     private GroupVoipInviteAlert groupVoipInviteAlert;
 
     private int muteButtonState = MUTE_BUTTON_STATE_UNMUTE;
-    private boolean animatingToFullscreenExpand = false;
 
     private boolean startingGroupCall;
 
@@ -454,7 +456,6 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
     ImageUpdater currentAvatarUpdater;
     AvatarUpdaterDelegate avatarUpdaterDelegate;
 
-    private Boolean wasNotInLayoutFullscreen;
     private Boolean wasExpandBigSize = true;
 
     private int scheduleStartAt;
@@ -527,65 +528,6 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         AndroidUtilities.runOnUIThread(unmuteRunnable, 80);
         scheduled = false;
         pressed = true;
-    }
-
-    public static volatile DispatchQueue updateTextureLightningQueue = new DispatchQueue("updateTextureLightningQueue");
-
-    private boolean needTextureLightning = false;
-    private final Runnable updateTextureLightningRunnable = new Runnable() {
-        @Override
-        public void run() {
-            try {
-                if (renderersContainer == null || renderersContainer.inFullscreenMode) return;
-                final GroupCallGridCell cell = findGroupCallGridCell();
-                if (cell == null || !cell.isAttachedToWindow()) return;
-                final GroupCallMiniTextureView rendered = cell.getRenderer();
-                if (rendered == null) return;
-                final VoIPTextureView textureView = rendered.textureView;
-                if (textureView == null) return;
-                updateTextureLightningQueue.postRunnable(() -> {
-                    try {
-                        Bitmap bitmap = textureView.blurRenderer.getBitmap(100, 100);
-                        if (bitmap == null) return;
-                        int[] bitmapColors = DominantColors.getColorsSync(false, bitmap, true);
-                        AndroidUtilities.runOnUIThread(() -> textureLightningView.setNewColors(bitmapColors));
-                    } catch (Exception e2) {
-                        FileLog.e(e2);
-                    }
-                });
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-        }
-    };
-
-    /** Between the stream and the leave button; MIN_VALUE when there is no stream cell. */
-    private int getWatchersTopMargin(int listPaddingTop) {
-        final GroupCallGridCell cell = findGroupCallGridCell();
-        if (cell == null) {
-            return Integer.MIN_VALUE;
-        }
-        final int leaveButtonTop = buttonsContainer.getTop() + buttonsContainer.getMeasuredHeight() / 2 - leaveButton.getMeasuredHeight() / 2;
-        final int top = listPaddingTop + ActionBar.getCurrentActionBarHeight() + cell.getMeasuredHeight();
-        return top + (leaveButtonTop - top) / 2 - dp(32);
-    }
-
-    private GroupCallGridCell findGroupCallGridCell() {
-        for (int i = 0; i < listView.getChildCount(); i++) {
-            View view = listView.getChildAt(i);
-            if (view.isAttachedToWindow() && view instanceof GroupCallGridCell && listView.getChildAdapterPosition(view) >= 0) {
-                return (GroupCallGridCell) view;
-            }
-        }
-        return null;
-    }
-
-    private void runUpdateTextureLightningRunnable() {
-        AndroidUtilities.cancelRunOnUIThread(updateTextureLightningRunnable);
-        if (!needTextureLightning || textureLightningView == null || VoIPService.getSharedInstance() == null || !isRtmpStream() || listView == null || !LiteMode.isEnabled(LiteMode.FLAG_CALLS_ANIMATIONS)) {
-            return;
-        }
-        AndroidUtilities.runOnUIThread(updateTextureLightningRunnable, 30);
     }
 
     LongSparseIntArray visiblePeerIds = new LongSparseIntArray();
@@ -777,11 +719,20 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         }
     }
 
+    private GroupCallVolume getVolumeSession() {
+        VoIPService service = VoIPService.getSharedInstance();
+        return call != null && service != null && service.groupCall == call ? service.getGroupCallVolume() : null;
+    }
+
     private class VolumeSlider extends FrameLayout {
 
         private RLottieImageView imageView;
         private TextView textView;
-        private TLRPC.GroupCallParticipant currentParticipant;
+        private final GroupCallVolume session;
+        private ActionBarMenuSubItem localMuteItem;
+        private final long peerId;
+        private final boolean manager;
+        private TLGen_GroupCallParticipant currentParticipant;
         private RLottieDrawable speakerDrawable;
 
         private boolean captured;
@@ -800,11 +751,15 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         private float[] volumeAlphas = new float[3];
         private boolean dragging;
 
-        public VolumeSlider(Context context, TLRPC.GroupCallParticipant participant) {
+        public VolumeSlider(Context context, TLGen_GroupCallParticipant participant, GroupCallVolume session) {
             super(context);
             setWillNotDraw(false);
+            this.session = session;
+            peerId = MessageObject.getPeerId(participant.peer);
+            manager = canManageCall();
             currentParticipant = participant;
-            currentProgress = ChatObject.getParticipantVolume(participant) / 20000.0f;
+            int volume = session != null ? VoIPService.getSharedInstance().getPlaybackVolume(participant) : ChatObject.getParticipantVolume(participant);
+            currentProgress = volume / 20000.0f;
             colorChangeProgress = 1.0f;
 
             setPadding(dp(12), 0, dp(12), 0);
@@ -827,8 +782,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             textView.setEllipsize(TextUtils.TruncateAt.END);
             ThemeBind.textColor(textView, Theme.key_voipgroup_actionBarItems);
             textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-            double vol = ChatObject.getParticipantVolume(currentParticipant) / 100.0;
-            textView.setText(String.format(Locale.US, "%d%%", (int) (vol > 0 ? Math.max(vol, 1) : 0)));
+            textView.setText(String.format(Locale.US, "%d%%", volume > 0 ? Math.max(volume / 100, 1) : 0));
             textView.setPadding(LocaleController.isRTL ? 0 : dp(43), 0, LocaleController.isRTL ? dp(43) : 0, 0);
             addView(textView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL));
 
@@ -837,7 +791,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             paint2.setStrokeCap(Paint.Cap.ROUND);
             paint2.setColor(0xffffffff);
 
-            int percent = (int) (ChatObject.getParticipantVolume(currentParticipant) / 100.0);
+            int percent = volume / 100;
             for (int a = 0; a < volumeAlphas.length; a++) {
                 int p;
                 if (a == 0) {
@@ -893,6 +847,8 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                 if (dragging) {
                     if (ev.getAction() == MotionEvent.ACTION_UP) {
                         onSeekBarDrag(thumbX / (double) getMeasuredWidth(), true);
+                    } else if (session != null) {
+                        cancelPreview();
                     }
                     dragging = false;
                     invalidate();
@@ -936,17 +892,58 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             return false;
         }
 
+        @Override
+        protected void onDetachedFromWindow() {
+            if (dragging && session != null) {
+                cancelPreview();
+            }
+            super.onDetachedFromWindow();
+        }
+
+        private void cancelPreview() {
+            VoIPService service = VoIPService.getSharedInstance();
+            if (service != null && session == getVolumeSession()) {
+                TLGen_GroupCallParticipant participant = call.participants.get(peerId);
+                if (participant != null && !participant.self && peerId != service.getSelfId()) {
+                    int volume = service.getPlaybackVolume(participant);
+                    service.setParticipantVolume(participant, volume);
+                    updateProgress(volume);
+                    thumbX = (int) (currentProgress * getMeasuredWidth());
+                }
+            }
+        }
+
         private void onSeekBarDrag(double progress, boolean finalMove) {
-            if (VoIPService.getSharedInstance() == null) {
+            VoIPService service = VoIPService.getSharedInstance();
+            if (service == null || service.groupCall != call || session != getVolumeSession()) {
                 return;
             }
-            currentProgress = progress;
-            currentParticipant.volume = (int) (progress * 20000);
+            if (session != null) {
+                currentParticipant = call.participants.get(peerId);
+                if (!session.canAdjust(service, currentParticipant, peerId) || !session.localOnly && manager != canManageCall()) {
+                    if (finalMove) {
+                        cancelPreview();
+                    }
+                    return;
+                }
+            }
+            int volume = (int) (progress * 20000);
+            updateProgress(volume);
+            if (session != null && !finalMove) {
+                session.previewVolume(service, currentParticipant, volume);
+                return;
+            }
+            if (session != null && session.localOnly) {
+                session.setVolume(service, currentParticipant, volume);
+                if (localMuteItem != null) {
+                    updateLocalMuteItem(localMuteItem, session.isMuted(peerId));
+                }
+                return;
+            }
+            currentParticipant.volume = volume;
             currentParticipant.volume_by_admin = false;
             currentParticipant.flags |= 128;
-            double vol = ChatObject.getParticipantVolume(currentParticipant) / 100.0;
-            textView.setText(String.format(Locale.US, "%d%%", (int) (vol > 0 ? Math.max(vol, 1) : 0)));
-            VoIPService.getSharedInstance().setParticipantVolume(currentParticipant, currentParticipant.volume);
+            service.setParticipantVolume(currentParticipant, volume);
             if (finalMove) {
                 long id = MessageObject.getPeerId(currentParticipant.peer);
                 TLObject object;
@@ -963,9 +960,14 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                     dismissAvatarPreview(true);
                     processSelectedOption(currentParticipant, id, canManageCall() ? 0 : 5);
                 } else {
-                    VoIPService.getSharedInstance().editCallMember(object, null, null, currentParticipant.volume, null, null);
+                    service.editCallMember(object, null, null, currentParticipant.volume, null, null);
                 }
             }
+        }
+
+        private void updateProgress(int volume) {
+            currentProgress = volume / 20000f;
+            textView.setText(String.format(Locale.US, "%d%%", volume > 0 ? Math.max(volume / 100, 1) : 0));
             Integer newTag = currentProgress == 0 ? 1 : null;
             if (imageView.getTag() == null && newTag != null || imageView.getTag() != null && newTag == null) {
                 speakerDrawable.setCustomEndFrame(currentProgress == 0 ? 17 : 34);
@@ -1022,7 +1024,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             path.close();
             canvas.drawPath(path, paint);
 
-            int percent = (int) (ChatObject.getParticipantVolume(currentParticipant) / 100.0);
+            int percent = (int) Math.round(currentProgress * 20000) / 100;
             int cx = imageView.getLeft() + imageView.getMeasuredWidth() / 2 + dp(5);
             int cy = imageView.getTop() + imageView.getMeasuredHeight() / 2;
             for (int a = 0; a < volumeAlphas.length; a++) {
@@ -1128,7 +1130,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
     }
 
     public static boolean isGradientState(int state) {
-        return VoIPService.getSharedInstance() != null && VoIPService.getSharedInstance().groupCall != null && VoIPService.getSharedInstance().groupCall.call.rtmp_stream || state == MUTE_BUTTON_STATE_MUTED_BY_ADMIN || state == MUTE_BUTTON_STATE_RAISED_HAND || state == MUTE_BUTTON_STATE_START_NOW || state == MUTE_BUTTON_STATE_SET_REMINDER || state == MUTE_BUTTON_STATE_CANCEL_REMINDER;
+        return state == MUTE_BUTTON_STATE_MUTED_BY_ADMIN || state == MUTE_BUTTON_STATE_RAISED_HAND || state == MUTE_BUTTON_STATE_START_NOW || state == MUTE_BUTTON_STATE_SET_REMINDER || state == MUTE_BUTTON_STATE_CANCEL_REMINDER;
     }
 
     private void prepareBlurBitmap() {
@@ -1212,7 +1214,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         if (id == NotificationCenter.groupCallUpdated) {
             Long callId = (Long) args[1];
             if (call != null && call.call.id == callId) {
-                if (call.call instanceof TLRPC.TL_groupCallDiscarded) {
+                if (call.call instanceof TLGen_GroupCall_groupCallDiscarded) {
                     dismiss();
                 } else {
                     if (creatingServiceTime == 0 && (muteButtonState == MUTE_BUTTON_STATE_CANCEL_REMINDER || muteButtonState == MUTE_BUTTON_STATE_START_NOW || muteButtonState == MUTE_BUTTON_STATE_SET_REMINDER) && !call.isScheduled()) {
@@ -1241,6 +1243,11 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                             }
                             updateState(true, false);
                         }, 3000);
+                    }
+                    if (isRtmpStream() && !call.isScheduled()) {
+                        // a stream that has started is shown on its own screen, not in this sheet
+                        handOverToRtmpStream();
+                        return;
                     }
                     if (!callInitied && VoIPService.getSharedInstance() != null) {
                         call.addSelfDummyParticipant(false);
@@ -1274,7 +1281,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
 
                     if (args.length >= 4) {
                         long justJoinedId = (Long) args[3];
-                        if (justJoinedId != 0 && !isRtmpStream()) {
+                        if (justJoinedId != 0) {
                             if (isConference()) {
                                 VoIPService voip = VoIPService.getSharedInstance();
                                 if (voip != null && justJoinedId == voip.convertingFromCallWithUserId) {
@@ -1283,9 +1290,9 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                             }
                             boolean hasInDialogs = false;
                             try {
-                                ArrayList<TLRPC.Dialog> dialogs = accountInstance.getMessagesController().getAllDialogs();
+                                ArrayList<TLGen_Dialog> dialogs = accountInstance.getMessagesController().getAllDialogs();
                                 if (dialogs != null) {
-                                    for (TLRPC.Dialog dialog : dialogs) {
+                                    for (TLGen_Dialog dialog : dialogs) {
                                         if (dialog.id == justJoinedId) {
                                             hasInDialogs = true;
                                             break;
@@ -1294,12 +1301,12 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                                 }
                             } catch (Exception ignore) {}
                             if (DialogObject.isUserDialog(justJoinedId)) {
-                                TLRPC.User user = accountInstance.getMessagesController().getUser(justJoinedId);
+                                TLGen_User user = accountInstance.getMessagesController().getUser(justJoinedId);
                                 if (user != null && (call.call.participants_count < 250 || UserObject.isContact(user) || user.verified || hasInDialogs)) {
                                     getUndoView().showWithAction(0, UndoView.ACTION_VOIP_USER_JOINED, user, currentChat, null, null);
                                 }
                             } else {
-                                TLRPC.Chat chat = accountInstance.getMessagesController().getChat(-justJoinedId);
+                                TLGen_Chat chat = accountInstance.getMessagesController().getChat(-justJoinedId);
                                 if (chat != null && (call.call.participants_count < 250 || !ChatObject.isNotInChat(chat) || chat.verified || hasInDialogs)) {
                                     getUndoView().showWithAction(0, UndoView.ACTION_VOIP_USER_JOINED, chat, currentChat, null, null);
                                 }
@@ -1318,8 +1325,9 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                     ChatObject.VideoParticipant currentSpeaker = null;
                     for (int i = 0; i < visibleVideoParticipants.size(); i++) {
                         ChatObject.VideoParticipant participant = visibleVideoParticipants.get(i);
-                        boolean newSpeaking = call.currentSpeakingPeers.get(MessageObject.getPeerId(participant.participant.peer), null) != null;
-                        if (newSpeaking && !participant.participant.muted_by_you && renderersContainer.fullscreenPeerId != MessageObject.getPeerId(participant.participant.peer)) {
+                        long peerId = MessageObject.getPeerId(participant.participant.peer);
+                        TLGen_GroupCallParticipant speaking = call.currentSpeakingPeers.get(peerId);
+                        if (speaking != null && !VoIPService.isMutedForMe(call.participants.get(peerId, speaking)) && renderersContainer.fullscreenPeerId != peerId) {
                             currentSpeaker = participant;
                         }
                     }
@@ -1367,14 +1375,14 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                 dismiss();
             }
         } else if (id == NotificationCenter.chatInfoDidLoad) {
-            TLRPC.ChatFull chatFull = (TLRPC.ChatFull) args[0];
+            TLGen_ChatFull chatFull = (TLGen_ChatFull) args[0];
             if (chatFull.id == getChatId()) {
                 updateItems();
                 updateState(isShowing(), false);
             }
             long selfId = MessageObject.getPeerId(selfPeer);
             if (call != null && chatFull.id == -selfId) {
-                TLRPC.GroupCallParticipant participant = call.participants.get(selfId);
+                TLGen_GroupCallParticipant participant = call.participants.get(selfId);
                 if (participant != null) {
                     participant.about = chatFull.about;
                     applyCallParticipantUpdates(true);
@@ -1416,9 +1424,9 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             Long uid = (Long) args[0];
             long selfId = MessageObject.getPeerId(selfPeer);
             if (call != null && selfId == uid) {
-                TLRPC.GroupCallParticipant participant = call.participants.get(selfId);
+                TLGen_GroupCallParticipant participant = call.participants.get(selfId);
                 if (participant != null) {
-                    TLRPC.UserFull userInfo = (TLRPC.UserFull) args[1];
+                    TLGen_UserFull userInfo = (TLGen_UserFull) args[1];
                     participant.about = userInfo.about;
                     applyCallParticipantUpdates(true);
                     AndroidUtilities.updateVisibleRows(listView);
@@ -1464,10 +1472,10 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         }
         setAmplitude(amplitude * 4000.0f);
         if (call != null && listView != null) {
-            TLRPC.GroupCallParticipant participant = call.participants.get(MessageObject.getPeerId(selfPeer));
+            TLGen_GroupCallParticipant participant = call.participants.get(MessageObject.getPeerId(selfPeer));
             if (participant != null) {
                 if (!renderersContainer.inFullscreenMode) {
-                    ArrayList<TLRPC.GroupCallParticipant> array = delayedGroupCallUpdated ? oldParticipants : call.visibleParticipants;
+                    ArrayList<TLGen_GroupCallParticipant> array = delayedGroupCallUpdated ? oldParticipants : call.visibleParticipants;
                     int idx = array.indexOf(participant);
                     if (idx >= 0) {
 
@@ -1666,7 +1674,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         if (changingPermissions) {
             return;
         }
-        TLRPC.Chat newChat = accountInstance.getMessagesController().getChat(getChatId());
+        TLGen_Chat newChat = accountInstance.getMessagesController().getChat(getChatId());
         if (newChat != null) {
             currentChat = newChat;
         }
@@ -1684,7 +1692,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             disableComments.setVisibility(View.GONE);
         }
 
-        TLRPC.GroupCallParticipant participant = call.participants.get(MessageObject.getPeerId(selfPeer));
+        TLGen_GroupCallParticipant participant = call.participants.get(MessageObject.getPeerId(selfPeer));
 
         if (call == null || call.isScheduled() || participant != null && !participant.can_self_unmute && participant.muted) {
             noiseItem.setVisibility(View.GONE);
@@ -1693,6 +1701,12 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         }
         noiseItem.setIcon(SharedConfig.noiseSupression ? R.drawable.msg_noise_on : R.drawable.msg_noise_off);
         noiseItem.setSubtext(SharedConfig.noiseSupression ? getString(R.string.VoipNoiseCancellationEnabled) : getString(R.string.VoipNoiseCancellationDisabled));
+        GroupCallVolume volumeSession = getVolumeSession();
+        localVolumeItem.setVisibility(volumeSession == null ? View.GONE : View.VISIBLE);
+        localVolumeItem.setChecked(volumeSession != null && volumeSession.localOnly);
+        liveCaptionsItem.setVisibility(call == null || call.isScheduled() || !LiveCaptions.isAvailable() ? View.GONE : View.VISIBLE);
+        updateLiveCaptionsItem(false);
+        updateLiveCaptions();
 
         if (canManageCall()) {
             leaveItem.setVisibility(View.VISIBLE);
@@ -1712,7 +1726,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                 recordItem.setVisibility(View.GONE);
                 editTitleItem.setVisibility(View.GONE);
             }
-            if (!call.canRecordVideo() || call.isScheduled() || isRtmpStream()) {
+            if (!call.canRecordVideo() || call.isScheduled()) {
                 screenItem.setVisibility(View.GONE);
             } else {
                 screenItem.setVisibility(View.VISIBLE);
@@ -1743,7 +1757,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         } else {
             boolean mutedByAdmin = participant != null && !participant.can_self_unmute && participant.muted && !canManageCall();
             boolean sharingScreen = VoIPService.getSharedInstance() != null && VoIPService.getSharedInstance().getVideoState(true) == Instance.VIDEO_STATE_ACTIVE;
-            if (!mutedByAdmin && (call.canRecordVideo() || sharingScreen) && !call.isScheduled() && !isRtmpStream()) {
+            if (!mutedByAdmin && (call.canRecordVideo() || sharingScreen) && !call.isScheduled()) {
                 if (sharingScreen) {
                     screenShareItem.setVisibility(View.GONE);
                     screenItem.setVisibility(View.VISIBLE);
@@ -1769,7 +1783,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             permissionItem.setVisibility(View.GONE);
         }
         otherItem.setSubItemShown(leave_item, !isConference() || call != null && call.call != null && call.call.creator);
-        soundItem.setVisibility(isRtmpStream() && !call.isScheduled() ? View.GONE : View.VISIBLE);
+        soundItem.setVisibility(View.VISIBLE);
         if (editTitleItem.getVisibility() == View.VISIBLE || permissionItem.getVisibility() == View.VISIBLE || inviteItem.getVisibility() == View.VISIBLE ||
                 screenItem.getVisibility() == View.VISIBLE || recordItem.getVisibility() == View.VISIBLE || leaveItem.getVisibility() == View.VISIBLE) {
             soundItemDivider.setVisibility(View.VISIBLE);
@@ -1850,19 +1864,28 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         }
     }
 
-    public static void create(LaunchActivity activity, AccountInstance account, TLRPC.Chat scheduleChat, TLRPC.InputPeer schedulePeer, boolean hasFewPeers, String scheduledHash) {
-        if (groupCallInstance != null || schedulePeer == null && VoIPService.getSharedInstance() == null) {
+    public static void create(LaunchActivity activity, AccountInstance account, TLGen_Chat scheduleChat, TLGen_InputPeer schedulePeer, boolean hasFewPeers, String scheduledHash) {
+        if (groupCallInstance != null || RtmpStreamActivity.instance != null || schedulePeer == null && VoIPService.getSharedInstance() == null) {
             return;
         }
         if (schedulePeer != null) {
             ChatObject.Call call = account.getMessagesController().getGroupCall(scheduleChat.id, false);
+            if (call != null && call.call != null && call.call.rtmp_stream && !call.isScheduled()) {
+                // a live stream is shown only on its own screen, after VoIPService has joined it
+                return;
+            }
             groupCallInstance = new GroupCallActivity(activity, account, call, scheduleChat, schedulePeer, hasFewPeers, scheduledHash);
         } else {
             ChatObject.Call call = VoIPService.getSharedInstance().groupCall;
             if (call == null) {
                 return;
             }
-            TLRPC.Chat chat = account.getMessagesController().getChat(call.chatId);
+            if (call.call != null && call.call.rtmp_stream && !call.isScheduled()) {
+                // a live stream has a screen of its own
+                RtmpStreamActivity.create(activity, account, call);
+                return;
+            }
+            TLGen_Chat chat = account.getMessagesController().getChat(call.chatId);
             call.addSelfDummyParticipant(true);
             groupCallInstance = new GroupCallActivity(activity, account, call, chat, null, hasFewPeers, scheduledHash);
         }
@@ -1877,7 +1900,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
     private RenderNode renderNodeBlur;
     private float renderNodeBlurScale;
 
-    private GroupCallActivity(Activity context, AccountInstance account, ChatObject.Call groupCall, TLRPC.Chat chat, TLRPC.InputPeer schedulePeer, boolean scheduleHasFewPeers, String scheduledHash) {
+    private GroupCallActivity(Activity context, AccountInstance account, ChatObject.Call groupCall, TLGen_Chat chat, TLGen_InputPeer schedulePeer, boolean scheduleHasFewPeers, String scheduledHash) {
         super(context, true, true, null);
         AndroidUtilities.enableEdgeToEdge(getWindow());
 
@@ -2027,17 +2050,17 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
 
                     builder.setPositiveButton(getString(R.string.VoipGroupEnd), (dialogInterface, i) -> {
                         if (call.isScheduled()) {
-                            TLRPC.ChatFull chatFull = accountInstance.getMessagesController().getChatFull(getChatId());
+                            TLGen_ChatFull chatFull = accountInstance.getMessagesController().getChatFull(getChatId());
                             if (chatFull != null) {
                                 chatFull.flags &= ~2097152;
                                 chatFull.call = null;
                                 accountInstance.getNotificationCenter().postNotificationName(NotificationCenter.groupCallUpdated, getChatId(), call.call.id, false);
                             }
-                            TL_phone.discardGroupCall req = new TL_phone.discardGroupCall();
+                            TLMethod_phone_discardGroupCall req = new TLMethod_phone_discardGroupCall();
                             req.call = call.getInputGroupCall();
                             accountInstance.getConnectionsManager().sendRequest(req, (response, error) -> {
-                                if (response instanceof TLRPC.TL_updates) {
-                                    TLRPC.TL_updates updates = (TLRPC.TL_updates) response;
+                                if (response instanceof TLGen_Updates_updates) {
+                                    TLGen_Updates_updates updates = (TLGen_Updates_updates) response;
                                     accountInstance.getMessagesController().processUpdates(updates, false);
                                 }
                             });
@@ -2172,6 +2195,8 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                     accountSelectCell.setVisibility(View.GONE);
                     soundItem.setVisibility(View.GONE);
                     noiseItem.setVisibility(View.GONE);
+                    localVolumeItem.setVisibility(View.GONE);
+                    liveCaptionsItem.setVisibility(View.GONE);
                     otherItem.forceUpdatePopupPosition();
                 } else if (id == edit_item) {
                     enterEventSent = false;
@@ -2265,36 +2290,36 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                             return;
                         }
                         TLObject object;
-                        if (peer1 instanceof TLRPC.TL_inputPeerUser) {
+                        if (peer1 instanceof TLGen_InputPeer_inputPeerUser) {
                             object = accountInstance.getMessagesController().getUser(peer1.user_id);
-                        } else if (peer1 instanceof TLRPC.TL_inputPeerChat) {
+                        } else if (peer1 instanceof TLGen_InputPeer_inputPeerChat) {
                             object = accountInstance.getMessagesController().getChat(peer1.chat_id);
                         } else {
                             object = accountInstance.getMessagesController().getChat(peer1.channel_id);
                         }
                         if (call.isScheduled()) {
                             getUndoView().showWithAction(0, UndoView.ACTION_VOIP_USER_CHANGED, object, currentChat, null, null);
-                            if (peer1 instanceof TLRPC.TL_inputPeerChannel) {
-                                selfPeer = new TLRPC.TL_peerChannel();
+                            if (peer1 instanceof TLGen_InputPeer_inputPeerChannel) {
+                                selfPeer = new TLGen_Peer_peerChannel();
                                 selfPeer.channel_id = peer1.channel_id;
-                            } else if (peer1 instanceof TLRPC.TL_inputPeerUser) {
-                                selfPeer = new TLRPC.TL_peerUser();
+                            } else if (peer1 instanceof TLGen_InputPeer_inputPeerUser) {
+                                selfPeer = new TLGen_Peer_peerUser();
                                 selfPeer.user_id = peer1.user_id;
-                            } else if (peer1 instanceof TLRPC.TL_inputPeerChat) {
-                                selfPeer = new TLRPC.TL_peerChat();
+                            } else if (peer1 instanceof TLGen_InputPeer_inputPeerChat) {
+                                selfPeer = new TLGen_Peer_peerChat();
                                 selfPeer.chat_id = peer1.chat_id;
                             }
                             GroupCallActivity.this.schedulePeer = peer1;
-                            TLRPC.ChatFull chatFull = accountInstance.getMessagesController().getChatFull(getChatId());
+                            TLGen_ChatFull chatFull = accountInstance.getMessagesController().getChatFull(getChatId());
                             if (chatFull != null) {
                                 chatFull.groupcall_default_join_as = selfPeer;
-                                if (chatFull instanceof TLRPC.TL_chatFull) {
+                                if (chatFull instanceof TLGen_ChatFull_chatFull) {
                                     chatFull.flags |= 32768;
                                 } else {
                                     chatFull.flags |= 67108864;
                                 }
                             }
-                            TL_phone.saveDefaultGroupCallJoinAs req = new TL_phone.saveDefaultGroupCallJoinAs();
+                            TLMethod_phone_saveDefaultGroupCallJoinAs req = new TLMethod_phone_saveDefaultGroupCallJoinAs();
                             req.peer = MessagesController.getInputPeer(currentChat);
                             req.join_as = peer1;
                             accountInstance.getConnectionsManager().sendRequest(req, (response, error) -> {
@@ -2305,11 +2330,19 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                             if (VoIPService.getSharedInstance() == null || !hasFewPeers) {
                                 return;
                             }
-                            TLRPC.GroupCallParticipant participant = call.participants.get(MessageObject.getPeerId(selfPeer));
+                            TLGen_GroupCallParticipant participant = call.participants.get(MessageObject.getPeerId(selfPeer));
                             VoIPService.getSharedInstance().setGroupCallPeer(peer1);
                             userSwitchObject = object;
                         }
                     });
+                } else if (id == live_captions_item) {
+                    LiveCaptions.setEnabled(!LiveCaptions.isEnabled());
+                    updateLiveCaptionsItem(true);
+                    updateLiveCaptions();
+                } else if (id == local_volume_item) {
+                    if (getVolumeSession() != null) {
+                        VoIPService.getSharedInstance().toggleLocalVolume();
+                    }
                 } else if (id == noise_item) {
                     SharedConfig.toggleNoiseSupression();
                     VoIPService service = VoIPService.getSharedInstance();
@@ -2399,32 +2432,32 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             }
         });
 
-        TLRPC.InputPeer peer;
+        TLGen_InputPeer peer;
         if (schedulePeer != null) {
             peer = schedulePeer;
         } else {
             peer = VoIPService.getSharedInstance().getGroupCallPeer();
         }
         if (peer == null) {
-            selfPeer = new TLRPC.TL_peerUser();
+            selfPeer = new TLGen_Peer_peerUser();
             selfPeer.user_id = accountInstance.getUserConfig().getClientUserId();
-        } else if (peer instanceof TLRPC.TL_inputPeerChannel) {
-            selfPeer = new TLRPC.TL_peerChannel();
+        } else if (peer instanceof TLGen_InputPeer_inputPeerChannel) {
+            selfPeer = new TLGen_Peer_peerChannel();
             selfPeer.channel_id = peer.channel_id;
-        } else if (peer instanceof TLRPC.TL_inputPeerUser) {
-            selfPeer = new TLRPC.TL_peerUser();
+        } else if (peer instanceof TLGen_InputPeer_inputPeerUser) {
+            selfPeer = new TLGen_Peer_peerUser();
             selfPeer.user_id = peer.user_id;
-        } else if (peer instanceof TLRPC.TL_inputPeerChat) {
-            selfPeer = new TLRPC.TL_peerChat();
+        } else if (peer instanceof TLGen_InputPeer_inputPeerChat) {
+            selfPeer = new TLGen_Peer_peerChat();
             selfPeer.chat_id = peer.chat_id;
         }
 
         VoIPService.audioLevelsCallback = (uids, levels, voice) -> {
             for (int a = 0; a < uids.length; a++) {
-                TLRPC.GroupCallParticipant participant = call.participantsBySources.get(uids[a]);
+                TLGen_GroupCallParticipant participant = call.participantsBySources.get(uids[a]);
                 if (participant != null) {
                     if (!renderersContainer.inFullscreenMode) {
-                        ArrayList<TLRPC.GroupCallParticipant> array = delayedGroupCallUpdated ? oldParticipants : call.visibleParticipants;
+                        ArrayList<TLGen_GroupCallParticipant> array = delayedGroupCallUpdated ? oldParticipants : call.visibleParticipants;
                         int idx = array.indexOf(participant);
                         if (idx >= 0) {
                             RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(idx + listAdapter.usersStartRow);
@@ -2519,12 +2552,6 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                     updateRenderers = true;
                     if (scheduleInfoTextView != null) {
                         scheduleInfoTextView.setVisibility(!isLandscapeMode ? View.VISIBLE : View.GONE);
-                    }
-
-                    boolean needFullscreen = isRtmpLandscapeMode() == landscape;
-                    if (needFullscreen && isRtmpStream() && !renderersContainer.inFullscreenMode && !call.visibleVideoParticipants.isEmpty()) {
-                        fullscreenFor(call.visibleVideoParticipants.get(0));
-                        renderersContainer.delayHideUi();
                     }
                 }
                 if (isTabletMode != tablet) {
@@ -2740,24 +2767,6 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                     listView.setPadding(0, padding, 0, listViewPaddingBottom);
                 }
 
-                if (watchersView != null) {
-                    layoutParams = (LayoutParams) watchersView.getLayoutParams();
-                    final int topMargin = getWatchersTopMargin(padding);
-                    if (topMargin != Integer.MIN_VALUE) {
-                        layoutParams.topMargin = topMargin;
-                        layoutParams.height = dp(70);
-                    }
-                }
-
-                if (textureLightningView != null) {
-                    layoutParams = (LayoutParams) textureLightningView.getLayoutParams();
-                    GroupCallGridCell cell = findGroupCallGridCell();
-                    if (cell != null) {
-                        layoutParams.height = cell.getMeasuredHeight() - dp(14);
-                        layoutParams.width = cell.getMeasuredWidth() - dp(7);
-                        layoutParams.rightMargin = layoutParams.leftMargin = dp(16);
-                    }
-                }
                 if (scheduleStartAtTextView != null) {
                     int y = padding + (availableHeight - padding + dp(60)) / 2;
                     FrameLayout.LayoutParams layoutParams1 = (FrameLayout.LayoutParams) scheduleStartInTextView.getLayoutParams();
@@ -2809,15 +2818,6 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                 renderersContainer.inLayout = false;
                 updateLayout(false);
                 wasLayout = true;
-
-                if (watchersView != null) {
-                    // measured from the buttons' previous layout: one more pass when they moved
-                    // (back from system PiP the first pass still sees the PiP window's layout)
-                    final int topMargin = getWatchersTopMargin(listView.getPaddingTop());
-                    if (topMargin != Integer.MIN_VALUE && topMargin != ((LayoutParams) watchersView.getLayoutParams()).topMargin) {
-                        post(this::requestLayout);
-                    }
-                }
 
                 if (needAnimate && listView.getLeft() != fromX) {
                     float dx = fromX - listView.getLeft();
@@ -2925,20 +2925,6 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                     Theme.dialogs_onlineCirclePaint.setColor(ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_voipgroup_actionBar), (int) (255 * renderersContainer.progressToFullscreenMode)));
                     canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), Theme.dialogs_onlineCirclePaint);
                 }
-                if (isRtmpStream() && LiteMode.isEnabled(LiteMode.FLAG_CALLS_ANIMATIONS)) {
-                    if (renderersContainer.progressToFullscreenMode < 0.15) {
-                        if (!needTextureLightning) {
-                            needTextureLightning = true;
-                            runUpdateTextureLightningRunnable();
-                        }
-                    } else {
-                        if (needTextureLightning) {
-                            needTextureLightning = false;
-                            AndroidUtilities.cancelRunOnUIThread(updateTextureLightningRunnable);
-                        }
-                    }
-                }
-
                 {
                     float x = getMeasuredWidth() / 2f - dp(30);
                     float y = getMeasuredHeight() / 2f - dp(30);
@@ -2957,7 +2943,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                 if (!isInDrawRenderNodeBlur && !drawingForBlur && Build.VERSION.SDK_INT >= 31 && canvas.isHardwareAccelerated() && !AndroidUtilities.makingGlobalBlurBitmap) {
                     if (renderNodeBlur == null) {
                         renderNodeBlur = new RenderNode("CallActivity.Blur");
-                        renderNodeBlurScale = SizeNotifierFrameLayout.getRenderNodeScale();
+                        renderNodeBlurScale = getBlurRenderNodeScale();
 
                         float alpha = 0.5f;
                         float c1 = 17f * alpha;
@@ -2970,13 +2956,14 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                             0,     0,     0,     1, 0
                         });
 
-                        final float br = SizeNotifierFrameLayout.getBlurRadius();
+                        final float br = getBlurRadius();
                         renderNodeBlur.setRenderEffect(RenderEffect.createChainEffect(
                             RenderEffect.createBlurEffect(br, br, Shader.TileMode.DECAL),
                             RenderEffect.createColorFilterEffect(new ColorMatrixColorFilter(colorMatrix))
                         ));
                         groupCallMessagesListView.setBlurRoot(this);
                         groupCallMessagesListView.setRenderNode(renderNodeBlur, renderNodeBlurScale);
+                        liveCaptionsView.setRenderNode(this, renderNodeBlur, renderNodeBlurScale);
                     }
 
 
@@ -3099,10 +3086,6 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                     listView.setAlpha(1f);
                 }
 
-                if (watchersView != null) {
-                    watchersView.setAlpha(1f - renderersContainer.progressToFullscreenMode);
-                    watchersView.setTranslationY(renderersContainer.progressToFullscreenMode * dp(64));
-                }
                 super.dispatchDraw(canvas);
                 if (drawingForBlur) {
                     return;
@@ -3316,7 +3299,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                     return true;
                 }
 
-                if (!isTabletMode && renderersContainer.progressToFullscreenMode == 1f && (child == actionBar || child == actionBarShadow || child == actionBarBackground || child == titleTextView || child == menuItemsContainer || child == textureLightningView)) {
+                if (!isTabletMode && renderersContainer.progressToFullscreenMode == 1f && (child == actionBar || child == actionBarShadow || child == actionBarBackground || child == titleTextView || child == menuItemsContainer)) {
                     return true;
                 }
                 if (drawingForBlur && child == renderersContainer) {
@@ -3330,7 +3313,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                     return true;
                 }
                 if (contentFullyOverlayed && useBlur) {
-                    if (child == listView || child == buttonsContainer || child == groupCallMessagesListView) {
+                    if (child == listView || child == buttonsContainer || child == groupCallMessagesListView || child == liveCaptionsView) {
                         return true;
                     }
                 }
@@ -3456,10 +3439,6 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             scheduleStartAtTextView.setTypeface(AndroidUtilities.bold());
             scheduleStartAtTextView.setTextSize(18);
             containerView.addView(scheduleStartAtTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 21, 0, 21, 231 - 30)); //+ 30
-        }
-        if (isRtmpStream()) {
-            textureLightningView = new LightningView(context);
-            containerView.addView(textureLightningView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 80, Gravity.TOP | Gravity.LEFT, 0, 44, 0, 0));
         }
 
         listView = new RecyclerListView(context) {
@@ -3588,9 +3567,6 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                     call.loadMembers(false);
                 }
                 updateLayout(true);
-                if (textureLightningView != null) {
-                    textureLightningView.invalidate();
-                }
                 containerView.invalidate();
             }
 
@@ -3725,11 +3701,11 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
 
                     ItemOptions.makeOptions(container, resourcesProvider, cell)
                         .addIf(invited.isCalling(), R.drawable.msg_endcall, getString(R.string.GroupCallStopCallingInvite), () -> {
-                            final TL_phone.declineConferenceCallInvite req = new TL_phone.declineConferenceCallInvite();
+                            final TLMethod_phone_declineConferenceCallInvite req = new TLMethod_phone_declineConferenceCallInvite();
                             req.msg_id = invited.msg_id;
                             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> {
-                                if (res instanceof TLRPC.Updates) {
-                                    MessagesController.getInstance(currentAccount).processUpdates((TLRPC.Updates) res, false);
+                                if (res instanceof TLGen_Updates) {
+                                    MessagesController.getInstance(currentAccount).processUpdates((TLGen_Updates) res, false);
                                 }
                             });
                             if (call != null) {
@@ -3739,11 +3715,11 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                             }
                         })
                         .add(R.drawable.msg_remove, getString(R.string.GroupCallDiscardInvite), () -> {
-                            final TL_phone.declineConferenceCallInvite req = new TL_phone.declineConferenceCallInvite();
+                            final TLMethod_phone_declineConferenceCallInvite req = new TLMethod_phone_declineConferenceCallInvite();
                             req.msg_id = invited.msg_id;
                             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> {
-                                if (res instanceof TLRPC.Updates) {
-                                    MessagesController.getInstance(currentAccount).processUpdates((TLRPC.Updates) res, false);
+                                if (res instanceof TLGen_Updates) {
+                                    MessagesController.getInstance(currentAccount).processUpdates((TLGen_Updates) res, false);
                                 }
                             });
                             final ArrayList<Integer> ids = new ArrayList<>();
@@ -3776,7 +3752,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                     getLink(false);
                     return;
                 }
-                TLRPC.ChatFull chatFull = accountInstance.getMessagesController().getChatFull(getChatId());
+                TLGen_ChatFull chatFull = accountInstance.getMessagesController().getChatFull(getChatId());
                 if (chatFull == null) {
                     return;
                 }
@@ -3821,37 +3797,37 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                         for (final long userId : users) {
                             call.addInvitedUser(userId);
 
-                            final TL_phone.inviteConferenceCallParticipant req = new TL_phone.inviteConferenceCallParticipant();
-                            req.call = new TLRPC.TL_inputGroupCall();
+                            final TLMethod_phone_inviteConferenceCallParticipant req = new TLMethod_phone_inviteConferenceCallParticipant();
+                            req.call = new TLGen_InputGroupCall_inputGroupCall();
                             req.call.id = call.call.id;
                             req.call.access_hash = call.call.access_hash;
                             req.user_id = MessagesController.getInstance(currentAccount).getInputUser(userId);
                             req.video = video;
                             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> {
-                                if (res instanceof TLRPC.Updates) {
-                                    final TLRPC.Updates updates = (TLRPC.Updates) res;
+                                if (res instanceof TLGen_Updates) {
+                                    final TLGen_Updates updates = (TLGen_Updates) res;
                                     MessagesController.getInstance(currentAccount).processUpdates(updates, false);
                                     AndroidUtilities.runOnUIThread(() -> {
                                         int msg_id = 0;
-                                        if (updates.update instanceof TL_update.TL_updateNewMessage) {
-                                            final TL_update.TL_updateNewMessage updateNewMessage = (TL_update.TL_updateNewMessage) updates.update;
-                                            if (updateNewMessage.message != null && updateNewMessage.message.action instanceof TLRPC.TL_messageActionConferenceCall) {
+                                        if (updates.update instanceof TLGen_Update_updateNewMessage) {
+                                            final TLGen_Update_updateNewMessage updateNewMessage = (TLGen_Update_updateNewMessage) updates.update;
+                                            if (updateNewMessage.message != null && updateNewMessage.message.action instanceof TLGen_MessageAction_messageActionConferenceCall) {
                                                 msg_id = updateNewMessage.message.id;
                                             }
-                                        } else if (updates.update instanceof TL_update.TL_updateMessageID) {
-                                            final TL_update.TL_updateMessageID u = (TL_update.TL_updateMessageID) updates.update;
+                                        } else if (updates.update instanceof TLGen_Update_updateMessageID) {
+                                            final TLGen_Update_updateMessageID u = (TLGen_Update_updateMessageID) updates.update;
                                             msg_id = u.id;
                                         } else if (updates.updates != null) {
                                             for (int i = 0; i < updates.updates.size(); ++i) {
-                                                final TLRPC.Update u = updates.updates.get(i);
-                                                if (u instanceof TL_update.TL_updateNewMessage) {
-                                                    final TL_update.TL_updateNewMessage updateNewMessage = (TL_update.TL_updateNewMessage) u;
-                                                    if (updateNewMessage.message != null && updateNewMessage.message.action instanceof TLRPC.TL_messageActionConferenceCall) {
+                                                final TLGen_Update u = updates.updates.get(i);
+                                                if (u instanceof TLGen_Update_updateNewMessage) {
+                                                    final TLGen_Update_updateNewMessage updateNewMessage = (TLGen_Update_updateNewMessage) u;
+                                                    if (updateNewMessage.message != null && updateNewMessage.message.action instanceof TLGen_MessageAction_messageActionConferenceCall) {
                                                         msg_id = updateNewMessage.message.id;
                                                         break;
                                                     }
-                                                } else if (u instanceof TL_update.TL_updateMessageID) {
-                                                    msg_id = ((TL_update.TL_updateMessageID) u).id;
+                                                } else if (u instanceof TLGen_Update_updateMessageID) {
+                                                    msg_id = ((TLGen_Update_updateMessageID) u).id;
                                                     break;
                                                 }
                                             }
@@ -3866,8 +3842,8 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                                 }
                                 if (invitedCount.incrementAndGet() == totalCount && !restrictedUsers.isEmpty()) {
                                     AndroidUtilities.runOnUIThread(() -> {
-                                        final TL_account.getRequirementsToContact req3 = new TL_account.getRequirementsToContact();
-                                        ArrayList<TLRPC.User> users2 = new ArrayList<>();
+                                        final TLMethod_users_getRequirementsToContact req3 = new TLMethod_users_getRequirementsToContact();
+                                        ArrayList<TLGen_User> users2 = new ArrayList<>();
                                         ArrayList<Long> premiumBlockedUsers = new ArrayList<>();
                                         ArrayList<Long> premiumInviteBlockedUsers = new ArrayList<>();
                                         for (long userId1 : restrictedUsers) {
@@ -3889,9 +3865,9 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                                         } else {
                                             ConnectionsManager.getInstance(currentAccount).sendRequest(req3, (res3, err3) -> AndroidUtilities.runOnUIThread(() -> {
                                                 if (res3 instanceof Vector) {
-                                                    Vector<TL_account.RequirementToContact> result = (Vector<TL_account.RequirementToContact>) res3;
+                                                    Vector<TLGen_RequirementToContact> result = (Vector<TLGen_RequirementToContact>) res3;
                                                     for (int i = 0; i < Math.min(users2.size(), result.objects.size()); ++i) {
-                                                        if (result.objects.get(i) instanceof TL_account.requirementToContactPremium) {
+                                                        if (result.objects.get(i) instanceof TLGen_RequirementToContact_requirementToContactPremium) {
                                                             premiumBlockedUsers.add(users2.get(i).id);
                                                         }
                                                     }
@@ -3928,9 +3904,6 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             }
         });
         listView.setOnItemLongClickListener((view, position) -> {
-            if (isRtmpStream()) {
-                return false;
-            }
             if (view instanceof GroupCallGridCell)  {
                 return showMenuForCell(view);
             }
@@ -3941,11 +3914,6 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             }
             return false;
         });
-
-        if (isRtmpStream()) {
-            watchersView = new WatchersView(getContext());
-            containerView.addView(watchersView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 0, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 0, 0, 0));
-        }
 
         tabletVideoGridView = new RecyclerListView(context);
         containerView.addView(tabletVideoGridView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.TOP | Gravity.LEFT, 14, 14, TABLET_LIST_SIZE + 4, 14));
@@ -4144,7 +4112,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                 bigWaveDrawable.update(amplitude, 1f);
                 tinyWaveDrawable.update(amplitude, 1f);
 
-                if (prevState != null && currentState != null && !isRtmpStream() && (currentState.currentState == MUTE_BUTTON_STATE_CONNECTING || prevState.currentState == MUTE_BUTTON_STATE_CONNECTING)) {
+                if (prevState != null && currentState != null && (currentState.currentState == MUTE_BUTTON_STATE_CONNECTING || prevState.currentState == MUTE_BUTTON_STATE_CONNECTING)) {
                     float progress;
                     if (currentState.currentState == MUTE_BUTTON_STATE_CONNECTING) {
                         progress = switchProgress;
@@ -4307,9 +4275,6 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                         canvas.drawRoundRect(rect, rad, rad, paint);
 
                         if (i == 1 && currentState.currentState == MUTE_BUTTON_STATE_CONNECTING) {
-                            if (isRtmpStream()) {
-                                radialProgressView.setSize((int) (rad * 2 - dp(4)));
-                            }
                             radialProgressView.draw(canvas, cx, cy);
                         }
 
@@ -4363,7 +4328,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         soundButton.setTextSize(12);
         buttonsContainer.addButton(soundButton);
         soundButton.setOnClickListener(v -> {
-            if (call == null || call.isScheduled() || isRtmpStream()) {
+            if (call == null || call.isScheduled()) {
                 getLink(false);
                 return;
             }
@@ -4465,10 +4430,6 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
 
             @Override
             public boolean onTouchEvent(MotionEvent event) {
-                if (isRtmpStream()) {
-                    return super.onTouchEvent(event);
-                }
-
                 if (event.getAction() == MotionEvent.ACTION_DOWN && muteButtonState == MUTE_BUTTON_STATE_UNMUTE && call != null) {
                     AndroidUtilities.runOnUIThread(pressRunnable, 300);
                     scheduled = true;
@@ -4535,38 +4496,9 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                 }
             };
 
-            @SuppressLint("SourceLockedOrientationActivity")
             @Override
             public void onClick(View v) {
                 if (call == null || muteButtonState == MUTE_BUTTON_STATE_CONNECTING) {
-                    return;
-                }
-                if (isRtmpStream() && !call.isScheduled()) {
-                    boolean fullscreen = renderersContainer != null && renderersContainer.inFullscreenMode && (AndroidUtilities.isTablet() || isLandscapeMode == isRtmpLandscapeMode());
-                    if (fullscreen) {
-                        fullscreenFor(null);
-                        if (isLandscapeMode) {
-                            AndroidUtilities.runOnUIThread(() -> {
-                                wasNotInLayoutFullscreen = null;
-                                updateMuteButton(muteButtonState, true);
-                            }, 200);
-                        }
-                        parentActivity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
-                    } else if (!visibleVideoParticipants.isEmpty()) {
-                        ChatObject.VideoParticipant participant = visibleVideoParticipants.get(0);
-                        if (AndroidUtilities.isTablet()) {
-                            fullscreenFor(participant);
-                        } else {
-                            if (isLandscapeMode == isRtmpLandscapeMode()) {
-                                fullscreenFor(participant);
-                            }
-                            if (isRtmpLandscapeMode()) {
-                                parentActivity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
-                            } else {
-                                parentActivity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
-                            }
-                        }
-                    }
                     return;
                 }
                 if (muteButtonState == MUTE_BUTTON_STATE_START_NOW) {
@@ -4577,11 +4509,11 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                         v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                     } catch (Exception ignored) {}
                     startingGroupCall = true;
-                    TL_phone.startScheduledGroupCall req = new TL_phone.startScheduledGroupCall();
+                    TLMethod_phone_startScheduledGroupCall req = new TLMethod_phone_startScheduledGroupCall();
                     req.call = call.getInputGroupCall();
                     accountInstance.getConnectionsManager().sendRequest(req, (response, error) -> {
                         if (response != null) {
-                            accountInstance.getMessagesController().processUpdates((TLRPC.Updates) response, false);
+                            accountInstance.getMessagesController().processUpdates((TLGen_Updates) response, false);
                         }
                     });
                 } else if (muteButtonState == MUTE_BUTTON_STATE_CANCEL_REMINDER || muteButtonState == MUTE_BUTTON_STATE_SET_REMINDER) {
@@ -4590,13 +4522,13 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                             reminderHintView.hide();
                         }
                     }
-                    TL_phone.toggleGroupCallStartSubscription req = new TL_phone.toggleGroupCallStartSubscription();
+                    TLMethod_phone_toggleGroupCallStartSubscription req = new TLMethod_phone_toggleGroupCallStartSubscription();
                     req.call = call.getInputGroupCall();
                     call.call.schedule_start_subscribed = !call.call.schedule_start_subscribed;
                     req.subscribed = call.call.schedule_start_subscribed;
                     accountInstance.getConnectionsManager().sendRequest(req, (response, error) -> {
                         if (response != null) {
-                            accountInstance.getMessagesController().processUpdates((TLRPC.Updates) response, false);
+                            accountInstance.getMessagesController().processUpdates((TLGen_Updates) response, false);
                         }
                     });
                     updateMuteButton(call.call.schedule_start_subscribed ? MUTE_BUTTON_STATE_CANCEL_REMINDER : MUTE_BUTTON_STATE_SET_REMINDER, true);
@@ -4641,7 +4573,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                         handDrawables.setCurrentFrame(startFrame);
                         muteButtonIcon.playAnimation();
                         if (muteButtonState == MUTE_BUTTON_STATE_MUTED_BY_ADMIN) {
-                            TLRPC.GroupCallParticipant participant = call.participants.get(MessageObject.getPeerId(selfPeer));
+                            TLGen_GroupCallParticipant participant = call.participants.get(MessageObject.getPeerId(selfPeer));
                             TLObject object;
                             long peerId = MessageObject.getPeerId(participant.peer);
                             if (DialogObject.isUserDialog(peerId)) {
@@ -4679,16 +4611,6 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
 
         buttonsContainer.addButton(messageButton);
         buttonsContainer.addButton(leaveButton);
-
-        expandOrMinimizeButton = new ImageView(context);
-        expandOrMinimizeButton.setVisibility(View.GONE);
-        expandOrMinimizeButton.setImageResource(R.drawable.voice_expand);
-        muteButton.addView(expandOrMinimizeButton, LayoutHelper.createFrame(24, 24, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 13, 0, 0));
-
-        if (call != null && isRtmpStream() && !call.isScheduled()) {
-            expandOrMinimizeButton.setVisibility(View.VISIBLE);
-            muteButtonIcon.setVisibility(View.GONE);
-        }
 
         radialProgressView = new RadialProgressView(context);
         radialProgressView.setSize(dp(110 * 25 / 55f));
@@ -4761,11 +4683,6 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         pipItem.setContentDescription(getString(R.string.AccDescrPipMode));
         ThemeBind.selectorBackground(pipItem, Theme.createSelectorDrawable(Theme.getColor(Theme.key_voipgroup_actionBarItemsSelector), 6), null, ThemeBind.of(Theme.key_voipgroup_actionBarItemsSelector));
         pipItem.setOnClickListener(v -> {
-            if (isRtmpStream()) {
-                // the floating window: an overlay with the permission, an in-app window without it
-                RtmpStreamPipContent.openFloating(parentActivity);
-                return;
-            }
             // our own floating bubble: an overlay window with the permission, an in-app one without;
             // system PiP replaces the in-app one only when the user leaves the app
             GroupCallPip.clearForce();
@@ -4835,7 +4752,6 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         liveLabelTextView.setGravity(Gravity.CENTER);
         liveLabelTextView.setTypeface(AndroidUtilities.bold());
         liveLabelTextView.setPadding(dp(8), dp(0), dp(8), dp(0));
-        liveLabelTextView.setTag(-1);
         if (!isRtmpStream()) {
             liveLabelTextView.setVisibility(View.GONE);
         }
@@ -4902,6 +4818,40 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         noiseItem = otherItem.addSubItem(noise_item, R.drawable.msg_noise_on, null, getString(R.string.VoipNoiseCancellation), true, false);
         noiseItem.setItemHeight(56);
 
+        localVolumeItem = otherItem.addSubItem(local_volume_item, 0, getString(R.string.VoipLocalVolume), true);
+        localVolumeItem.setCheckColor(Theme.key_voipgroup_checkMenu);
+
+        liveCaptionsDrawable = new LiveCaptionsDrawable(LiveCaptions.isEnabled());
+        liveCaptionsItem = otherItem.addSubItem(live_captions_item, 0, liveCaptionsDrawable, getString(R.string.SpeechToTextLiveCaptions), false, false);
+        liveCaptionsItem.setItemHeight(56);
+        liveCaptionsItem.setRightIcon(R.drawable.msg_settings);
+        liveCaptionsItem.setSubtext(getString(LiveCaptions.isEnabled() ? R.string.SpeechToTextLiveCaptionsOn : R.string.SpeechToTextLiveCaptionsOff));
+        liveCaptionsItem.getRightIcon().setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_voipgroup_listSelector), Theme.RIPPLE_MASK_CIRCLE_20DP));
+        {
+            // the settings gear: a 40dp round touch target inside the item, set off from it by a divider like the menu's
+            final int end = (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL;
+            liveCaptionsItem.getRightIcon().setLayoutParams(LayoutHelper.createFrame(40, 40, end, LocaleController.isRTL ? 4 : 0, 0, LocaleController.isRTL ? 0 : 4, 0));
+            final View divider = new View(context);
+            divider.setBackgroundColor(ColorUtils.blendARGB(Theme.getColor(Theme.key_voipgroup_actionBar), Color.BLACK, 0.3f));
+            final FrameLayout.LayoutParams lp = LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 28, end, LocaleController.isRTL ? 52 : 0, 0, LocaleController.isRTL ? 0 : 52, 0);
+            lp.width = 1;
+            divider.setLayoutParams(lp);
+            liveCaptionsItem.addView(divider);
+            for (View v : new View[] {liveCaptionsItem.getTextView(), liveCaptionsItem.getSubtextView()}) {
+                if (v == null) continue;
+                final FrameLayout.LayoutParams tp = (FrameLayout.LayoutParams) v.getLayoutParams();
+                tp.leftMargin = LocaleController.isRTL ? dp(60) : 0;
+                tp.rightMargin = LocaleController.isRTL ? 0 : dp(60);
+                v.setLayoutParams(tp);
+            }
+        }
+        liveCaptionsItem.getRightIcon().setContentDescription(getString(R.string.SpeechToTextSettings));
+        liveCaptionsItem.getRightIcon().setOnClickListener(v -> {
+            otherItem.closeSubMenu();
+            parentActivity.presentFragment(new SpeechSettingsActivity());
+            dismiss();
+        });
+
         soundItemDivider = otherItem.addDivider(ColorUtils.blendARGB(Theme.getColor(Theme.key_voipgroup_actionBar), Color.BLACK, 0.3f));
         ((ViewGroup.MarginLayoutParams) soundItemDivider.getLayoutParams()).topMargin = 0;
         ((ViewGroup.MarginLayoutParams) soundItemDivider.getLayoutParams()).bottomMargin = 0;
@@ -4924,6 +4874,8 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         disableComments.setColors(Theme.getColor(Theme.key_voipgroup_actionBarItems), Theme.getColor(Theme.key_voipgroup_actionBarItems));
         soundItem.setColors(Theme.getColor(Theme.key_voipgroup_actionBarItems), Theme.getColor(Theme.key_voipgroup_actionBarItems));
         noiseItem.setColors(Theme.getColor(Theme.key_voipgroup_actionBarItems), Theme.getColor(Theme.key_voipgroup_actionBarItems));
+        setSubItemColors(localVolumeItem, Theme.getColor(Theme.key_voipgroup_actionBarItems));
+        setSubItemColors(liveCaptionsItem, Theme.getColor(Theme.key_voipgroup_actionBarItems));
         leaveItem.setColors(Theme.getColor(Theme.key_voipgroup_leaveCallMenu), Theme.getColor(Theme.key_voipgroup_leaveCallMenu));
         inviteItem.setColors(Theme.getColor(Theme.key_voipgroup_actionBarItems), Theme.getColor(Theme.key_voipgroup_actionBarItems));
         editTitleItem.setColors(Theme.getColor(Theme.key_voipgroup_actionBarItems), Theme.getColor(Theme.key_voipgroup_actionBarItems));
@@ -5067,9 +5019,6 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                         if (!renderersContainer.inFullscreenMode) {
                             listView.setVisibility(View.VISIBLE);
                             actionBar.setVisibility(View.VISIBLE);
-                            if (watchersView != null) {
-                                watchersView.setVisibility(View.VISIBLE);
-                            }
                         }
                         updateState(true, false);
                         buttonsContainer.requestLayout();
@@ -5088,9 +5037,6 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                         } else {
                             actionBar.setVisibility(View.GONE);
                             listView.setVisibility(View.GONE);
-                            if (watchersView != null) {
-                                watchersView.setVisibility(View.GONE);
-                            }
                         }
 
                         if (fullscreenUsersListView.getVisibility() == View.VISIBLE) {
@@ -5142,7 +5088,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
 
                 final long dialogId = avatarsViewPager.getDialogId();
                 if (dialogId > 0) {
-                    TLRPC.User user = accountInstance.getMessagesController().getUser(dialogId);
+                    TLGen_User user = accountInstance.getMessagesController().getUser(dialogId);
                     final ImageLocation imageLocation = ImageLocation.getForUserOrChat(accountInstance.getCurrentAccount(), user, ImageLocation.TYPE_BIG);
                     final ImageLocation thumbLocation = ImageLocation.getForUserOrChat(accountInstance.getCurrentAccount(), user, ImageLocation.TYPE_SMALL);
                     avatarsViewPager.initIfEmpty(null, imageLocation, thumbLocation, false);
@@ -5343,6 +5289,36 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             groupCallMessagesListView.setGroupCall(accountInstance.getCurrentAccount(), call.getInputGroupCall(false));
         }
         containerView.addView(groupCallMessagesListView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, 0, 0, 0, 0, 0));
+
+        liveCaptionsView = new LiveCaptionsView(context);
+        liveCaptionsView.setOnContentHeightChanged(this::checkGroupCallUiPositions_MessagesList);
+        containerView.addView(liveCaptionsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, 0, 0, 0, 0, 0));
+        liveCaptions = new LiveCaptions(new LiveCaptions.Listener() {
+            @Override
+            public void onCaption(int ssrc, long id, String text, boolean ended) {
+                if (ssrc == LiveCaptions.SSRC_SELF) {
+                    if (selfPeer != null) {
+                        liveCaptionsView.setCaption(accountInstance.getCurrentAccount(), MessageObject.getPeerId(selfPeer), id, text, ended);
+                    }
+                    return;
+                }
+                final TLGen_GroupCallParticipant participant = call != null ? call.participantsBySources.get(ssrc) : null;
+                if (participant != null) {
+                    liveCaptionsView.setCaption(accountInstance.getCurrentAccount(), MessageObject.getPeerId(participant.peer), id, text, ended);
+                }
+            }
+
+            @Override
+            public boolean isSelfMuted() {
+                final VoIPService service = VoIPService.getSharedInstance();
+                return service == null || service.isMicMute();
+            }
+
+            @Override
+            public void onState(int state) {
+                // a failed model load stays in LiveCaptions' own log: no bulletin
+            }
+        });
 
         limitTextView = new AnimatedTextView(context, false, true, true);
         limitTextView.setGravity(Gravity.CENTER);
@@ -5685,21 +5661,21 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                 scheduleStartAt = (int) (calendar.getTimeInMillis() / 1000);
                 updateScheduleUI(false);
 
-                TL_phone.createGroupCall req = new TL_phone.createGroupCall();
+                TLMethod_phone_createGroupCall req = new TLMethod_phone_createGroupCall();
                 req.peer = MessagesController.getInputPeer(chat);
                 req.random_id = Utilities.random.nextInt();
                 req.schedule_date = scheduleStartAt;
                 req.flags |= 2;
                 account.getConnectionsManager().sendRequest(req, (response, error) -> {
                     if (response != null) {
-                        TLRPC.Updates updates = (TLRPC.Updates) response;
+                        TLGen_Updates updates = (TLGen_Updates) response;
                         for (int a = 0; a < updates.updates.size(); a++) {
-                            TLRPC.Update update = updates.updates.get(a);
-                            if (update instanceof TL_update.TL_updateGroupCall) {
-                                TL_update.TL_updateGroupCall updateGroupCall = (TL_update.TL_updateGroupCall) update;
+                            TLGen_Update update = updates.updates.get(a);
+                            if (update instanceof TLGen_Update_updateGroupCall) {
+                                TLGen_Update_updateGroupCall updateGroupCall = (TLGen_Update_updateGroupCall) update;
                                 AndroidUtilities.runOnUIThread(() -> {
                                     call = new ChatObject.Call();
-                                    call.call = new TLRPC.TL_groupCall();
+                                    call.call = new TLGen_GroupCall_groupCall();
                                     call.call.participants_count = 0;
                                     call.call.version = 1;
                                     call.call.can_start_video = true;
@@ -5973,17 +5949,10 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             callMessageEnterView.getEmojiView().setBottomInset(systemInsets.bottom);
         }
 
-        if (isInFullscreen) {
-            containerView.setPadding(
-                backgroundPaddingLeft, 0,
-                backgroundPaddingLeft, 0
-            );
-        } else {
-            containerView.setPadding(
-                backgroundPaddingLeft + systemInsets.left, systemInsets.top,
-                backgroundPaddingLeft + systemInsets.right, systemInsets.bottom
-            );
-        }
+        containerView.setPadding(
+            backgroundPaddingLeft + systemInsets.left, systemInsets.top,
+            backgroundPaddingLeft + systemInsets.right, systemInsets.bottom
+        );
 
         containerView.requestLayout();
         if (imeInsetHeight == 0) {
@@ -6016,33 +5985,8 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         return parentActivity;
     }
 
-    private boolean isInFullscreen;
     private void invalidateLayoutFullscreen() {
-        if (isRtmpStream()) {
-            boolean notFullscreen = renderersContainer.isUiVisible() || !renderersContainer.inFullscreenMode || isLandscapeMode != isRtmpLandscapeMode() && !AndroidUtilities.isTablet();
-            if (wasNotInLayoutFullscreen != null && notFullscreen == wasNotInLayoutFullscreen) {
-                return;
-            }
-
-            int systemUiVisibility = containerView.getSystemUiVisibility();
-            if (notFullscreen) {
-                systemUiVisibility &= ~View.SYSTEM_UI_FLAG_FULLSCREEN;
-                systemUiVisibility &= ~View.SYSTEM_UI_FLAG_HIDE_NAVIGATION;
-                getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
-                setHideSystemVerticalInsets(false);
-            } else {
-                setHideSystemVerticalInsets(true);
-                systemUiVisibility |= View.SYSTEM_UI_FLAG_FULLSCREEN;
-                systemUiVisibility |= View.SYSTEM_UI_FLAG_HIDE_NAVIGATION;
-                getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
-            }
-            containerView.setSystemUiVisibility(systemUiVisibility);
-            wasNotInLayoutFullscreen = notFullscreen;
-            isInFullscreen = !notFullscreen;
-            containerView.requestApplyInsets();
-        } else {
-            isFullscreen = false;
-        }
+        isFullscreen = false;
     }
 
     public LinearLayout getMenuItemsContainer() {
@@ -6361,8 +6305,8 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         int speakingIndex = 0;
         for (int i = 0; i < call.currentSpeakingPeers.size(); i++) {
             long key = call.currentSpeakingPeers.keyAt(i);
-            TLRPC.GroupCallParticipant participant = call.currentSpeakingPeers.get(key);
-            if (participant.self || renderersContainer.isVisible(participant) || visiblePeerIds.get(key, 0) == 1) {
+            TLGen_GroupCallParticipant participant = call.currentSpeakingPeers.get(key);
+            if (participant.self || VoIPService.isMutedForMe(call, key) || renderersContainer.isVisible(participant) || visiblePeerIds.get(key, 0) == 1) {
                 continue;
             }
             long peerId = MessageObject.getPeerId(participant.peer);
@@ -6370,8 +6314,8 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                 spannableStringBuilder = new SpannableStringBuilder();
             }
             if (speakingIndex < 2) {
-                TLRPC.User user = peerId > 0 ? MessagesController.getInstance(currentAccount).getUser(peerId) : null;
-                TLRPC.Chat chat = peerId <= 0 ? MessagesController.getInstance(currentAccount).getChat(peerId) : null;
+                TLGen_User user = peerId > 0 ? MessagesController.getInstance(currentAccount).getUser(peerId) : null;
+                TLGen_Chat chat = peerId <= 0 ? MessagesController.getInstance(currentAccount).getChat(peerId) : null;
                 if (user == null && chat == null) {
                     continue;
                 }
@@ -6401,11 +6345,6 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             drawStatus = false;
         }
         actionBar.getSubtitleTextView().setText(LocaleController.formatPluralString(isRtmpStream() ? "ViewersWatching" : "Participants", call.call.participants_count + (listAdapter.addSelfToCounter() ? 1 : 0)));
-        if (isRtmpStream()) {
-            if (watchersView != null) {
-                watchersView.setWatchersCount(call.call.participants_count);
-            }
-        }
         if (drawStatus != drawSpeakingSubtitle) {
             drawSpeakingSubtitle = drawStatus;
             actionBar.invalidate();
@@ -6421,7 +6360,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         // NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.stopAllHeavyOperations, 2048);
         super.show();
 
-        RtmpStreamPipContent.onSheetShown();
+        updateLiveCaptions();
     }
 
     @Override
@@ -6447,6 +6386,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             }
         }
         // NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.startAllHeavyOperations, 2048);
+        liveCaptions.stop();
         super.dismissInternal();
         if (VoIPService.getSharedInstance() != null) {
             VoIPService.getSharedInstance().unregisterStateListener(this);
@@ -6469,6 +6409,43 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         if (avatarsViewPager != null) {
             avatarsViewPager.onDestroy();
         }
+        if (handingOverToRtmpStream && parentActivity != null && !parentActivity.isFinishing() && call != null) {
+            openRtmpStreamWhenJoined(parentActivity, accountInstance, call.call.id);
+        }
+    }
+
+    /** A scheduled stream that has started leaves this sheet; the stream's screen opens after it. */
+    private void handOverToRtmpStream() {
+        if (handingOverToRtmpStream) {
+            return;
+        }
+        handingOverToRtmpStream = true;
+        dismiss();
+    }
+
+    /** Opens the stream's screen through {@link #create} once VoIPService has started for this call. */
+    private static void openRtmpStreamWhenJoined(LaunchActivity activity, AccountInstance account, long callId) {
+        if (isServiceCall(callId)) {
+            create(activity, account, null, null, false, null);
+            return;
+        }
+        NotificationCenter.getGlobalInstance().addObserver(new NotificationCenter.NotificationCenterDelegate() {
+            @Override
+            public void didReceivedNotification(int id, int a, Object... args) {
+                if (VoIPService.getSharedInstance() == null) {
+                    return;
+                }
+                NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didStartedCall);
+                if (isServiceCall(callId) && !activity.isFinishing()) {
+                    create(activity, account, null, null, false, null);
+                }
+            }
+        }, NotificationCenter.didStartedCall);
+    }
+
+    private static boolean isServiceCall(long callId) {
+        final VoIPService service = VoIPService.getSharedInstance();
+        return service != null && service.groupCall != null && service.groupCall.call != null && service.groupCall.call.id == callId;
     }
 
     public final static float MAX_AMPLITUDE = 8_500f;
@@ -6637,9 +6614,9 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
     private String[] invites = new String[2];
 
     private void getLink(boolean copy) {
-        TLRPC.Chat newChat = accountInstance.getMessagesController().getChat(getChatId());
+        TLGen_Chat newChat = accountInstance.getMessagesController().getChat(getChatId());
         if (newChat != null && !ChatObject.isPublic(newChat)) {
-            TLRPC.ChatFull chatFull = accountInstance.getMessagesController().getChatFull(getChatId());
+            TLGen_ChatFull chatFull = accountInstance.getMessagesController().getChatFull(getChatId());
             String url, username;
             if (!TextUtils.isEmpty(username = ChatObject.getPublicUsername(currentChat))) {
                 url = accountInstance.getMessagesController().linkPrefix + "/" + username;
@@ -6647,11 +6624,11 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                 url = chatFull != null && chatFull.exported_invite != null ? chatFull.exported_invite.link : null;
             }
             if (TextUtils.isEmpty(url)) {
-                TLRPC.TL_messages_exportChatInvite req = new TLRPC.TL_messages_exportChatInvite();
+                TLMethod_messages_exportChatInvite req = new TLMethod_messages_exportChatInvite();
                 req.peer = MessagesController.getInputPeer(currentChat);
                 accountInstance.getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                    if (response instanceof TLRPC.TL_chatInviteExported) {
-                        TLRPC.TL_chatInviteExported invite = (TLRPC.TL_chatInviteExported) response;
+                    if (response instanceof TLGen_ExportedChatInvite) {
+                        TLGen_ExportedChatInvite invite = (TLGen_ExportedChatInvite) response;
                         if (chatFull != null) {
                             chatFull.exported_invite = invite;
                         } else {
@@ -6668,12 +6645,12 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             }
             for (int a = 0; a < 2; a++) {
                 int num = a;
-                TL_phone.exportGroupCallInvite req = new TL_phone.exportGroupCallInvite();
+                TLMethod_phone_exportGroupCallInvite req = new TLMethod_phone_exportGroupCallInvite();
                 req.call = call.getInputGroupCall();
                 req.can_self_unmute = a == 1;
                 accountInstance.getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                    if (response instanceof TL_phone.exportedGroupCallInvite) {
-                        TL_phone.exportedGroupCallInvite invite = (TL_phone.exportedGroupCallInvite) response;
+                    if (response instanceof TLGen_phone_ExportedGroupCallInvite) {
+                        TLGen_phone_ExportedGroupCallInvite invite = (TLGen_phone_ExportedGroupCallInvite) response;
                         invites[num] = invite.link;
                     } else {
                         invites[num] = "";
@@ -6734,7 +6711,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             }
             shareAlert = new ShareAlert(getContext(), null, null, message, urlMuted, false, urlUnmuted, urlMuted, false, true) {
                 @Override
-                protected void onSend(LongSparseArray<TLRPC.Dialog> dids, int count, TLRPC.TL_forumTopic topic, boolean showToast) {
+                protected void onSend(LongSparseArray<TLGen_Dialog> dids, int count, TLRPC.TL_forumTopic topic, boolean showToast) {
                     if (!showToast) return;
                     if (dids.size() == 1) {
                         getUndoView().showWithAction(dids.valueAt(0).id, UndoView.ACTION_VOIP_INVITE_LINK_SENT, count);
@@ -6765,20 +6742,20 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         if (call == null) {
             return;
         }
-        TLRPC.User user = accountInstance.getMessagesController().getUser(id);
+        TLGen_User user = accountInstance.getMessagesController().getUser(id);
         if (user == null) {
             return;
         }
         final AlertDialog[] progressDialog = new AlertDialog[]{new AlertDialog(getContext(), AlertDialog.ALERT_TYPE_SPINNER)};
-        TL_phone.inviteToGroupCall req = new TL_phone.inviteToGroupCall();
+        TLMethod_phone_inviteToGroupCall req = new TLMethod_phone_inviteToGroupCall();
         req.call = call.getInputGroupCall();
-        TLRPC.TL_inputUser inputUser = new TLRPC.TL_inputUser();
+        TLGen_InputUser_inputUser inputUser = new TLGen_InputUser_inputUser();
         inputUser.user_id = user.id;
         inputUser.access_hash = user.access_hash;
         req.users.add(inputUser);
         int requestId = accountInstance.getConnectionsManager().sendRequest(req, (response, error) -> {
             if (response != null) {
-                accountInstance.getMessagesController().processUpdates((TLRPC.Updates) response, false);
+                accountInstance.getMessagesController().processUpdates((TLGen_Updates) response, false);
                 AndroidUtilities.runOnUIThread(() -> {
                     if (call != null && !delayedGroupCallUpdated) {
                         call.addInvitedUser(id);
@@ -6939,9 +6916,6 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             int willMoveUpTo = offset - backgroundPaddingTop - dp(14) + ActionBar.getCurrentActionBarHeight();
             float moveProgress = Math.min(1.0f, (ActionBar.getCurrentActionBarHeight() * 2 - t - backgroundPaddingTop) / willMoveUpTo);
             diff = (int) (dp(AndroidUtilities.isTablet() ? 17 : 13) * moveProgress);
-            if (textureLightningView != null) {
-                textureLightningView.setShadowOffset((int) (dp(8) * moveProgress));
-            }
             float newProgress = Math.min(1.0f, moveProgress);
             if (Math.abs(newProgress - colorProgress) > 0.0001f) {
                 setColorProgress(Math.min(1.0f, moveProgress));
@@ -6968,9 +6942,6 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
 
         menuItemsContainer.setTranslationY(Math.max(dp(4), scrollOffsetY - dp(53) - diff));
         titleLayout.setTranslationY(Math.max(dp(4), scrollOffsetY - dp(44) - diff));
-        if (textureLightningView != null) {
-            textureLightningView.setTranslationY(Math.max(dp(4), scrollOffsetY - dp(37)));
-        }
         if (scheduleTimerContainer != null) {
             scheduleTimerContainer.setTranslationY(Math.max(dp(4), scrollOffsetY - dp(44) - diff));
         }
@@ -7019,7 +6990,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                 getUndoView().showWithAction(0, UndoView.ACTION_VOIP_USER_CHANGED, userSwitchObject, currentChat, null, null);
                 userSwitchObject = null;
             }
-            TLRPC.GroupCallParticipant participant = call.participants.get(MessageObject.getPeerId(selfPeer));
+            TLGen_GroupCallParticipant participant = call.participants.get(MessageObject.getPeerId(selfPeer));
             if (!voIPService.micSwitching && participant != null && !participant.can_self_unmute && participant.muted && !canManageCall()) {
                 cancelMutePress();
                 if (participant.raise_hand_rating != 0) {
@@ -7046,13 +7017,13 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         boolean outgoingVideoIsActive = VoIPService.getSharedInstance() != null && VoIPService.getSharedInstance().getVideoState(false) == Instance.VIDEO_STATE_ACTIVE;
 
 
-        TLRPC.GroupCallParticipant participant = call.participants.get(MessageObject.getPeerId(selfPeer));
+        TLGen_GroupCallParticipant participant = call.participants.get(MessageObject.getPeerId(selfPeer));
         boolean mutedByAdmin = participant != null && !participant.can_self_unmute && participant.muted && !canManageCall();
         boolean cameraButtonVisible;
         boolean flipButtonVisible;
         boolean soundButtonVisible;
         boolean speakerButtonVisible;
-        if ((!mutedByAdmin && call.canRecordVideo() || outgoingVideoIsActive) && !isRtmpStream()) {
+        if (!mutedByAdmin && call.canRecordVideo() || outgoingVideoIsActive) {
             cameraButtonVisible = true;
             soundButtonVisible = false;
         } else {
@@ -7097,7 +7068,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             speakerButton.setChecked(getAudioOutputActive(getAudioOutputValue()), animated);
         }
 
-        leaveButton.setData(isRtmpStream() ? R.drawable.msg_voiceclose: R.drawable.calls_decline,
+        leaveButton.setData(R.drawable.calls_decline,
             0xffffffff,
             Theme.getColor(Theme.key_voipgroup_leaveButton), 0.3f, false,
             getString(R.string.VoipGroupLeave), false, false);
@@ -7110,16 +7081,6 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         flipButton.showText(true, animated);
         speakerButton.showText(true, animated);
 
-        updateLiveLabel(animated);
-        if (isRtmpStream() && LiteMode.isEnabled(LiteMode.FLAG_CALLS_ANIMATIONS)) {
-            if (currentCallState == VoIPService.STATE_ESTABLISHED) {
-                needTextureLightning = true;
-                runUpdateTextureLightningRunnable();
-            } else {
-                needTextureLightning = false;
-                AndroidUtilities.cancelRunOnUIThread(updateTextureLightningRunnable);
-            }
-        }
     }
 
 
@@ -7136,7 +7097,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         }
 
         final boolean outgoingVideoIsActive = VoIPService.getSharedInstance() != null && VoIPService.getSharedInstance().getVideoState(false) == Instance.VIDEO_STATE_ACTIVE;
-        TLRPC.GroupCallParticipant participant = call.participants.get(MessageObject.getPeerId(selfPeer));
+        TLGen_GroupCallParticipant participant = call.participants.get(MessageObject.getPeerId(selfPeer));
         boolean mutedByAdmin = participant != null && !participant.can_self_unmute && participant.muted && !canManageCall();
         boolean cameraButtonVisible;
         boolean flipButtonVisible;
@@ -7150,7 +7111,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             messageButtonVisible = call.call != null && call.call.messages_enabled;
         }
 
-        if ((!mutedByAdmin && call.canRecordVideo() || outgoingVideoIsActive) && !isRtmpStream()) {
+        if (!mutedByAdmin && call.canRecordVideo() || outgoingVideoIsActive) {
             cameraButtonVisible = true;
             soundButtonVisible = false;
         } else {
@@ -7181,53 +7142,6 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
     }
 
 
-    private void updateLiveLabel(boolean animated) {
-        if (isRtmpStream()) {
-            liveLabelTextView.setVisibility(View.VISIBLE);
-            boolean wasLive = ((int) liveLabelTextView.getTag()) == VoIPService.STATE_ESTABLISHED;
-            boolean isLive = currentCallState == VoIPService.STATE_ESTABLISHED;
-            liveLabelTextView.setTag(currentCallState);
-            if (wasLive != isLive) {
-                if (liveLabelBgColorAnimator != null) {
-                    liveLabelBgColorAnimator.cancel();
-                }
-                if (animated) {
-                    int fromColor = liveLabelPaint.getColor();
-                    int toColor = isLive ? 0xffee3e4c : 0xff3d4657;
-                    liveLabelBgColorAnimator = ValueAnimator.ofFloat(0f, 1f);
-                    liveLabelBgColorAnimator.addUpdateListener(valueAnimator -> {
-                        float progress = (float) valueAnimator.getAnimatedValue();
-                        int color = AndroidUtilities.getOffsetColor(fromColor, toColor, progress, 1f);
-                        liveLabelPaint.setColor(color);
-                        liveLabelTextView.invalidate();
-
-                        textureLightningViewAnimatingAlpha = isLive ? progress : (1 - progress);
-                        if (textureLightningView != null && needTextureLightning) {
-                            textureLightningView.invalidate();
-                        }
-                    });
-                    liveLabelBgColorAnimator.setDuration(300);
-                    liveLabelBgColorAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
-                    liveLabelBgColorAnimator.addListener(new AnimatorListenerAdapter() {
-
-                        @Override
-                        public void onAnimationEnd(Animator animation) {
-                            liveLabelBgColorAnimator = null;
-                            liveLabelPaint.setColor(currentCallState == VoIPService.STATE_ESTABLISHED ? 0xffee3e4c : 0xff3d4657);
-                            liveLabelTextView.invalidate();
-                        }
-                    });
-                    liveLabelBgColorAnimator.start();
-                } else {
-                    liveLabelPaint.setColor(currentCallState == VoIPService.STATE_ESTABLISHED ? 0xffee3e4c : 0xff3d4657);
-                    liveLabelTextView.invalidate();
-                }
-            }
-        } else {
-            liveLabelTextView.setVisibility(View.GONE);
-        }
-    }
-
     @Override
     public void onAudioSettingsChanged() {
         updateSpeakerPhoneIcon(true);
@@ -7252,7 +7166,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             return;
         }
         VoIPService service = VoIPService.getSharedInstance();
-        if (service == null || isRtmpStream()) {
+        if (service == null) {
             soundButton.setData(R.drawable.msg_voiceshare, Color.WHITE, 0, 0.3f, true, getString(R.string.VoipChatShare), false, animated);
             buttonsContainer.setButtonEnabled(soundButton, ChatObject.isPublic(currentChat) || ChatObject.hasAdminRights(currentChat) && ChatObject.canAddUsers(currentChat), animated);
             soundButton.setChecked(true, false);
@@ -7288,7 +7202,6 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
     }
 
     private void updateMuteButton(int state, boolean animated) {
-        boolean fullscreen = renderersContainer != null && renderersContainer.inFullscreenMode && (AndroidUtilities.isTablet() || isLandscapeMode == isRtmpLandscapeMode());
         if (!isRtmpStream() && muteButtonState == state && animated) {
             return;
         }
@@ -7344,7 +7257,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             newSubtext = getString(R.string.VoipMutedTapedForSpeakInfo);
             changed = bigMicDrawable.setCustomEndFrame(136);
         } else {
-            TLRPC.GroupCallParticipant participant = call.participants.get(MessageObject.getPeerId(selfPeer));
+            TLGen_GroupCallParticipant participant = call.participants.get(MessageObject.getPeerId(selfPeer));
             if (mutedByAdmin = participant != null && !participant.can_self_unmute && participant.muted && !canManageCall()) {
                 if (muteButtonState == MUTE_BUTTON_STATE_CANCEL_REMINDER) {
                     changed = bigMicDrawable.setCustomEndFrame(311);
@@ -7375,12 +7288,6 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                 newText = getString(R.string.VoipMutedByAdminShort);
                 newSubtext = getString(R.string.VoipMutedTapForSpeak);
             }
-        }
-        if (isRtmpStream() && state != MUTE_BUTTON_STATE_CONNECTING && !call.isScheduled()) {
-            newText = getString(fullscreen ? R.string.VoipGroupMinimizeStream : R.string.VoipGroupExpandStream);
-            newSubtext = "";
-            changed = animatingToFullscreenExpand != fullscreen;
-            animatingToFullscreenExpand = fullscreen;
         }
 
         final String contentDescription;
@@ -7444,29 +7351,13 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                 }
             }
             muteButtonIcon.playAnimation();
-            if (isRtmpStream() && !call.isScheduled()) {
-                boolean isExpanded = renderersContainer != null && renderersContainer.inFullscreenMode && (AndroidUtilities.isTablet() || isLandscapeMode == isRtmpLandscapeMode());
-                expandOrMinimizeButton.setImageResource(isExpanded ? R.drawable.voice_minimize : R.drawable.voice_expand);
-                expandOrMinimizeButton.setVisibility(View.VISIBLE);
-                muteButtonIcon.setVisibility(View.GONE);
-            } else {
-                expandOrMinimizeButton.setVisibility(View.GONE);
-                muteButtonIcon.setVisibility(View.VISIBLE);
-            }
+            muteButtonIcon.setVisibility(View.VISIBLE);
             muteButtonState = state;
         } else {
             muteButtonState = state;
             bigMicDrawable.setCurrentFrame(bigMicDrawable.getCustomEndFrame() - 1, false, true);
 
-            if (isRtmpStream() && !call.isScheduled()) {
-                boolean isExpanded = renderersContainer != null && renderersContainer.inFullscreenMode && (AndroidUtilities.isTablet() || isLandscapeMode == isRtmpLandscapeMode());
-                expandOrMinimizeButton.setImageResource(isExpanded ? R.drawable.voice_minimize : R.drawable.voice_expand);
-                expandOrMinimizeButton.setVisibility(View.VISIBLE);
-                muteButtonIcon.setVisibility(View.GONE);
-            } else {
-                expandOrMinimizeButton.setVisibility(View.GONE);
-                muteButtonIcon.setVisibility(View.VISIBLE);
-            }
+            muteButtonIcon.setVisibility(View.VISIBLE);
         }
         updateMuteButtonState(animated);
     }
@@ -7586,7 +7477,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             VoIPService.getSharedInstance().hangUp(discard ? 1 : 0);
         }
         if (call != null) {
-            TLRPC.GroupCallParticipant participant = call.participants.get(selfId);
+            TLGen_GroupCallParticipant participant = call.participants.get(selfId);
             if (participant != null) {
                 call.participants.delete(selfId);
                 call.sortedParticipants.remove(participant);
@@ -7602,7 +7493,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             }
 
             for (int i = 0; i < call.sortedParticipants.size(); i++) {
-                TLRPC.GroupCallParticipant participant1 = call.sortedParticipants.get(i);
+                TLGen_GroupCallParticipant participant1 = call.sortedParticipants.get(i);
                 participant1.lastActiveDate = participant1.lastSpeakTime;
             }
         }
@@ -7621,7 +7512,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         if (service == null) {
             return;
         }
-        TLRPC.Chat currentChat = service.getChat();
+        TLGen_Chat currentChat = service.getChat();
         ChatObject.Call call = service.groupCall;
 
         long selfId = service.getSelfId();
@@ -7717,7 +7608,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
     private AnimatorSet scrimAnimatorSet;
     private ActionBarPopupWindow scrimPopupWindow;
 
-    private void processSelectedOption(TLRPC.GroupCallParticipant participant, long peerId, int option) {
+    private void processSelectedOption(TLGen_GroupCallParticipant participant, long peerId, int option) {
         VoIPService voIPService = VoIPService.getSharedInstance();
         if (voIPService == null) {
             return;
@@ -7757,12 +7648,12 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
 
             avatarDrawable.setInfo(currentAccount, object);
             String name;
-            if (object instanceof TLRPC.User) {
-                TLRPC.User user = (TLRPC.User) object;
+            if (object instanceof TLGen_User) {
+                TLGen_User user = (TLGen_User) object;
                 imageView.setForUserOrChat(user, avatarDrawable);
                 name = UserObject.getFirstName(user);
             } else {
-                TLRPC.Chat chat = (TLRPC.Chat) object;
+                TLGen_Chat chat = (TLGen_Chat) object;
                 imageView.setForUserOrChat(chat, avatarDrawable);
                 name = chat.title;
             }
@@ -7801,24 +7692,24 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                 builder.setPositiveButton(getString(R.string.VoipGroupUserRemove), (dialogInterface, i) -> {
                     if (isConference()) {
                         final VoIPService voip = VoIPService.getSharedInstance();
-                        if (voip != null && voip.conference != null && object instanceof TLRPC.User) {
-                            TLRPC.User user = (TLRPC.User) object;
+                        if (voip != null && voip.conference != null && object instanceof TLGen_User) {
+                            TLGen_User user = (TLGen_User) object;
                             voip.conference.kick(user.id);
                             call.addKickedUser(user.id);
                             getUndoView().showWithAction(0, UndoView.ACTION_VOIP_KICKED, user, null, null, null);
                         }
-                    } else if (object instanceof TLRPC.User) {
-                        TLRPC.User user = (TLRPC.User) object;
+                    } else if (object instanceof TLGen_User) {
+                        TLGen_User user = (TLGen_User) object;
                         accountInstance.getMessagesController().deleteParticipantFromChat(getChatId(), user);
                         getUndoView().showWithAction(0, UndoView.ACTION_VOIP_REMOVED, user, null, null, null);
                     } else {
-                        TLRPC.Chat chat = (TLRPC.Chat) object;
+                        TLGen_Chat chat = (TLGen_Chat) object;
                         accountInstance.getMessagesController().deleteParticipantFromChat(getChatId(), null, chat, false, false);
                         getUndoView().showWithAction(0, UndoView.ACTION_VOIP_REMOVED, chat, null, null, null);
                     }
                 });
-            } else if (object instanceof TLRPC.User) {
-                TLRPC.User user = (TLRPC.User) object;
+            } else if (object instanceof TLGen_User) {
+                TLGen_User user = (TLGen_User) object;
                 builder.setPositiveButton(getString(R.string.VoipGroupAdd), (dialogInterface, i) -> {
                     BaseFragment fragment = parentActivity.getActionBarLayout().getFragmentStack().get(parentActivity.getActionBarLayout().getFragmentStack().size() - 1);
                     accountInstance.getMessagesController().addUserToChat(getChatId(), user, 0, null, fragment, () -> inviteUserToCall(peerId, false));
@@ -7868,7 +7759,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             if (currentAvatarUpdater != null && currentAvatarUpdater.isUploadingImage()) {
                 return;
             }
-            TLRPC.User user = accountInstance.getUserConfig().getCurrentUser();
+            TLGen_User user = accountInstance.getUserConfig().getCurrentUser();
 
             currentAvatarUpdater = new ImageUpdater(true, ImageUpdater.FOR_TYPE_USER, true);
             currentAvatarUpdater.setOpenWithFrontfaceCamera(true);
@@ -7903,6 +7794,11 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                 getUndoView().showWithAction(0, option == 1 ? UndoView.ACTION_VOIP_UNMUTED : UndoView.ACTION_VOIP_UNMUTED_FOR_YOU, object, null, null, null);
             }
         }
+    }
+
+    private void updateLocalMuteItem(ActionBarMenuSubItem item, boolean muted) {
+        item.setTextAndIcon(getString(muted ? R.string.VoipGroupUnmuteForMe : R.string.VoipGroupMuteForMe),
+                muted ? R.drawable.msg_voice_unmuted : R.drawable.msg_voice_muted);
     }
 
     private boolean showMenuForCell(View rendererCell) {
@@ -7971,7 +7867,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         }
 
         boolean showWithAvatarPreview = !isLandscapeMode && !isTabletMode && !AndroidUtilities.isInMultiwindow;
-        TLRPC.GroupCallParticipant participant = view.getParticipant();
+        TLGen_GroupCallParticipant participant = view.getParticipant();
         if (participant == null) {
             return false;
         }
@@ -8018,27 +7914,33 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                 int width = MeasureSpec.getSize(widthMeasureSpec);
                 buttonsLayout.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
-                if (volumeLayout != null) {
-                    volumeLayout.measure(MeasureSpec.makeMeasureSpec(buttonsLayout.getMeasuredWidth(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
-                    setMeasuredDimension(buttonsLayout.getMeasuredWidth(), buttonsLayout.getMeasuredHeight() + volumeLayout.getMeasuredHeight());
-                } else {
-                    setMeasuredDimension(buttonsLayout.getMeasuredWidth(), buttonsLayout.getMeasuredHeight());
-                }
+                super.onMeasure(MeasureSpec.makeMeasureSpec(buttonsLayout.getMeasuredWidth(), MeasureSpec.EXACTLY), heightMeasureSpec);
             }
         };
         linearLayout.setMinimumWidth(dp(240));
         linearLayout.setOrientation(LinearLayout.VERTICAL);
         VolumeSlider volumeSlider = null;
+        final GroupCallVolume volumeSession = getVolumeSession();
+        final boolean localOnly = volumeSession != null && volumeSession.localOnly;
+        final boolean manager = canManageCall();
 
         int color = AndroidUtilities.getOffsetColor(Theme.getColor(Theme.key_voipgroup_listViewBackgroundUnscrolled), Theme.getColor(Theme.key_voipgroup_listViewBackground), colorProgress, 1.0f);
         if (volumeLayout != null && !view.isSelfUser() && !participant.muted_by_you && (!participant.muted || participant.can_self_unmute)) {
             Drawable shadowDrawable = getContext().getResources().getDrawable(R.drawable.popup_fixed_alert).mutate();
             shadowDrawable.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.MULTIPLY));
             volumeLayout.setBackgroundDrawable(shadowDrawable);
-            linearLayout.addView(volumeLayout, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 0));
-
-            volumeSlider = new VolumeSlider(getContext(), participant);
+            linearLayout.addView(volumeLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+            volumeSlider = new VolumeSlider(getContext(), participant, volumeSession);
             volumeLayout.addView(volumeSlider, LayoutHelper.MATCH_PARENT, 48);
+            if (volumeSession != null) {
+                TextView hint = new TextView(getContext());
+                hint.setText(getString(localOnly ? R.string.VoipLocalVolumeHint :
+                        manager ? R.string.VoipAdminVolumeHint : R.string.VoipSyncedVolumeHint));
+                hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+                hint.setGravity(Gravity.CENTER);
+                ThemeBind.textColor(hint, Theme.key_voipgroup_lastSeenText, resourcesProvider);
+                linearLayout.addView(hint, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 8, 0, 8, 0));
+            }
         }
 
         buttonsLayout.setMinimumWidth(dp(240));
@@ -8046,7 +7948,8 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         Drawable shadowDrawable = getContext().getResources().getDrawable(R.drawable.popup_fixed_alert).mutate();
         shadowDrawable.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.MULTIPLY));
         buttonsLayout.setBackgroundDrawable(shadowDrawable);
-        linearLayout.addView(buttonsLayout, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, volumeSlider != null ? -8 : 0, 0, 0));
+        int menuTopMargin = volumeSlider != null && volumeSession == null ? -8 : 0;
+        linearLayout.addView(buttonsLayout, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, menuTopMargin, 0, 0));
 
         ScrollView scrollView;
         scrollView = new ScrollView(getContext(), null, 0, R.style.scrollbarShapeStyle) {
@@ -8065,12 +7968,12 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         ArrayList<Integer> icons = new ArrayList<>(2);
         ArrayList<Integer> options = new ArrayList<>(2);
         boolean isAdmin = false;
-        if (participant.peer instanceof TLRPC.TL_peerUser) {
+        if (participant.peer instanceof TLGen_Peer_peerUser) {
             if (ChatObject.isChannel(currentChat)) {
                 TLRPC.ChannelParticipant p = accountInstance.getMessagesController().getAdminInChannel(participant.peer.user_id, getChatId());
                 isAdmin = p != null && (p instanceof TLRPC.TL_channelParticipantCreator || p.admin_rights.manage_call);
             } else {
-                TLRPC.ChatFull chatFull = accountInstance.getMessagesController().getChatFull(getChatId());
+                TLGen_ChatFull chatFull = accountInstance.getMessagesController().getChatFull(getChatId());
                 if (chatFull != null && chatFull.participants != null) {
                     for (int a = 0, N = chatFull.participants.participants.size(); a < N; a++) {
                         TLRPC.ChatParticipant chatParticipant = chatFull.participants.participants.get(a);
@@ -8083,6 +7986,14 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             }
         } else {
             isAdmin = peerId == -getChatId();
+        }
+        if (localOnly && volumeSlider != null) {
+            items.add(getString(R.string.VoipGroupMuteForMe));
+            icons.add(R.drawable.msg_voice_muted);
+            options.add(LOCAL_TOGGLE_MUTE);
+            items.add(getString(R.string.VoipResetVolume));
+            icons.add(R.drawable.msg_reset);
+            options.add(LOCAL_RESET);
         }
         if (view.isSelfUser()) {
             if (isConference() && view.isHandRaised()) {
@@ -8106,8 +8017,8 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             items.add(peerId > 0 ? getString(R.string.VoipEditName) : getString(R.string.VoipEditTitle));
             icons.add(R.drawable.msg_edit);
             options.add(11);
-        } else if (canManageCall()) {
-            if (isConference() || !isAdmin || !participant.muted) {
+        } else if (manager) {
+            if (!localOnly && (isConference() || !isAdmin || !participant.muted)) {
                 if (!participant.muted || participant.can_self_unmute) {
                     items.add(getString(R.string.VoipGroupMute));
                     icons.add(R.drawable.msg_voice_muted);
@@ -8141,14 +8052,16 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                 options.add(2);
             }
         } else {
-            if (participant.muted_by_you) {
-                items.add(getString(R.string.VoipGroupUnmuteForMe));
-                icons.add(R.drawable.msg_voice_unmuted);
-                options.add(4);
-            } else {
-                items.add(getString(R.string.VoipGroupMuteForMe));
-                icons.add(R.drawable.msg_voice_muted);
-                options.add(5);
+            if (!localOnly) {
+                if (participant.muted_by_you) {
+                    items.add(getString(R.string.VoipGroupUnmuteForMe));
+                    icons.add(R.drawable.msg_voice_unmuted);
+                    options.add(4);
+                } else {
+                    items.add(getString(R.string.VoipGroupMuteForMe));
+                    icons.add(R.drawable.msg_voice_muted);
+                    options.add(5);
+                }
             }
 
             if (participant.peer != null && participant.peer.channel_id != 0 && !ChatObject.isMegagroup(currentAccount, participant.peer.channel_id)) {
@@ -8170,7 +8083,12 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                 cell.setColors(Theme.getColor(Theme.key_voipgroup_leaveCallMenu), Theme.getColor(Theme.key_voipgroup_leaveCallMenu));
             }
             cell.setSelectorColor(Theme.getColor(Theme.key_voipgroup_listSelector));
-            cell.setTextAndIcon(items.get(a), icons.get(a));
+            if (options.get(a) == LOCAL_TOGGLE_MUTE) {
+                volumeSlider.localMuteItem = cell;
+                updateLocalMuteItem(cell, volumeSession.isMuted(peerId));
+            } else {
+                cell.setTextAndIcon(items.get(a), icons.get(a));
+            }
             buttonsLayout.addView(cell);
             final int i = a;
             cell.setTag(options.get(a));
@@ -8178,11 +8096,20 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                 if (i >= options.size()) {
                     return;
                 }
-                TLRPC.GroupCallParticipant participant1 = call.participants.get(MessageObject.getPeerId(participant.peer));
-                if (participant1 == null) {
-                    participant1 = participant;
+                TLGen_GroupCallParticipant target = call.participants.get(peerId);
+                int option = options.get(i);
+                if (option == LOCAL_TOGGLE_MUTE || option == LOCAL_RESET) {
+                    VoIPService service = VoIPService.getSharedInstance();
+                    if (service != null && volumeSession == getVolumeSession() && volumeSession.canAdjust(service, target, peerId)) {
+                        volumeSession.toggleMuteOrReset(service, target, option == LOCAL_RESET);
+                    }
+                } else if (option == 0 || option == 1 || option == 4 || option == 5) {
+                    if (!localOnly && volumeSession == getVolumeSession() && manager == canManageCall() && (target != null || volumeSession == null)) {
+                        processSelectedOption(target != null ? target : participant, peerId, option);
+                    }
+                } else {
+                    processSelectedOption(target != null ? target : participant, peerId, option);
                 }
-                processSelectedOption(participant1, MessageObject.getPeerId(participant1.peer), options.get(i));
                 if (scrimPopupWindow != null) {
                     scrimPopupWindow.dismiss();
                 } else {
@@ -8209,15 +8136,15 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         final ImageLocation imageLocation;
         final ImageLocation thumbLocation;
         if (peerId > 0) {
-            TLRPC.User currentUser = accountInstance.getMessagesController().getUser(peerId);
+            TLGen_User currentUser = accountInstance.getMessagesController().getUser(peerId);
             imageLocation = ImageLocation.getForUserOrChat(accountInstance.getCurrentAccount(), currentUser, ImageLocation.TYPE_BIG);
             thumbLocation = ImageLocation.getForUserOrChat(accountInstance.getCurrentAccount(), currentUser, ImageLocation.TYPE_SMALL);
-            final TLRPC.UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(peerId);
+            final TLGen_UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(peerId);
             if (userFull == null) {
                 MessagesController.getInstance(currentAccount).loadUserInfo(currentUser, false, 0);
             }
         } else {
-            TLRPC.Chat currentChat = accountInstance.getMessagesController().getChat(-peerId);
+            TLGen_Chat currentChat = accountInstance.getMessagesController().getChat(-peerId);
             imageLocation = ImageLocation.getForUserOrChat(accountInstance.getCurrentAccount(), currentChat, ImageLocation.TYPE_BIG);
             thumbLocation = ImageLocation.getForUserOrChat(accountInstance.getCurrentAccount(), currentChat, ImageLocation.TYPE_SMALL);
         }
@@ -8602,9 +8529,6 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         }
 
         public boolean addSelfToCounter() {
-            if (isRtmpStream()) {
-                return false;
-            }
             if (hasSelfUser || VoIPService.getSharedInstance() == null) {
                 return false;
             }
@@ -8642,16 +8566,14 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             if (videoCount > 0) {
                 videoGridDividerRow = rowsCount++;
             }
-            if (!visibleVideoParticipants.isEmpty() && canManageCall() && call.call.participants_count > accountInstance.getMessagesController().groupCallVideoMaxParticipants) {
+            if (!visibleVideoParticipants.isEmpty() && canManageCall() && call.call.participants_count > accountInstance.getMessagesController().config.groupCallVideoMaxParticipants.get()) {
                 videoNotAvailableRow = rowsCount++;
             }
             usersStartRow = rowsCount;
-            if (!isRtmpStream()) {
-                rowsCount += call.visibleParticipants.size();
-            }
+            rowsCount += call.visibleParticipants.size();
             usersEndRow = rowsCount;
 
-            if (call.invitedUsers.isEmpty() || isRtmpStream()) {
+            if (call.invitedUsers.isEmpty()) {
                 invitedStartRow = -1;
                 invitedEndRow = -1;
             } else {
@@ -8660,7 +8582,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                 invitedEndRow = rowsCount;
             }
 
-            if (call.shadyJoinParticipants.isEmpty() || isRtmpStream()) {
+            if (call.shadyJoinParticipants.isEmpty()) {
                 shadyJoinStartRow = -1;
                 shadyJoinEndRow = -1;
             } else {
@@ -8669,7 +8591,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                 shadyJoinEndRow = rowsCount;
             }
 
-            if (call.shadyLeftParticipants.isEmpty() || isRtmpStream()) {
+            if (call.shadyLeftParticipants.isEmpty()) {
                 shadyLeftStartRow = -1;
                 shadyLeftEndRow = -1;
             } else {
@@ -8681,8 +8603,8 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             if (isConference()) {
                 conferenceAddPeopleRow = rowsCount++;
                 conferenceShareLinkRow = rowsCount++;
-            } else if (!isRtmpStream() && ((!ChatObject.isChannel(currentChat) || currentChat != null && currentChat.megagroup) && ChatObject.canWriteToChat(currentChat) ||
-                    ChatObject.isChannel(currentChat) && currentChat != null && !currentChat.megagroup && ChatObject.isPublic(currentChat))) {
+            } else if ((!ChatObject.isChannel(currentChat) || currentChat != null && currentChat.megagroup) && ChatObject.canWriteToChat(currentChat) ||
+                    ChatObject.isChannel(currentChat) && currentChat != null && !currentChat.megagroup && ChatObject.isPublic(currentChat)) {
                 addMemberRow = rowsCount++;
             }
 
@@ -8790,7 +8712,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                     break;
                 case VIEW_TYPE_PARTICIPANT: {
                     GroupCallUserCell userCell = (GroupCallUserCell) holder.itemView;
-                    TLRPC.GroupCallParticipant participant;
+                    TLGen_GroupCallParticipant participant;
                     int row = position - usersStartRow;
                     if (delayedGroupCallUpdated) {
                         if (row >= 0 && row < oldParticipants.size()) {
@@ -8973,9 +8895,9 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                     textView.setGravity(Gravity.CENTER_HORIZONTAL);
                     textView.setPadding(0, 0, 0, dp(10));
                     if (ChatObject.isChannelOrGiga(currentChat)) {
-                        textView.setText(formatString(R.string.VoipChannelVideoNotAvailableAdmin, LocaleController.formatPluralString("Participants", accountInstance.getMessagesController().groupCallVideoMaxParticipants)));
+                        textView.setText(formatString(R.string.VoipChannelVideoNotAvailableAdmin, LocaleController.formatPluralString("Participants", accountInstance.getMessagesController().config.groupCallVideoMaxParticipants.get())));
                     } else {
-                        textView.setText(formatString(R.string.VoipVideoNotAvailableAdmin, LocaleController.formatPluralString("Members", accountInstance.getMessagesController().groupCallVideoMaxParticipants)));
+                        textView.setText(formatString(R.string.VoipVideoNotAvailableAdmin, LocaleController.formatPluralString("Members", accountInstance.getMessagesController().config.groupCallVideoMaxParticipants.get())));
                     }
                     view = textView;
                     break;
@@ -9152,8 +9074,8 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                 return oldItem.equals(newItem);
             } else if ((newItemPosition >= listAdapter.usersStartRow && newItemPosition < listAdapter.usersEndRow) &&
                     (oldItemPosition >= oldUsersStartRow && oldItemPosition < oldUsersEndRow)) {
-                TLRPC.GroupCallParticipant oldItem = oldParticipants.get(oldItemPosition - oldUsersStartRow);
-                TLRPC.GroupCallParticipant newItem = call.visibleParticipants.get(newItemPosition - listAdapter.usersStartRow);
+                TLGen_GroupCallParticipant oldItem = oldParticipants.get(oldItemPosition - oldUsersStartRow);
+                TLGen_GroupCallParticipant newItem = call.visibleParticipants.get(newItemPosition - listAdapter.usersStartRow);
                 return MessageObject.getPeerId(oldItem.peer) == MessageObject.getPeerId(newItem.peer) && (oldItemPosition == newItemPosition || oldItem.lastActiveDate == oldItem.active_date);
             } else if (newItemPosition >= listAdapter.invitedStartRow && newItemPosition < listAdapter.invitedEndRow &&
                     oldItemPosition >= oldInvitedStartRow && oldItemPosition < oldInvitedEndRow) {
@@ -9214,7 +9136,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             return;
         }
 
-        final TL_phone.toggleGroupCallSettings req = new TL_phone.toggleGroupCallSettings();
+        final TLMethod_phone_toggleGroupCallSettings req = new TLMethod_phone_toggleGroupCallSettings();
         req.call = call.getInputGroupCall();
         req.join_muted = call.call.join_muted;
         accountInstance.getConnectionsManager().sendRequestTyped(req, Utilities.stageQueue::postRunnable, (updates, error) -> {
@@ -9231,7 +9153,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             return;
         }
 
-        final TL_phone.toggleGroupCallSettings req = new TL_phone.toggleGroupCallSettings();
+        final TLMethod_phone_toggleGroupCallSettings req = new TLMethod_phone_toggleGroupCallSettings();
         req.call = call.getInputGroupCall();
         req.messages_enabled = enabled;
         pendingCommentsEnabled = enabled;
@@ -9284,11 +9206,11 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         }
 
         @Override
-        public void didUploadPhoto(TLRPC.InputFile photo, TLRPC.InputFile video, double videoStartTimestamp, String videoPath, TLRPC.PhotoSize bigSize, TLRPC.PhotoSize smallSize, boolean isVideo, TLRPC.VideoSize emojiMarkup) {
+        public void didUploadPhoto(TLGen_InputFile photo, TLGen_InputFile video, double videoStartTimestamp, String videoPath, TLRPC.PhotoSize bigSize, TLRPC.PhotoSize smallSize, boolean isVideo, TLRPC.VideoSize emojiMarkup) {
             AndroidUtilities.runOnUIThread(() -> {
                 if (photo != null || video != null || emojiMarkup != null) {
                     if (peerId > 0) {
-                        TLRPC.TL_photos_uploadProfilePhoto req = new TLRPC.TL_photos_uploadProfilePhoto();
+                        TLMethod_photos_uploadProfilePhoto req = new TLMethod_photos_uploadProfilePhoto();
                         if (photo != null) {
                             req.file = photo;
                             req.flags |= 1;
@@ -9310,7 +9232,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                                 uploadingImageLocation = null;
                             }
                             if (error == null) {
-                                TLRPC.User user = accountInstance.getMessagesController().getUser(accountInstance.getUserConfig().getClientUserId());
+                                TLGen_User user = accountInstance.getMessagesController().getUser(accountInstance.getUserConfig().getClientUserId());
                                 if (user == null) {
                                     user = accountInstance.getUserConfig().getCurrentUser();
                                     if (user == null) {
@@ -9320,7 +9242,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                                 } else {
                                     accountInstance.getUserConfig().setCurrentUser(user);
                                 }
-                                TLRPC.TL_photos_photo photos_photo = (TLRPC.TL_photos_photo) response;
+                                TLGen_photos_Photo photos_photo = (TLGen_photos_Photo) response;
                                 ArrayList<TLRPC.PhotoSize> sizes = photos_photo.photo.sizes;
                                 TLRPC.PhotoSize small = FileLoader.getClosestPhotoSizeWithSize(sizes, 150);
                                 TLRPC.PhotoSize big = FileLoader.getClosestPhotoSizeWithSize(sizes, 800);
@@ -9356,13 +9278,13 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                                 }
 
                                 accountInstance.getMessagesController().getDialogPhotos(user.id).reset();
-                                ArrayList<TLRPC.User> users = new ArrayList<>();
+                                ArrayList<TLGen_User> users = new ArrayList<>();
                                 users.add(user);
                                 accountInstance.getMessagesStorage().putUsersAndChats(users, null, false, true);
 
                                 final ImageLocation imageLocation;
                                 final ImageLocation thumbLocation;
-                                TLRPC.User currentUser = accountInstance.getMessagesController().getUser(peerId);
+                                TLGen_User currentUser = accountInstance.getMessagesController().getUser(peerId);
                                 imageLocation = ImageLocation.getForUser(accountInstance.getCurrentAccount(), currentUser, ImageLocation.TYPE_BIG);
                                 thumbLocation = ImageLocation.getForUser(accountInstance.getCurrentAccount(), currentUser, ImageLocation.TYPE_SMALL);
                                 ImageLocation thumb = ImageLocation.getForLocal(avatarBig);
@@ -9390,7 +9312,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                                 uploadingImageLocation = null;
                             }
 
-                            TLRPC.Chat currentChat = accountInstance.getMessagesController().getChat(-peerId);
+                            TLGen_Chat currentChat = accountInstance.getMessagesController().getChat(-peerId);
                             ImageLocation imageLocation = ImageLocation.getForChat(currentChat, ImageLocation.TYPE_BIG);
                             ImageLocation thumbLocation = ImageLocation.getForChat(currentChat, ImageLocation.TYPE_SMALL);
                             ImageLocation thumb = ImageLocation.getForLocal(avatarBig);
@@ -9568,11 +9490,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
     }
 
     private void onUserLeaveHint() {
-        // with the overlay permission the stream goes on in the overlay window; without it the
-        // open sheet goes to system PiP (RtmpStreamPipContent)
-        if (isRtmpStream() && AndroidUtilities.checkInlinePermissions(parentActivity) && !RtmpStreamPipContent.isFloating()) {
-            RtmpStreamPipContent.openFloating(parentActivity);
-        } else if (!isRtmpStream() && AndroidUtilities.checkInlinePermissions(parentActivity)) {
+        if (!isRtmpStream() && AndroidUtilities.checkInlinePermissions(parentActivity)) {
             // the call goes on in the overlay bubble once the app is stopped (as 1:1 calls do),
             // even if the user has not pressed the PiP button in this call
             GroupCallPip.clearForce();
@@ -9616,10 +9534,6 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
 
     }
 
-    public boolean isRtmpLandscapeMode() {
-        return isRtmpStream() && !call.visibleVideoParticipants.isEmpty() && (call.visibleVideoParticipants.get(0).aspectRatio == 0 || call.visibleVideoParticipants.get(0).aspectRatio >= 1);
-    }
-
     public boolean isRtmpStream() {
         return call != null && call.call.rtmp_stream;
     }
@@ -9651,113 +9565,18 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         if (event.getAction() == KeyEvent.ACTION_DOWN && (event.getKeyCode() == KeyEvent.KEYCODE_VOLUME_UP || event.getKeyCode() == KeyEvent.KEYCODE_VOLUME_DOWN)) {
             if (VoIPService.getSharedInstance() != null) {
                 if (Build.VERSION.SDK_INT >= 32) {
-                    boolean oldValue = WebRtcAudioTrack.isSpeakerMuted();
+                    boolean oldValue = CallAudioDevice.isSpeakerMuted();
                     AudioManager am = (AudioManager) parentActivity.getSystemService(AUDIO_SERVICE);
                     int minVolume = am.getStreamMinVolume(AudioManager.STREAM_VOICE_CALL);
                     boolean mute = am.getStreamVolume(AudioManager.STREAM_VOICE_CALL) == minVolume && event.getKeyCode() == KeyEvent.KEYCODE_VOLUME_DOWN;
-                    WebRtcAudioTrack.setSpeakerMute(mute);
-                    if (oldValue != WebRtcAudioTrack.isSpeakerMuted()) {
+                    CallAudioDevice.setSpeakerMute(mute);
+                    if (oldValue != CallAudioDevice.isSpeakerMuted()) {
                         getUndoView().showWithAction(0, mute ? UndoView.ACTION_VOIP_SOUND_MUTED : UndoView.ACTION_VOIP_SOUND_UNMUTED, null);
                     }
                 }
             }
         }
         return super.dispatchKeyEvent(event);
-    }
-
-    public class WatchersView extends LinearLayout {
-
-        private final AnimatedTextView watchersCountTextView;
-        private float lastWidth = 0;
-
-        public WatchersView(Context context) {
-            super(context);
-            setOrientation(LinearLayout.VERTICAL);
-            setGravity(Gravity.CENTER);
-            watchersCountTextView = new AnimatedTextView(context, true, false, false);
-            watchersCountTextView.setTextColor(Color.WHITE);
-            watchersCountTextView.setTextSize(dp(46));
-            watchersCountTextView.setTypeface(AndroidUtilities.bold());
-            watchersCountTextView.setGravity(Gravity.CENTER_HORIZONTAL);
-
-            TextView labelTextView = new TextView(context);
-            labelTextView.setTextColor(Color.WHITE);
-            labelTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-            labelTextView.setTypeface(AndroidUtilities.bold());
-            labelTextView.setText(getString(R.string.VoipChannelWatching));
-
-            addView(watchersCountTextView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 46));
-            addView(labelTextView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
-        }
-
-        void setWatchersCount(int count) {
-            CharSequence watchersCountText = LocaleController.formatNumber(count, ',');
-            float newWidth = watchersCountTextView.getPaint().measureText(watchersCountText, 0, watchersCountText.length());
-            if (lastWidth != newWidth) {
-                Shader watchersCountTextShader = new LinearGradient(0, 0, newWidth, 0, new int[]{getThemedColor(Theme.key_premiumGradient1), getThemedColor(Theme.key_premiumGradient3)}, new float[]{0.0f, 1.0f}, Shader.TileMode.CLAMP);
-                watchersCountTextView.getPaint().setShader(watchersCountTextShader);
-                lastWidth = newWidth;
-            }
-            watchersCountTextView.setText(watchersCountText);
-        }
-    }
-
-    public class LightningView extends View {
-        private int[] currentColors;
-        private int parentBackgroundColor;
-        private final Paint paint;
-        private float shadowOffset;
-
-        public LightningView(Context context) {
-            super(context);
-
-            paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            paint.setStyle(Paint.Style.FILL);
-            paint.setAlpha(0);
-        }
-
-        @Override
-        protected void onDraw(@NonNull Canvas canvas) {
-            super.onDraw(canvas);
-            if (needTextureLightning && renderersContainer.progressToFullscreenMode < 0.1) {
-                canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), paint);
-            }
-        }
-
-        public void setNewColors(int[] colors) {
-            boolean needInvalidate = false;
-            if (currentColors == null || colors[0] != currentColors[0] || colors[1] != currentColors[1]) {
-                if (currentColors == null) {
-                    paint.setAlpha(255);
-                }
-                currentColors = colors;
-                if (liveLabelBgColorAnimator != null && textureLightningViewAnimatingAlpha != 1) {
-                    currentColors[0] = ColorUtils.setAlphaComponent(currentColors[0], (int) (255 * textureLightningViewAnimatingAlpha));
-                    currentColors[1] = ColorUtils.setAlphaComponent(currentColors[1], (int) (255 * textureLightningViewAnimatingAlpha));
-                }
-
-                LinearGradient gradient = new LinearGradient(0, 0, 0, textureLightningView.getMeasuredHeight(), currentColors, null, Shader.TileMode.CLAMP);
-                paint.setShader(gradient);
-                needInvalidate = true;
-            }
-            if (parentBackgroundColor != backgroundColor) {
-                paint.setShadowLayer(dp(36), 0, shadowOffset, backgroundColor);
-                parentBackgroundColor = backgroundColor;
-                needInvalidate = true;
-            }
-            if (needInvalidate) {
-                invalidate();
-            }
-            runUpdateTextureLightningRunnable();
-        }
-
-        public void setShadowOffset(int offset) {
-            if (shadowOffset != offset) {
-                paint.setShadowLayer(dp(36), 0, shadowOffset, backgroundColor);
-                shadowOffset = offset;
-                invalidate();
-            }
-        }
     }
 
     private static String getRandomEmoji() {
@@ -9817,7 +9636,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         private void updateEmoji() {
             if (real == null || lastEmoji == null) return;
             final int currentAccount = UserConfig.getProductionAccount();
-            final TLRPC.InputStickerSet inputStickerSet = new TLRPC.TL_inputStickerSetShortName();
+            final TLGen_InputStickerSet inputStickerSet = new TLGen_InputStickerSet_inputStickerSetShortName();
             inputStickerSet.short_name = "StaticEmoji"; // "RestrictedEmoji";
             final TLRPC.TL_messages_stickerSet set = MediaDataController.getInstance(currentAccount).getStickerSet(inputStickerSet, 0, false, true, loaded -> updateEmoji());
             if (set == null) return;
@@ -10363,14 +10182,14 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         final AlertDialog progressDialog = new AlertDialog(getContext(), AlertDialog.ALERT_TYPE_SPINNER);
         progressDialog.showDelayed(300);
 
-        final TL_phone.exportGroupCallInvite req = new TL_phone.exportGroupCallInvite();
-        req.call = new TLRPC.TL_inputGroupCall();
+        final TLMethod_phone_exportGroupCallInvite req = new TLMethod_phone_exportGroupCallInvite();
+        req.call = new TLGen_InputGroupCall_inputGroupCall();
         req.call.id = call.call.id;
         req.call.access_hash = call.call.access_hash;
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             progressDialog.dismiss();
-            if (res instanceof TL_phone.exportedGroupCallInvite) {
-                final TL_phone.exportedGroupCallInvite r = (TL_phone.exportedGroupCallInvite) res;
+            if (res instanceof TLGen_phone_ExportedGroupCallInvite) {
+                final TLGen_phone_ExportedGroupCallInvite r = (TLGen_phone_ExportedGroupCallInvite) res;
                 CallLogActivity.showCallLinkSheet(getContext(), currentAccount, req.call, r.link, resourcesProvider, false, call != null && call.call != null && call.call.creator);
             } else if (err != null) {
                 BulletinFactory.of(topBulletinContainer, new DarkBlueThemeResourcesProvider())
@@ -10606,7 +10425,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             return;
         }
 
-        final TLRPC.InputGroupCall inputGroupCall = call.getInputGroupCall();
+        final TLGen_InputGroupCall inputGroupCall = call.getInputGroupCall();
         if (inputGroupCall == null) {
             return;
         }
@@ -10703,6 +10522,24 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         }
     }
 
+    private void updateLiveCaptionsItem(boolean animated) {
+        final boolean on = LiveCaptions.isEnabled();
+        liveCaptionsDrawable.setOn(on, animated);
+        liveCaptionsItem.setSubtext(getString(on ? R.string.SpeechToTextLiveCaptionsOn : R.string.SpeechToTextLiveCaptionsOff));
+    }
+
+    /** Captions run while the call is open here and they are on. */
+    private void updateLiveCaptions() {
+        if (liveCaptions == null) return;
+        final boolean run = LiveCaptions.isEnabled() && call != null && !call.isScheduled() && groupCallInstance == this;
+        if (run && !liveCaptions.isRunning()) {
+            liveCaptions.start(getContext(), accountInstance.getCurrentAccount(), currentChat != null ? -currentChat.id : 0);
+        } else if (!run && liveCaptions.isRunning()) {
+            liveCaptions.stop();
+            liveCaptionsView.clear();
+        }
+    }
+
     private void checkGroupCallUiPositions_MessagesList() {
         final float heightOfInputView = animatorMessageInputHeight.getFactor();
         final float heightOfKeyboard = windowInsetsStateHolder.getAnimatedMaxBottomInset() - containerView.getPaddingBottom();
@@ -10723,8 +10560,12 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         float visibleHeight = containerView.getMeasuredHeight() - scrollOffsetY + translationY - backgroundPaddingTop;
         visibleHeight = Math.max(visibleHeight / 3 * 2, visibleHeight - dp(250));
 
-        groupCallMessagesListView.setTranslationY(translationY);
-        groupCallMessagesListView.setVisibleHeight((int) (visibleHeight));
+        final int captionsHeight = liveCaptionsView != null ? liveCaptionsView.getContentHeight() : 0;
+        if (liveCaptionsView != null) {
+            liveCaptionsView.setTranslationY(translationY);
+        }
+        groupCallMessagesListView.setTranslationY(translationY - captionsHeight);
+        groupCallMessagesListView.setVisibleHeight((int) Math.max(0, visibleHeight - captionsHeight));
     }
 
     private void checkGroupCallUiPositions_ButtonsList() {
@@ -10811,6 +10652,9 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
     private static void setSubItemColors(ActionBarMenuSubItem item, int color) {
         if (item != null) {
             item.setColors(color, color);
+            if (item.getRightIcon() != null) {
+                item.getRightIcon().setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
+            }
         }
     }
 
@@ -10832,6 +10676,8 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             setSubItemColors(disableComments, items);
             setSubItemColors(soundItem, items);
             setSubItemColors(noiseItem, items);
+            setSubItemColors(localVolumeItem, items);
+            setSubItemColors(liveCaptionsItem, items);
             setSubItemColors(leaveItem, Theme.getColor(Theme.key_voipgroup_leaveCallMenu));
             setSubItemColors(inviteItem, items);
             setSubItemColors(editTitleItem, items);
@@ -10841,6 +10687,28 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
     
         } catch (Exception e) {
             FileLog.e(e);
+        }
+    }
+
+    private static float getBlurRenderNodeScale() {
+        switch (SharedConfig.getDevicePerformanceClass()) {
+            case SharedConfig.PERFORMANCE_CLASS_HIGH:
+                return AndroidUtilities.density;
+            case SharedConfig.PERFORMANCE_CLASS_AVERAGE:
+                return AndroidUtilities.dp(12);
+            default:
+                return AndroidUtilities.dp(15);
+        }
+    }
+
+    private static float getBlurRadius() {
+        switch (SharedConfig.getDevicePerformanceClass()) {
+            case SharedConfig.PERFORMANCE_CLASS_HIGH:
+                return 60;
+            case SharedConfig.PERFORMANCE_CLASS_AVERAGE:
+                return 4;
+            default:
+                return 3;
         }
     }
 }

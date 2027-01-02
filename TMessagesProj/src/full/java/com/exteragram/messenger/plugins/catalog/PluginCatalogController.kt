@@ -37,9 +37,12 @@ import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.UserConfig
 import org.telegram.tgnet.ConnectionsManager
 import org.telegram.tgnet.SerializedData
+import org.telegram.tgnet.TLMethod
+import org.telegram.tgnet.TLObject
 import org.telegram.tgnet.TLRPC
-import org.telegram.tgnet.tl.TL_chatlists
+import org.telegram.tlgen.*
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.Executors
 import androidx.core.content.edit
 
@@ -49,6 +52,11 @@ class PluginCatalogController private constructor(private val account: Int) :
     private class PendingDownload(val document: TLRPC.Document, val callbacks: ArrayList<(File?) -> Unit>)
 
     private class MetadataJob(val repositoryId: Long, val entry: CatalogEntryEntity, val maxSize: Long)
+
+    private class HistorySync(val repositoryId: Long, val peer: TLGen_InputPeer, val richFrom: Int) {
+        val entries = ArrayList<CatalogEntryEntity>()
+        var richTop = richFrom
+    }
 
     private val dao: PluginCatalogDao
         get() = PluginCatalogDatabase.getInstance().catalogDao()
@@ -69,6 +77,11 @@ class PluginCatalogController private constructor(private val account: Int) :
     private val queuedDocuments = HashSet<Long>()
     private var activeMetadataJobs = 0
     private var metadataUnavailable = false
+
+    private val countedViews = HashSet<Pair<Long, Int>>()
+    private val pendingViews = HashMap<Long, ArrayList<Int>>()
+    private var viewsScheduled = false
+    private val sendViewsRunnable = Runnable { sendViews() }
 
     private val pendingUpdates = HashSet<Long>()
     private val postUpdatesRunnable = Runnable {
@@ -139,21 +152,21 @@ class PluginCatalogController private constructor(private val account: Int) :
         resolvingFolder = true
         postUpdate(ALL_REPOSITORIES)
 
-        val req = TL_chatlists.TL_chatlists_checkChatlistInvite()
+        val req = TLMethod_chatlists_checkChatlistInvite()
         req.slug = TRUSTED_FOLDER_SLUG
         ConnectionsManager.getInstance(account).sendRequest(req) { response, error ->
             AndroidUtilities.runOnUIThread {
-                val peers: List<TLRPC.Peer>
-                val chats: ArrayList<TLRPC.Chat>
-                val users: ArrayList<TLRPC.User>
+                val peers: List<TLGen_Peer>
+                val chats: ArrayList<TLGen_Chat>
+                val users: ArrayList<TLGen_User>
                 when (response) {
-                    is TL_chatlists.TL_chatlists_chatlistInvite -> {
+                    is TLGen_chatlists_ChatlistInvite_chatlistInvite -> {
                         peers = response.peers
                         chats = response.chats
                         users = response.users
                     }
 
-                    is TL_chatlists.TL_chatlists_chatlistInviteAlready -> {
+                    is TLGen_chatlists_ChatlistInvite_chatlistInviteAlready -> {
                         peers = response.already_peers + response.missing_peers
                         chats = response.chats
                         users = response.users
@@ -205,7 +218,7 @@ class PluginCatalogController private constructor(private val account: Int) :
         }
     }
 
-    fun addRepository(chat: TLRPC.Chat, callback: ((Boolean) -> Unit)? = null) {
+    fun addRepository(chat: TLGen_Chat, callback: ((Boolean) -> Unit)? = null) {
         if (!ChatObject.isChannel(chat)) {
             callback?.invoke(false)
             return
@@ -315,7 +328,8 @@ class PluginCatalogController private constructor(private val account: Int) :
         catalogQueue.postRunnable {
             val repository = dao.getRepository(repositoryId)
             val hasNewPosts = topMessage > preferences.getInt(syncedTopMessageKey(repositoryId), 0)
-            if (repository == null || !force && !hasNewPosts && System.currentTimeMillis() - repository.syncedAt < SYNC_INTERVAL) {
+            val richScanned = repository?.isGit != false || preferences.contains(richTopMessageKey(repositoryId))
+            if (repository == null || !force && !hasNewPosts && richScanned && System.currentTimeMillis() - repository.syncedAt < SYNC_INTERVAL) {
                 AndroidUtilities.runOnUIThread {
                     syncingRepositories.remove(repositoryId)
                     postUpdate(repositoryId)
@@ -332,13 +346,14 @@ class PluginCatalogController private constructor(private val account: Int) :
             }
             val cachedChat = messagesController.getChat(repositoryId)
                 ?: MessagesStorage.getInstance(account).getChatSync(repositoryId)
+            val richFrom = if (repository.syncedAt == 0L) 0 else preferences.getInt(richTopMessageKey(repositoryId), 0)
             AndroidUtilities.runOnUIThread {
                 resolveInputPeer(repository, cachedChat) { peer ->
                     if (peer == null) {
                         FileLog.e("PluginCatalog: cannot resolve repository $repositoryId")
                         finishSync(repositoryId, null)
                     } else {
-                        loadHistoryPage(repositoryId, peer, 0, 0, ArrayList())
+                        loadDocumentsPage(HistorySync(repositoryId, peer, richFrom), 0, 0)
                     }
                 }
             }
@@ -461,8 +476,8 @@ class PluginCatalogController private constructor(private val account: Int) :
 
     private fun resolveInputPeer(
         repository: PluginRepositoryEntity,
-        cachedChat: TLRPC.Chat?,
-        callback: (TLRPC.InputPeer?) -> Unit,
+        cachedChat: TLGen_Chat?,
+        callback: (TLGen_InputPeer?) -> Unit,
     ) {
         val chat = messagesController.getChat(repository.repositoryId) ?: cachedChat?.also {
             messagesController.putChat(it, true)
@@ -482,39 +497,81 @@ class PluginCatalogController private constructor(private val account: Int) :
         }
     }
 
-    private fun loadHistoryPage(
-        repositoryId: Long,
-        peer: TLRPC.InputPeer,
-        offsetId: Int,
-        page: Int,
-        collected: ArrayList<CatalogEntryEntity>,
-    ) {
-        val req = TLRPC.TL_messages_search()
-        req.peer = peer
+    private fun loadDocumentsPage(sync: HistorySync, offsetId: Int, page: Int) {
+        val req = TLMethod_messages_search()
+        req.peer = sync.peer
         req.q = ""
-        req.filter = TLRPC.TL_inputMessagesFilterDocument()
+        req.filter = TLGen_MessagesFilter_inputMessagesFilterDocument()
         req.offset_id = offsetId
         req.limit = PAGE_SIZE
+        requestMessages(sync, req, { true }) { messages ->
+            val lastId = messages.lastOrNull()?.id ?: 0
+            if (messages.size >= PAGE_SIZE && lastId != 0 && page + 1 < MAX_PAGES) {
+                loadDocumentsPage(sync, lastId, page + 1)
+            } else {
+                loadRichPage(sync, 0, 0)
+            }
+        }
+    }
+
+    private fun loadRichPage(sync: HistorySync, offsetId: Int, page: Int) {
+        val req = TLMethod_messages_getHistory()
+        req.peer = sync.peer
+        req.offset_id = offsetId
+        req.min_id = sync.richFrom
+        req.limit = PAGE_SIZE
+        requestMessages(sync, req, { it.rich_message != null }) { messages ->
+            sync.richTop = maxOf(sync.richTop, messages.maxOfOrNull { it.id } ?: 0)
+            val lastId = messages.lastOrNull()?.id ?: 0
+            if (messages.size >= PAGE_SIZE && lastId != 0 && page + 1 < MAX_PAGES) {
+                loadRichPage(sync, lastId, page + 1)
+            } else {
+                refreshKnownEntries(sync)
+            }
+        }
+    }
+
+    private fun refreshKnownEntries(sync: HistorySync) {
+        catalogQueue.postRunnable {
+            val found = sync.entries.mapTo(HashSet()) { it.entryId }
+            val ids = dao.getEntryVersions(sync.repositoryId).map { it.entryId }.filter { it <= sync.richFrom && it !in found }
+            AndroidUtilities.runOnUIThread { loadMessages(sync, ids) }
+        }
+    }
+
+    private fun loadMessages(sync: HistorySync, ids: List<Int>) {
+        if (ids.isEmpty()) {
+            finishSync(sync.repositoryId, sync.entries.distinctBy { it.entryId }, richTop = sync.richTop)
+            return
+        }
+        val req = TLMethod_channels_getMessages()
+        req.channel = MessagesController.getInputChannel(sync.peer)
+        req.id.addAll(ids.take(PAGE_SIZE).map(MessagesController::getInputMessage))
+        requestMessages(sync, req, { true }) { loadMessages(sync, ids.drop(PAGE_SIZE)) }
+    }
+
+    private fun requestMessages(
+        sync: HistorySync,
+        req: TLMethod<*>,
+        filter: (TLRPC.Message) -> Boolean,
+        next: (List<TLRPC.Message>) -> Unit,
+    ) {
         ConnectionsManager.getInstance(account).sendRequest(req) { response, error ->
-            if (response !is TLRPC.messages_Messages) {
-                FileLog.e("PluginCatalog: history request failed for $repositoryId: ${error?.text}")
-                AndroidUtilities.runOnUIThread { finishSync(repositoryId, null) }
+            if (response !is TLGen_messages_Messages) {
+                FileLog.e("PluginCatalog: history request failed for ${sync.repositoryId}: ${error?.text}")
+                AndroidUtilities.runOnUIThread { finishSync(sync.repositoryId, null) }
                 return@sendRequest
             }
             catalogQueue.postRunnable {
                 for (message in response.messages) {
-                    toCatalogEntry(repositoryId, message)?.let(collected::add)
+                    if (filter(message)) {
+                        toCatalogEntry(sync.repositoryId, message)?.let(sync.entries::add)
+                    }
                 }
-                val lastId = response.messages.lastOrNull()?.id ?: 0
-                val hasMore = response.messages.size >= PAGE_SIZE && lastId != 0 && page + 1 < MAX_PAGES
                 AndroidUtilities.runOnUIThread {
                     messagesController.putChats(response.chats, false)
                     messagesController.putUsers(response.users, false)
-                    if (hasMore) {
-                        loadHistoryPage(repositoryId, peer, lastId, page + 1, collected)
-                    } else {
-                        finishSync(repositoryId, collected)
-                    }
+                    next(response.messages)
                 }
             }
         }
@@ -525,6 +582,7 @@ class PluginCatalogController private constructor(private val account: Int) :
         entries: List<CatalogEntryEntity>?,
         metadata: List<PluginMetadataEntity> = emptyList(),
         index: GitPluginRepository.Index? = null,
+        richTop: Int = 0,
     ) {
         if (entries == null) {
             syncingRepositories.remove(repositoryId)
@@ -551,7 +609,7 @@ class PluginCatalogController private constructor(private val account: Int) :
                             if (!repository.isGit) {
                                 entry.updatedAt = entry.date
                             }
-                            entry.date * 1000L > repository.syncedAt
+                            true
                         }
                         old.documentId == entry.documentId -> {
                             entry.updatedAt = old.updatedAt
@@ -569,7 +627,10 @@ class PluginCatalogController private constructor(private val account: Int) :
                 }
                 dao.updateSyncState(repositoryId, System.currentTimeMillis(), getVisiblePlugins(repositoryId).size)
                 if (!repository.isGit) {
-                    preferences.edit { putInt(syncedTopMessageKey(repositoryId), topMessage) }
+                    preferences.edit {
+                        putInt(syncedTopMessageKey(repositoryId), topMessage)
+                        putInt(richTopMessageKey(repositoryId), richTop)
+                    }
                 }
             }
             AndroidUtilities.runOnUIThread {
@@ -597,6 +658,14 @@ class PluginCatalogController private constructor(private val account: Int) :
 
     fun loadMissingMetadata(repositoryId: Long) {
         if (!pluginsEngine) {
+            return
+        }
+        if (!PluginsController.getInstance().isRuntimeReady()) {
+            PluginsController.getInstance().ensureRuntimeStarted {
+                if (pluginsEngine && PluginsController.getInstance().isRuntimeReady()) {
+                    loadMissingMetadata(repositoryId)
+                }
+            }
             return
         }
         metadataUnavailable = false
@@ -628,12 +697,13 @@ class PluginCatalogController private constructor(private val account: Int) :
                 continue
             }
             val messageObject = createMessageObject(job.repositoryId, job.entry)
-            if (messageObject?.document == null) {
+            val document = messageObject?.let { findDocument(it, job.entry.documentId) }
+            if (messageObject == null || document == null) {
                 storeMetadata(job, failedMetadata(job.entry.documentId, ERROR_INVALID_MESSAGE))
                 continue
             }
             activeMetadataJobs++
-            downloadDocument(messageObject, FileLoader.PRIORITY_LOW) { file ->
+            downloadDocument(messageObject, document, FileLoader.PRIORITY_LOW) { file ->
                 if (file == null) {
                     activeMetadataJobs--
                     queuedDocuments.remove(job.entry.documentId)
@@ -713,6 +783,30 @@ class PluginCatalogController private constructor(private val account: Int) :
         }
     }
 
+    fun countView(plugin: CatalogPlugin) {
+        if (!ChatObject.isChannel(messagesController.getChat(plugin.repositoryId)) || !countedViews.add(plugin.repositoryId to plugin.entryId)) {
+            return
+        }
+        pendingViews.getOrPut(plugin.repositoryId) { ArrayList() }.add(plugin.entryId)
+        if (!viewsScheduled) {
+            viewsScheduled = true
+            AndroidUtilities.runOnUIThread(sendViewsRunnable, VIEWS_DELAY)
+        }
+    }
+
+    private fun sendViews() {
+        viewsScheduled = false
+        for ((repositoryId, ids) in pendingViews) {
+            val req = TLMethod_messages_getMessagesViews().apply {
+                peer = messagesController.getInputPeer(-repositoryId)
+                id = ids
+                increment = true
+            }
+            ConnectionsManager.getInstance(account).sendRequest(req) { _, _ -> }
+        }
+        pendingViews.clear()
+    }
+
     fun downloadPlugin(plugin: CatalogPlugin, callback: (File?, MessageObject?) -> Unit) {
         catalogQueue.postRunnable {
             val entry = dao.getEntry(plugin.repositoryId, plugin.entryId)
@@ -724,10 +818,11 @@ class PluginCatalogController private constructor(private val account: Int) :
             }
             AndroidUtilities.runOnUIThread {
                 val messageObject = entry?.let { createMessageObject(plugin.repositoryId, it) }
-                if (messageObject?.document == null) {
+                val document = if (entry != null && messageObject != null) findDocument(messageObject, entry.documentId) else null
+                if (messageObject == null || document == null) {
                     callback(null, null)
                 } else {
-                    downloadDocument(messageObject, FileLoader.PRIORITY_HIGH) { file -> callback(file, messageObject) }
+                    downloadDocument(messageObject, document, FileLoader.PRIORITY_HIGH) { file -> callback(file, messageObject) }
                 }
             }
         }
@@ -746,24 +841,37 @@ class PluginCatalogController private constructor(private val account: Int) :
                 AndroidUtilities.runOnUIThread { callback(null) }
                 return@execute
             }
-            PluginsController.runOnPluginsQueue {
-                val parsed = try {
-                    PluginsController.getPluginEngine(file)?.parsePluginMetadata(file.absolutePath)
-                } catch (e: Throwable) {
-                    FileLog.e("PluginCatalog: failed to parse ${entry.fileName}", e)
-                    null
+            if (!pluginsEngine) {
+                AndroidUtilities.runOnUIThread { callback(file) }
+                return@execute
+            }
+            PluginsController.getInstance().ensureRuntimeStarted {
+                if (!pluginsEngine) {
+                    callback(file)
+                    return@ensureRuntimeStarted
                 }
-                val matches = parsed?.get("id") == metadata.pluginId && parsed?.get("version")?.trim() == metadata.version
-                if (!matches) {
-                    FileLog.e("PluginCatalog: ${entry.fileName} does not match its index entry")
+                if (!PluginsController.getInstance().isRuntimeReady()) {
+                    callback(null)
+                    return@ensureRuntimeStarted
                 }
-                AndroidUtilities.runOnUIThread { callback(file.takeIf { matches }) }
+                PluginsController.runOnPluginsQueue {
+                    val parsed = try {
+                        PluginsController.getPluginEngine(file)?.parsePluginMetadata(file.absolutePath)
+                    } catch (e: Throwable) {
+                        FileLog.e("PluginCatalog: failed to parse ${entry.fileName}", e)
+                        null
+                    }
+                    val matches = parsed?.get("id") == metadata.pluginId && parsed?.get("version")?.trim() == metadata.version
+                    if (!matches) {
+                        FileLog.e("PluginCatalog: ${entry.fileName} does not match its index entry")
+                    }
+                    AndroidUtilities.runOnUIThread { callback(file.takeIf { matches }) }
+                }
             }
         }
     }
 
-    private fun downloadDocument(messageObject: MessageObject, priority: Int, callback: (File?) -> Unit) {
-        val document = messageObject.document
+    private fun downloadDocument(messageObject: MessageObject, document: TLRPC.Document, priority: Int, callback: (File?) -> Unit) {
         findDownloadedFile(document)?.let {
             callback(it)
             return
@@ -826,8 +934,19 @@ class PluginCatalogController private constructor(private val account: Int) :
         }
     }
 
+    private fun findDocument(messageObject: MessageObject, documentId: Long): TLRPC.Document? {
+        val documents = messageObject.messageOwner?.rich_message?.documents ?: return messageObject.document
+        return documents.firstOrNull { it.id == documentId }
+    }
+
+    private fun getMessageDocument(message: TLRPC.Message): TLRPC.Document? {
+        message.media?.document?.let { return it }
+        val documents = message.rich_message?.documents ?: return null
+        return documents.firstOrNull { isSupported(FileLoader.getDocumentFileName(it).orEmpty()) } ?: documents.firstOrNull()
+    }
+
     private fun toCatalogEntry(repositoryId: Long, message: TLRPC.Message): CatalogEntryEntity? {
-        val document = message.media?.document ?: return null
+        val document = getMessageDocument(message) ?: return null
         val fileName = FileLoader.getDocumentFileName(document) ?: return null
         val data = SerializedData(message.objectSize)
         return try {
@@ -896,6 +1015,7 @@ class PluginCatalogController private constructor(private val account: Int) :
         private const val SYNC_INTERVAL = 10 * 60 * 1000L
         private const val FOLDER_REFRESH_INTERVAL = 5 * 60 * 1000L
         private const val UPDATE_DEBOUNCE_MS = 100L
+        private const val VIEWS_DELAY = 1000L
         private const val KEY_FOLDER_RESOLVED_AT = "folderResolvedAt"
         private const val KEY_SORT_ORDER = "sortOrder"
         private const val KEY_LAST_GIT_REPOSITORY_ID = "lastGitRepositoryId"
@@ -906,6 +1026,7 @@ class PluginCatalogController private constructor(private val account: Int) :
             set(value) = preferences.edit { putInt(KEY_SORT_ORDER, value) }
 
         private fun syncedTopMessageKey(repositoryId: Long) = "syncedTopMessage_$repositoryId"
+        private fun richTopMessageKey(repositoryId: Long) = "richTopMessage_$repositoryId"
         private fun etagKey(repositoryId: Long) = "etag_$repositoryId"
         private fun etagUrlKey(repositoryId: Long) = "etagUrl_$repositoryId"
 
@@ -915,31 +1036,44 @@ class PluginCatalogController private constructor(private val account: Int) :
         private val extensionEngines = HashMap<String, PluginsController.PluginsEngine?>()
         private var extensionEnginesKey = 0
 
+        private fun extensionKey(fileName: String): String {
+            val baseName = fileName.substringAfterLast('/').substringAfterLast('\\').lowercase(Locale.ROOT)
+            if (baseName.endsWith(".elyx.zip")) return "elyx.zip"
+            if (baseName.endsWith(".eaf.zip")) return "eaf.zip"
+            return baseName.substringAfterLast('.', "")
+        }
+
         private fun getEngine(fileName: String): PluginsController.PluginsEngine? {
-            val extension = fileName.substringAfterLast('.', "").lowercase()
+            val extension = extensionKey(fileName)
             if (extension.isEmpty()) {
                 return null
             }
-            val enginesKey = PluginsController.getEngines().keys.hashCode()
-            if (enginesKey != extensionEnginesKey) {
-                extensionEngines.clear()
-                extensionEnginesKey = enginesKey
+            synchronized(extensionEngines) {
+                val enginesKey = PluginsController.getEngines().keys.hashCode()
+                if (enginesKey != extensionEnginesKey) {
+                    extensionEngines.clear()
+                    extensionEnginesKey = enginesKey
+                }
+                if (!extensionEngines.containsKey(extension)) {
+                    extensionEngines[extension] = PluginsController.getPluginEngine(probeFile(fileName))
+                }
+                return extensionEngines[extension]
             }
-            if (!extensionEngines.containsKey(extension)) {
-                extensionEngines[extension] = PluginsController.getPluginEngine(probeFile(fileName))
-            }
-            return extensionEngines[extension]
         }
 
-        private fun isSupported(fileName: String): Boolean = getEngine(fileName) != null
+        private fun isSupported(fileName: String): Boolean =
+            getEngine(fileName) != null || PluginsController.mayBePluginFileName(fileName)
 
         private fun getMetadataSizeLimit(fileName: String): Long? = when (getEngine(fileName)) {
-            null -> null
+            null -> if (PluginsController.mayBePluginFileName(fileName)) MAX_ARCHIVE_METADATA_FILE_SIZE else null
             is PythonPluginsEngine -> MAX_METADATA_FILE_SIZE
             else -> MAX_ARCHIVE_METADATA_FILE_SIZE
         }
 
-        private fun probeFile(fileName: String) = File("plugin." + fileName.substringAfterLast('.', "").lowercase())
+        private fun probeFile(fileName: String): File {
+            val extension = extensionKey(fileName)
+            return File(if (extension.isEmpty()) "plugin" else "plugin.$extension")
+        }
 
         private val preferences: SharedPreferences by lazy {
             ApplicationLoader.applicationContext.getSharedPreferences("plugin_catalog", Context.MODE_PRIVATE)

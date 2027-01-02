@@ -76,10 +76,12 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.utils.DrawableUtils;
 import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
+import org.telegram.ui.ActionBar.ServiceBackground;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.DialogCell;
 import org.telegram.ui.Cells.TextSelectionHelper;
@@ -95,11 +97,11 @@ import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.LinkPath;
 import org.telegram.ui.Components.LinkSpanDrawable;
-import org.telegram.ui.Components.LoadingDrawable;
 import org.telegram.ui.Components.MarkdownParser;
 import org.telegram.ui.Components.QuoteSpan;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.ScaleStateListAnimator;
+import org.telegram.ui.Components.TranslateAlert2;
 import org.telegram.ui.Components.TypingDotsDrawable;
 import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
 import org.telegram.ui.iv.RichMessageConvert;
@@ -114,7 +116,7 @@ public class AiResponseAlert extends BottomSheet implements NotificationCenter.N
     private static final int CONTEXT_MAX_LINES = 3;
 
     private final HeaderView headerView;
-    private final LoadingTextView loadingTextView;
+    private final TranslateAlert2.LoadingTextView loadingTextView;
     private final ThinkingDotsView thinkingDotsView;
     private final TextView promptTextView;
     private final LinearLayout contextView;
@@ -139,11 +141,11 @@ public class AiResponseAlert extends BottomSheet implements NotificationCenter.N
     private String prompt;
     private String imagePath;
     private CharSequence currentResponse;
-    private TL_iv.RichMessage currentRichMessage;
+    private TLGen_RichMessage currentRichMessage;
     private String pendingMarkdown;
     private boolean parsingMarkdown;
     private int parseGeneration;
-    private Utilities.Callback3<String, CharSequence, TL_iv.RichMessage> onInsertPress;
+    private Utilities.Callback3<String, CharSequence, TLGen_RichMessage> onInsertPress;
     private Utilities.CallbackReturn<URLSpan, Boolean> onLinkPress;
     private BaseFragment fragment;
     private String currentRequestId;
@@ -169,7 +171,7 @@ public class AiResponseAlert extends BottomSheet implements NotificationCenter.N
         containerView = new ContainerView(context);
         sheetTopAnimated = new AnimatedFloat(containerView, 320, CubicBezierInterpolator.EASE_OUT_QUINT);
 
-        loadingTextView = new LoadingTextView(context);
+        loadingTextView = new TranslateAlert2.LoadingTextView(context);
         loadingTextView.setPadding(dp(22), dp(12), dp(22), dp(6));
         loadingTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, SharedConfig.fontSize);
         loadingTextView.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
@@ -332,21 +334,17 @@ public class AiResponseAlert extends BottomSheet implements NotificationCenter.N
             }
 
             @Override
-            public void applyServiceShaderMatrix(int w, int h, float translationX, float translationY) {
-                if (parent == null) {
-                    Theme.applyServiceShaderMatrix(w, h, translationX, translationY);
-                } else {
-                    parent.applyServiceShaderMatrix(w, h, translationX, translationY);
-                }
+            public ServiceBackground getServiceBackground() {
+                return parent == null ? Theme.getServiceBackground() : parent.getServiceBackground();
             }
         };
     }
 
-    public static AiResponseAlert showAlert(BaseFragment fragment, Client client, String text, boolean useHistory, boolean noforwards, Utilities.CallbackReturn<URLSpan, Boolean> onLinkPress, Runnable onDismiss, Utilities.Callback3<String, CharSequence, TL_iv.RichMessage> onInsertPress) {
+    public static AiResponseAlert showAlert(BaseFragment fragment, Client client, String text, boolean useHistory, boolean noforwards, Utilities.CallbackReturn<URLSpan, Boolean> onLinkPress, Runnable onDismiss, Utilities.Callback3<String, CharSequence, TLGen_RichMessage> onInsertPress) {
         return showAlert(fragment, client, text, null, useHistory, noforwards, onLinkPress, onDismiss, onInsertPress);
     }
 
-    public static AiResponseAlert showAlert(BaseFragment fragment, Client client, String text, String imagePath, boolean useHistory, boolean noforwards, Utilities.CallbackReturn<URLSpan, Boolean> onLinkPress, Runnable onDismiss, Utilities.Callback3<String, CharSequence, TL_iv.RichMessage> onInsertPress) {
+    public static AiResponseAlert showAlert(BaseFragment fragment, Client client, String text, String imagePath, boolean useHistory, boolean noforwards, Utilities.CallbackReturn<URLSpan, Boolean> onLinkPress, Runnable onDismiss, Utilities.Callback3<String, CharSequence, TLGen_RichMessage> onInsertPress) {
         AiResponseAlert alert = new AiResponseAlert(fragment.getContext(), client, text, imagePath, useHistory, fragment.getResourceProvider()) {
             @Override
             public void dismiss() {
@@ -617,7 +615,7 @@ public class AiResponseAlert extends BottomSheet implements NotificationCenter.N
         pendingMarkdown = null;
         parsingMarkdown = true;
         Utilities.globalQueue.postRunnable(() -> {
-            final TL_iv.RichMessage richMessage = parseMarkdown(source);
+            final TLGen_RichMessage richMessage = parseMarkdown(source);
             AndroidUtilities.runOnUIThread(() -> {
                 parsingMarkdown = false;
                 if (generation != parseGeneration) {
@@ -632,8 +630,8 @@ public class AiResponseAlert extends BottomSheet implements NotificationCenter.N
         });
     }
 
-    private static TL_iv.RichMessage parseMarkdown(String source) {
-        final TL_iv.RichMessage richMessage = new TL_iv.RichMessage();
+    private static TLGen_RichMessage parseMarkdown(String source) {
+        final TLGen_RichMessage richMessage = new TLGen_RichMessage();
         try {
             MarkdownParser.parse(source, richMessage.blocks);
         } catch (Throwable t) {
@@ -658,24 +656,24 @@ public class AiResponseAlert extends BottomSheet implements NotificationCenter.N
                 details.title = linkify(details.title);
                 linkifyBlocks(details.blocks);
             } else if (block instanceof TL_iv.pageBlockList bulletList) {
-                for (TL_iv.PageListItem item : bulletList.items) {
-                    if (item instanceof TL_iv.TL_pageListItemText textItem) {
+                for (TLGen_PageListItem item : bulletList.items) {
+                    if (item instanceof TLGen_PageListItem_pageListItemText textItem) {
                         textItem.text = linkify(textItem.text);
-                    } else if (item instanceof TL_iv.TL_pageListItemBlocks blocksItem) {
+                    } else if (item instanceof TLGen_PageListItem_pageListItemBlocks blocksItem) {
                         linkifyBlocks(blocksItem.blocks);
                     }
                 }
             } else if (block instanceof TL_iv.pageBlockOrderedList orderedList) {
-                for (TL_iv.PageListOrderedItem item : orderedList.items) {
-                    if (item instanceof TL_iv.TL_pageListOrderedItemText textItem) {
+                for (TLGen_PageListOrderedItem item : orderedList.items) {
+                    if (item instanceof TLGen_PageListOrderedItem_pageListOrderedItemText textItem) {
                         textItem.text = linkify(textItem.text);
-                    } else if (item instanceof TL_iv.TL_pageListOrderedItemBlocks blocksItem) {
+                    } else if (item instanceof TLGen_PageListOrderedItem_pageListOrderedItemBlocks blocksItem) {
                         linkifyBlocks(blocksItem.blocks);
                     }
                 }
             } else if (block instanceof TL_iv.pageBlockTable table) {
-                for (TL_iv.pageTableRow row : table.rows) {
-                    for (TL_iv.pageTableCell cell : row.cells) {
+                for (TLGen_PageTableRow row : table.rows) {
+                    for (TLGen_PageTableCell cell : row.cells) {
                         cell.text = linkify(cell.text);
                     }
                 }
@@ -774,7 +772,7 @@ public class AiResponseAlert extends BottomSheet implements NotificationCenter.N
         this.onLinkPress = onLinkPress;
     }
 
-    private void setOnInsertPress(Utilities.Callback3<String, CharSequence, TL_iv.RichMessage> onInsertPress) {
+    private void setOnInsertPress(Utilities.Callback3<String, CharSequence, TLGen_RichMessage> onInsertPress) {
         this.onInsertPress = onInsertPress;
     }
 
@@ -908,63 +906,6 @@ public class AiResponseAlert extends BottomSheet implements NotificationCenter.N
                 return block.getText();
             }
         }
-
-    private static class LoadingTextView extends TextView {
-
-        private final LinkPath path = new LinkPath(true);
-        private final LoadingDrawable loadingDrawable = new LoadingDrawable();
-
-        public LoadingTextView(Context context) {
-            super(context);
-            loadingDrawable.usePath(path);
-            loadingDrawable.setSpeed(.65f);
-            loadingDrawable.setRadiiDp(4);
-            setBackground(loadingDrawable);
-        }
-
-        @Override
-        public void setTextColor(int color) {
-            super.setTextColor(Theme.multAlpha(color, .2f));
-            loadingDrawable.setColors(
-                    Theme.multAlpha(color, 0.03f),
-                    Theme.multAlpha(color, 0.175f),
-                    Theme.multAlpha(color, 0.2f),
-                    Theme.multAlpha(color, 0.45f)
-            );
-        }
-
-        private void updateDrawable() {
-            if (path == null || loadingDrawable == null) {
-                return;
-            }
-
-            path.rewind();
-            if (getLayout() != null) {
-                getLayout().getText();
-                path.setCurrentLayout(getLayout(), 0, getPaddingLeft(), getPaddingTop());
-                getLayout().getSelectionPath(0, getLayout().getText().length(), path);
-            }
-            loadingDrawable.updateBounds();
-        }
-
-        @Override
-        public void setText(CharSequence text, BufferType type) {
-            super.setText(text, type);
-            updateDrawable();
-        }
-
-        @Override
-        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-            updateDrawable();
-        }
-
-        @Override
-        protected void onDetachedFromWindow() {
-            super.onDetachedFromWindow();
-            loadingDrawable.reset();
-        }
-    }
 
     private static class ThinkingDotsView extends View {
 

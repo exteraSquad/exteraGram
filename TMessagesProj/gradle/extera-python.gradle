@@ -14,6 +14,10 @@ abstract class PythonSdkBuildTask extends DefaultTask {
     @PathSensitive(PathSensitivity.NONE)
     abstract RegularFileProperty getBuildScript()
 
+    @InputFile
+    @PathSensitive(PathSensitivity.NONE)
+    abstract RegularFileProperty getTlNames()
+
     @InputFiles
     @PathSensitive(PathSensitivity.RELATIVE)
     abstract ConfigurableFileCollection getSources()
@@ -33,7 +37,8 @@ abstract class PythonSdkBuildTask extends DefaultTask {
                 buildScript.get().asFile.absolutePath,
                 "--out", assetsDir.get().asFile.absolutePath,
                 "--channel", channel.get(),
-                "--python", pythonVersion.get()
+                "--python", pythonVersion.get(),
+                "--tl-names", tlNames.get().asFile.absolutePath
         ] + abis.get().collectMany { ["--abi", it] }
         execOperations.exec { it.commandLine(command) }
     }
@@ -48,6 +53,7 @@ abstract class PluginAnalyzerBundleTask extends Exec {
 }
 
 def requiredPythonVersion = "3.11"
+def localAnalyzerDir = gradle.ext.has("localAnalyzerDir") ? gradle.ext.localAnalyzerDir : null
 def configuredBuildPython = gradle.ext.has("configuredBuildPython") ? gradle.ext.configuredBuildPython : System.getenv("BUILD_PYTHON")
 def buildPythonCommand = configuredBuildPython
         ? [configuredBuildPython]
@@ -115,20 +121,23 @@ androidComponents {
             sources.from(fileTree(rootProject.file("plugins-pysdk/src")) {
                 exclude "**/__pycache__/**", "**/*.pyc", "**/.DS_Store"
             })
+            tlNames.set(rootProject.file("Tools/old_method_names.txt"))
             channel.set(isBeta ? "beta" : "stable")
             abis.set(sdkAbis)
             assetsDir.set(layout.buildDirectory.dir("generated/plugins/pysdk/${variant.name}"))
         }
         variant.sources.assets?.addGeneratedSourceDirectory(buildSdkTask, { it.assetsDir })
 
-        def analyzerTask = tasks.register("packagePluginAnalyzer${variantTaskName}", PluginAnalyzerBundleTask) {
-            libsDir.set(layout.buildDirectory.dir("generated/plugins/analyzer/${variant.name}/jniLibs"))
-            assetsDir.set(layout.buildDirectory.dir("generated/plugins/analyzer/${variant.name}/assets"))
-            outputs.upToDateWhen { false }
-            commandLine(*(buildPythonCommand + ["$rootDir/Tools/download_analyzer.py", libsDir.get().asFile.absolutePath, assetsDir.get().asFile.absolutePath, isBeta ? "1" : "0", abiList]))
+        if (localAnalyzerDir && variant.buildType == "debug") {
+            def analyzerTask = tasks.register("packagePluginAnalyzer${variantTaskName}", PluginAnalyzerBundleTask) {
+                libsDir.set(layout.buildDirectory.dir("generated/plugins/analyzer/${variant.name}/jniLibs"))
+                assetsDir.set(layout.buildDirectory.dir("generated/plugins/analyzer/${variant.name}/assets"))
+                outputs.upToDateWhen { false }
+                commandLine(*(buildPythonCommand + ["$rootDir/Tools/bundle_analyzer.py", localAnalyzerDir, libsDir.get().asFile.absolutePath, assetsDir.get().asFile.absolutePath, abiList]))
+            }
+            variant.sources.jniLibs?.addGeneratedSourceDirectory(analyzerTask, { it.libsDir })
+            variant.sources.assets?.addGeneratedSourceDirectory(analyzerTask, { it.assetsDir })
         }
-        variant.sources.jniLibs?.addGeneratedSourceDirectory(analyzerTask, { it.libsDir })
-        variant.sources.assets?.addGeneratedSourceDirectory(analyzerTask, { it.assetsDir })
 
         def installRequirementsTaskName = "install${variantTaskName}PythonRequirements"
         gradle.taskGraph.whenReady { graph ->

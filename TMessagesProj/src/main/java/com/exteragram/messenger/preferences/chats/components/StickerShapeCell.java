@@ -14,7 +14,6 @@
 
 package com.exteragram.messenger.preferences.chats.components;
 
-import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -24,6 +23,7 @@ import android.graphics.RectF;
 import android.graphics.drawable.ShapeDrawable;
 import android.graphics.drawable.shapes.RoundRectShape;
 import android.text.TextPaint;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 
@@ -41,6 +41,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.Easings;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.ScaleStateListAnimator;
@@ -101,8 +102,12 @@ public class StickerShapeCell extends LinearLayout implements CustomPreferenceCe
         private final boolean isRoundedAsMsg;
         private final TextPaint textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
+        private final Rect drawRect = new Rect();
         private final PreviewBackgroundDrawable backgroundDrawable = new PreviewBackgroundDrawable(10);
-        private float progress;
+        private final AnimatedFloat selectionProgress = new AnimatedFloat(this, 0, 250, Easings.easeInOutQuad);
+        private boolean selected;
+        private ShapeDrawable msgShapeDrawable;
+        private int lastBubbleRadius = -1;
 
         public StickerShape(Context context, boolean rounded, boolean roundedAsMsg) {
             super(context);
@@ -113,15 +118,34 @@ public class StickerShapeCell extends LinearLayout implements CustomPreferenceCe
 
             textPaint.setTextSize(AndroidUtilities.dp(13));
 
+            setFocusable(true);
+            setContentDescription(getLabel());
             setSelected(!isRounded && !isRoundedAsMsg && ExteraConfig.getStickerShape() == 0 || isRounded && ExteraConfig.getStickerShape() == 1 || isRoundedAsMsg && ExteraConfig.getStickerShape() == 2, false);
+        }
+
+        private String getLabel() {
+            return isRounded ? LocaleController.getString(R.string.StickerShapeRounded) : isRoundedAsMsg ? LocaleController.getString(R.string.StickerShapeRoundedMsg) : LocaleController.getString(R.string.Default);
+        }
+
+        @Override
+        public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(info);
+            info.setContentDescription(getLabel());
+            info.setCheckable(true);
+            info.setChecked(selected);
+            info.setSelected(selected);
         }
 
         @Override
         protected void onDraw(@NonNull Canvas canvas) {
+            float progress = selectionProgress.set(selected ? 1f : 0f);
+            backgroundDrawable.setSelectionProgress(progress);
+            textPaint.setColor(ColorUtils.blendARGB(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), Theme.getColor(Theme.key_windowBackgroundWhiteValueText), progress));
+            textPaint.setTypeface(progress >= 0.5f ? AndroidUtilities.bold() : AndroidUtilities.regular());
             backgroundDrawable.setBounds(0, 0, getMeasuredWidth(), AndroidUtilities.dp(80));
             backgroundDrawable.draw(canvas);
 
-            String text = isRounded ? LocaleController.getString(R.string.StickerShapeRounded) : isRoundedAsMsg ? LocaleController.getString(R.string.StickerShapeRoundedMsg) : LocaleController.getString(R.string.Default);
+            String text = getLabel();
             int width = (int) Math.ceil(textPaint.measureText(text));
 
             canvas.drawText(text, (getMeasuredWidth() - width) >> 1, AndroidUtilities.dp(102), textPaint);
@@ -133,39 +157,26 @@ public class StickerShapeCell extends LinearLayout implements CustomPreferenceCe
             } else if (isRounded) {
                 canvas.drawRoundRect(rect, AndroidUtilities.dp(6), AndroidUtilities.dp(6), Theme.dialogs_onlineCirclePaint);
             } else {
-                @SuppressLint("DrawAllocation") Rect rect1 = new Rect();
-                rect.round(rect1);
+                rect.round(drawRect);
                 int rad = AndroidUtilities.dp(SharedConfig.bubbleRadius);
-                @SuppressLint("DrawAllocation") ShapeDrawable defaultDrawable = new ShapeDrawable(new RoundRectShape(new float[]{rad, rad, rad, rad, rad, rad, rad / 3, rad / 3}, null, null));
-                defaultDrawable.getPaint().setColor(Theme.dialogs_onlineCirclePaint.getColor());
-                defaultDrawable.setBounds(rect1);
-                defaultDrawable.draw(canvas);
+                if (msgShapeDrawable == null || lastBubbleRadius != rad) {
+                    lastBubbleRadius = rad;
+                    msgShapeDrawable = new ShapeDrawable(new RoundRectShape(new float[]{rad, rad, rad, rad, rad, rad, rad / 3f, rad / 3f}, null, null));
+                }
+                msgShapeDrawable.getPaint().setColor(Theme.dialogs_onlineCirclePaint.getColor());
+                msgShapeDrawable.setBounds(drawRect);
+                msgShapeDrawable.draw(canvas);
             }
-        }
-
-        private void setProgress(float progress) {
-            this.progress = progress;
-
-            textPaint.setColor(ColorUtils.blendARGB(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), Theme.getColor(Theme.key_windowBackgroundWhiteValueText), progress));
-            textPaint.setTypeface(progress >= 0.5f ? AndroidUtilities.bold() : AndroidUtilities.regular());
-            backgroundDrawable.setSelectionProgress(progress);
-            invalidate();
         }
 
         private void setSelected(boolean selected, boolean animate) {
-            float to = selected ? 1 : 0;
-            if (to == progress && animate) {
-                return;
+            this.selected = selected;
+            super.setSelected(selected);
+            setContentDescription(getLabel());
+            if (!animate) {
+                selectionProgress.force(selected ? 1f : 0f);
             }
-
-            if (animate) {
-                ValueAnimator animator = ValueAnimator.ofFloat(progress, to).setDuration(250);
-                animator.setInterpolator(Easings.easeInOutQuad);
-                animator.addUpdateListener(animation -> setProgress((Float) animation.getAnimatedValue()));
-                animator.start();
-            } else {
-                setProgress(to);
-            }
+            invalidate();
         }
     }
 }

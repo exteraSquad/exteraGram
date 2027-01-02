@@ -22,8 +22,10 @@ import com.exteragram.messenger.api.dto.NowPlayingDTO
 import com.exteragram.messenger.utils.ui.UIUtil
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.FileLoader
+import org.telegram.messenger.ImageLoader
 import org.telegram.messenger.ImageLocation
 import org.telegram.messenger.ImageReceiver
+import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.Utilities
 import org.telegram.tgnet.TLRPC
 import java.util.concurrent.atomic.AtomicBoolean
@@ -58,7 +60,7 @@ data class NowPlayingCardData(
                 }
             }
 
-            if (imageLocation == null && !nowPlayingDTO.coverUrl.isNullOrEmpty()) {
+            if (imageLocation == null && !nowPlayingDTO.coverUrl.isNullOrBlank()) {
                 imageLocation = ImageLocation.getForPath(nowPlayingDTO.coverUrl)
             }
 
@@ -71,14 +73,23 @@ data class NowPlayingCardData(
 
             val imageReceiver = ImageReceiver(null)
             val finalImageLocation = imageLocation
+            val expectedFailureKey = finalImageLocation.path?.let { path ->
+                finalImageLocation.getKey(null, finalImageLocation, true)?.let { key ->
+                    "$key.${ImageLoader.getHttpUrlExtension(path, "jpg")}"
+                }
+            }
+            val notificationCenter = NotificationCenter.getInstance(imageReceiver.currentAccount)
             val completed = AtomicBoolean(false)
             lateinit var timeoutRunnable: Runnable
+            var failObservers: NotificationCenter.ObserversGroup? = null
 
             fun finish(data: NowPlayingCardData) {
                 if (!completed.compareAndSet(false, true)) {
                     return
                 }
                 AndroidUtilities.cancelRunOnUIThread(timeoutRunnable)
+                failObservers?.removeAllObservers()
+                failObservers = null
                 imageReceiver.setDelegate(null)
                 imageReceiver.onDetachedFromWindow()
                 callback.onDataLoaded(data)
@@ -89,6 +100,17 @@ data class NowPlayingCardData(
             }
 
             AndroidUtilities.runOnUIThread {
+                if (expectedFailureKey != null) {
+                    failObservers = notificationCenter.createObserversGroup { id, _, args ->
+                        if (id == NotificationCenter.fileLoadFailed
+                            && args.isNotEmpty()
+                            && args[0] == expectedFailureKey
+                            && (args.size < 2 || args[1] != 1)
+                        ) {
+                            finish(NowPlayingCardData(nowPlayingDTO, null, null, null, finalImageLocation))
+                        }
+                    }.add(NotificationCenter.fileLoadFailed)
+                }
                 imageReceiver.onAttachedToWindow()
 
                 imageReceiver.setDelegate { receiver, set, thumb, _ ->
@@ -114,7 +136,7 @@ data class NowPlayingCardData(
             }
         }
 
-        private fun extractColors(bitmap: Bitmap?): Pair<Int?, Int?> {
+        internal fun extractColors(bitmap: Bitmap?): Pair<Int?, Int?> {
             if (bitmap == null) return null to null
 
             val palette = Palette.from(bitmap).generate()
@@ -137,9 +159,14 @@ data class NowPlayingCardData(
                 adjustedColor = ColorUtils.blendARGB(adjustedColor, Color.BLACK, 0.3f)
             }
 
-            val backgroundColor = adjustedColor
             val hsl = FloatArray(3)
-            ColorUtils.colorToHSL(backgroundColor, hsl)
+            ColorUtils.colorToHSL(adjustedColor, hsl)
+            if (hsl[2] < MIN_BACKGROUND_LIGHTNESS) {
+                hsl[2] = MIN_BACKGROUND_LIGHTNESS
+                adjustedColor = ColorUtils.HSLToColor(hsl)
+            }
+
+            val backgroundColor = adjustedColor
 
             val targetLum = when (hsl[2]) {
                 in 0.0f..0.25f -> 2f
@@ -152,5 +179,7 @@ data class NowPlayingCardData(
 
             return backgroundColor to accentColor
         }
+
+        private const val MIN_BACKGROUND_LIGHTNESS = 0.12f
     }
 }

@@ -25,10 +25,11 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.voip.VideoCapturerDevice;
 import org.telegram.messenger.voip.VoIPService;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.GroupCallActivity;
+import org.telegram.ui.RtmpStreamActivity;
 import org.telegram.ui.LaunchActivity;
 import org.telegram.utils.pip.PipContent;
 import org.telegram.utils.pip.PipCoordinator;
@@ -74,7 +75,7 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
 
     /** All renderers of this content get the frames from here. */
     private final FrameFanout fanout = new FrameFanout();
-    private @Nullable TLRPC.GroupCallParticipant boundParticipant;
+    private @Nullable TLGen_GroupCallParticipant boundParticipant;
     private boolean boundPresentation;
 
     /** Draws into the floating window's texture (the same texture goes to system PiP and back). */
@@ -182,6 +183,9 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
         if (GroupCallActivity.groupCallInstance != null) {
             GroupCallActivity.groupCallInstance.dismiss();
         }
+        if (RtmpStreamActivity.instance != null) {
+            RtmpStreamActivity.instance.dismiss();
+        }
         notifyVisibility();
         return true;
     }
@@ -242,7 +246,7 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
         final VoIPService service = VoIPService.getSharedInstance();
         final ChatObject.Call call = getStreamCall();
         final boolean needed = fanout.floating != null || fanout.system != null;
-        TLRPC.GroupCallParticipant participant = null;
+        TLGen_GroupCallParticipant participant = null;
         boolean presentation = false;
         if (needed && call != null && !call.visibleVideoParticipants.isEmpty()) {
             final ChatObject.VideoParticipant video = call.visibleVideoParticipants.get(0);
@@ -300,6 +304,10 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
         final GroupCallActivity sheet = GroupCallActivity.groupCallInstance;
         if (sheet != null && sheet.getWindow() != null) {
             sheet.getWindow().getDecorView().setVisibility(hidden ? View.INVISIBLE : View.VISIBLE);
+        }
+        final RtmpStreamActivity screen = RtmpStreamActivity.instance;
+        if (screen != null && screen.getWindow() != null) {
+            screen.getWindow().getDecorView().setVisibility(hidden ? View.INVISIBLE : View.VISIBLE);
         }
     }
 
@@ -385,8 +393,7 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
 
     @Override
     public boolean isPrimaryVisible() {
-        final GroupCallActivity sheet = GroupCallActivity.groupCallInstance;
-        return sheet != null && GroupCallActivity.groupCallUiVisible && sheet.isRtmpStream();
+        return RtmpStreamActivity.instance != null && GroupCallActivity.groupCallUiVisible;
     }
 
     /** No hint: the system shows the app icon while the window shrinks, as for calls. */
@@ -428,7 +435,7 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
             }
             return;
         }
-        if (GroupCallActivity.groupCallInstance == null) {
+        if (GroupCallActivity.groupCallInstance == null && RtmpStreamActivity.instance == null) {
             GroupCallActivity.create(activity, AccountInstance.getInstance(service.getAccount()), null, null, false, null);
         }
         closeFloatingForSheet();
@@ -558,7 +565,7 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
 
         StallPlaceholder() {
             final VoIPService service = VoIPService.getSharedInstance();
-            final TLRPC.Chat chat = service != null ? service.getChat() : null;
+            final TLGen_Chat chat = service != null ? service.getChat() : null;
             final AvatarDrawable avatarDrawable = new AvatarDrawable();
             if (chat != null) {
                 avatarDrawable.setInfo(service.getAccount(), chat);

@@ -30,40 +30,46 @@ import org.telegram.ui.ActionBar.AlertDialog
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.LaunchActivity
 import java.io.File
+import java.util.ArrayDeque
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.system.exitProcess
 
 class PluginsWatchdog(private val controller: PluginsController) {
-    private data class ExecutionInfo(val pluginId: String)
+    private data class ExecutionInfo(val pluginId: String, var startTimeNs: Long)
 
-    private val executingPlugins = ConcurrentHashMap<Thread, ExecutionInfo>()
+    private val executingPlugins = ConcurrentHashMap<Thread, ArrayDeque<ExecutionInfo>>()
     private val frozenExecutions = ConcurrentHashMap<Thread, ExecutionInfo>()
-    private val scheduledChecks = ConcurrentHashMap<Thread, ScheduledFuture<*>>()
+    private val schedulerLock = Any()
+    private val checkerScheduled = AtomicBoolean(false)
+    @Volatile
+    private var checkerFuture: ScheduledFuture<*>? = null
+    @Volatile
     private var scheduler: ScheduledExecutorService? = null
+    @Volatile
+    private var active = false
 
     fun start() {
-        val currentScheduler = scheduler
-        if (currentScheduler != null && !currentScheduler.isShutdown) {
-            return
-        }
-
-        scheduler = ScheduledThreadPoolExecutor(1).apply {
-            removeOnCancelPolicy = true
+        active = true
+        if (executingPlugins.isNotEmpty()) {
+            ensureCheckerRunning()
         }
     }
 
     fun stop() {
-        for (check in scheduledChecks.values) {
-            check.cancel(false)
+        active = false
+        synchronized(schedulerLock) {
+            checkerFuture?.cancel(false)
+            checkerFuture = null
+            checkerScheduled.set(false)
+            scheduler?.shutdownNow()
+            scheduler = null
         }
-        scheduledChecks.clear()
-        scheduler?.shutdownNow()
-        scheduler = null
         for (info in frozenExecutions.values) {
             controller.plugins[info.pluginId]?.setNotResponding(false)
         }
@@ -71,65 +77,136 @@ class PluginsWatchdog(private val controller: PluginsController) {
         executingPlugins.clear()
     }
 
+    private fun ensureCheckerRunning() {
+        if (!active || checkerScheduled.get()) {
+            return
+        }
+        if (!checkerScheduled.compareAndSet(false, true)) {
+            return
+        }
+        synchronized(schedulerLock) {
+            val existing = checkerFuture
+            if (existing != null && !existing.isCancelled && !existing.isDone) {
+                return
+            }
+            if (!active) {
+                checkerScheduled.set(false)
+                return
+            }
+            val currentScheduler = scheduler?.takeUnless { it.isShutdown }
+                ?: ScheduledThreadPoolExecutor(1).apply {
+                    removeOnCancelPolicy = true
+                    setKeepAliveTime(IDLE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                    allowCoreThreadTimeOut(true)
+                }.also { scheduler = it }
+            try {
+                checkerFuture = currentScheduler.scheduleWithFixedDelay(
+                    { checkFrozenExecutions() },
+                    CHECK_INTERVAL_SECONDS,
+                    CHECK_INTERVAL_SECONDS,
+                    TimeUnit.SECONDS
+                )
+            } catch (_: RejectedExecutionException) {
+                checkerScheduled.set(false)
+            }
+        }
+    }
+
+    private fun checkFrozenExecutions() {
+        if (executingPlugins.isEmpty()) {
+            synchronized(schedulerLock) {
+                checkerScheduled.set(false)
+                if (executingPlugins.isEmpty()) {
+                    checkerFuture?.cancel(false)
+                    checkerFuture = null
+                    return
+                }
+                checkerScheduled.set(true)
+            }
+        }
+        try {
+            val nowNs = System.nanoTime()
+            var stateChanged = false
+            for ((thread, stack) in executingPlugins) {
+                synchronized(stack) {
+                    val top = stack.peekLast() ?: return@synchronized
+                    if (nowNs - top.startTimeNs < FROZEN_TIMEOUT_NS) {
+                        return@synchronized
+                    }
+                    if (frozenExecutions.putIfAbsent(thread, top) == null) {
+                        val plugin = controller.plugins[top.pluginId]
+                        if (plugin != null && !plugin.isNotResponding()) {
+                            plugin.setNotResponding(true)
+                            stateChanged = true
+                        }
+                    }
+                }
+            }
+            if (stateChanged) {
+                NotificationCenter.getGlobalInstance()
+                    .postNotificationNameOnUIThread(NotificationCenter.pluginIsNotResponding)
+            }
+        } catch (e: Exception) {
+            FileLog.e(e)
+        }
+    }
+
     fun onPluginExecutionStarted(pluginId: String?) {
         if (pluginId == null) {
             return
         }
         val thread = Thread.currentThread()
-        val info = ExecutionInfo(pluginId)
-        executingPlugins[thread] = info
-        val previousFrozenExecution = frozenExecutions.remove(thread)
-        if (previousFrozenExecution != null) {
-            if (previousFrozenExecution.pluginId == pluginId) {
-                frozenExecutions[thread] = info
-            } else if (frozenExecutions.values.none { it.pluginId == previousFrozenExecution.pluginId }) {
-                controller.plugins[previousFrozenExecution.pluginId]?.setNotResponding(false)
-                NotificationCenter.getGlobalInstance()
-                    .postNotificationNameOnUIThread(NotificationCenter.pluginIsNotResponding)
+        val info = ExecutionInfo(pluginId, System.nanoTime())
+        val stack = executingPlugins.computeIfAbsent(thread) { ArrayDeque(2) }
+        var clearedFrozenPluginId: String? = null
+        synchronized(stack) {
+            stack.addLast(info)
+            val previousFrozenExecution = frozenExecutions.remove(thread)
+            if (previousFrozenExecution != null) {
+                if (previousFrozenExecution.pluginId == pluginId) {
+                    frozenExecutions[thread] = info
+                } else if (frozenExecutions.values.none { it.pluginId == previousFrozenExecution.pluginId }) {
+                    clearedFrozenPluginId = previousFrozenExecution.pluginId
+                }
             }
         }
-        scheduledChecks.remove(thread)?.cancel(false)
-        val currentScheduler = scheduler ?: return
-        try {
-            scheduledChecks[thread] = currentScheduler.schedule({
-                try {
-                    var stateChanged = false
-                    executingPlugins.computeIfPresent(thread) { _, currentInfo ->
-                        if (currentInfo === info) {
-                            frozenExecutions[thread] = info
-                            val plugin = controller.plugins[pluginId]
-                            if (plugin != null && !plugin.isNotResponding()) {
-                                plugin.setNotResponding(true)
-                                stateChanged = true
-                            }
-                        }
-                        currentInfo
-                    }
-                    if (stateChanged) {
-                        NotificationCenter.getGlobalInstance()
-                            .postNotificationNameOnUIThread(NotificationCenter.pluginIsNotResponding)
-                    }
-                } catch (e: Exception) {
-                    FileLog.e(e)
-                }
-            }, 5, TimeUnit.SECONDS)
-        } catch (_: RejectedExecutionException) {
-            executingPlugins.remove(thread, info)
+        if (clearedFrozenPluginId != null) {
+            controller.plugins[clearedFrozenPluginId]?.setNotResponding(false)
+            NotificationCenter.getGlobalInstance()
+                .postNotificationNameOnUIThread(NotificationCenter.pluginIsNotResponding)
         }
+        ensureCheckerRunning()
     }
 
     fun onPluginExecutionFinished(pluginId: String) {
         val thread = Thread.currentThread()
-        val info = executingPlugins[thread]
-        if (info != null && info.pluginId == pluginId && executingPlugins.remove(thread, info)) {
-            scheduledChecks.remove(thread)?.cancel(false)
-
-            val frozenExecution = frozenExecutions.remove(thread)
-            if (frozenExecution != null && frozenExecutions.values.none { it.pluginId == frozenExecution.pluginId }) {
-                controller.plugins[frozenExecution.pluginId]?.setNotResponding(false)
-                NotificationCenter.getGlobalInstance()
-                    .postNotificationNameOnUIThread(NotificationCenter.pluginIsNotResponding)
+        val stack = executingPlugins[thread] ?: return
+        var clearedFrozenPluginId: String? = null
+        var popped = false
+        synchronized(stack) {
+            val top = stack.peekLast()
+            if (top != null && top.pluginId == pluginId) {
+                stack.removeLast()
+                popped = true
+                val parentInfo = stack.peekLast()
+                if (parentInfo != null) {
+                    parentInfo.startTimeNs = System.nanoTime()
+                } else {
+                    executingPlugins.remove(thread, stack)
+                }
+                val frozenExecution = frozenExecutions.remove(thread)
+                if (frozenExecution != null && frozenExecutions.values.none { it.pluginId == frozenExecution.pluginId }) {
+                    clearedFrozenPluginId = frozenExecution.pluginId
+                }
             }
+        }
+        if (!popped) {
+            return
+        }
+        if (clearedFrozenPluginId != null) {
+            controller.plugins[clearedFrozenPluginId]?.setNotResponding(false)
+            NotificationCenter.getGlobalInstance()
+                .postNotificationNameOnUIThread(NotificationCenter.pluginIsNotResponding)
         }
     }
 
@@ -175,6 +252,41 @@ class PluginsWatchdog(private val controller: PluginsController) {
     }
 
     companion object {
+        private const val CHECK_INTERVAL_SECONDS = 1L
+        private const val IDLE_TIMEOUT_SECONDS = 30L
+        private val FROZEN_TIMEOUT_NS = TimeUnit.SECONDS.toNanos(5)
+        private const val PYTHON_FRAME_PREFIX = "<python>."
+        private const val ELYX_PLUGINS_PREFIX = "ElyxPlugins."
+
+        @JvmStatic
+        fun findPluginInTrace(error: Throwable, ids: Collection<String>): String? {
+            var current: Throwable? = error
+            var depth = 0
+            while (current != null && depth < 10) {
+                var outermost: String? = null
+                for (element in current.stackTrace) {
+                    val className = element.className
+                    if (!className.startsWith(PYTHON_FRAME_PREFIX)) {
+                        continue
+                    }
+                    val fileName = element.fileName
+                    val fileId = if (fileName != null && fileName.endsWith(".py")) fileName.dropLast(3) else null
+                    val moduleId = className.substring(PYTHON_FRAME_PREFIX.length).removePrefix(ELYX_PLUGINS_PREFIX).substringBefore('.')
+                    if (fileId != null && fileId in ids) {
+                        outermost = fileId
+                    } else if (moduleId in ids) {
+                        outermost = moduleId
+                    }
+                }
+                if (outermost != null) {
+                    return outermost
+                }
+                current = current.cause
+                depth++
+            }
+            return null
+        }
+
         @JvmStatic
         fun showNotRespondingAlert(plugin: Plugin) {
             val fragment = LaunchActivity.getSafeLastFragment() ?: return

@@ -54,7 +54,7 @@ import androidx.core.graphics.ColorUtils;
 import androidx.viewpager.widget.PagerAdapter;
 import androidx.viewpager.widget.ViewPager;
 
-import com.exteragram.messenger.profilecolor.debug.ProfileColorDebugActivity;
+import com.exteragram.messenger.messageexport.debug.MessageExportDebugActivity;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
@@ -70,8 +70,8 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.Vector;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -420,7 +420,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
 
         frameContainerView.addView(themeFrameLayout, LayoutHelper.createFrame(64, 64, Gravity.TOP | Gravity.RIGHT, 0, themeMargin, themeMargin, 0));
         if (BuildVars.DEBUG_VERSION) {
-            ProfileColorDebugActivity.addEntry(this, frameContainerView, themeFrameLayout);
+            MessageExportDebugActivity.addEntry(this, frameContainerView, themeFrameLayout);
         }
 
         fragmentView = scrollView;
@@ -504,7 +504,8 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
         if (englishInfo == null || systemInfo == null || englishInfo == systemInfo) {
             return;
         }
-        TLRPC.TL_langpack_getStrings req = new TLRPC.TL_langpack_getStrings();
+        TLMethod_langpack_getStrings req = new TLMethod_langpack_getStrings();
+        req.lang_pack = "android";
         if (systemInfo != currentLocaleInfo) {
             req.lang_code = systemInfo.getLangCode();
             localeInfo = systemInfo;
@@ -520,8 +521,8 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
                 if (vector.objects.isEmpty()) {
                     return;
                 }
-                final TLRPC.LangPackString string = (TLRPC.LangPackString) vector.objects.get(0);
-                if (string instanceof TLRPC.TL_langPackString) {
+                final TLGen_LangPackString string = (TLGen_LangPackString) vector.objects.get(0);
+                if (string instanceof TLGen_LangPackString_langPackString) {
                     AndroidUtilities.runOnUIThread(() -> {
                         if (!destroyed) {
                             switchLanguageTextView.setText(string.value);
@@ -596,7 +597,6 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
             ThemeBind.textColor(messageTextView, Theme.key_windowBackgroundWhiteBlackText);
             messageTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
             messageTextView.setLineSpacing(dpf2(2.33f), 1f);
-            messageTextView.setTypeface(AndroidUtilities.regular());
             messageTextView.setGravity(Gravity.CENTER);
             frameLayout.addView(messageTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.LEFT, 16, 286, 16, 0));
 

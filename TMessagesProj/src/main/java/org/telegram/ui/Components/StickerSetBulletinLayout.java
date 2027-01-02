@@ -22,6 +22,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.Premium.LimitReachedBottomSheet;
 import org.telegram.ui.LaunchActivity;
@@ -68,15 +69,15 @@ public class StickerSetBulletinLayout extends Bulletin.TwoLineLayout {
             } else {
                 // sticker = null;
             }
-        } else if (setObject instanceof TLRPC.StickerSetCovered) {
-            final TLRPC.StickerSetCovered obj = (TLRPC.StickerSetCovered) setObject;
+        } else if (setObject instanceof TLGen_StickerSetCovered) {
+            final TLGen_StickerSetCovered obj = (TLGen_StickerSetCovered) setObject;
             stickerSet = obj.set;
             if (obj.cover != null) {
                 sticker = obj.cover;
             } else if (!obj.covers.isEmpty()) {
                 sticker = obj.covers.get(0);
-            } else if (obj instanceof TLRPC.TL_stickerSetFullCovered) {
-                TLRPC.TL_stickerSetFullCovered covered = (TLRPC.TL_stickerSetFullCovered) obj;
+            } else if (obj instanceof TLGen_StickerSetCovered_stickerSetFullCovered) {
+                TLGen_StickerSetCovered_stickerSetFullCovered covered = (TLGen_StickerSetCovered_stickerSetFullCovered) obj;
                 if (covered.documents != null && !covered.documents.isEmpty()) {
                     sticker = covered.documents.get(0);
                 } else {
@@ -113,8 +114,8 @@ public class StickerSetBulletinLayout extends Bulletin.TwoLineLayout {
             } else {
                 TLRPC.PhotoSize thumb = (TLRPC.PhotoSize) object;
                 int thumbVersion = 0;
-                if (setObject instanceof TLRPC.StickerSetCovered) {
-                    thumbVersion = ((TLRPC.StickerSetCovered) setObject).set.thumb_version;
+                if (setObject instanceof TLGen_StickerSetCovered) {
+                    thumbVersion = ((TLGen_StickerSetCovered) setObject).set.thumb_version;
                 } else if (setObject instanceof TLRPC.TL_messages_stickerSet) {
                     thumbVersion = ((TLRPC.TL_messages_stickerSet) setObject).set.thumb_version;
                 }
@@ -197,8 +198,8 @@ public class StickerSetBulletinLayout extends Bulletin.TwoLineLayout {
                 break;
             case TYPE_REPLACED_TO_FAVORITES:
                 if (!UserConfig.getInstance(UserConfig.selectedAccount).isPremium() && !MessagesController.getInstance(UserConfig.selectedAccount).premiumFeaturesBlocked()) {
-                    titleTextView.setText(LocaleController.formatString("LimitReachedFavoriteStickers", R.string.LimitReachedFavoriteStickers, MessagesController.getInstance(UserConfig.selectedAccount).stickersFavedLimitDefault));
-                    CharSequence str = AndroidUtilities.premiumText(LocaleController.formatString("LimitReachedFavoriteStickersSubtitle", R.string.LimitReachedFavoriteStickersSubtitle, MessagesController.getInstance(UserConfig.selectedAccount).stickersFavedLimitPremium), () -> {
+                    titleTextView.setText(LocaleController.formatString("LimitReachedFavoriteStickers", R.string.LimitReachedFavoriteStickers, MessagesController.getInstance(UserConfig.selectedAccount).config.stickersFavedLimitDefault.get()));
+                    CharSequence str = AndroidUtilities.premiumText(LocaleController.formatString("LimitReachedFavoriteStickersSubtitle", R.string.LimitReachedFavoriteStickersSubtitle, MessagesController.getInstance(UserConfig.selectedAccount).config.stickersFavedLimitPremium.get()), () -> {
                         Activity activity = AndroidUtilities.findActivity(context);
                         if (activity instanceof LaunchActivity) {
                             ((LaunchActivity) activity).presentFragment(new PremiumPreviewFragment(LimitReachedBottomSheet.limitTypeToServerString(LimitReachedBottomSheet.TYPE_STICKERS)));
@@ -206,15 +207,15 @@ public class StickerSetBulletinLayout extends Bulletin.TwoLineLayout {
                     });
                     subtitleTextView.setText(str);
                 } else {
-                    titleTextView.setText(LocaleController.formatString("LimitReachedFavoriteStickers", R.string.LimitReachedFavoriteStickers, MessagesController.getInstance(UserConfig.selectedAccount).stickersFavedLimitPremium));
+                    titleTextView.setText(LocaleController.formatString("LimitReachedFavoriteStickers", R.string.LimitReachedFavoriteStickers, MessagesController.getInstance(UserConfig.selectedAccount).config.stickersFavedLimitPremium.get()));
                     subtitleTextView.setText(LocaleController.formatString("LimitReachedFavoriteStickersSubtitlePremium", R.string.LimitReachedFavoriteStickersSubtitlePremium));
                 }
                 break;
             case TYPE_REPLACED_TO_FAVORITES_GIFS:
                 final boolean isPremium = UserConfig.getInstance(UserConfig.selectedAccount).isPremium();
                 if (!MessagesController.getInstance(UserConfig.selectedAccount).premiumFeaturesBlocked() && !isPremium) {
-                    titleTextView.setText(LocaleController.formatString(R.string.LimitReachedFavoriteGifs, MessagesController.getInstance(UserConfig.selectedAccount).savedGifsLimitDefault));
-                    CharSequence str = AndroidUtilities.premiumText(LocaleController.formatString(R.string.LimitReachedFavoriteGifsSubtitle, MessagesController.getInstance(UserConfig.selectedAccount).savedGifsLimitPremium), () -> {
+                    titleTextView.setText(LocaleController.formatString(R.string.LimitReachedFavoriteGifs, MessagesController.getInstance(UserConfig.selectedAccount).config.savedGifsLimitDefault.get()));
+                    CharSequence str = AndroidUtilities.premiumText(LocaleController.formatString(R.string.LimitReachedFavoriteGifsSubtitle, MessagesController.getInstance(UserConfig.selectedAccount).config.savedGifsLimitPremium.get()), () -> {
                         Activity activity = AndroidUtilities.findActivity(context);
                         if (activity instanceof LaunchActivity) {
                             ((LaunchActivity) activity).presentFragment(new PremiumPreviewFragment(LimitReachedBottomSheet.limitTypeToServerString(LimitReachedBottomSheet.TYPE_GIFS)));
@@ -222,7 +223,7 @@ public class StickerSetBulletinLayout extends Bulletin.TwoLineLayout {
                     });
                     subtitleTextView.setText(str);
                 } else {
-                    titleTextView.setText(LocaleController.formatString(R.string.LimitReachedFavoriteGifs, isPremium ? MessagesController.getInstance(UserConfig.selectedAccount).savedGifsLimitPremium : MessagesController.getInstance(UserConfig.selectedAccount).savedGifsLimitDefault));
+                    titleTextView.setText(LocaleController.formatString(R.string.LimitReachedFavoriteGifs, isPremium ? MessagesController.getInstance(UserConfig.selectedAccount).config.savedGifsLimitPremium.get() : MessagesController.getInstance(UserConfig.selectedAccount).config.savedGifsLimitDefault.get()));
                     subtitleTextView.setText(LocaleController.getString(R.string.LimitReachedFavoriteGifsSubtitlePremium));
                 }
                 break;

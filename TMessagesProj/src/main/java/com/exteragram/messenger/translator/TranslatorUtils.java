@@ -38,6 +38,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.TranslateAlert2;
@@ -350,6 +351,7 @@ public class TranslatorUtils {
             targetLanguage = TARGET_LANG_FOLLOW_APP;
         }
 
+        boolean changed = !TextUtils.equals(targetLanguage, ExteraConfig.getTargetLang());
         ExteraConfig.setTargetLang(targetLanguage);
         ExteraConfig.getEditor().putString("targetLang", targetLanguage).apply();
         InlineTranslationController.onConfigurationChanged();
@@ -364,6 +366,9 @@ public class TranslatorUtils {
                 } catch (Exception ignore) {
                 }
             }
+        }
+        if (changed) {
+            notifyTranslationSettingsChanged(false);
         }
     }
 
@@ -388,6 +393,23 @@ public class TranslatorUtils {
             }
         }
         return false;
+    }
+
+    public static void setTranslationProvider(int provider) {
+        if (ExteraConfig.getTranslationProvider() == provider) {
+            return;
+        }
+        ExteraConfig.setTranslationProvider(provider);
+        ensureTargetLanguageCompatibleWithProvider();
+        notifyTranslationSettingsChanged(true);
+    }
+
+    private static void notifyTranslationSettingsChanged(boolean providerChanged) {
+        for (int i = 0; i < UserConfig.MAX_ACCOUNT_COUNT; i++) {
+            if (UserConfig.getInstance(i).isClientActivated()) {
+                MessagesController.getInstance(i).getTranslateController().onTranslationSettingsChanged(providerChanged);
+            }
+        }
     }
 
     public static void ensureTargetLanguageCompatibleWithProvider() {
@@ -531,16 +553,20 @@ public class TranslatorUtils {
         return source != null && source.messageOwner != null && !source.deleted && key.equals(new DetectedLanguageKey(source));
     }
 
-
-    public static void translateWithAlert(MessageObject selectedObject, MessageObject.GroupedMessages selectedObjectGroup, TLRPC.InputPeer peer, int msgId, BaseFragment fragment) {
+    public static void translateWithAlert(MessageObject selectedObject, MessageObject.GroupedMessages selectedObjectGroup, TLGen_InputPeer peer, int msgId, BaseFragment fragment) {
         if (selectedObject == null) {
             return;
         }
         InlineTranslationController.getInstance(selectedObject.currentAccount).toggle(selectedObject, selectedObjectGroup);
     }
-    public static void translateWithDefault(CharSequence text, TLRPC.InputPeer peer, int msgId, String toLang, ArrayList<TLRPC.MessageEntity> entities, TranslateCallback callback) {
+
+    public static void translateWithDefault(CharSequence text, TLGen_InputPeer peer, int msgId, String toLang, ArrayList<TLRPC.MessageEntity> entities, TranslateCallback callback) {
+        translateWithDefault(UserConfig.selectedAccount, text, peer, msgId, toLang, entities, callback);
+    }
+
+    public static void translateWithDefault(int account, CharSequence text, TLGen_InputPeer peer, int msgId, String toLang, ArrayList<TLRPC.MessageEntity> entities, TranslateCallback callback) {
         String resolvedToLang = getResolvedTargetLanguageCode(toLang);
-        TLRPC.TL_messages_translateText req = new TLRPC.TL_messages_translateText();
+        TLMethod_messages_translateText req = new TLMethod_messages_translateText();
         TLRPC.TL_textWithEntities textWithEntities = new TLRPC.TL_textWithEntities();
         textWithEntities.text = text == null ? "" : text.toString();
         if (entities != null) {
@@ -563,10 +589,10 @@ public class TranslatorUtils {
         }
         req.to_lang = lang;
 
-        int reqId = ConnectionsManager.getInstance(UserConfig.selectedAccount).sendRequest(req, (res, err) -> {
+        int reqId = ConnectionsManager.getInstance(account).sendRequestOnUIThread(req, (res, err) -> {
             if (err != null && "TRANSLATIONS_DISABLED_ALT".equalsIgnoreCase(err.text)) {
                 GoogleTranslator.getInstance().translate(textWithEntities.text, "auto", resolvedToLang, entities, callback);
-            } else if (res instanceof TLRPC.TL_messages_translateResult tr &&
+            } else if (res instanceof TLGen_messages_TranslatedText tr &&
                     !tr.result.isEmpty() &&
                     tr.result.get(0) != null &&
                     tr.result.get(0).text != null
@@ -575,16 +601,14 @@ public class TranslatorUtils {
                 TLRPC.TL_textWithEntities preprocessedText = TranslateAlert2.preprocess(textWithEntities, translatedTextWithEntities);
                 String translatedText = preprocessedText != null && preprocessedText.text != null ? preprocessedText.text : translatedTextWithEntities.text;
                 if (TextUtils.isEmpty(translatedText)) {
-                    AndroidUtilities.runOnUIThread(callback::onFailed);
+                    callback.onFailed();
                     return;
                 }
-                AndroidUtilities.runOnUIThread(() -> {
-                    callback.onSuccess(tr, err);
-                    callback.onSuccess(preprocessedText != null ? preprocessedText : translatedTextWithEntities);
-                    callback.onSuccess(translatedText);
-                });
+                callback.onSuccess(tr, err);
+                callback.onSuccess(preprocessedText != null ? preprocessedText : translatedTextWithEntities);
+                callback.onSuccess(translatedText);
             } else {
-                AndroidUtilities.runOnUIThread(callback::onFailed);
+                callback.onFailed();
             }
         });
 

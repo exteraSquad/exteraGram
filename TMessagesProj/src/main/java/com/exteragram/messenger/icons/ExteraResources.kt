@@ -26,6 +26,7 @@ class ExteraResources(private val mResources: Resources) : Resources(
     mResources.assets, mResources.displayMetrics, mResources.configuration
 ) {
     val sourceAssets: AssetManager = mResources.assets
+    val baseResources: Resources get() = mResources
 
     init {
         IconManager.initialize()
@@ -33,7 +34,7 @@ class ExteraResources(private val mResources: Resources) : Resources(
 
     override fun getDrawableForDensity(id: Int, density: Int, theme: Theme?): Drawable? {
         IconObserver.log(id)
-        IconManager.getDrawable(id, density, theme, this)?.let {
+        IconManager.getDrawable(id, density, theme, mResources)?.let {
             return it
         }
 

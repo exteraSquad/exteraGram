@@ -45,6 +45,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.RichMessageLayout;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.AnimatedEmojiSpan;
@@ -53,6 +54,7 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.LetterDrawable;
 import org.telegram.ui.Components.LinkPath;
 import org.telegram.ui.Components.LinkSpanDrawable;
+import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.TextStyleSpan;
 import org.telegram.ui.Components.spoilers.SpoilerEffect;
 import org.telegram.ui.FilteredSearchView;
@@ -63,6 +65,7 @@ import java.util.Locale;
 import java.util.Stack;
 import java.util.concurrent.atomic.AtomicReference;
 
+import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.utils.text.LocaleUtils;
 
 public class SharedLinkCell extends FrameLayout implements Theme.Colorable {
@@ -83,7 +86,7 @@ public class SharedLinkCell extends FrameLayout implements Theme.Colorable {
             SPOILER_TYPE_DESCRIPTION2 = 2;
 
     public interface SharedLinkCellDelegate {
-        void needOpenWebView(TLRPC.WebPage webPage, MessageObject messageObject);
+        void needOpenWebView(TLGen_WebPage webPage, MessageObject messageObject);
         boolean canPerformActions();
         void onLinkPress(final String urlFinal, boolean longPress);
     }
@@ -197,6 +200,8 @@ public class SharedLinkCell extends FrameLayout implements Theme.Colorable {
 
     private Theme.ResourcesProvider resourcesProvider;
     private int viewType;
+    private int endPadding = dp(8);
+    private int previewRadius = -1;
     public final static int VIEW_TYPE_DEFAULT = 0;
     public final static int VIEW_TYPE_GLOBAL_SEARCH = 1;
 
@@ -322,7 +327,10 @@ public class SharedLinkCell extends FrameLayout implements Theme.Colorable {
         linkLayout.clear();
         links.clear();
 
-        int maxWidth = MeasureSpec.getSize(widthMeasureSpec) - dp(AndroidUtilities.leftBaseline) - dp(8);
+        boolean inSection = getParent() instanceof RecyclerListView && ((RecyclerListView) getParent()).hasSections();
+        int sectionRadiusDp = inSection ? ExteraConfig.getSectionRadiusDp() : 0;
+        endPadding = inSection ? dp(Math.max(16, sectionRadiusDp - 6)) : dp(8);
+        int maxWidth = Math.max(0, MeasureSpec.getSize(widthMeasureSpec) - dp(AndroidUtilities.leftBaseline) - endPadding);
 
         String title = null;
         CharSequence description = null;
@@ -330,8 +338,8 @@ public class SharedLinkCell extends FrameLayout implements Theme.Colorable {
         String webPageLink = null;
         boolean hasPhoto = false;
 
-        if (message.messageOwner.media instanceof TLRPC.TL_messageMediaWebPage && message.messageOwner.media.webpage instanceof TLRPC.TL_webPage) {
-            TLRPC.WebPage webPage = message.messageOwner.media.webpage;
+        if (message.messageOwner.media instanceof TLRPC.TL_messageMediaWebPage && message.messageOwner.media.webpage instanceof TLGen_WebPage_webPage) {
+            TLGen_WebPage webPage = message.messageOwner.media.webpage;
             if (message.photoThumbs == null && webPage.photo != null) {
                 message.generateThumbs(true);
             }
@@ -566,6 +574,13 @@ public class SharedLinkCell extends FrameLayout implements Theme.Colorable {
             }
         }
 
+        int radius = inSection ? (sectionRadiusDp <= 0 ? 0 : dp(Math.max(Math.min(4f, sectionRadiusDp), Math.min(26f, sectionRadiusDp - 10.5f)))) : dp(8);
+        if (radius != previewRadius) {
+            previewRadius = radius;
+            linkImageView.setRoundRadius(radius);
+            letterDrawable.setRoundRadius(radius);
+        }
+
         int maxPhotoWidth = dp(52);
         int x = LocaleController.isRTL ? MeasureSpec.getSize(widthMeasureSpec) - dp(10) - maxPhotoWidth : dp(10);
         letterDrawable.setBounds(x, dp(11), x + maxPhotoWidth, dp(63));
@@ -647,6 +662,10 @@ public class SharedLinkCell extends FrameLayout implements Theme.Colorable {
         return message;
     }
 
+    private int getTextStartX() {
+        return LocaleController.isRTL ? endPadding : dp(AndroidUtilities.leftBaseline);
+    }
+
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
@@ -688,7 +707,7 @@ public class SharedLinkCell extends FrameLayout implements Theme.Colorable {
                     StaticLayout layout = linkLayout.get(a);
                     if (layout.getLineCount() > 0) {
                         int height = layout.getLineBottom(layout.getLineCount() - 1);
-                        int linkPosX = dp(LocaleController.isRTL ? 8 : AndroidUtilities.leftBaseline);
+                        int linkPosX = getTextStartX();
                         if (
                             x >= linkPosX + layout.getLineLeft(0) && x <= linkPosX + layout.getLineWidth(0) &&
                             y >= linkY + offset && y <= linkY + offset + height
@@ -730,7 +749,7 @@ public class SharedLinkCell extends FrameLayout implements Theme.Colorable {
                                 }
                             } else if (linkPreviewPressed) {
                                 try {
-                                    TLRPC.WebPage webPage = pressedLinkIndex == 0 && message.messageOwner.media != null ? message.messageOwner.media.webpage : null;
+                                    TLGen_WebPage webPage = pressedLinkIndex == 0 && message.messageOwner.media != null ? message.messageOwner.media.webpage : null;
                                     if (webPage != null && webPage.embed_url != null && webPage.embed_url.length() != 0) {
                                         delegate.needOpenWebView(webPage, message);
                                     } else {
@@ -751,7 +770,7 @@ public class SharedLinkCell extends FrameLayout implements Theme.Colorable {
                     }
                 }
                 if (event.getAction() == MotionEvent.ACTION_DOWN) {
-                    int offX = dp(LocaleController.isRTL ? 8 : AndroidUtilities.leftBaseline);
+                    int offX = getTextStartX();
                     if (descriptionLayout != null && x >= offX && x <= offX + descriptionLayout.getWidth() && y >= descriptionY && y <= descriptionY + descriptionLayout.getHeight()) {
                         for (SpoilerEffect eff : descriptionLayoutSpoilers) {
                             if (eff.getBounds().contains(x - offX, y - descriptionY)) {
@@ -793,7 +812,7 @@ public class SharedLinkCell extends FrameLayout implements Theme.Colorable {
     }
 
     private void startSpoilerRipples(int x, int y, int offset) {
-        int linkPosX = dp(LocaleController.isRTL ? 8 : AndroidUtilities.leftBaseline);
+        int linkPosX = getTextStartX();
         resetPressedLink();
         SpoilerEffect eff = spoilerPressed;
         eff.setOnRippleEndCallback(() -> post(() -> {
@@ -896,13 +915,13 @@ public class SharedLinkCell extends FrameLayout implements Theme.Colorable {
         }
         if (dateLayout != null) {
             canvas.save();
-            canvas.translate(dp(LocaleController.isRTL ? 8 : AndroidUtilities.leftBaseline) + (LocaleController.isRTL ? 0 : dateLayoutX), titleY);
+            canvas.translate(getTextStartX() + (LocaleController.isRTL ? 0 : dateLayoutX), titleY);
             dateLayout.draw(canvas);
             canvas.restore();
         }
         if (titleLayout != null) {
             canvas.save();
-            float x = dp(LocaleController.isRTL ? 8 : AndroidUtilities.leftBaseline);
+            float x = getTextStartX();
             if (LocaleController.isRTL) {
                 x += dateLayout == null ? 0 : (dateLayout.getWidth() + dp(4));
             }
@@ -914,14 +933,14 @@ public class SharedLinkCell extends FrameLayout implements Theme.Colorable {
         if (captionLayout != null) {
             captionTextPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
             canvas.save();
-            canvas.translate(dp(LocaleController.isRTL ? 8 : AndroidUtilities.leftBaseline), captionY);
+            canvas.translate(getTextStartX(), captionY);
             captionLayout.draw(canvas);
             canvas.restore();
         }
         if (descriptionLayout != null) {
             descriptionTextPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
             canvas.save();
-            canvas.translate(dp(LocaleController.isRTL ? 8 : AndroidUtilities.leftBaseline), descriptionY);
+            canvas.translate(getTextStartX(), descriptionY);
             SpoilerEffect.renderWithRipple(this, false, descriptionTextPaint.getColor(), -dp(2), patchedDescriptionLayout, 0, descriptionLayout, descriptionLayoutSpoilers, canvas, false);
             canvas.restore();
         }
@@ -929,7 +948,7 @@ public class SharedLinkCell extends FrameLayout implements Theme.Colorable {
         if (descriptionLayout2 != null) {
             descriptionTextPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
             canvas.save();
-            canvas.translate(dp(LocaleController.isRTL ? 8 : AndroidUtilities.leftBaseline), description2Y);
+            canvas.translate(getTextStartX(), description2Y);
             SpoilerEffect.renderWithRipple(this, false, descriptionTextPaint.getColor(), -dp(2), patchedDescriptionLayout2, 0, descriptionLayout2, descriptionLayout2Spoilers, canvas, false);
             canvas.restore();
         }
@@ -942,7 +961,7 @@ public class SharedLinkCell extends FrameLayout implements Theme.Colorable {
                 List<SpoilerEffect> spoilers = linkSpoilers.get(a);
                 if (layout.getLineCount() > 0) {
                     canvas.save();
-                    canvas.translate(dp(LocaleController.isRTL ? 8 : AndroidUtilities.leftBaseline), linkY + offset);
+                    canvas.translate(getTextStartX(), linkY + offset);
 
                     path.rewind();
                     if (spoilers != null) {
@@ -980,7 +999,7 @@ public class SharedLinkCell extends FrameLayout implements Theme.Colorable {
 
         if (fromInfoLayout != null) {
             canvas.save();
-            canvas.translate(dp(LocaleController.isRTL ? 8 : AndroidUtilities.leftBaseline), fromInfoLayoutY );
+            canvas.translate(getTextStartX(), fromInfoLayoutY);
             fromInfoLayout.draw(canvas);
             AnimatedEmojiSpan.drawAnimatedEmojis(canvas, fromInfoLayout, fromInfoLayoutEmojis, 0, null, 0, 0, 0, 1f);
             canvas.restore();
@@ -992,9 +1011,9 @@ public class SharedLinkCell extends FrameLayout implements Theme.Colorable {
 
         if (needDivider) {
             if (LocaleController.isRTL) {
-                canvas.drawLine(0, getMeasuredHeight() - 1, getMeasuredWidth() - dp(AndroidUtilities.leftBaseline), getMeasuredHeight() - 1, Theme.getThemePaint(Theme.key_paint_divider, resourcesProvider));
+                canvas.drawLine(0, getMeasuredHeight() - 1, getMeasuredWidth() - dp(AndroidUtilities.leftBaseline), getMeasuredHeight() - 1, Theme.dividerPaint);
             } else {
-                canvas.drawLine(dp(AndroidUtilities.leftBaseline), getMeasuredHeight() - 1, getMeasuredWidth(), getMeasuredHeight() - 1, Theme.getThemePaint(Theme.key_paint_divider, resourcesProvider));
+                canvas.drawLine(dp(AndroidUtilities.leftBaseline), getMeasuredHeight() - 1, getMeasuredWidth(), getMeasuredHeight() - 1, Theme.dividerPaint);
             }
         }
     }

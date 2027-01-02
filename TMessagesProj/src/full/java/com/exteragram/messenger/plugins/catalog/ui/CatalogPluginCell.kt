@@ -22,13 +22,13 @@ import android.graphics.PorterDuffColorFilter
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.exteragram.messenger.getSectionRadiusDp
+import com.exteragram.messenger.plugins.PluginIcon
 import com.exteragram.messenger.plugins.catalog.CatalogPlugin
 import com.exteragram.messenger.utils.text.LocaleUtils
 import org.telegram.messenger.AndroidUtilities
@@ -38,7 +38,9 @@ import org.telegram.messenger.MediaDataController
 import org.telegram.messenger.R
 import org.telegram.messenger.utils.ViewOutlineProviderImpl
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*
 import org.telegram.ui.ActionBar.Theme
+import org.telegram.ui.Components.AnimatedEmojiDrawable
 import org.telegram.ui.Components.BackupImageView
 import org.telegram.ui.Components.LayoutHelper
 import org.telegram.ui.Components.LinkSpanDrawable
@@ -90,14 +92,14 @@ class CatalogPluginCell(
         visibility = GONE
     }
     private val titleRow = TitleRow(context)
-    private val descriptionView = LinksTextView(context).apply {
+    private val descriptionView = LinkSpanDrawable.LinksTextView(context, resourcesProvider).apply {
         setup(14f, Theme.key_windowBackgroundWhiteBlackText)
         setLineSpacing((dp(DESCRIPTION_LINE_HEIGHT) - paint.getFontMetricsInt(null)).toFloat(), 1f)
         includeFontPadding = false
         maxLines = 2
         ellipsize = TextUtils.TruncateAt.END
     }
-    private val authorView = LinksTextView(context).apply {
+    private val authorView = LinkSpanDrawable.LinksTextView(context, resourcesProvider).apply {
         setup(13f, Theme.key_windowBackgroundWhiteGrayText)
         isSingleLine = true
         includeFontPadding = false
@@ -169,7 +171,7 @@ class CatalogPluginCell(
     ) {
         updateIconRadius()
         val metadata = plugin.metadata?.takeIf { it.error == null }
-        val icon = metadata?.icon?.takeIf { ICON_PATTERN.matches(it) }
+        val icon = PluginIcon.parse(metadata?.icon)
         if (icon != null) {
             loadIcon(icon)
         } else {
@@ -244,16 +246,23 @@ class CatalogPluginCell(
         placeholderView.background = Theme.createRoundRectDrawable(radius, Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider))
     }
 
-    private fun loadIcon(icon: String) {
+    private fun loadIcon(icon: PluginIcon) {
         iconView.visibility = VISIBLE
         placeholderView.visibility = GONE
-        val separator = icon.lastIndexOf('/')
-        val setName = icon.substring(0, separator)
-        val index = icon.substring(separator + 1).toInt()
-        val mediaDataController = MediaDataController.getInstance(currentAccount)
-        mediaDataController.setPlaceholderImageByIndex(iconView, setName, index, "100_100", resourcesProvider)
+        PluginIcon.load(iconView, icon, currentAccount, "100_100", resourcesProvider)
         val tag = iconView.tag
-        val inputStickerSet = TLRPC.TL_inputStickerSetShortName().apply { short_name = setName }
+        if (icon.isEmoji) {
+            AnimatedEmojiDrawable.getDocumentFetcher(currentAccount).fetchDocument(icon.emojiId) { document ->
+                if (iconView.tag == tag && (document == null || document is TLRPC.TL_documentEmpty)) {
+                    showPlaceholder()
+                }
+            }
+            return
+        }
+        val setName = icon.pack
+        val index = icon.index
+        val mediaDataController = MediaDataController.getInstance(currentAccount)
+        val inputStickerSet = TLGen_InputStickerSet_inputStickerSetShortName().apply { short_name = setName }
         mediaDataController.getStickerSet(inputStickerSet, 0, false) { set ->
             if (iconView.tag == tag && set?.documents?.getOrNull(index) == null) {
                 showPlaceholder()
@@ -263,6 +272,8 @@ class CatalogPluginCell(
 
     private fun showPlaceholder() {
         iconView.tag = null
+        iconView.setAnimatedEmojiDrawable(null)
+        iconView.setEmojiColorFilter(null)
         iconView.setImageDrawable(null)
         iconView.visibility = GONE
         placeholderView.visibility = VISIBLE
@@ -298,16 +309,6 @@ class CatalogPluginCell(
             val left = if (LocaleController.isRTL) 0f else dp(TEXT_START).toFloat()
             val right = measuredWidth - if (LocaleController.isRTL) dp(TEXT_START).toFloat() else 0f
             canvas.drawLine(left, measuredHeight - 1f, right, measuredHeight - 1f, Theme.getThemePaint(Theme.key_paint_divider, resourcesProvider))
-        }
-    }
-
-    private inner class LinksTextView(context: Context) : LinkSpanDrawable.LinksTextView(context, resourcesProvider) {
-        @SuppressLint("ClickableViewAccessibility")
-        override fun onTouchEvent(event: MotionEvent): Boolean {
-            if (event.action == MotionEvent.ACTION_DOWN && hit(event.x.toInt(), event.y.toInt()) != null) {
-                parent?.requestDisallowInterceptTouchEvent(true)
-            }
-            return super.onTouchEvent(event)
         }
     }
 
@@ -436,7 +437,6 @@ class CatalogPluginCell(
         const val PADDING = 12f
         const val ICON_SIZE = 44f
         const val TEXT_START = PADDING + ICON_SIZE + PADDING
-        private val ICON_PATTERN = Regex("^[a-zA-Z][a-zA-Z0-9_]*/\\d{1,9}$")
 
         fun getIconRadius(): Float = max(getSectionRadiusDp() - PADDING, 8f)
     }

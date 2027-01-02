@@ -51,12 +51,13 @@ public final class PredictiveBackAnimationHelper {
     private static final float MIN_CLOSING_SCALE = 0.85f;
     private static final float INITIAL_ENTERING_SCALE = 0.95f;
     private static final int DISPLAY_BOUNDS_MARGIN_DP = 8;
-    private static final int TARGET_CORNER_RADIUS_DP = 40;
+    static final int TARGET_CORNER_RADIUS_DP = 40;
     private static final int ENTERING_START_OFFSET_DP = 96;
     private static final int SLIDE_PROGRESS_DISTANCE_DP = 6 * 56;
     private static final int POST_COMMIT_DURATION_MS = 375; // aosp default is 450, but too slow i think
     private static final float MAX_SCRIM_ALPHA_DARK = 0.8f;
     private static final float MAX_SCRIM_ALPHA_LIGHT = 0.2f;
+    private static final Interpolator GESTURE_INTERPOLATOR = new PathInterpolator(0.1f, 0.1f, 0f, 1f);
 
     private final RectF startClosingRect = new RectF();
     private final RectF targetClosingRect = new RectF();
@@ -68,7 +69,6 @@ public final class PredictiveBackAnimationHelper {
     private final RectF commitTargetClosingRect = new RectF();
     private final RectF commitStartEnteringRect = new RectF();
     private final RectF commitTargetEnteringRect = new RectF();
-    private final Interpolator gestureInterpolator = new PathInterpolator(0.1f, 0.1f, 0f, 1f);
     private final Interpolator postCommitInterpolator = createEmphasizedInterpolator();
     private final Interpolator verticalMoveInterpolator = new DecelerateInterpolator();
 
@@ -88,6 +88,10 @@ public final class PredictiveBackAnimationHelper {
 
     public static float applyIntensity(float progress) {
         return clamp01(progress * Utilities.clamp(ExteraConfig.getPredictiveBackIntensity(), MAX_INTENSITY, 0f));
+    }
+
+    public static float getGestureProgress(float progress) {
+        return GESTURE_INTERPOLATOR.getInterpolation(applyIntensity(progress));
     }
 
     public static Drawable getTransitionBackground(List<BaseFragment> fragmentsStack, @Nullable BaseFragment fallbackFragment) {
@@ -153,7 +157,7 @@ public final class PredictiveBackAnimationHelper {
 
     public void update(float progress, float touchY) {
         this.progress = clamp01(progress);
-        interpolatedProgress = gestureInterpolator.getInterpolation(this.progress);
+        interpolatedProgress = GESTURE_INTERPOLATOR.getInterpolation(this.progress);
         closingAlpha = 1f;
         scrimAlphaMultiplier = 1f;
 

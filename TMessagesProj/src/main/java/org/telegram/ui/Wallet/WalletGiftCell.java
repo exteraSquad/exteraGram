@@ -6,8 +6,8 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.view.View;
 import android.view.animation.OvershootInterpolator;
-import org.telegram.tgnet.tl.TL_stars;
 import org.telegram.tgnet.tl.TL_wallet;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.UItem;
@@ -17,6 +17,7 @@ import org.telegram.ui.Gifts.GiftSheet;
 
 /** Profile gift rendering with wallet sticker state, without changing profile interactions. */
 class WalletGiftCell extends GiftSheet.GiftCell {
+
     TL_wallet.nftItem nft;
     WalletGiftStickers board;
     // The press bounce is drawn by the cell itself rather than set as scaleX/Y: the board owns the view's scale while
@@ -30,6 +31,12 @@ class WalletGiftCell extends GiftSheet.GiftCell {
         setStateListAnimator(null);
         // Without a background the hardware path calls dispatchDraw() directly and the drawn scale is never applied.
         setWillNotDraw(false);
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+        CollectibleFlickerCell.lastGiftCellHeight = getMeasuredHeight();
     }
 
     @Override
@@ -131,7 +138,7 @@ class WalletGiftCell extends GiftSheet.GiftCell {
             cell.imageView.setAlpha(1);
             cell.nft = (TL_wallet.nftItem) item.object;
             cell.board = (WalletGiftStickers) item.object2;
-            TL_stars.SavedStarGift gift = new TL_stars.SavedStarGift();
+            TLGen_SavedStarGift gift = new TLGen_SavedStarGift_savedStarGift();
             gift.gift = cell.nft.gift;
             cell.setWalletStickerState(0, false);
             cell.setStarsGift(gift, true, false);

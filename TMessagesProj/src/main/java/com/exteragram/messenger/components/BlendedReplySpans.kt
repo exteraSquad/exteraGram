@@ -102,6 +102,7 @@ class BlendedReplyFileText {
     }
 
     private val icons = EnumMap<AttachType, BlendedReplyColorIconSpan>(AttachType::class.java)
+    private val plainIcons = EnumMap<AttachType, ColoredImageSpan>(AttachType::class.java)
 
     companion object {
         @JvmStatic
@@ -128,9 +129,11 @@ class BlendedReplyFileText {
             fun isPhoto() = reply.type == MessageObject.TYPE_PHOTO || (isFile() && MimeTypes.isImage(mime))
             fun isVideo() = reply.type == MessageObject.TYPE_VIDEO || (isFile() && MimeTypes.isVideo(mime))
             fun isGif() = reply.document?.mime_type == "image/gif" || MimeTypes.isVideo(mime)
-            fun isPlugin() = file?.let { PluginsController.isPlugin(it, reply) } == true
-            fun isBackup() = PreferencesUtils.isBackupFile(file?.name)
-            fun isIconPack() = file?.let { IconManager.isIconPack(it.path, reply) } == true
+            val docName = reply.documentName
+            fun isPlugin() = PluginsController.mayBePluginFileName(docName) && file?.let { PluginsController.isPlugin(it, reply) } == true
+            fun isBackup() = (docName != null && PreferencesUtils.isBackupFile(docName) && file != null)
+                || (docName == null && PreferencesUtils.isBackupFile(file?.name))
+            fun isIconPack() = docName?.endsWith(".icons", ignoreCase = true) == true && file?.let { IconManager.isIconPack(it.path, reply) } == true
 
             return when {
                 isMusic() -> AttachType.MUSIC
@@ -151,8 +154,18 @@ class BlendedReplyFileText {
         }
     }
 
-    fun build(context: Context, reply: MessageObject, type: AttachType, fontMetrics: Paint.FontMetricsInt): CharSequence {
-        val icon = icons.getOrPut(type) { createIcon(context, type.iconRes) }
+    fun build(
+        context: Context,
+        reply: MessageObject,
+        type: AttachType,
+        fontMetrics: Paint.FontMetricsInt,
+        blended: Boolean = true
+    ): CharSequence {
+        val icon: ColoredImageSpan? = if (blended) {
+            icons[type] ?: createIcon(context, type.iconRes)?.also { icons[type] = it }
+        } else {
+            plainIcons[type] ?: createPlainIcon(context, type.iconRes)?.also { plainIcons[type] = it }
+        }
 
         val title = entitiesTitle(reply, type)?.let { formatEntities(it.text, it.entities, fontMetrics) } ?: Emoji.replaceEmoji(
             when {
@@ -163,9 +176,15 @@ class BlendedReplyFileText {
             fontMetrics, false
         )
 
-        val text = SpannableStringBuilder("d ").append(title).apply {
-            setSpan(icon, 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            setSpan(BlendedReplyColorSpan(), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        val text = SpannableStringBuilder().apply {
+            if (icon != null) {
+                append("d ")
+                setSpan(icon, 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            append(title)
+            if (blended) {
+                setSpan(BlendedReplyColorSpan(), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
         }
         if (reply.caption.isNullOrEmpty()) return text
         return text.append(", ").append(formatEntities(reply.caption, reply.messageOwner?.entities, fontMetrics))
@@ -191,8 +210,20 @@ class BlendedReplyFileText {
         else -> null
     }
 
-    private fun createIcon(context: Context, res: Int) =
-        BlendedReplyColorIconSpan(ContextCompat.getDrawable(context, res)!!.mutate()).apply {
-            setScale(.7f, .7f)
+    private fun loadIconDrawable(context: Context, res: Int): Drawable? =
+        ContextCompat.getDrawable(context, res)?.mutate()
+
+    private fun createIcon(context: Context, res: Int): BlendedReplyColorIconSpan? =
+        loadIconDrawable(context, res)?.let {
+            BlendedReplyColorIconSpan(it).apply {
+                setScale(.7f, .7f)
+            }
+        }
+
+    private fun createPlainIcon(context: Context, res: Int): ColoredImageSpan? =
+        loadIconDrawable(context, res)?.let {
+            ColoredImageSpan(it).apply {
+                setScale(.7f, .7f)
+            }
         }
 }

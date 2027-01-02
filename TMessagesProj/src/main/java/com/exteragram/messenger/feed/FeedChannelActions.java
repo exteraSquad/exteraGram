@@ -14,16 +14,18 @@
 
 package com.exteragram.messenger.feed;
 
+import android.graphics.RectF;
 import android.view.Gravity;
 
 import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.AlertsCreator;
+import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.ItemOptions;
 
 import java.util.ArrayList;
@@ -34,32 +36,44 @@ public final class FeedChannelActions {
     private FeedChannelActions() {
     }
 
-    public static boolean canLeave(TLRPC.Chat chat) {
+    public static boolean canLeave(TLGen_Chat chat) {
         return chat != null && !chat.creator && !ChatObject.isNotInChat(chat);
     }
 
-    public static void showAvatarMenu(ChatActivity fragment, ChatMessageCell cell, TLRPC.Chat chat,
+    public static void showAvatarMenu(ChatActivity fragment, ChatMessageCell cell, TLGen_Chat chat,
                                       Runnable openChannel, Runnable onFeedChanged,
                                       Consumer<ArrayList<Integer>> onDeletedRows) {
         if (fragment == null || cell == null || chat == null) {
             return;
         }
-        ItemOptions.makeOptions(fragment, cell)
+        boolean recommendations = FeedController.getInstance(fragment.getCurrentAccount()).isShowingRecommendations();
+        ItemOptions options = ItemOptions.makeOptions(fragment, cell)
                 .add(chat.broadcast ? R.drawable.msg_channel : R.drawable.msg_discussion,
                         LocaleController.getString(chat.broadcast ? R.string.OpenChannel2 : R.string.OpenGroup2),
                         openChannel)
-                .add(R.drawable.menu_hide_gift, LocaleController.getString(R.string.FeedHideChannel),
+                .addIf(recommendations && chat.broadcast && ChatObject.isNotInChat(chat), R.drawable.msg_add,
+                        LocaleController.getString(R.string.ProfileJoinChannel), () -> joinChannel(fragment, chat))
+                .addIf(!recommendations, R.drawable.menu_hide_gift, LocaleController.getString(R.string.FeedHideChannel),
                         () -> fragment.hideFeedChannelWithUndo(-chat.id, chat.title))
                 .addIf(canLeave(chat), R.drawable.msg_leave,
                         LocaleController.getString(chat.broadcast ? R.string.LeaveChannelMenu : R.string.LeaveMegaMenu),
-                        true, () -> leaveChannel(fragment, chat, onFeedChanged, onDeletedRows))
-                .setDrawScrim(false)
+                        true, () -> leaveChannel(fragment, chat, onFeedChanged, onDeletedRows));
+        RectF avatar = cell.getEmbeddedProfileAvatarBounds();
+        if (avatar != null) {
+            options.setScrimViewPoint(avatar.left, avatar.top);
+        }
+        options.setDrawScrim(false)
                 .setGravity(Gravity.LEFT)
                 .forceBottom(true)
                 .show();
     }
 
-    public static void leaveChannel(BaseFragment fragment, TLRPC.Chat chat,
+    private static void joinChannel(BaseFragment fragment, TLGen_Chat chat) {
+        fragment.getMessagesController().addUserToChat(chat.id, fragment.getUserConfig().getCurrentUser(), 0, null, fragment, () ->
+                BulletinFactory.of(fragment).createSimpleBulletin(R.raw.contact_check, LocaleController.formatString(R.string.YouJoinedChannel, chat.title)).show());
+    }
+
+    public static void leaveChannel(BaseFragment fragment, TLGen_Chat chat,
                                     Runnable onFeedChanged,
                                     Consumer<ArrayList<Integer>> onDeletedRows) {
         if (fragment == null || chat == null || fragment.getParentActivity() == null) {

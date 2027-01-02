@@ -58,6 +58,7 @@ class PluginsConstants private constructor() {
             const val MULTILINE = "multiline"
             const val MAX_LENGTH = "max_length"
             const val MASK = "mask"
+            const val DIALOG = "dialog"
             const val ON_CHANGE = "on_change"
             const val TYPE_SWITCH = "switch"
             const val TYPE_INPUT = "input"

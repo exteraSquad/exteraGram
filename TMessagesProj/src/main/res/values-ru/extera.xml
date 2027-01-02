@@ -14,6 +14,7 @@
 <resources>
     <string name="exteraAppName" translatable="false">exteraGram</string>
     <string name="Preferences">Настройки exteraGram</string>
+    <string name="PreferencesInfo">exterrifying featurezzz\nикйортсаН marGaretxe\nэкстераОрдинарные настройки\nэскетраграм\nехтеяаГяам\nнстрйк\nПлюсы экстераграма мне покажите\nУдалёнок и призрака тут нет\nexterial Design 3\nЗавтра в три\nДальше бога нет\nНастройки вящеВестника\nМесто, где можно что-то изменить\nВ последнее время клодиком делается\nrfbrt\nЭкстериментальные настройки\nЭкстеравагантные настройки\nЭкстераверт среди клиентов\nexterferences\nНичего лишнего (почти)\ngetPreferencesInfo()\nВсё, что не влезло в сток</string>
 
     <!-- Главное меню -->
     <string name="Links">Ссылки</string>
@@ -26,6 +27,11 @@
     <string name="Supporter">**%1$s** поддержал(а) разработку **exteraGram** и получил(а) уникальный значок.</string>
     <string name="OfficialChannel">**%1$s** является официальным ресурсом **exteraGram**.</string>
     <string name="NoSuchSetting">Похоже, что такой настройки пока нет.</string>
+    <string name="OpenSetting">Открыть настройку</string>
+    <string name="OpenPluginSettings">Настройки плагина</string>
+    <string name="PluginNotInstalled">Плагин не установлен</string>
+    <string name="PluginEngineDisabled">Система плагинов отключена</string>
+    <string name="PluginsLiteNotSupported">Плагины доступны только в exteraGram Full</string>
     <string name="SettingLinkToSavedMessages">Ссылка на настройку отправлена в **Избранное**.</string>
     <string name="SettingLinkToUser">Ссылка на настройку отправлена **%1$s**.</string>
     <string name="SettingLinkToChats">Ссылка на настройку отправлена в **%1$s**.</string>
@@ -50,6 +56,8 @@
     <string name="WeatherLocationServicesEnable">Включить геолокацию</string>
     <string name="WeatherPillTopInfo">Настройки виджета погоды для Pill Stack.</string>
     <string name="PillStackInfiniteScrolling">Бесконечная прокрутка</string>
+    <string name="PillStackResetTitle">Сбросить Pill Stack</string>
+    <string name="PillStackResetInfo">Вы уверены, что хотите сбросить активные виджеты и их порядок до стандартных?</string>
     <string name="CryptoPillTargetCurrency">Целевая валюта</string>
 
     <!-- Custom Pills -->
@@ -228,6 +236,10 @@
     <string name="ProxyDisableNever">Никогда</string>
     <string name="ProxyDisableAlways">Всегда</string>
     <string name="ProxyDisableOnMobileData">Мобильная сеть</string>
+    <string name="UseWsProxy">WebSocket-прокси</string>
+    <string name="UseWsProxyInfo">Направляет трафик через WebSocket-серверы Telegram с фрагментацией TLS, если не включён другой прокси.</string>
+    <string name="WsProxyCustomRelay">Свой ретранслятор</string>
+    <string name="WsProxyCustomRelayInfo">Необязательный адрес Cloudflare Worker или WebSocket-ретранслятора. Оставьте пустым для прямого подключения к Telegram.</string>
     <string name="ProxyType">Тип</string>
     <string name="Unknown">Неизвестно</string>
     <string name="ProxyRename">Название прокси (опционально)</string>
@@ -277,6 +289,101 @@
     <string name="IconPackErrorCompressionRatioTooHigh">Архив набора иконок сжат слишком сильно.</string>
     <string name="IconPackErrorStorage">Не удалось сохранить набор иконок.</string>
 
+    <!-- Шрифты -->
+    <string name="Fonts">Шрифты</string>
+    <string name="FontsApp">Шрифт приложения</string>
+    <string name="FontBuiltIn">Встроенный</string>
+    <string name="FontSystem">Системный</string>
+    <string name="FontsCustom">Свои шрифты</string>
+    <string name="FontAdd">Добавить шрифт</string>
+    <string name="FontFromFile">Из файла</string>
+    <string name="FontFromGoogle">Из Google Fonts</string>
+    <string name="FontsInfo">Поддерживаются файлы TTF и OTF. Чтобы добавить несколько начертаний одного семейства, выберите все его файлы сразу. Удерживайте шрифт, чтобы изменить его начертания, поделиться им или удалить его.</string>
+    <string name="FontNoCyrillic">В этом шрифте нет кириллицы. Русский текст показывается системным шрифтом.</string>
+    <string name="FontNoCyrillicShort">Без кириллицы</string>
+    <string name="FontNoCyrillicFallback">В этом шрифте нет кириллицы. Русский текст показывается системным шрифтом. **Добавить запасной шрифт >**</string>
+    <string name="FontFallbacks">Запасные шрифты</string>
+    <string name="FontAddFallback">Добавить запасной шрифт</string>
+    <string name="FontFallbacksInfo">Запасные шрифты используются для символов, которых нет в этом шрифте, в указанном порядке. Удерживайте шрифт и перетащите, чтобы переместить его.</string>
+    <string name="FontFallbackNoFonts">Установите ещё один шрифт, чтобы использовать его как запасной.</string>
+    <string name="FontVariable">Вариативный</string>
+    <string name="FontStyles_one">%1$d начертание</string>
+    <string name="FontStyles_few">%1$d начертания</string>
+    <string name="FontStyles_many">%1$d начертаний</string>
+    <string name="FontStyles_other">%1$d начертания</string>
+    <string name="FontsCount_one">%1$d шрифт</string>
+    <string name="FontsCount_few">%1$d шрифта</string>
+    <string name="FontsCount_many">%1$d шрифтов</string>
+    <string name="FontsCount_other">%1$d шрифта</string>
+    <string name="FontChanged">Шрифт изменён.</string>
+    <string name="FontStyles">Начертания</string>
+    <string name="FontAddStyle">Добавить начертание</string>
+    <string name="FontCustomize">Настроить</string>
+    <string name="FontStylesInfo">Под каждым начертанием указано, для какого текста оно используется. Приложение подбирает начертания само, а недостающие создаёт искусственно.</string>
+    <string name="FontStylesVariableInfo">Нажмите на начертание, чтобы настроить его насыщенность и оси. Удерживайте, чтобы поделиться файлом или удалить его.</string>
+    <string name="FontRoleRegular">Обычный текст</string>
+    <string name="FontRoleBold">Жирный текст</string>
+    <string name="FontRoleItalic">Курсив</string>
+    <string name="FontRoleBoldItalic">Жирный курсив</string>
+    <string name="FontRoleRegularShort">Обычный</string>
+    <string name="FontRoleBoldShort">Жирный</string>
+    <string name="FontRoleItalicShort">Курсив</string>
+    <string name="FontRoleBoldItalicShort">Жирный курсив</string>
+    <string name="FontRoleAll">Весь текст</string>
+    <string name="FontRoleUnused">Не используется</string>
+    <string name="FontAxesStyle">Начертание</string>
+    <string name="FontAxesExtra">Оси шрифта</string>
+    <string name="FontShareAxes">Общие оси начертаний</string>
+    <string name="FontShareAxesInfo">Параметры ниже применяются ко всем начертаниям.</string>
+    <string name="FontShareAxesInfoRole">Параметры ниже применяются только к выбранному (%1$s).</string>
+    <string name="FontAxisWeight">Насыщенность</string>
+    <string name="FontAxisWeightShort">Вес %1$d</string>
+    <string name="FontAxisSlant">Наклон</string>
+    <string name="FontAxisWidth">Ширина</string>
+    <string name="FontAxisOpticalSize">Оптический размер</string>
+    <string name="FontAxisGrade">Градация</string>
+    <string name="FontAxisRoundness">Скругление</string>
+    <string name="FontAxisCasual">Неформальность</string>
+    <string name="FontAxisMonospace">Моноширинность</string>
+    <string name="FontAxisCursive">Курсивность</string>
+    <string name="FontResetRole">Сбросить это начертание</string>
+    <string name="FontResetRoleInfo">Вы уверены, что хотите сбросить параметры начертания **%1$s** до стандартных?</string>
+    <string name="FontResetAll">Сбросить все начертания</string>
+    <string name="FontResetAllInfo">Вы уверены, что хотите сбросить параметры всех начертаний до стандартных?</string>
+    <string name="FontVariationsSaved">Начертания шрифта обновлены.</string>
+    <string name="FontInstall">Установить шрифт</string>
+    <string name="FontInstallMany">Установить шрифты</string>
+    <string name="FontAddStyles">Добавить начертания</string>
+    <string name="FontApplyAfterInstall">Применить после установки</string>
+    <string name="FontInstalled">Шрифт **%1$s** установлен.</string>
+    <string name="FontUpdated">Шрифт **%1$s** обновлён.</string>
+    <string name="FontsInstalled">Шрифты установлены.</string>
+    <string name="FontPreviewIncoming">Как тебе новый шрифт? Вот **жирный**, вот __курсив__, а вот ссылка: exteragram.app</string>
+    <string name="FontPreviewOutgoing">Съешь ещё этих мягких французских булок, да выпей чаю. 0123456789</string>
+    <string name="FontImportFailed">Это не файл шрифта.</string>
+    <string name="FontImportSkipped">Часть файлов не добавлена: поддерживаются только шрифты TTF и OTF.</string>
+    <string name="FontErrorWebFont">Веб-шрифты WOFF и WOFF2 не поддерживаются. Нужен файл TTF или OTF.</string>
+    <string name="FontErrorCollection">Коллекции шрифтов TTC не поддерживаются. Нужен файл TTF или OTF.</string>
+    <string name="FontErrorTooLarge">Файл шрифта слишком большой.</string>
+    <string name="FontErrorUnsupported">Эта версия Android не может загрузить такой шрифт.</string>
+    <string name="GoogleFontsInfo">Каталог и файлы шрифтов загружаются с серверов Google.</string>
+    <string name="GoogleFontsLoadFailed">Не удалось загрузить каталог.</string>
+    <string name="GoogleFontsDownloadFailed">Не удалось скачать шрифт.</string>
+    <string name="GoogleFontsCyrillicOnly">Только с кириллицей</string>
+    <string name="FontInstalledLabel">Установлен</string>
+    <string name="FontCategoryAll">Все категории</string>
+    <string name="FontCategorySans">Без засечек</string>
+    <string name="FontCategorySerif">С засечками</string>
+    <string name="FontCategoryDisplay">Декоративные</string>
+    <string name="FontCategoryHandwriting">Рукописные</string>
+    <string name="FontCategoryMonospace">Моноширинные</string>
+    <string name="FontShare">Поделиться шрифтом</string>
+    <string name="FontSentToSavedMessages">Шрифт отправлен в **Избранное**.</string>
+    <string name="FontSentToUser">Шрифт отправлен **%1$s**.</string>
+    <string name="FontSentToChats">Шрифт отправлен в **%1$s**.</string>
+    <string name="DeleteFont">Удалить шрифт</string>
+    <string name="DeleteFontInfo">Вы уверены, что хотите удалить «%1$s»?</string>
+
     <!-- Аватары -->
     <string name="AvatarCorners">Закругление аватарок</string>
     <string name="SingleCornerRadius">Единое закругление</string>
@@ -316,6 +423,10 @@
     <string name="AppIconSunset">Закат</string>
     <string name="AppIconAurora">Аврора</string>
     <string name="AppIconGoogle" translatable="false">Google</string>
+    <string name="AppIconSplash">Экран запуска</string>
+    <string name="AppIconSplashAuto">Автоматически</string>
+    <string name="AppIconSplashColor">Цветная иконка</string>
+    <string name="AppIconSplashThemed">Тематическая иконка</string>
     <string name="AppIconAmethyst">Аметист</string>
     <string name="AppIconInvincible">Неуязвимый</string>
     <string name="AppIconCyberpunk">Киберпанк</string>
@@ -337,6 +448,7 @@
     <string name="HeaderBlurDefault">Обычное</string>
     <string name="HeaderBlurProgressive">Прогрессивное</string>
     <string name="HeaderBlurFade">Градиент</string>
+    <string name="HeaderBlurStyleBlurOff">Размытие сейчас выключено, поэтому стили шапки выглядят одинаково.</string>
     <string name="ForceSnow">Принудительный снег</string>
     <string name="ForceSnowInfo">Падающий снег появится в верхней панели, боковом меню и на фоне чатов.</string>
 
@@ -347,7 +459,6 @@
     <string name="DividerStyleHidden">Скрыть</string>
     <string name="DividerStyleLine">Линия</string>
     <string name="DividerStyleSegments">Сегменты</string>
-    <string name="UseSystemFonts">Системные шрифты</string>
     <string name="UseSystemEmoji">Системные эмодзи</string>
     <string name="NewLoadingStyle">Индикаторы загрузки</string>
     <string name="NewSliderStyle">Стиль слайдера</string>
@@ -355,6 +466,8 @@
     <string name="NewFabStyle">Плавающая кнопка</string>
     <string name="NewProfileActionsStyle">Кнопки профиля</string>
     <string name="NewPlayerStyle">Плеер</string>
+    <string name="NewAttachToolbarStyle">Меню вложений</string>
+    <string name="NewSettingsStyle">Экран настроек</string>
     <string name="TabletMode">Планшетный режим</string>
     <string name="RemoveMessageTail">Убрать хвост у сообщений</string>
     <string name="GooeyAvatarAnimation">\"Липкая\" анимация аватарок</string>
@@ -378,6 +491,13 @@
     <string name="MainMenuHiddenItems">Скрытые элементы</string>
     <string name="MainMenuAddDivider">Добавить разделитель</string>
     <string name="MainMenuRemoveSettingsInfo">Настройки нельзя скрыть, если отключена нижняя панель навигации.</string>
+    <string name="MainMenuResetTitle">Сбросить элементы меню</string>
+    <string name="MainMenuResetInfo">Вы уверены, что хотите сбросить элементы меню и их порядок до стандартных?</string>
+    <string name="DrawerIconSet">Набор иконок</string>
+    <string name="DependsOnTheDate">Зависит от даты</string>
+    <string name="NewYear">Новый год</string>
+    <string name="ValentinesDay">День св. Валентина</string>
+    <string name="Halloween">Хэллоуин</string>
 
     <!-- Перевод -->
     <string name="TranslationProvider">Сервис перевода</string>
@@ -444,9 +564,10 @@
     <string name="HideReactions">Скрыть реакции</string>
     <string name="HideReactionsInfo">Реакции будут полностью скрыты из интерфейса.</string>
     <string name="ReplyBackground">Фон</string>
-    <string name="ChatSettingsInfo">Настройки медиа, иконки приложения и другое</string>
+
 
     <!-- Действия в чате -->
+    <string name="DoubleTap">Двойное нажатие</string>
     <string name="DoubleTapIncoming">Входящие сообщения</string>
     <string name="DoubleTapOutgoing">Исходящие сообщения</string>
     <string name="DoubleTapInfo">Некоторые действия требуют прав администратора в чате или канале.</string>
@@ -462,9 +583,12 @@
     <string name="SwipeActionsOrderInfo">Нажмите на действие, чтобы включить или выключить, перетащите — чтобы изменить порядок. Верхнее срабатывает при обычном свайпе.</string>
     <string name="SwipeActionsPreviewReply">а если промахнусь и удалю?</string>
     <string name="SwipeActionsPreviewMessage">страх убивает разум. веди палец медленнее</string>
+    <string name="MessageInput">Поле ввода</string>
+    <string name="ChannelsAndGroups">Каналы и группы</string>
     <string name="BottomButton">Нижняя кнопка</string>
     <string name="WidePosts">Широкие посты</string>
     <string name="AIFeatures">ИИ-функции</string>
+    <string name="TelegramAIFeatures">ИИ-функции Telegram</string>
     <string name="AIFeaturesEditor">Редактор</string>
     <string name="AIFeaturesSummaries">Краткие сводки</string>
     <string name="AIFeaturesInstantViewSummaries">Сводки в Instant View</string>
@@ -476,15 +600,37 @@
     <string name="WidgetRun">Запустить виджет</string>
     <string name="WidgetNotRunning">Виджет</string>
     <string name="AdminShortcuts">Быстрые админ-действия</string>
+    <string name="HideKeyboard">Скрытие клавиатуры</string>
     <string name="HideKeyboardOnScroll">Скрывать клавиатуру при прокрутке</string>
+    <string name="HideKeyboardScroll">При прокрутке</string>
+    <string name="HideKeyboardOnScrollInteractive">Интерактивно</string>
     <string name="HideShareButton">Скрыть боковую кнопку \"%1$s\"</string>
     <string name="ReplaceEditedWithIcon">Заменять \"%1$s\" иконкой</string>
     <string name="MessageMenu">Меню сообщения</string>
-    <string name="GroupMessageMenu">Группировать меню сообщения</string>
-    <string name="GroupMessageMenuInfo">Группировка перемещает основные действия в нижнюю часть меню сообщения.</string>
+    <string name="MessageMenuInfo">Стиль, группировка и действия</string>
+    <string name="MessageMenuItems">Пункты меню</string>
+    <string name="MessageMenuItemsInfo">Выберите дополнительные действия в меню сообщения.</string>
+    <string name="MessageMenuPreviewTop">как новое меню?</string>
+    <string name="MessageMenuPreviewMessage">всё в одном месте</string>
+    <string name="MessageMenuPreviewMiddle">попробуй сменить стиль</string>
+    <string name="MessageMenuPreviewReply1">каждый пункт меняется сразу</string>
+    <string name="MessageMenuPreviewBottom">стекло выглядит круто</string>
+    <string name="MessageMenuPreviewReply2">и приподнятое меню тоже</string>
+    <string name="MessageMenuPreviewReply3">очень плавно</string>
+    <string name="GroupMessageMenu">Группировка действий</string>
+    <string name="GroupMessageMenuInfo">Группировка выносит основные действия в отдельный ряд.</string>
+    <string name="MessageMenuGroupingOff">Выкл.</string>
+    <string name="MessageMenuGroupingBottom">Под меню</string>
+    <string name="MessageMenuGroupingTop">Над меню</string>
+    <string name="ElevatedMessageMenu">Приподнятое меню</string>
+    <string name="ElevatedMessageMenuInfo">Выделяет сообщение поверх фона чата.</string>
+    <string name="ElevatedMessageMenuBlur">Размытие фона</string>
     <string name="GlassMessageMenu">Стеклянное меню сообщения</string>
     <string name="GlassMessageMenuInfo">Меню сообщения и панель реакций становятся матовым стеклом.</string>
     <string name="GlassMessageMenuBlurOff">Стеклянным меню нужно размытие, а оно сейчас выключено.</string>
+    <string name="MessageMenuStyle">Стиль меню сообщения</string>
+    <string name="MessageMenuStyleFrosted">Матовое</string>
+    <string name="MessageMenuStyleGlass">Стекло</string>
     <string name="AddCommaAfterMention">Запятая после упоминания</string>
     <string name="InlineMathResult">Результаты вычислений</string>
     <string name="InlineMathResultInfo">Калькулятор, валюты, единицы и часовые пояса</string>
@@ -504,6 +650,11 @@
     <string name="InlineMeasureMetric">Метрическая</string>
     <string name="InlineMeasureImperial">Имперская</string>
     <string name="InlineDigitGrouping">Разделять разряды</string>
+    <string name="InlineNumberFormat">Формат чисел</string>
+    <string name="InlineHighlights">Подсветка в сообщениях</string>
+    <string name="InlineHighlightsInfo">Подсвечивать цены в других валютах, единицы другой системы мер и время в других поясах для функций, включённых выше. Нажмите, чтобы пересчитать.</string>
+    <string name="InlineHighlightCopied">Результат скопирован в буфер обмена.</string>
+    <string name="InlineHighlightsMenu">Пересчёт</string>
     <string name="InlineAutoCurrencyInfo">«Авто» выбирает валюту по номеру телефона.</string>
     <string name="InlineRatesUpdated">Курсы валют обновлены %1$s.</string>
     <string name="InlineCapabilities">Возможности</string>
@@ -525,8 +676,8 @@
     <string name="InlineDocTimeInfo">Города, сокращения и смещения UTC</string>
     <string name="InlineDocTimeText">Время в другом поясе переводится в ваше.</string>
     <string name="InlineDocCurrentTimeText">С «в» и городом время переводится туда, а «сейчас» показывает текущее.</string>
-    <string name="HideSendAsPeer">Скрыть кнопку \"Отправить как…\"</string>
-    <string name="HideSendAsPeerInfo">Вы по-прежнему сможете открыть меню выбора отправителя долгим нажатием на кнопку Эмодзи/Стикеров/GIF.</string>
+    <string name="HideSendAsPeer">Скрыть выбор отправителя</string>
+    <string name="HideSendAsPeerInfo">Долгое нажатие на кнопку эмодзи по-прежнему откроет выбор отправителя.</string>
     <string name="ShowPollResultsBeforeVoting">Итоги до голосования</string>
     <string name="ShowPollResultsBeforeVotingHint">Показывать результаты голосов около каждого пункта опроса до вашего голосования.</string>
     <string name="ShowOnlineStatus">Показывать индикатор онлайна</string>
@@ -534,6 +685,7 @@
     <string name="MessagePreviewDialogMessage">Я могу есть стекло, оно мне не вредит.</string>
 
     <!-- Поиск в чате -->
+    <string name="SearchOpenTarget">Открыть %1$s</string>
     <string name="SearchFilterByType">Фильтр по типу</string>
     <string name="SearchFilterPhotos">Фото</string>
     <string name="SearchFilterVideos">Видео</string>
@@ -550,25 +702,12 @@
     <string name="HideCameraTileInfo">Плитка камеры будет заменена плавающей кнопкой. Нажатие на неё запускает камеру Telegram, удержание — системную камеру.</string>
 
     <!-- Vosk -->
-    <string name="RecognitionLanguage">Язык распознавания</string>
-    <string name="RecognitionInfo">Используется Vosk API. Работает офлайн. Качество расшифрованного текста может быть низким.</string>
-    <string name="MissingLanguageModel">Отсутствует языковая модель</string>
     <string name="DownloadingModel">Загрузка модели…</string>
-    <string name="DownloadingModelInfo">Пожалуйста, не закрывайте это окно, пока загружается языковая модель.</string>
-    <string name="ModelDownload">Скачать (%1$s)</string>
-    <string name="ModelDownloadInfo">Для продолжения необходимо скачать языковую модель \"**%1$s**\".</string>
-    <string name="ModelDownloaded">Модель успешно загружена.</string>
-    <string name="ModelError">Ошибка при загрузке модели.</string>
-    <string name="ModelUnzipping">Распаковка…</string>
-    <string name="DeleteRecognitionModel">Удалить модель</string>
-    <string name="DeleteRecognitionModelInfo">Вы уверены, что хотите удалить языковую модель \"**%1$s**\"?</string>
-    <string name="RecognitionModelDeleted">Модель успешно удалена.</string>
-    <string name="RecognitionModelDeleteError">Ошибка при удалении модели.</string>
-    <string name="PostProcessingWithAi">Использовать ИИ для постобработки</string>
-    <string name="PostProcessingWithAiInfo">ИИ улучшит читаемость, исправив ошибки, добавив пунктуацию и уточнив непонятные моменты.</string>
 
     <!-- Камера -->
-    <string name="CameraType">Тип камеры</string>
+    <string name="MediaPreferencesInfo">Видеосообщения, фото и воспроизведение</string>
+    <string name="UseCameraX">Использовать CameraX</string>
+    <string name="UseCameraXInfo">Современный движок камеры Android</string>
     <string name="ExtendedSettings">Расширенные настройки</string>
     <string name="SeamlessSwitching">Бесшовное переключение</string>
     <string name="ExtendedFramesPerSecond">Расширенный диапазон FPS</string>
@@ -589,6 +728,7 @@
     <string name="RememberLastUsedCameraInfo">При записи видеосообщений будет автоматически выбрана последняя использованная камера.</string>
 
     <!-- Воспроизведение -->
+    <string name="MediaPlayback">Воспроизведение</string>
     <string name="DoubleTapSeekDuration">Перемотка двойным нажатием</string>
     <string name="PreferOriginalQuality">Предпочитать исходное качество</string>
     <string name="PauseOnMinimize">Автопауза</string>
@@ -599,6 +739,11 @@
     <string name="SwipeToPip">Картинка-в-картинке по свайпу</string>
     <string name="UnmuteWithVolumeButtons">Включение звука кнопками громкости</string>
     <string name="UnmuteWithVolumeButtonsInfo">Нажатие кнопки громкости будет включать звук в видео вместо изменения системной громкости.</string>
+    <string name="VoipLocalVolume">Звук только у меня</string>
+    <string name="VoipLocalVolumeHint">Громкость и отключение звука действуют только на этом устройстве</string>
+    <string name="VoipAdminVolumeHint">Изменения могут затронуть других участников</string>
+    <string name="VoipSyncedVolumeHint">Изменения отправляются в Telegram</string>
+    <string name="VoipResetVolume">Сбросить громкость</string>
 
     <!-- Плагины -->
     <string name="PluginsNotSupported">Установка плагинов доступна только в **Full**-версии **exteraGram**.</string>
@@ -785,11 +930,36 @@
     <string name="PluginsSafeModeShortcut">Запустить в безопасном режиме</string>
     <string name="PluginsSafeModeInfo">Система плагинов отключена из-за сбоя. Отключение безопасного режима может привести к непредсказуемым последствиям.</string>
     <string name="PluginsSafeModeInfo2">В безопасном режиме все плагины неактивны. Это позволяет безопасно найти и отключить проблемный плагин.</string>
+    <string name="PluginDisabledAfterCrash">**%1$s** отключён, так как вызвал сбой приложения.</string>
+    <string name="PluginsSafeModeEnableError">В **безопасном режиме** плагины недоступны.</string>
     <string name="PluginsDevMode">Режим разработчика</string>
     <string name="PluginsCompactView">Компактный вид плагинов</string>
     <string name="PluginsDocumentation">Документация</string>
     <string name="PluginsTrusted">Проверенные плагины</string>
     <string name="PluginsDevServerLaunched">Developer Server запущен.</string>
+    <string name="PluginsDebugConsole">Терминал отладки</string>
+    <string name="PluginsDebugConsoleInfo">Показывать плавающую кнопку, открывающую терминал для изучения работающего приложения.</string>
+    <string name="PluginsDebugConsoleWarning">Команды в терминале выполняются с полным доступом приложения к вашему аккаунту. Не выполняйте команды от людей, которым не доверяете.</string>
+    <string name="DebugConsoleTitle">Терминал</string>
+    <string name="DebugConsoleHint">Команда или код на Python</string>
+    <string name="DebugConsoleRunning">Выполняется…</string>
+    <string name="DebugConsoleEmpty">Введите команду или нажмите на пример</string>
+    <string name="DebugConsoleCopyAll">Скопировать всё</string>
+    <string name="DebugConsoleClear">Очистить</string>
+    <string name="DebugConsoleHide">Скрыть кнопку</string>
+    <string name="DebugConsoleCopyOutput">Скопировать вывод</string>
+    <string name="DebugConsoleCopyCommand">Скопировать команду</string>
+    <string name="DebugConsoleRepeat">Повторить</string>
+    <string name="DebugRemoteStart">Удалённая сессия</string>
+    <string name="DebugRemoteStop">Завершить сессию</string>
+    <string name="DebugRemoteCopyKey">Скопировать ключ</string>
+    <string name="DebugRemoteKeyCopied">Ключ сопряжения скопирован.</string>
+    <string name="DebugRemoteInfo">В течение 30 минут приложение будет выполнять команды, пришедшие в чат с вашим ботом, и отвечать там результатами, включая снимки экрана. Указывайте только своего бота.</string>
+    <string name="DebugRemoteBotHint">Юзернейм бота</string>
+    <string name="DebugRemoteTrustOwn">Принимать неподписанные команды с моего аккаунта</string>
+    <string name="DebugRemoteNoBot">Бот не найден.</string>
+    <string name="DebugRemoteOpened">Удалённая сессия открыта до %1$s.</string>
+    <string name="DebugRemoteUntil">Удалённая сессия до %1$s</string>
     <string name="PluginsDevServerStopped">Developer Server остановлен.</string>
     <string name="PluginEngineNotEnabled">Включите **Систему плагинов**, чтобы открыть настройки **%1$s**.</string>
     <string name="PluginNotFound">**%1$s** не найден.</string>
@@ -799,11 +969,24 @@
     <string name="PluginAnalyzerUpdatePending">Применится при следующей проверке плагина</string>
     <string name="PluginAnalyzerBundled">Встроенная версия</string>
     <string name="PluginComponentUpdateFailed">Ошибка обновления. Попробуйте ещё раз.</string>
+    <string name="PluginAnalyzerMissing">Анализатор не установлен</string>
+    <string name="PluginAnalyzerMissingInfo">Нажмите, чтобы скачать</string>
+    <string name="PluginAnalyzerMissingConfirmInfo">Код плагина не проверен. Продолжайте, только если доверяете его источнику.</string>
+    <string name="PluginAnalyzerDownloading">Загрузка анализатора…</string>
+    <string name="PluginAnalyzerDownloadFailed">Не удалось скачать. Нажмите ещё раз</string>
     <string name="PluginAnalyzerUpdateTitle">Обновление анализатора</string>
-    <string name="PluginAnalyzerUpdateInfo">Доступна новая версия анализатора плагинов.</string>
+    <string name="PluginAnalyzerUpdateInfo">Доступна новая версия анализатора. Она начнёт работать при следующей проверке плагина.</string>
+    <string name="PluginAnalyzerFeatureCheck">Проверка перед установкой</string>
+    <string name="PluginAnalyzerFeatureCheckInfo">Показывает, что умеет плагин, и находит опасный код</string>
+    <string name="PluginAnalyzerFeatureLocal">Работает на устройстве</string>
+    <string name="PluginAnalyzerFeatureLocalInfo">Код плагина проверяется локально, в отдельном процессе</string>
+    <string name="PluginAnalyzerFeatureSeparate">Отдельный компонент</string>
+    <string name="PluginAnalyzerFeatureSeparateInfo">Закрытый код, загружается из канала обновлений exteraGram</string>
     <string name="PluginAnalyzerUpdateReady">Обновление загружено и применится при следующей проверке плагина.</string>
     <string name="PluginAnalyzerUpdateFailed">Не удалось подготовить обновление анализатора плагинов.</string>
     <string name="PluginsPySdkUpdate">Обновление PySDK</string>
+    <string name="PluginsPySdkUpdateInfo">Доступна новая версия Python SDK. Она начнёт работать после перезапуска системы плагинов.</string>
+    <string name="PluginsPySdkWhatsNew">Что нового</string>
     <string name="PluginsPySdkAutoUpdate">Обновлять автоматически</string>
     <string name="PluginsPySdkEnableBetaVersion">Устанавливать бета-версии</string>
     <string name="PluginsPySdkCheckUpdates">Проверить наличие обновлений</string>
@@ -984,6 +1167,7 @@
     <string name="AdBlockFiltersLoading">Загрузка фильтров…</string>
 
     <!-- Прочее -->
+    <string name="LocalFile">Локальный файл</string>
     <string name="SetAsBadge">Установить как бейдж</string>
     <string name="AutoLockInstant">Сразу</string>
     <string name="TestBackend">Тестовый сервер</string>
@@ -1128,8 +1312,8 @@
     <string name="SupporterHowToGet">Как получить</string>
     <string name="SupporterPerkBadge">Номерной значок</string>
     <string name="SupporterPerkBadgeInfo">Значок с вашим номером рядом с именем, его видят все в exteraGram.</string>
-    <string name="SupporterPerkNowPlaying">Сейчас играет</string>
-    <string name="SupporterPerkNowPlayingInfo">Показывайте в профиле трек, который играет в Last.fm или stats.fm.</string>
+    <string name="SupporterPerkNowPlaying">Активность и ссылки</string>
+    <string name="SupporterPerkNowPlayingInfo">Показывайте текущий трек, игру в Steam и до 4 ссылок в профиле.</string>
     <string name="SupporterPerkRegDate">Даты регистрации</string>
     <string name="SupporterPerkRegDateInfo">Более точные даты создания аккаунтов в профилях.</string>
     <string name="SupporterPerkEarlyBuilds">Ранние сборки</string>
@@ -1142,7 +1326,7 @@
     <string name="SupporterTransfer">Передать другому аккаунту</string>
     <string name="SupporterTransferTitle">Передача значка</string>
     <string name="SupporterTransferOtherAccount">Другой аккаунт…</string>
-    <string name="SupporterTransferConfirm">Передать значок **%1$s** аккаунту **%2$s**? Этот аккаунт его потеряет, а следующая передача будет доступна через 30 дней.</string>
+    <string name="SupporterTransferConfirm">Передать значок **%1$s** аккаунту **%2$s**? Этот аккаунт его потеряет, а следующая передача будет доступна через 7 дней.</string>
     <string name="SupporterTransferDone">Значок передан аккаунту **%1$s**</string>
     <string name="SupporterTransferCooldown">Следующая передача будет доступна **%1$s**</string>
     <string name="SupporterTransferTargetHasBadge">У этого аккаунта уже есть значок</string>
@@ -1153,6 +1337,38 @@
     <string name="SelectServiceInfo">Отображает в профиле текущий трек из сервиса скробблинга в виде карточки.</string>
     <string name="EnterUsername">Введите имя пользователя</string>
     <string name="EnterUsernameInfo">Вы можете узнать ваше имя пользователя на **официальном сайте**.</string>
+    <string name="PlayingOnSteam">Играет в Steam</string>
+    <string name="ProfileLinks">Ссылки</string>
+    <string name="ProfileLinksWebsite">Сайт</string>
+    <string name="ProfileLinksHint">Добавьте до четырёх ссылок. Нажмите на ссылку, чтобы изменить её, или перетащите, чтобы поменять порядок.</string>
+    <string name="ProfileLinksAdd">Добавить ссылку</string>
+    <string name="ProfileLinksAddTitle">Новая ссылка</string>
+    <string name="ProfileEditLink">Изменить ссылку</string>
+    <string name="ProfileLinksDialogInfo">Введите адрес сайта или @username в Telegram.</string>
+    <string name="ProfileLinksUrlHint">Ссылка или @username</string>
+    <string name="ProfileLinksTitleHint">Название (необязательно)</string>
+    <string name="ProfileLinksTitleInvalid">До 32 символов без переносов строк и управляющих знаков.</string>
+    <string name="ProfileLinksInvalid">Введите корректную ссылку http или https.</string>
+    <string name="ProfileLinksDuplicate">Эта ссылка уже добавлена.</string>
+    <string name="ProfileActivityHeader">Активность</string>
+    <string name="ProfileMusicService">Музыкальный сервис</string>
+    <string name="ProfileSteamConnect">Подключить</string>
+    <string name="ProfileActivityLoadError">Не удалось загрузить настройки профиля.</string>
+    <string name="ProfileActivitySettings">Активность и ссылки</string>
+    <string name="ProfileLinksCount_one">%1$d ссылка</string>
+    <string name="ProfileLinksCount_two">%1$d ссылки</string>
+    <string name="ProfileLinksCount_few">%1$d ссылки</string>
+    <string name="ProfileLinksCount_many">%1$d ссылок</string>
+    <string name="ProfileLinksCount_other">%1$d ссылок</string>
+    <string name="SteamPresence">Steam</string>
+    <string name="SteamIdentifierHint">SteamID64 или ссылка на профиль</string>
+    <string name="SteamPrivacyHint">Откройте раздел **«Подробности игр»** в настройках приватности Steam, чтобы статус был виден другим.</string>
+    <string name="SteamCheckOk">Профиль Steam **%1$s** открыт и готов к работе.</string>
+    <string name="SteamCheckPrivate">Профиль **%1$s** скрыт. Откройте **«Подробности игр»** в настройках Steam.</string>
+    <string name="SteamCheckNotFound">Профиль Steam не найден.</string>
+    <string name="SteamCheckNoApiKey">Steam временно недоступен. Попробуйте позже.</string>
+    <string name="SteamCheckError">Не удалось проверить профиль Steam. Попробуйте позже.</string>
+    <string name="SupporterSince">Поддерживает с %1$s года</string>
     <string name="BoostyPeopleCount_one">%1$d человек</string>
     <string name="BoostyPeopleCount_few">%1$d человека</string>
     <string name="BoostyPeopleCount_many">%1$d человек</string>
@@ -1212,10 +1428,9 @@
     <string name="CopyFrame">Копировать кадр</string>
     <string name="Repeat">Повторить</string>
     <string name="Subtitles">Субтитры</string>
-    <string name="ChooseSubtitles">Выбрать субтитры</string>
-    <string name="DisableSubtitles">Выключить субтитры</string>
+    <string name="SubtitlesChooseFile">Выбрать файл</string>
+    <string name="SubtitlesTrack">Дорожка %1$d</string>
     <string name="SubtitlesAdded">Субтитры включены.</string>
-    <string name="SubtitlesRemoved">Субтитры выключены.</string>
     <string name="SubtitlesLoadError">Не удалось загрузить субтитры.</string>
     <string name="SubtitlesUnsupportedFormat">Неподдерживаемый формат субтитров.</string>
 
@@ -1238,12 +1453,14 @@
     <string name="FeedAllChannelsExcluded">Все каналы исключены из ленты.</string>
     <string name="FeedMarkAllReadConfirm">Отметить все посты в каналах ленты прочитанными? Они также будут отмечены прочитанными в исходных каналах.</string>
     <string name="FeedMarkAllReadDone">Все посты отмечены прочитанными</string>
+    <string name="TranslationBarHiddenForFeed">Панель перевода скрыта для ленты.</string>
     <string name="FeedIncludeArchived">Показывать чаты из архива</string>
     <string name="FeedIncludeArchivedInfo">Также добавлять в ленту каналы из архивированных чатов.</string>
     <string name="FeedHideChannel">Скрыть из ленты</string>
     <string name="FeedChannelHidden">**%1$s** скрыт из ленты</string>
     <string name="FeedBottomTab">Показывать в нижних вкладках</string>
     <string name="FeedBottomTabInfo">Лента появится на нижней панели вместо вкладки «Контакты».</string>
+    <string name="NewsMenu">Меню новостей</string>
     <string name="WidePostsInFeed">Широкие посты в ленте</string>
     <string name="FeedUnreadCounter">Счётчик непрочитанных постов</string>
     <string name="FeedCategories">Категории</string>
@@ -1265,6 +1482,19 @@
     <string name="FeedCategoryAddChannels">Добавить каналы</string>
     <string name="FeedAllChannelsExcludedInfo">Скрытые каналы по-прежнему видны в своих категориях.</string>
     <string name="HideFeedTab">Скрыть вкладку ленты</string>
+    <string name="FeedTelegramNews">Новости Telegram</string>
+    <string name="FeedTelegramNewsInfo">На нижней панели и в боковом меню вместо ленты откроются «Новости» от Telegram.</string>
+    <string name="NewsSettingsFeedInfo">Верните ленту своих каналов вместо «Новостей» или настройте её.</string>
+    <string name="FeedReadingStats">Статистика чтения</string>
+    <string name="FeedReadingStatsInfo">Сообщать Telegram, какие посты каналов вы просматриваете и как долго. На этом основаны рекомендации в «Новостях».</string>
+    <string name="FeedMyChannels">Мои каналы</string>
+    <string name="FeedRecommendations">Рекомендации</string>
+    <string name="FeedRecommendationsEmpty">Пока нет рекомендаций.</string>
+    <string name="FeedInterests">Интересы</string>
+    <string name="FeedInterestsInfo">Выберите темы, и рекомендации подстроятся под них.</string>
+    <string name="FeedCompactView">Компактный вид</string>
+    <string name="FeedExpandedView">Развёрнутый вид</string>
+    <string name="FeedRateRecommendation">Оцените рекомендацию</string>
     <string name="DisableMarkdown">Отключить Markdown</string>
     <string name="EnableMarkdown">Включить Markdown</string>
 
@@ -1390,6 +1620,8 @@
     <string name="MessageExportCopied">Изображение скопировано в буфер обмена.</string>
     <string name="MessageExportWatermark">Водяной знак</string>
     <string name="MessageExportSource">Показывать источник</string>
+    <string name="MessageExportShowExactDate">Показать точную дату</string>
+    <string name="MessageExportShowRelativeDate">Показать как «%1$s»</string>
     <string name="MessageExportHideDate">Скрыть дату</string>
     <string name="MessageExportHideMessage">Скрыть сообщение</string>
     <string name="MessageExportDateHidden">Дата скрыта.</string>
@@ -1414,4 +1646,24 @@
     <string name="MaximumReactionsGroupValue_many">%d реакций на сообщение</string>
     <string name="MaximumReactionsGroupValue_other">%d реакций на сообщение</string>
     <string name="MaximumReactionsGroupInfo">Ограничьте количество разных реакций, которые можно поставить на сообщение, включая уже отправленные.</string>
+
+    <!-- Удаление своих сообщений -->
+    <string name="DeleteMyMessages">Удалить мои сообщения</string>
+    <string name="DeleteMyMessagesInfo">Все **ваши сообщения** в этом чате будут удалены у всех участников.</string>
+    <string name="DeleteMyMessagesTopicInfo">Все **ваши сообщения** в этой теме будут удалены у всех участников.</string>
+    <string name="DeleteMyMessagesBeforeInfo">**Ваши сообщения до %1$s** будут удалены у всех участников.</string>
+    <string name="DeleteMyMessagesEmpty">Здесь нет ваших сообщений.</string>
+    <string name="DeleteMyMessagesDone">Все ваши сообщения удалены.</string>
+    <string name="DeleteMyMessagesDeleted_one">Удалено **%1$d** сообщение.</string>
+    <string name="DeleteMyMessagesDeleted_few">Удалено **%1$d** сообщения.</string>
+    <string name="DeleteMyMessagesDeleted_many">Удалено **%1$d** сообщений.</string>
+    <string name="DeleteMyMessagesDeleted_other">Удалено **%1$d** сообщения.</string>
+    <string name="EmojiPickerMediaSize">Размер медиа</string>
+    <string name="EmojiPickerSizeSmall">Мелкий</string>
+    <string name="EmojiPickerSizeDefault">Обычный</string>
+    <string name="EmojiPickerSizeLarge">Крупный</string>
+    <string name="EmojiPickerPinchHint">Сводите и разводите два пальца, чтобы менять размер.</string>
+
+    <string name="LiveTransferUpload">Отправка</string>
+    <string name="LiveTransferSpeed">%1$s/с</string>
 </resources>

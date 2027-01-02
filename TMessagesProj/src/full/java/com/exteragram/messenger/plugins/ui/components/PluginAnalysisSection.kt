@@ -21,6 +21,7 @@ import android.view.View
 import com.exteragram.messenger.plugins.analyzer.AnalysisCatalog
 import com.exteragram.messenger.plugins.analyzer.AnalyzerDiff
 import com.exteragram.messenger.plugins.analyzer.AnalyzerReport
+import com.exteragram.messenger.plugins.analyzer.AnalyzerUpdate
 import com.exteragram.messenger.plugins.analyzer.PluginAnalyzer
 import org.telegram.messenger.LocaleController
 import org.telegram.messenger.R
@@ -32,8 +33,10 @@ class PluginAnalysisSection(
     private val resourcesProvider: Theme.ResourcesProvider?,
     private val onChanged: () -> Unit,
     private val onOpenReport: () -> Unit,
+    private val onDownload: () -> Unit,
 ) {
     private val summaryClick = View.OnClickListener { onOpenReport() }
+    private val downloadClick = View.OnClickListener { onDownload() }
 
     private var state = STATE_RUNNING
     private var report: AnalyzerReport? = null
@@ -45,11 +48,14 @@ class PluginAnalysisSection(
         get() = if (state == STATE_REPORT) report?.maxSeverity ?: AnalyzerReport.SEVERITY_NONE else AnalyzerReport.SEVERITY_NONE
 
     val isVisible: Boolean
-        get() = state != STATE_DISABLED && state != STATE_UNAVAILABLE
+        get() = state != STATE_DISABLED && (state != STATE_UNAVAILABLE || AnalyzerUpdate.enabled)
+
+    val isMissing: Boolean
+        get() = state == STATE_UNAVAILABLE || state == STATE_DOWNLOADING
 
     val isIncomplete: Boolean
         get() = when (state) {
-            STATE_FAILED, STATE_UNAVAILABLE -> true
+            STATE_FAILED, STATE_UNAVAILABLE, STATE_DOWNLOADING -> true
             STATE_REPORT -> report?.limits?.any { it != AnalysisCatalog.LIMIT_SPEC_BUDGET } != false
             else -> false
         }
@@ -68,6 +74,18 @@ class PluginAnalysisSection(
         onChanged()
     }
 
+    fun setDownloading() {
+        state = STATE_DOWNLOADING
+        summary = downloadingSummary()
+        onChanged()
+    }
+
+    fun setMissing(failed: Boolean) {
+        state = STATE_UNAVAILABLE
+        summary = missingSummary(failed)
+        onChanged()
+    }
+
     fun setResult(result: PluginAnalyzer.Result) {
         val report = result.report
         when {
@@ -79,7 +97,10 @@ class PluginAnalysisSection(
                 summary = reportSummary(report)
             }
 
-            result.status == PluginAnalyzer.STATUS_UNAVAILABLE -> state = STATE_UNAVAILABLE
+            result.status == PluginAnalyzer.STATUS_UNAVAILABLE -> {
+                state = STATE_UNAVAILABLE
+                summary = missingSummary(false)
+            }
 
             else -> {
                 state = STATE_FAILED
@@ -93,7 +114,12 @@ class PluginAnalysisSection(
         if (!isVisible) {
             return
         }
-        items.add(AnalysisSummaryCell.Factory.of(ID_SUMMARY, summary, if (hasReport) summaryClick else null))
+        val click = when {
+            hasReport -> summaryClick
+            state == STATE_UNAVAILABLE -> downloadClick
+            else -> null
+        }
+        items.add(AnalysisSummaryCell.Factory.of(ID_SUMMARY, summary, click))
     }
 
     val hasReport: Boolean
@@ -115,6 +141,25 @@ class PluginAnalysisSection(
         title = LocaleController.getString(R.string.PluginAnalysisRunning),
         subtitle = LocaleController.getString(R.string.PluginAnalysisRunningInfo),
         loading = true,
+    )
+
+    private fun downloadingSummary() = AnalysisSummary(
+        iconRes = 0,
+        color = color(Theme.key_featuredStickers_addButton),
+        title = LocaleController.getString(R.string.PluginAnalyzerDownloading),
+        subtitle = LocaleController.getString(R.string.PluginAnalysisRunningInfo),
+        loading = true,
+    )
+
+    private fun missingSummary(failed: Boolean) = AnalysisSummary(
+        iconRes = R.drawable.plugin_analysis_download,
+        color = if (failed) {
+            analysisSeverityColor(AnalyzerReport.SEVERITY_DANGER, resourcesProvider)
+        } else {
+            color(Theme.key_featuredStickers_addButton)
+        },
+        title = LocaleController.getString(R.string.PluginAnalyzerMissing),
+        subtitle = LocaleController.getString(if (failed) R.string.PluginAnalyzerDownloadFailed else R.string.PluginAnalyzerMissingInfo),
     )
 
     private fun failureSummary(status: Int) = AnalysisSummary(
@@ -218,5 +263,6 @@ class PluginAnalysisSection(
         private const val STATE_FAILED = 2
         private const val STATE_UNAVAILABLE = 3
         private const val STATE_DISABLED = 4
+        private const val STATE_DOWNLOADING = 5
     }
 }

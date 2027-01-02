@@ -67,7 +67,8 @@ public class GlassEngine {
 
     private final ArrayList<ViewPositionState> viewPositionStates = new ArrayList<>();
 
-    private GlassPositionsMerger positionsMerger = GlassPositionsMerger.DEFAULT;
+    /** Glasses side by side share a capture; glasses far apart vertically (a header and the tabs) get one each. */
+    private GlassPositionsMerger positionsMerger = new GlassPositionsMerger(GlassPositionsMerger.Distance.INFINITE, GlassPositionsMerger.Distance.dp(48));
 
     public void setPositionsMerger(GlassPositionsMerger positionsMerger) {
         this.positionsMerger = positionsMerger;
@@ -77,12 +78,41 @@ public class GlassEngine {
         viewPositionStates.add(new ViewPositionState(view, drawable));
     }
 
+    /** A glass that goes away before the screen, e.g. of a bulletin: its area is not captured any more. */
     public void unregisterDrawable(@NonNull GlassDrawable drawable) {
         for (int a = viewPositionStates.size() - 1; a >= 0; a--) {
             if (viewPositionStates.get(a).drawable == drawable) {
-                viewPositionStates.remove(a);
+                // the capture goes without its area on the next frame
+                if (viewPositionStates.remove(a).visible) {
+                    externalCapturePositionInvalidated = true;
+                }
             }
         }
+    }
+
+    public void unregisterViewsUnder(@Nullable View root) {
+        if (root == null) {
+            return;
+        }
+        for (int a = viewPositionStates.size() - 1; a >= 0; a--) {
+            if (isInside(viewPositionStates.get(a).view, root) && viewPositionStates.remove(a).visible) {
+                externalCapturePositionInvalidated = true;
+            }
+        }
+    }
+
+    private static boolean isInside(View view, View root) {
+        ViewParent parent = view.getParent();
+        if (view == root) {
+            return true;
+        }
+        while (parent != null) {
+            if (parent == root) {
+                return true;
+            }
+            parent = parent.getParent();
+        }
+        return false;
     }
 
     private final RectF externalCapturePosition = new RectF();
@@ -264,8 +294,46 @@ public class GlassEngine {
         otherGenerationId++;
     }
 
+    /** Writes what the capture's recording depends on (see {@link GlassCaptureSignature}), once per drawn frame. */
+    public interface CaptureSignatureWriter {
+        void write(@NonNull GlassCaptureSignature out);
+    }
+
+    private @Nullable CaptureSignatureWriter captureSignatureWriter;
+    private @Nullable GlassCaptureSignature captureSignature;
+
+    /**
+     * The capture is recorded again in a frame whose signature differs from the previous frame's: a move, transform or
+     * alpha change of what is captured, by whatever animates it. Content changes stay with the scroll hooks and
+     * {@link #invalidate()}. Null for none.
+     */
+    public void setCaptureSignatureWriter(@Nullable CaptureSignatureWriter writer) {
+        captureSignatureWriter = writer;
+        if (writer != null && captureSignature == null) {
+            captureSignature = new GlassCaptureSignature();
+        }
+        if (captureSignature != null) {
+            captureSignature.reset();
+        }
+    }
+
     public void invalidateScroll() {
         scrollGenerationId++;
+    }
+
+    /** Whether a drawable of this engine is on {@code view} or on a view inside it (a check for debug builds). */
+    public boolean hasDrawableInside(@NonNull View view) {
+        for (int a = 0, N = viewPositionStates.size(); a < N; a++) {
+            View current = viewPositionStates.get(a).view;
+            while (current != null) {
+                if (current == view) {
+                    return true;
+                }
+                final ViewParent parent = current.getParent();
+                current = parent instanceof View ? (View) parent : null;
+            }
+        }
+        return false;
     }
 
     private long lastScrollGenerationId;
@@ -329,6 +397,9 @@ public class GlassEngine {
     }
 
     private void onPostDraw() {
+        if (rootView == null) {
+            return;
+        }
         Trace.beginSection("G.CheckPositions");
         hasInvalidatedDrawables = false;
         final boolean hasInvalidatedPositionsOrVisibility = checkDrawablePositionsIfNeeded();
@@ -350,6 +421,14 @@ public class GlassEngine {
                     s.hasLostDisplayLists = false;
                     otherGenerationId++;
                 }
+            }
+        }
+
+        if (captureSignatureWriter != null && captureSignature != null) {
+            captureSignature.begin();
+            captureSignatureWriter.write(captureSignature);
+            if (captureSignature.end()) {
+                otherGenerationId++;
             }
         }
 
@@ -418,6 +497,9 @@ public class GlassEngine {
     private final GlassPositionsArray output = new GlassPositionsArray();
 
     private boolean checkDrawablePositionsIfNeeded() {
+        if (rootView == null) {
+            return false;
+        }
         boolean hasInvalidatedPositionsOrVisibility = false;
 
         final int W = rootView.getWidth();

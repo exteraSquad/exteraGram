@@ -54,6 +54,10 @@ class Plugin(
 
     fun getIndex(): Int = index
 
+    fun getEmojiId(): Long = 0L
+
+    fun hasIcon(): Boolean = false
+
     fun getIcon(): String? = null
 
     override fun equals(other: Any?): Boolean {

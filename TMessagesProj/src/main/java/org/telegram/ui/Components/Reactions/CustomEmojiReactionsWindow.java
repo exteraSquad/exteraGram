@@ -101,15 +101,16 @@ public class CustomEmojiReactionsWindow {
 
     List<ReactionsLayoutInBubble.VisibleReaction> reactions;
     private Runnable onDismiss;
-    private float dismissProgress;
     private boolean dismissed;
+    private boolean heavyOpsRestored;
+    private boolean detached;
     BaseFragment baseFragment;
     Theme.ResourcesProvider resourcesProvider;
 
     float yTranslation;
     float keyboardHeight;
+    private boolean hostOwnsIme;
     private boolean wasFocused;
-    private int account;
     private boolean cascadeAnimation;
     private ValueAnimator valueAnimator;
     private final int type;
@@ -139,11 +140,19 @@ public class CustomEmojiReactionsWindow {
 
             @Override
             protected boolean fitSystemWindows(Rect insets) {
-                if (keyboardHeight != insets.bottom && wasFocused) {
+                if (!hostOwnsIme && keyboardHeight != insets.bottom && wasFocused) {
                     keyboardHeight = insets.bottom;
                     updateWindowPosition();
                 }
                 return super.fitSystemWindows(insets);
+            }
+
+            @Override
+            protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+                super.onLayout(changed, left, top, right, bottom);
+                if (hostOwnsIme && isShowing) {
+                    updateWindowPosition();
+                }
             }
 
             Bulletin.Delegate bulletinDelegate = new Bulletin.Delegate() {
@@ -309,6 +318,9 @@ public class CustomEmojiReactionsWindow {
         reactionsContainerLayout.setOnSwitchedToLoopView(() -> containerView.invalidate()); //fixed emoji freeze
         reactionsContainerLayout.prepareAnimation(true);
         AndroidUtilities.runOnUIThread(() -> {
+            if (dismissed) {
+                return;
+            }
             isShowing = true;
             containerView.invalidate();
             reactionsContainerLayout.prepareAnimation(false);
@@ -321,6 +333,14 @@ public class CustomEmojiReactionsWindow {
 
     public void setLongPressEnabled(boolean isEnabled) {
         this.selectAnimatedEmojiDialog.setLongPressEnabled(isEnabled);
+    }
+
+    public void setHostImeBottomInset(int bottomInset) {
+        if (attachToParent && !dismissed && (!hostOwnsIme || keyboardHeight != bottomInset)) {
+            hostOwnsIme = true;
+            keyboardHeight = bottomInset;
+            containerView.requestLayout();
+        }
     }
 
     private void updateWindowPosition() {
@@ -337,6 +357,13 @@ public class CustomEmojiReactionsWindow {
         }
         if (y < 0) {
             y = 0;
+        }
+        if (hostOwnsIme) {
+            if (containerView.getTranslationY() != y) {
+                containerView.setTranslationY(y);
+                containerView.invalidate();
+            }
+            return;
         }
         containerView.animate().translationY(y).setDuration(250).setUpdateListener(animation -> {
             containerView.invalidate();
@@ -373,6 +400,7 @@ public class CustomEmojiReactionsWindow {
     public boolean transition;
 
     private void createTransition(boolean enter) {
+        cancelTransition();
         fromRect.set(reactionsContainerLayout.rect);
         fromRadius = reactionsContainerLayout.radius;
 
@@ -387,7 +415,7 @@ public class CustomEmojiReactionsWindow {
             y = location[1] - windowLocation[1] - dp(12);
         }
 
-        if (y + containerView.getMeasuredHeight() > windowView.getMeasuredHeight() - dp(32)) {
+        if (!hostOwnsIme && y + containerView.getMeasuredHeight() > windowView.getMeasuredHeight() - dp(32)) {
             y = windowView.getMeasuredHeight() - dp(32) - containerView.getMeasuredHeight();
         }
 
@@ -404,14 +432,26 @@ public class CustomEmojiReactionsWindow {
         } else if (type == TYPE_STORY_LIKES || type == TYPE_STICKER_SET_EMOJI) {
             containerView.setTranslationX(location[0] - windowLocation[0] - dp(18));
         } else {
-            containerView.setTranslationX(location[0] - windowLocation[0] - dp(2));
+            float tx = location[0] - windowLocation[0] - dp(2);
+            if (hostOwnsIme) {
+                int maxTx = windowView.getMeasuredWidth() - dp(16) - containerView.getMeasuredWidth() - containerView.getLeft();
+                int minTx = dp(16) - containerView.getLeft();
+                if (maxTx >= minTx) {
+                    tx = Utilities.clamp(tx, maxTx, minTx);
+                }
+            }
+            containerView.setTranslationX(tx);
         }
 
         if (!enter) {
             yTranslation = containerView.getTranslationY();
         } else {
             yTranslation = y;
-            containerView.setTranslationY(yTranslation);
+            if (hostOwnsIme) {
+                updateWindowPosition();
+            } else {
+                containerView.setTranslationY(yTranslation);
+            }
         }
 
         fromRect.offset(
@@ -433,15 +473,13 @@ public class CustomEmojiReactionsWindow {
         updateContainersAlpha();
         selectAnimatedEmojiDialog.setEnterAnimationInProgress(true);
         selectAnimatedEmojiDialog.emojiTabs.showRecentTabStub(enter && cascadeAnimation);
-        account = UserConfig.selectedAccount;
         notificationsLocker.lock();
-        if (valueAnimator != null) {
-            valueAnimator.cancel();
-        }
         transition = true;
         valueAnimator = type == TYPE_STICKER_SET_EMOJI ? ValueAnimator.ofFloat(enterTransitionProgress, enter ? 1f : 0) : StableAnimator.ofFloat(enterTransitionProgress, enter ? 1f : 0);
         valueAnimator.addUpdateListener(animation -> {
-            valueAnimator = null;
+            if (valueAnimator != animation) {
+                return;
+            }
             enterTransitionProgress = (float) animation.getAnimatedValue();
             updateContainersAlpha();
             updateContentPosition();
@@ -462,6 +500,10 @@ public class CustomEmojiReactionsWindow {
 
             @Override
             public void onAnimationEnd(Animator animation) {
+                if (valueAnimator != animation) {
+                    return;
+                }
+                valueAnimator = null;
                 updateContainersAlpha();
                 updateContentPosition();
                 checkAnimationEnd(enter);
@@ -478,7 +520,6 @@ public class CustomEmojiReactionsWindow {
                     reactionsContainerLayout.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
                     reactionsContainerLayout.setSkipDraw(false);
                     removeView();
-                    Runtime.getRuntime().gc(); //to prevent garbage collection when reopening
                     reactionsContainerLayout.setCustomEmojiReactionsBackground(type != TYPE_STICKER_SET_EMOJI && type != TYPE_MESSAGE_EFFECTS);
                 }
                 transition = false;
@@ -505,9 +546,39 @@ public class CustomEmojiReactionsWindow {
         } else {
             reactionsContainerLayout.setCustomEmojiReactionsBackground(false);
             final ValueAnimator finalAnimator = valueAnimator;
-            HwEmojis.prepare(finalAnimator::start, cascadeAnimation);
+            HwEmojis.prepare(() -> {
+                if (!dismissed && valueAnimator == finalAnimator) {
+                    finalAnimator.start();
+                }
+            }, cascadeAnimation);
         }
         HwEmojis.enableHw();
+    }
+
+    private void cancelTransition() {
+        final ValueAnimator previous = valueAnimator;
+        valueAnimator = null;
+        if (previous != null) {
+            previous.cancel();
+        }
+        for (int i = 0; i < animators.size(); i++) {
+            final ValueAnimator animator = animators.get(i);
+            animator.removeAllListeners();
+            animator.cancel();
+        }
+        animators.clear();
+        transition = false;
+    }
+
+    private void cancelOpening() {
+        if (!isShowing) {
+            reactionsContainerLayout.prepareAnimation(false);
+            HwEmojis.disableHw();
+        } else if (transition || valueAnimator != null || !animators.isEmpty()) {
+            cancelTransition();
+            reactionsContainerLayout.prepareAnimation(false);
+            checkAnimationEnd(false);
+        }
     }
 
     private void updateContainersAlpha() {
@@ -630,7 +701,7 @@ public class CustomEmojiReactionsWindow {
     }
 
     private void checkAnimationEnd(boolean enter) {
-        if (animators.isEmpty()) {
+        if (valueAnimator == null && animators.isEmpty()) {
             switchLayerType(false);
             HwEmojis.disableHw();
             notificationsLocker.unlock();
@@ -654,13 +725,8 @@ public class CustomEmojiReactionsWindow {
                 } else {
                     selectAnimatedEmojiDialog.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
                 }
-                if (reactionsContainerLayout.getPullingLeftProgress() > 0) {
-                    reactionsContainerLayout.isHiddenNextReaction = false;
-                    reactionsContainerLayout.onCustomEmojiWindowOpened();
-                } else {
-                    reactionsContainerLayout.isHiddenNextReaction = true;
-                    reactionsContainerLayout.onCustomEmojiWindowOpened();
-                }
+                reactionsContainerLayout.isHiddenNextReaction = reactionsContainerLayout.getPullingLeftProgress() <= 0;
+                reactionsContainerLayout.resetReactionPull();
                 selectAnimatedEmojiDialog.resetBackgroundBitmaps();
                 syncReactionFrames();
                 containerView.invalidate();
@@ -681,26 +747,50 @@ public class CustomEmojiReactionsWindow {
     }
 
     public void removeView() {
-        if (type != TYPE_MESSAGE_EFFECTS) {
-            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.startAllHeavyOperations, 7);
+        removeView(false);
+    }
+
+    private void removeView(boolean immediate) {
+        if (!heavyOpsRestored) {
+            heavyOpsRestored = true;
+            if (type != TYPE_MESSAGE_EFFECTS) {
+                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.startAllHeavyOperations, 7);
+            }
         }
-        AndroidUtilities.runOnUIThread(() -> {
-            if (windowView.getParent() == null) {
+        Runnable action = () -> {
+            if (detached) {
                 return;
             }
-            if (attachToParent) {
-                AndroidUtilities.removeFromParent(windowView);
-            } else {
-                try {
-                    windowManager.removeView(windowView);
-                } catch (Exception e) {
+            detached = true;
+            if (windowView.getParent() != null) {
+                if (attachToParent) {
+                    AndroidUtilities.removeFromParent(windowView);
+                } else {
+                    try {
+                        windowManager.removeView(windowView);
+                    } catch (Exception e) {
 
+                    }
                 }
             }
             if (onDismiss != null) {
-                onDismiss.run();
+                Runnable callback = onDismiss;
+                onDismiss = null;
+                callback.run();
             }
-        });
+        };
+        if (immediate) {
+            action.run();
+        } else {
+            AndroidUtilities.runOnUIThread(action);
+        }
+    }
+
+    private void hideSearchKeyboard() {
+        AndroidUtilities.hideKeyboard(windowView);
+        if (wasFocused && reactionsContainerLayout != null && reactionsContainerLayout.onCustomEmojiWindowDismissed != null) {
+            reactionsContainerLayout.onCustomEmojiWindowDismissed.run();
+        }
     }
 
     public void dismiss() {
@@ -708,12 +798,21 @@ public class CustomEmojiReactionsWindow {
             return;
         }
         if (reactionsContainerLayout != null) {
-            reactionsContainerLayout.onCustomEmojiWindowClosing();
+            reactionsContainerLayout.resetReactionPull();
         }
         Bulletin.hideVisible();
         dismissed = true;
-        AndroidUtilities.hideKeyboard(windowView);
-        createTransition(false);
+        hideSearchKeyboard();
+        if (enterTransitionProgress <= 0f) {
+            cancelOpening();
+            isShowing = false;
+            reactionsContainerLayout.setCustomEmojiEnterProgress(0f);
+            reactionsContainerLayout.setSkipDraw(false);
+            reactionsContainerLayout.setCustomEmojiReactionsBackground(type != TYPE_STICKER_SET_EMOJI && type != TYPE_MESSAGE_EFFECTS);
+            removeView();
+        } else {
+            createTransition(false);
+        }
         if (wasFocused && baseFragment instanceof ChatActivity) {
             ((ChatActivity) baseFragment).onEditTextDialogClose(true, true);
         }
@@ -728,23 +827,18 @@ public class CustomEmojiReactionsWindow {
             return;
         }
         dismissed = true;
+        cancelOpening();
+        containerView.animate().cancel();
+        windowView.animate().cancel();
         if (!animated) {
-            removeView();
+            if (wasFocused) {
+                AndroidUtilities.hideKeyboard(windowView);
+            }
+            isShowing = false;
+            reactionsContainerLayout.setSkipDraw(false);
+            removeView(true);
         } else {
-            ValueAnimator valueAnimator = ValueAnimator.ofFloat(0f, 1f);
-            valueAnimator.addUpdateListener(animation -> {
-                dismissProgress = (float) animation.getAnimatedValue();
-                containerView.setAlpha(1f - dismissProgress);
-            });
-
-            valueAnimator.addListener(new AnimatorListenerAdapter() {
-                @Override
-                public void onAnimationEnd(Animator animation) {
-                    removeView();
-                }
-            });
-            valueAnimator.setDuration(150);
-            valueAnimator.start();
+            containerView.animate().alpha(0f).setDuration(150).withEndAction(this::removeView).start();
         }
     }
 
@@ -760,18 +854,15 @@ public class CustomEmojiReactionsWindow {
         }
         Bulletin.hideVisible();
         dismissed = true;
-        AndroidUtilities.hideKeyboard(windowView);
-        windowView.animate().alpha(0).setDuration(150).setListener(new AnimatorListenerAdapter() {
-            @Override
-            public void onAnimationEnd(Animator animation) {
-                checkAnimationEnd(false);
-                enterTransitionProgress = 0f;
-                reactionsContainerLayout.setCustomEmojiEnterProgress(Utilities.clamp(enterTransitionProgress, 1f, 0f));
-                reactionsContainerLayout.setSkipDraw(false);
-                windowView.setVisibility(View.GONE);
-                removeView();
-            }
-        });
+        cancelOpening();
+        hideSearchKeyboard();
+        windowView.animate().alpha(0f).setDuration(150).withEndAction(() -> {
+            enterTransitionProgress = 0f;
+            reactionsContainerLayout.setCustomEmojiEnterProgress(0f);
+            reactionsContainerLayout.setSkipDraw(false);
+            windowView.setVisibility(View.GONE);
+            removeView();
+        }).start();
         if (wasFocused && baseFragment instanceof ChatActivity) {
             ((ChatActivity) baseFragment).onEditTextDialogClose(true, true);
         }
@@ -844,6 +935,9 @@ public class CustomEmojiReactionsWindow {
             }
             if (type == TYPE_MESSAGE_EFFECTS) {
                 height = Math.min(dp(254), height);
+            }
+            if (hostOwnsIme) {
+                height = Math.min(height, Math.max(0, MeasureSpec.getSize(heightMeasureSpec) - (int) keyboardHeight));
             }
             super.onMeasure(MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
         }
@@ -1060,7 +1154,7 @@ public class CustomEmojiReactionsWindow {
                                 toImageView.invalidate();
                             }
                         } else {
-                            if (holderView.hasEnterAnimation && holderView.loopImageView.getImageReceiver().getLottieAnimation() == null) {
+                            if (holderView.hasEnterAnimation && !holderView.hasLoopFrame()) {
                                 float oldAlpha = holderView.enterImageView.getImageReceiver().getAlpha();
                                 holderView.enterImageView.getImageReceiver().setAlpha(oldAlpha * (1f - progressClpamped));
                                 holderView.enterImageView.draw(canvas);

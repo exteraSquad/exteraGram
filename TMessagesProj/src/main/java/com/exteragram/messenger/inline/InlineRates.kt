@@ -55,7 +55,7 @@ class InlineRates(private val onUpdated: Runnable) : CurrencyRates {
 
     private fun usdRate(code: String): Double? {
         if (code == Currencies.STARS) {
-            val rate = MessagesController.getInstance(UserConfig.selectedAccount).starsUsdSellRate1000
+            val rate = MessagesController.getInstance(UserConfig.selectedAccount).config.starsUsdSellRate1000.get()
             return if (rate > 0) rate / STARS_RATE_SCALE else null
         }
         val state = ExchangeRates.peekCached()

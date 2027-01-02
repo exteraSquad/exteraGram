@@ -68,6 +68,7 @@ import org.telegram.messenger.utils.tlutils.TlUtils;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.MessageDrawable;
 import org.telegram.ui.Cells.ChatMessageCell.PollButton;
 import org.telegram.ui.ActionBar.Theme;
@@ -135,7 +136,7 @@ class ChatMessagePoll {
     private boolean pressedVoteIsMedia;
     int mediaPressedIndex = PollAttachedMediaPack.INDEX_NONE;
     private float timerTransitionProgress;
-    private TLRPC.PollResults lastResultsObj;
+    private TLGen_PollResults lastResultsObj;
     AvatarsListDrawable recentVotersDrawable;
     private Paint cutAvatarPaint;
     private Paint checkPaint;
@@ -163,6 +164,9 @@ class ChatMessagePoll {
     }
 
     void setMessageContentIfPoll(final MessageObject messageObject, boolean messageIdChanged) {
+        if (messageIdChanged) {
+            cell.vibrateOnPollVote = false;
+        }
         if (cell.timerParticles == null) {
             cell.timerParticles = new TimerParticles();
         }
@@ -312,6 +316,7 @@ class ChatMessagePoll {
                 } else {
                     votes = formatPluralStringComma("TodoCompleted", media.todo.list.size(), MessageObject.getCompletionsCount(media));
                 }
+                votes = TextUtils.ellipsize(votes, textPaint, w, TextUtils.TruncateAt.END);
             } else if (quiz) {
                 votes = TextUtils.ellipsize(total_voters == 0 ? getString(R.string.NoVotesQuiz) : formatPluralString("Answer", total_voters), textPaint, w, TextUtils.TruncateAt.END);
             } else {
@@ -365,6 +370,7 @@ class ChatMessagePoll {
             cell.animatedInfoLayout.setText(votes, !messageIdChanged);
             cell.infoLayout = null;
         }
+        cell.availableTimeWidth = maxWidth;
         cell.measureTime(messageObject);
 
         createPollUI(todo ? 30 : MessagesController.getInstance(cell.currentAccount).config.pollAnswersMax.get());
@@ -379,6 +385,7 @@ class ChatMessagePoll {
 
         int maxVote = 0;
         if (!animateAnswer && cell.pollVoteInProgress && cell.vibrateOnPollVote) {
+            cell.vibrateOnPollVote = false;
             try {
                 cell.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
             } catch (Exception ignored) {}
@@ -536,7 +543,7 @@ class ChatMessagePoll {
                 boolean votersWasSet = false;
                 if (!media.results.results.isEmpty()) {
                     for (int b = 0, N2 = media.results.results.size(); b < N2; b++) {
-                        TLRPC.PollAnswerVoters answer = media.results.results.get(b);
+                        TLGen_PollAnswerVoters answer = media.results.results.get(b);
                         if (Arrays.equals(button.answer.option, answer.option)) {
                             if ((cell.pollVoted || cell.pollClosed || cell.pollResultsPreview) && media.results.total_voters > 0) {
                                 float percent = MathUtils.clamp(answer.voters / (float) media.results.total_voters, 0, 1);
@@ -649,7 +656,7 @@ class ChatMessagePoll {
         } else if (m instanceof TLRPC.TL_messageMediaToDo) {
             TLRPC.TL_messageMediaToDo media = (TLRPC.TL_messageMediaToDo) m;
             for (int a = 0, N = media.todo.list.size(); a < N; a++) {
-                TLRPC.TodoItem task = media.todo.list.get(a);
+                TLGen_TodoItem task = media.todo.list.get(a);
                 boolean translated = false;
 //                        if (currentMessageObject.translated && currentMessageObject.messageOwner != null && currentMessageObject.messageOwner.translatedPoll != null) {
 //                            for (TLRPC.PollAnswer translatedPollAnswer : currentMessageObject.messageOwner.translatedPoll.answers) {
@@ -706,7 +713,7 @@ class ChatMessagePoll {
                 }
                 button.chosen = false;
                 if (!media.completions.isEmpty()) {
-                    for (TLRPC.TodoCompletion completion : media.completions) {
+                    for (TLGen_TodoCompletion completion : media.completions) {
                         if (completion.id == task.id) {
                             button.chosen = true;
                             TLObject obj = MessagesController.getInstance(cell.currentAccount).getUserOrChat(DialogObject.getPeerDialogId(completion.completed_by));
@@ -795,7 +802,7 @@ class ChatMessagePoll {
                 instantTextWidth = Math.max(instantTextWidth, (int) Math.ceil(Theme.chat_instantViewPaint.measureText(str)));
             }
             int timeWidthTotal = cell.timeWidth + (messageObject.isOutOwner() ? dp(20) : 0) + cell.getExtraTimeX();
-            if (!cell.reactionsLayoutInBubble.isSmall && cell.reactionsLayoutInBubble.isEmpty && timeWidthTotal >= (cell.backgroundWidth - dp(76) - instantTextWidth) / 2) {
+            if (!cell.reactionsLayoutInBubble.isSmall && cell.reactionsLayoutInBubble.isEmpty && !cell.isCompactTimeInName() && timeWidthTotal >= (cell.backgroundWidth - dp(76) - instantTextWidth) / 2) {
                 cell.totalHeight += dp(18);
                 cell.instantTextNewLine = true;
             }
@@ -805,7 +812,7 @@ class ChatMessagePoll {
                 cell.reactionsLayoutInBubble.measure(maxWidth, Gravity.LEFT);
                 cell.totalHeight += cell.reactionsLayoutInBubble.height + dp(12);
                 int timeWidthTotal = cell.timeWidth + (messageObject.isOutOwner() ? dp(20) : 0) + cell.getExtraTimeX();
-                if (timeWidthTotal >= (cell.backgroundWidth - dp(24) - cell.reactionsLayoutInBubble.lastLineX)) {
+                if (!cell.isCompactTimeInName() && timeWidthTotal >= (cell.backgroundWidth - dp(24) - cell.reactionsLayoutInBubble.lastLineX)) {
                     cell.totalHeight += dp(16);
                     cell.reactionsLayoutInBubble.positionOffsetY -= dp(16);
                 }
@@ -860,7 +867,7 @@ class ChatMessagePoll {
             }
         }
 
-        final TLRPC.PollResults results = media.results;
+        final TLGen_PollResults results = media.results;
         final boolean canViewHiddenResultsWithoutVote = !cell.pollResultsPreview && !cell.pollVoted && !cell.pollClosed && hasResults && results != null && results.total_voters != 0 && media.poll.creator; //pollHideResults;
         final boolean canVote = !cell.pollVoted && !cell.pollClosed && !hasVoteRestrictions;
         final boolean isAnonymousPoll = !media.poll.public_voters;
@@ -1510,7 +1517,7 @@ class ChatMessagePoll {
             } else if (cell.needDrawAvatarOutside()) {
                 x = dp(20 + 48);
             } else {
-                x = dp(20);
+                x = dp(20) + cell.getCompactAvatarColumnWidth();
             }
         }
         if (cell.transitionParams.animateBackgroundBoundsInner) {

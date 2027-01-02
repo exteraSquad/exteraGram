@@ -133,6 +133,12 @@ public class HtmlAndJsonWriter extends AbstractWriter {
     }
 
     @Override
+    public void close() {
+        html.close();
+        json.close();
+    }
+
+    @Override
     public String mainFilePath() {
         return html.mainFilePath();
     }

@@ -22,6 +22,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
@@ -132,6 +133,7 @@ public class LyricsView extends FrameLayout {
     private final NestedScrollView scrollView;
     private final LinesLayout linesLayout;
     private final LinearLayout emptyView;
+    private final FrameLayout emptyImageContainer;
     private final RLottieImageView emptyStickerView;
     private final ImageView emptyImageView;
     private final TextView emptyTitleView;
@@ -233,19 +235,19 @@ public class LyricsView extends FrameLayout {
         emptyView.setPadding(dp(32), 0, dp(32), 0);
         addView(emptyView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
-        final FrameLayout imageContainer = new FrameLayout(context);
+        emptyImageContainer = new FrameLayout(context);
         emptyStickerView = new RLottieImageView(context);
         emptyStickerView.setAnimation(R.raw.utyan_empty, 120, 120);
         emptyStickerView.setOnClickListener(v -> {
             emptyStickerView.setProgress(0f);
             emptyStickerView.playAnimation();
         });
-        imageContainer.addView(emptyStickerView, LayoutHelper.createFrame(120, 120, Gravity.CENTER));
+        emptyImageContainer.addView(emptyStickerView, LayoutHelper.createFrame(120, 120, Gravity.CENTER));
         emptyImageView = new ImageView(context);
         emptyImageView.setScaleType(ImageView.ScaleType.CENTER);
         emptyImageView.setImageResource(R.drawable.music_empty);
-        imageContainer.addView(emptyImageView, LayoutHelper.createFrame(120, 120, Gravity.CENTER));
-        emptyView.addView(imageContainer, LayoutHelper.createLinear(120, 120, Gravity.CENTER_HORIZONTAL));
+        emptyImageContainer.addView(emptyImageView, LayoutHelper.createFrame(120, 120, Gravity.CENTER));
+        emptyView.addView(emptyImageContainer, LayoutHelper.createLinear(120, 120, Gravity.CENTER_HORIZONTAL));
 
         emptyTitleView = new TextView(context);
         emptyTitleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
@@ -284,6 +286,30 @@ public class LyricsView extends FrameLayout {
         scrollSpring.setMinimumVisibleChange(1f);
 
         applyState(false);
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        final int width = MeasureSpec.getSize(widthMeasureSpec);
+        final int height = MeasureSpec.getSize(heightMeasureSpec);
+        final boolean compactEmpty = height > 0 && height < dp(260);
+        final int imageVisibility = compactEmpty ? GONE : VISIBLE;
+        if (emptyImageContainer.getVisibility() != imageVisibility) {
+            emptyImageContainer.setVisibility(imageVisibility);
+        }
+        final LinearLayout.LayoutParams titleLp = (LinearLayout.LayoutParams) emptyTitleView.getLayoutParams();
+        final int titleTopMargin = compactEmpty ? 0 : dp(12);
+        if (titleLp.topMargin != titleTopMargin) {
+            titleLp.topMargin = titleTopMargin;
+        }
+        final LinearLayout.LayoutParams btnLp = (LinearLayout.LayoutParams) emptyButton.getLayoutParams();
+        final int btnTopMargin = dp(compactEmpty ? 12 : 20);
+        final int btnWidth = width > 0 ? Math.min(dp(256), Math.max(dp(120), width - dp(64))) : dp(256);
+        if (btnLp.topMargin != btnTopMargin || btnLp.width != btnWidth) {
+            btnLp.topMargin = btnTopMargin;
+            btnLp.width = btnWidth;
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
     }
 
     public void setProgressMode(int mode) {
@@ -420,6 +446,7 @@ public class LyricsView extends FrameLayout {
                 };
                 view.setOnClickListener(seek);
                 if (view instanceof LineView) {
+                    ((LineView) view).lineIndex = lineViews.size();
                     for (LineView companion : ((LineView) view).companions) {
                         companion.setOnClickListener(seek);
                     }
@@ -714,11 +741,34 @@ public class LyricsView extends FrameLayout {
         private long end;
         private Lyrics.Word[] words;
         LineView owner;
+        int lineIndex = -1;
         boolean subtitle;
         boolean alignEnd;
         final ArrayList<LineView> companions = new ArrayList<>(2);
         private float drawnProgress = -1f;
         private float fadingProgress = -1f;
+        private final Matrix fillShaderMatrix = new Matrix();
+        private LinearGradient fillShader;
+        private int fillShaderColor;
+        private float fillShaderFeather;
+        private boolean fillShaderVertical;
+        private boolean fillShaderRtl;
+
+        private LinearGradient obtainFillShader(int color, float feather, boolean vertical, boolean rtl) {
+            if (fillShader == null || fillShaderColor != color || fillShaderFeather != feather
+                    || fillShaderVertical != vertical || fillShaderRtl != rtl) {
+                fillShaderColor = color;
+                fillShaderFeather = feather;
+                fillShaderVertical = vertical;
+                fillShaderRtl = rtl;
+                if (vertical) {
+                    fillShader = new LinearGradient(0, -feather, 0, 0, color, color & 0x00FFFFFF, Shader.TileMode.CLAMP);
+                } else {
+                    fillShader = new LinearGradient(rtl ? feather : -feather, 0, 0, 0, color, color & 0x00FFFFFF, Shader.TileMode.CLAMP);
+                }
+            }
+            return fillShader;
+        }
 
         LineView(Context context) {
             super(context);
@@ -772,7 +822,8 @@ public class LyricsView extends FrameLayout {
         @Override
         protected void onDraw(@NonNull Canvas canvas) {
             final Layout layout = getLayout();
-            final boolean current = lineViews.indexOf(owner != null ? owner : this) == currentIndex;
+            final int index = owner != null ? owner.lineIndex : lineIndex;
+            final boolean current = index >= 0 && index == currentIndex;
             if (layout == null || subtitle || progressMode == PROGRESS_NONE || !current && fadingProgress < 0) {
                 super.onDraw(canvas);
                 return;
@@ -815,7 +866,10 @@ public class LyricsView extends FrameLayout {
             }
             final float feather = dpf2(FILL_FEATHER_VERTICAL_DP);
             final float edge = progress * (layout.getHeight() + feather);
-            paint.setShader(new LinearGradient(0, edge - feather, 0, edge, color, color & 0x00FFFFFF, Shader.TileMode.CLAMP));
+            final LinearGradient shader = obtainFillShader(color, feather, true, false);
+            fillShaderMatrix.setTranslate(0, edge);
+            shader.setLocalMatrix(fillShaderMatrix);
+            paint.setShader(shader);
             canvas.save();
             canvas.clipRect(0, 0, layout.getWidth(), edge);
             layout.draw(canvas);
@@ -851,7 +905,10 @@ public class LyricsView extends FrameLayout {
             final float feather = Math.min(dpf2(FILL_FEATHER_WORD_DP), Math.max(1f, width));
             final float shift = fraction * (width + feather);
             final float edge = rtl ? x0 - shift : x0 + shift;
-            paint.setShader(new LinearGradient(rtl ? edge + feather : edge - feather, 0, edge, 0, color, color & 0x00FFFFFF, Shader.TileMode.CLAMP));
+            final LinearGradient shader = obtainFillShader(color, feather, false, rtl);
+            fillShaderMatrix.setTranslate(edge, 0);
+            shader.setLocalMatrix(fillShaderMatrix);
+            paint.setShader(shader);
             canvas.save();
             if (rtl) {
                 canvas.clipRect(Math.max(edge, x0 - width), layout.getLineTop(line), x0, layout.getLineBottom(line));
@@ -904,7 +961,14 @@ public class LyricsView extends FrameLayout {
                 final float lineRight = layout.getLineRight(i);
                 final float edge = rtl ? lineRight - filled : lineLeft + filled;
                 final boolean partial = filled < width;
-                paint.setShader(partial ? new LinearGradient(rtl ? edge + feather : edge - feather, 0, edge, 0, color, color & 0x00FFFFFF, Shader.TileMode.CLAMP) : null);
+                if (partial) {
+                    final LinearGradient shader = obtainFillShader(color, feather, false, rtl);
+                    fillShaderMatrix.setTranslate(edge, 0);
+                    shader.setLocalMatrix(fillShaderMatrix);
+                    paint.setShader(shader);
+                } else {
+                    paint.setShader(null);
+                }
                 canvas.save();
                 canvas.clipRect(rtl ? edge : lineLeft, layout.getLineTop(i), rtl ? lineRight : edge, layout.getLineBottom(i));
                 layout.draw(canvas);
@@ -1018,7 +1082,7 @@ public class LyricsView extends FrameLayout {
                 canvas.drawCircle(rtl ? getWidth() - offset : offset, cy, r * scale, paint);
                 paint.setAlpha(baseAlpha);
             }
-            if (active) {
+            if (active && isAttachedToWindow() && getWindowVisibility() == VISIBLE) {
                 postInvalidateOnAnimation();
             }
         }

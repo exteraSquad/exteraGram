@@ -27,10 +27,10 @@ object AnalyzerUpdateDebug {
         get() = AnalyzerUpdate.enabled
 
     @JvmStatic
-    fun showPreview(fragment: BaseFragment) {
-        val activity = fragment.parentActivity ?: return
+    fun showPreview(fragment: BaseFragment, firstInstall: Boolean) {
+        if (fragment.parentActivity == null) return
         val document = TLRPC.TL_document().apply { size = 6_400_000 }
-        val alert = AnalyzerUpdateAlert(activity, fragment.currentAccount, "1.2.0", document) {
+        val alert = AnalyzerUpdateAlert(fragment, "1.2.0", document, firstInstall) {
             BulletinFactory.of(fragment).createSimpleBulletin(R.raw.contact_check, "Preview only, nothing was downloaded").show()
         }
         fragment.showDialog(alert)

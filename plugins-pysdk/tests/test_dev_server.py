@@ -87,14 +87,22 @@ class ServerTest(unittest.TestCase):
             time.sleep(0.01)
 
     def request(self, payload: dict) -> bytes:
-        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
-            client.settimeout(2)
-            client.connect(self.path)
-            client.sendall(json.dumps(payload).encode())
-            try:
-                return client.recv(4096)
-            except (ConnectionResetError, socket.timeout):
-                return b""
+        deadline = time.time() + 1.0
+        while True:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+                client.settimeout(2)
+                try:
+                    client.connect(self.path)
+                except ConnectionRefusedError:
+                    if time.time() >= deadline:
+                        raise
+                    time.sleep(0.005)
+                    continue
+                try:
+                    client.sendall(json.dumps(payload).encode())
+                    return client.recv(4096)
+                except (BrokenPipeError, ConnectionResetError, socket.timeout):
+                    return b""
 
     def test_untrusted_peer_is_disconnected_without_running_commands(self):
         self.peer_uid = 10234
@@ -106,6 +114,11 @@ class ServerTest(unittest.TestCase):
         self.peer_uid = 2000
         reply = self.request({"@": "ping", "#": 7})
         self.assertEqual(json.loads(reply), {"#": 7, "pong": True})
+
+    def test_debug_actions_reach_the_debug_session(self):
+        self.peer_uid = 2000
+        reply = self.request({"@": "debug_eval", "#": 3, "code": "6 * 7", "thread": "server"})
+        self.assertEqual(json.loads(reply), {"#": 3, "value": 42, "handle": "_1"})
 
     def test_unknown_peer_uid_is_rejected(self):
         self.peer_uid = None

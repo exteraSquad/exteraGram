@@ -20,12 +20,12 @@ import com.exteragram.messenger.dividerStyle
 import com.exteragram.messenger.getSectionRadiusDp
 import com.exteragram.messenger.sectionsSeparatedHeaders
 import org.json.JSONObject
-import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*
 
 object WebAppSectionStyle {
 
     @JvmStatic
-    fun apply(themeParams: JSONObject, botUser: TLRPC.User?) {
+    fun apply(themeParams: JSONObject, botUser: TLGen_User?) {
         if (botUser == null || botUser.id != getApiBotInfo().first) return
         themeParams.put("extera_divider_style", when (dividerStyle) {
             DividerStyle.HIDDEN -> "hidden"

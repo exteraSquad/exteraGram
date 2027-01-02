@@ -14,6 +14,7 @@
 <resources>
     <string name="exteraAppName" translatable="false">exteraGram</string>
     <string name="Preferences">exteraGram Preferences</string>
+    <string name="PreferencesInfo">exterrifying featurezzz\nsecnereferP marGaretxe\nsǝɔuǝɹǝɟǝɹԀ ɯɐɹ⅁ɐɹǝʇxǝ\nехтеяаГяам Пяеfеяеисеs\nprfrncs\nexterimental features\nexterial Design 3\nNo ghost mode here\nWhere did that bring you? Back to me\nCo-Authored-By: Claude\nWhere you can change something\nDo not press\nexteraOrdinary preferences\nexteravagant preferences\nexteravert client\ngetPreferencesInfo()\nProceed at your own risk\nPress F to customize\nEverything stock left out</string>
 
     <!-- Main Menu -->
     <string name="Links">Links</string>
@@ -26,6 +27,11 @@
     <string name="Supporter">**%1$s** supported the development of **exteraGram** and received an unique badge.</string>
     <string name="OfficialChannel">**%1$s** is the official resource of **exteraGram**.</string>
     <string name="NoSuchSetting">It seems that such a setting does not exist.</string>
+    <string name="OpenSetting">Open Setting</string>
+    <string name="OpenPluginSettings">Open Plugin Settings</string>
+    <string name="PluginNotInstalled">Plugin is not installed</string>
+    <string name="PluginEngineDisabled">Plugins Engine is disabled</string>
+    <string name="PluginsLiteNotSupported">Plugins are only available in exteraGram Full</string>
     <string name="SettingLinkToSavedMessages">Setting link sent to **Saved Messages**.</string>
     <string name="SettingLinkToUser">Setting link sent to **%1$s**.</string>
     <string name="SettingLinkToChats">Setting link sent to **%1$s**.</string>
@@ -50,6 +56,8 @@
     <string name="WeatherLocationServicesEnable">Enable Location</string>
     <string name="WeatherPillTopInfo">Weather widget settings for Pill Stack.</string>
     <string name="PillStackInfiniteScrolling">Infinite Scrolling</string>
+    <string name="PillStackResetTitle">Reset Pill Stack</string>
+    <string name="PillStackResetInfo">Are you sure you want to reset active pills and their order to default?</string>
     <string name="CryptoPillTargetCurrency">Target currency</string>
 
     <!-- Custom Pills -->
@@ -230,6 +238,11 @@
     <string name="ProxyDisableOnVpn" translatable="false">VPN</string>
     <string name="ProxyDisableOnMobileData">Mobile data</string>
     <string name="ProxyDisableOnWiFi" translatable="false">Wi-Fi</string>
+    <string name="UseWsProxy">WebSocket proxy</string>
+    <string name="UseWsProxyInfo">Routes traffic through Telegram\'s WebSocket servers with TLS fragmentation when no other proxy is enabled.</string>
+    <string name="WsProxyCustomRelay">Custom relay</string>
+    <string name="WsProxyCustomRelayHint" translatable="false">worker.example.com</string>
+    <string name="WsProxyCustomRelayInfo">Optional Cloudflare Worker or WebSocket relay URL. Leave empty to connect directly to Telegram.</string>
     <string name="ProxyType">Type</string>
     <string name="Unknown">Unknown</string>
     <string name="ProxyRename">Proxy name (optional)</string>
@@ -336,6 +349,13 @@
     <string name="MainMenuHiddenItems">Hidden Menu Items</string>
     <string name="MainMenuAddDivider">Add Divider</string>
     <string name="MainMenuRemoveSettingsInfo">Settings cannot be hidden while the bottom navigation bar is disabled.</string>
+    <string name="MainMenuResetTitle">Reset Menu Items</string>
+    <string name="MainMenuResetInfo">Are you sure you want to reset the menu items and their order to default?</string>
+    <string name="DrawerIconSet">Icon Set</string>
+    <string name="DependsOnTheDate">Depends on the Date</string>
+    <string name="NewYear">New Year</string>
+    <string name="ValentinesDay">Valentine\'s Day</string>
+    <string name="Halloween">Halloween</string>
 
     <!-- Icon Packs -->
     <string name="IconPacks">Icon Packs</string>
@@ -374,12 +394,114 @@
     <string name="IconPackErrorCompressionRatioTooHigh">Icon pack archive is compressed too aggressively.</string>
     <string name="IconPackErrorStorage">Couldn\'t save icon pack.</string>
 
+    <!-- Fonts -->
+    <string name="Fonts">Fonts</string>
+    <string name="FontsApp">App Font</string>
+    <string name="FontBuiltIn">Built-in</string>
+    <string name="FontSystem">System</string>
+    <string name="FontsCustom">My Fonts</string>
+    <string name="FontAdd">Add Font</string>
+    <string name="FontFromFile">From File</string>
+    <string name="FontFromGoogle">From Google Fonts</string>
+    <string name="FontsInfo">TTF and OTF files are supported. To add several styles of one family, select all of its files at once. Hold a font to change its styles, share it or delete it.</string>
+    <string name="FontNoCyrillic">This font has no Cyrillic letters. Russian text is shown in the system font.</string>
+    <string name="FontNoCyrillicShort">No Cyrillic</string>
+    <string name="FontNoCyrillicFallback">This font has no Cyrillic letters. Russian text is shown in the system font. **Add a fallback font >**</string>
+    <string name="FontFallbacks">Fallback Fonts</string>
+    <string name="FontAddFallback">Add Fallback Font</string>
+    <string name="FontFallbacksInfo">Fallback fonts are used for characters this font doesn\'t have, in the order shown. Hold and drag a font to move it.</string>
+    <string name="FontFallbackNoFonts">Install another font to use it as a fallback.</string>
+    <string name="FontVariable">Variable</string>
+    <string name="FontStyles_one">%1$d style</string>
+    <string name="FontStyles_two">%1$d styles</string>
+    <string name="FontStyles_few">%1$d styles</string>
+    <string name="FontStyles_many">%1$d styles</string>
+    <string name="FontStyles_other">%1$d styles</string>
+    <string name="FontsCount_one">%1$d font</string>
+    <string name="FontsCount_two">%1$d fonts</string>
+    <string name="FontsCount_few">%1$d fonts</string>
+    <string name="FontsCount_many">%1$d fonts</string>
+    <string name="FontsCount_other">%1$d fonts</string>
+    <string name="FontChanged">Font changed.</string>
+    <string name="FontStyles">Styles</string>
+    <string name="FontAddStyle">Add Style</string>
+    <string name="FontCustomize">Customize</string>
+    <string name="FontStylesInfo">The line under each style shows which text it is used for. The app picks styles on its own, and missing ones are synthesized.</string>
+    <string name="FontStylesVariableInfo">Tap a style to adjust its weight and axes. Hold to share or delete the font file.</string>
+    <string name="FontRoleRegular">Regular text</string>
+    <string name="FontRoleBold">Bold text</string>
+    <string name="FontRoleItalic">Italic text</string>
+    <string name="FontRoleBoldItalic">Bold italic text</string>
+    <string name="FontRoleRegularShort">Regular</string>
+    <string name="FontRoleBoldShort">Bold</string>
+    <string name="FontRoleItalicShort">Italic</string>
+    <string name="FontRoleBoldItalicShort">Bold Italic</string>
+    <string name="FontRoleAll">All text</string>
+    <string name="FontRoleUnused">Not used</string>
+    <string name="FontAxesStyle">Style</string>
+    <string name="FontAxesExtra">Font Axes</string>
+    <string name="FontShareAxes">Share axes across styles</string>
+    <string name="FontShareAxesInfo">Axes below apply to all styles.</string>
+    <string name="FontShareAxesInfoRole">Axes below apply only to %1$s.</string>
+    <string name="FontAxisWeight">Weight</string>
+    <string name="FontAxisWeightShort">Weight %1$d</string>
+    <string name="FontAxisSlant">Slant</string>
+    <string name="FontAxisWidth">Width</string>
+    <string name="FontAxisOpticalSize">Optical Size</string>
+    <string name="FontAxisGrade">Grade</string>
+    <string name="FontAxisRoundness">Roundness</string>
+    <string name="FontAxisCasual">Casual</string>
+    <string name="FontAxisMonospace">Monospace</string>
+    <string name="FontAxisCursive">Cursive</string>
+    <string name="FontResetRole">Reset This Style</string>
+    <string name="FontResetRoleInfo">Are you sure you want to reset **%1$s** variations to default?</string>
+    <string name="FontResetAll">Reset All Styles</string>
+    <string name="FontResetAllInfo">Are you sure you want to reset variations for all styles to default?</string>
+    <string name="FontVariationsSaved">Font styles updated.</string>
+    <string name="FontInstall">Install Font</string>
+    <string name="FontInstallMany">Install Fonts</string>
+    <string name="FontAddStyles">Add Styles</string>
+    <string name="FontApplyAfterInstall">Apply After Installation</string>
+    <string name="FontInstalled">Font **%1$s** installed.</string>
+    <string name="FontUpdated">Font **%1$s** updated.</string>
+    <string name="FontsInstalled">Fonts installed.</string>
+    <string name="FontPreviewIncoming">How do you like the new font? Here is **bold**, here is __italic__, and a link: exteragram.app</string>
+    <string name="FontPreviewOutgoing">The quick brown fox jumps over the lazy dog. 0123456789</string>
+    <string name="FontImportFailed">This file is not a font.</string>
+    <string name="FontImportSkipped">Some files were not added: only TTF and OTF fonts are supported.</string>
+    <string name="FontErrorWebFont">WOFF and WOFF2 web fonts are not supported. Use a TTF or OTF file.</string>
+    <string name="FontErrorCollection">TTC font collections are not supported. Use a TTF or OTF file.</string>
+    <string name="FontErrorTooLarge">The font file is too large.</string>
+    <string name="FontErrorUnsupported">This Android version can\'t load this font.</string>
+    <string name="GoogleFonts" translatable="false">Google Fonts</string>
+    <string name="GoogleFontsInfo">The catalog and the font files are downloaded from Google servers.</string>
+    <string name="GoogleFontsLoadFailed">Couldn\'t load the catalog.</string>
+    <string name="GoogleFontsDownloadFailed">Couldn\'t download the font.</string>
+    <string name="GoogleFontsCyrillicOnly">Cyrillic Only</string>
+    <string name="FontInstalledLabel">Installed</string>
+    <string name="FontCategoryAll">All Categories</string>
+    <string name="FontCategorySans">Sans Serif</string>
+    <string name="FontCategorySerif">Serif</string>
+    <string name="FontCategoryDisplay">Display</string>
+    <string name="FontCategoryHandwriting">Handwriting</string>
+    <string name="FontCategoryMonospace">Monospace</string>
+    <string name="FontShare">Share Font</string>
+    <string name="FontSentToSavedMessages">Font sent to **Saved Messages**.</string>
+    <string name="FontSentToUser">Font sent to **%1$s**.</string>
+    <string name="FontSentToChats">Font sent to **%1$s**.</string>
+    <string name="DeleteFont">Delete Font</string>
+    <string name="DeleteFontInfo">Are you sure you want to delete **%1$s**?</string>
+
     <!-- App Icons -->
     <string name="IconPack">Icon Pack</string>
     <string name="AppIconMonet" translatable="false">Monet</string>
     <string name="AppIconSunset">Sunset</string>
     <string name="AppIconAurora">Aurora</string>
     <string name="AppIconGoogle" translatable="false">Google</string>
+    <string name="AppIconSplash">Launch screen</string>
+    <string name="AppIconSplashAuto">Automatic</string>
+    <string name="AppIconSplashColor">Color icon</string>
+    <string name="AppIconSplashThemed">Themed icon</string>
     <string name="AppIconAmethyst">Amethyst</string>
     <string name="AppIconInvincible">Invincible</string>
     <string name="AppIconCyberpunk">Cyberpunk</string>
@@ -412,7 +534,6 @@
     <string name="DividerStyleHidden">Hidden</string>
     <string name="DividerStyleLine">Line</string>
     <string name="DividerStyleSegments">Segments</string>
-    <string name="UseSystemFonts">Use System Fonts</string>
     <string name="UseSystemEmoji">Use System Emoji</string>
     <string name="NewLoadingStyle">Loading Style</string>
     <string name="NewSliderStyle">Slider Style</string>
@@ -420,6 +541,8 @@
     <string name="NewFabStyle">Floating Button</string>
     <string name="NewProfileActionsStyle">Profile Buttons</string>
     <string name="NewPlayerStyle">Player</string>
+    <string name="NewAttachToolbarStyle">Attachment Menu</string>
+    <string name="NewSettingsStyle">Settings Screen</string>
     <string name="TabletMode">Tablet Mode</string>
     <string name="RemoveMessageTail">Remove Message Tail</string>
     <string name="GooeyAvatarAnimation">\"Gooey\" Avatar Animation</string>
@@ -443,6 +566,7 @@
     <string name="HeaderBlurDefault">Default</string>
     <string name="HeaderBlurProgressive">Progressive</string>
     <string name="HeaderBlurFade">Fade</string>
+    <string name="HeaderBlurStyleBlurOff">Blur is currently off, so the header blur styles look the same.</string>
     <string name="ForceSnow">Force Snowflakes</string>
     <string name="ForceSnowInfo">Falling snowflakes will appear in the action bar, side menu, and chat backgrounds.</string>
 
@@ -464,7 +588,7 @@
     <string name="HideReactions">Hide Reactions</string>
     <string name="HideReactionsInfo">Reactions will be completely hidden from the interface.</string>
     <string name="ReplyBackground">Background</string>
-    <string name="ChatSettingsInfo">Media Settings, App Icon and other</string>
+
 
     <!-- AI -->
     <string name="AIChat" translatable="false">AI Chat</string>
@@ -575,6 +699,7 @@
     <string name="AIAssistant">Assistant</string>
 
     <!-- Chat Actions -->
+    <string name="DoubleTap">Double Tap</string>
     <string name="DoubleTapIncoming">Incoming Messages</string>
     <string name="DoubleTapOutgoing">Outgoing Messages</string>
     <string name="DoubleTapInfo">Some actions require administrator rights in the chat or channel.</string>
@@ -590,9 +715,12 @@
     <string name="SwipeActionsOrderInfo">Tap an action to turn it on or off, drag to reorder. The topmost action runs on a plain swipe.</string>
     <string name="SwipeActionsPreviewReply">what if i slip and delete it?</string>
     <string name="SwipeActionsPreviewMessage">fear is the mind-killer. drag slower</string>
+    <string name="MessageInput">Input</string>
+    <string name="ChannelsAndGroups">Channels and Groups</string>
     <string name="BottomButton">Bottom Button</string>
     <string name="WidePosts">Wide Posts</string>
     <string name="AIFeatures">AI Features</string>
+    <string name="TelegramAIFeatures">Telegram AI Features</string>
     <string name="AIFeaturesEditor">Editor</string>
     <string name="AIFeaturesSummaries">Summaries</string>
     <string name="AIFeaturesInstantViewSummaries">Instant View Summaries</string>
@@ -604,15 +732,37 @@
     <string name="WidgetRun">Run Widget</string>
     <string name="WidgetNotRunning">Widget</string>
     <string name="AdminShortcuts">Quick Admin Shortcuts</string>
+    <string name="HideKeyboard">Hide Keyboard</string>
     <string name="HideKeyboardOnScroll">Hide Keyboard on Scroll</string>
+    <string name="HideKeyboardScroll">On Scroll</string>
+    <string name="HideKeyboardOnScrollInteractive">Interactive</string>
     <string name="HideShareButton">Hide Side \"%1$s\" Button</string>
     <string name="ReplaceEditedWithIcon">Replace \"%1$s\" with an Icon</string>
     <string name="MessageMenu">Message Menu</string>
-    <string name="GroupMessageMenu">Group Message Menu</string>
-    <string name="GroupMessageMenuInfo">Grouping moves the main actions to the bottom of the message menu.</string>
+    <string name="MessageMenuInfo">Style, Grouping, and Actions</string>
+    <string name="MessageMenuItems">Menu Items</string>
+    <string name="MessageMenuItemsInfo">Choose which extra actions appear in the message menu.</string>
+    <string name="MessageMenuPreviewTop">how\'s the new menu?</string>
+    <string name="MessageMenuPreviewMessage">everything in one place</string>
+    <string name="MessageMenuPreviewMiddle">try switching the style</string>
+    <string name="MessageMenuPreviewReply1">each option updates live</string>
+    <string name="MessageMenuPreviewBottom">glass looks great</string>
+    <string name="MessageMenuPreviewReply2">and elevated mode too</string>
+    <string name="MessageMenuPreviewReply3">super smooth</string>
+    <string name="GroupMessageMenu">Group Actions</string>
+    <string name="GroupMessageMenuInfo">Grouping moves the main actions to a separate row.</string>
+    <string name="MessageMenuGroupingOff">Off</string>
+    <string name="MessageMenuGroupingBottom">Below Menu</string>
+    <string name="MessageMenuGroupingTop">Above Menu</string>
+    <string name="ElevatedMessageMenu">Elevated Menu</string>
+    <string name="ElevatedMessageMenuInfo">Lifts the message above the chat.</string>
+    <string name="ElevatedMessageMenuBlur">Blur Background</string>
     <string name="GlassMessageMenu">Glass Message Menu</string>
     <string name="GlassMessageMenuInfo">The message menu, the header menu and the reactions bar become frosted glass.</string>
     <string name="GlassMessageMenuBlurOff">Glass menus need blur, which is currently off.</string>
+    <string name="MessageMenuStyle">Message Menu Style</string>
+    <string name="MessageMenuStyleFrosted">Frosted</string>
+    <string name="MessageMenuStyleGlass">Glass</string>
     <string name="AddCommaAfterMention">Add Comma after Mention</string>
     <string name="InlineMathResult">Inline Results</string>
     <string name="InlineMathResultInfo">Calculator, Currencies, Units, and Time Zones</string>
@@ -632,6 +782,11 @@
     <string name="InlineMeasureMetric">Metric</string>
     <string name="InlineMeasureImperial">Imperial</string>
     <string name="InlineDigitGrouping">Group Digits</string>
+    <string name="InlineNumberFormat">Number Format</string>
+    <string name="InlineHighlights">Highlight in Messages</string>
+    <string name="InlineHighlightsInfo">Highlight prices in other currencies, units from the other measurement system and times in other zones for the features turned on above. Tap one to convert it.</string>
+    <string name="InlineHighlightCopied">Converted value copied to clipboard.</string>
+    <string name="InlineHighlightsMenu">Conversions</string>
     <string name="InlineAutoCurrencyInfo">Auto picks the default currency by your phone number.</string>
     <string name="InlineRatesUpdated">Exchange rates updated %1$s.</string>
     <string name="InlineCapabilities">Capabilities</string>
@@ -653,8 +808,8 @@
     <string name="InlineDocTimeInfo">Cities, abbreviations and UTC offsets</string>
     <string name="InlineDocTimeText">A time in another zone converts to yours.</string>
     <string name="InlineDocCurrentTimeText">Add \"in\" and a city to convert there. \"now\" shows the current time.</string>
-    <string name="HideSendAsPeer">Hide \"Send as…\" Button</string>
-    <string name="HideSendAsPeerInfo">You can still access the \"Send as…\" menu by long pressing the Emojis/Stickers/GIFs button.</string>
+    <string name="HideSendAsPeer">Hide Sender Picker</string>
+    <string name="HideSendAsPeerInfo">Long press the emoji button to open the sender picker.</string>
     <string name="ShowPollResultsBeforeVoting">Show Results Before Voting</string>
     <string name="ShowPollResultsBeforeVotingHint">View results for each option before sending your vote.</string>
     <string name="ShowOnlineStatus">Show Online Indicator</string>
@@ -662,6 +817,7 @@
     <string name="MessagePreviewDialogMessage">I can eat glass and it doesn\'t hurt me.</string>
 
     <!-- Chat Search -->
+    <string name="SearchOpenTarget">Open %1$s</string>
     <string name="SearchFilterByType">Filter by type</string>
     <string name="SearchFilterPhotos">Photos</string>
     <string name="SearchFilterVideos">Videos</string>
@@ -673,25 +829,12 @@
     <string name="SearchOfApproximate">%1$d of ≈%2$d</string>
 
     <!-- Voice & Video Recognition -->
-    <string name="RecognitionLanguage">Recognition Language</string>
-    <string name="RecognitionInfo">Uses Vosk API. Works offline. The quality of the transcribed text can be low.</string>
-    <string name="MissingLanguageModel">Missing Language Model</string>
     <string name="DownloadingModel">Downloading model…</string>
-    <string name="DownloadingModelInfo">Please keep this window open while the language model is downloading.</string>
-    <string name="ModelDownload">Download (%1$s)</string>
-    <string name="ModelDownloadInfo">To continue, you need to download the \"**%1$s**\" language model.</string>
-    <string name="ModelDownloaded">Model downloaded successfully.</string>
-    <string name="ModelError">Error while downloading the model.</string>
-    <string name="ModelUnzipping">Unzipping…</string>
-    <string name="DeleteRecognitionModel">Delete Model</string>
-    <string name="DeleteRecognitionModelInfo">Are you sure you want to delete the \"**%1$s**\" language model?</string>
-    <string name="RecognitionModelDeleted">Model deleted successfully.</string>
-    <string name="RecognitionModelDeleteError">Error while deleting the model.</string>
-    <string name="PostProcessingWithAi">Use AI for post-processing</string>
-    <string name="PostProcessingWithAiInfo">AI will improve readability by correcting errors, adding punctuation, and clarifying unclear parts.</string>
 
     <!-- Camera -->
-    <string name="CameraType">Camera Type</string>
+    <string name="MediaPreferencesInfo">Video Messages, Photos, and Playback</string>
+    <string name="UseCameraX">Use CameraX</string>
+    <string name="UseCameraXInfo">Modern Android camera engine</string>
     <string name="ExtendedSettings">Extended Settings</string>
     <string name="SeamlessSwitching">Seamless Switching</string>
     <string name="ExtendedFramesPerSecond">Extended FPS Range</string>
@@ -718,6 +861,7 @@
     <string name="ShortStandardQuality">SD</string>
 
     <!-- Playback -->
+    <string name="MediaPlayback">Playback</string>
     <string name="DoubleTapSeekDuration">Double Tap Skip Time</string>
     <string name="PreferOriginalQuality">Prefer Original Quality</string>
     <string name="PauseOnMinimize">Auto-Pause</string>
@@ -728,6 +872,11 @@
     <string name="SwipeToPip">Swipe to PiP</string>
     <string name="UnmuteWithVolumeButtons">Unmute Videos with Volume Buttons</string>
     <string name="UnmuteWithVolumeButtonsInfo">Pressing a volume button will unmute the video instead of changing the system volume.</string>
+    <string name="VoipLocalVolume">Local volume only</string>
+    <string name="VoipLocalVolumeHint">Volume and mute apply only here</string>
+    <string name="VoipAdminVolumeHint">Changes may affect other members</string>
+    <string name="VoipSyncedVolumeHint">Changes are sent to Telegram</string>
+    <string name="VoipResetVolume">Reset volume</string>
 
     <!-- Other -->
     <!-- Google -->
@@ -879,8 +1028,8 @@
     <string name="SupporterHowToGet">How to Get</string>
     <string name="SupporterPerkBadge">Numbered Badge</string>
     <string name="SupporterPerkBadgeInfo">A badge with your number next to your name, visible to everyone on exteraGram.</string>
-    <string name="SupporterPerkNowPlaying">Now Playing</string>
-    <string name="SupporterPerkNowPlayingInfo">Show the track you\'re playing on Last.fm or stats.fm in your profile.</string>
+    <string name="SupporterPerkNowPlaying">Activity &amp; Links</string>
+    <string name="SupporterPerkNowPlayingInfo">Show what you listen to, play on Steam, and up to 4 profile links.</string>
     <string name="SupporterPerkRegDate">Registration Dates</string>
     <string name="SupporterPerkRegDateInfo">More accurate account creation dates in profiles.</string>
     <string name="SupporterPerkEarlyBuilds">Early Builds</string>
@@ -893,17 +1042,49 @@
     <string name="SupporterTransfer">Transfer to Another Account</string>
     <string name="SupporterTransferTitle">Transfer Badge</string>
     <string name="SupporterTransferOtherAccount">Another Account…</string>
-    <string name="SupporterTransferConfirm">Move badge **%1$s** to **%2$s**? This account will lose it, and the next transfer will be available in 30 days.</string>
+    <string name="SupporterTransferConfirm">Move badge **%1$s** to **%2$s**? This account will lose it, and the next transfer will be available in 7 days.</string>
     <string name="SupporterTransferDone">Badge transferred to **%1$s**</string>
     <string name="SupporterTransferCooldown">Next transfer will be available on **%1$s**</string>
     <string name="SupporterTransferTargetHasBadge">This account already has a badge</string>
     <string name="SupporterTransferFailed">Couldn\'t transfer the badge. Try again later.</string>
-    <string name="NowPlaying">Now playing</string>
+    <string name="NowPlaying">Now Playing</string>
     <string name="ScrobblingService">Scrobbling Service</string>
-    <string name="SelectService">Select service</string>
+    <string name="SelectService">Select Service</string>
     <string name="SelectServiceInfo">Displays the current track in the profile as a card obtained from the scrobbling service.</string>
-    <string name="EnterUsername">Enter username</string>
+    <string name="EnterUsername">Enter Username</string>
     <string name="EnterUsernameInfo">You can obtain your username on the **official website**.</string>
+    <string name="PlayingOnSteam">Playing on Steam</string>
+    <string name="ProfileLinks">Links</string>
+    <string name="ProfileLinksWebsite">Website</string>
+    <string name="ProfileLinksHint">Add up to four links. Tap a link to edit it or drag to reorder.</string>
+    <string name="ProfileLinksAdd">Add Link</string>
+    <string name="ProfileLinksAddTitle">Add Profile Link</string>
+    <string name="ProfileEditLink">Edit Link</string>
+    <string name="ProfileLinksDialogInfo">Enter a website address or a Telegram @username.</string>
+    <string name="ProfileLinksUrlHint">URL or @username</string>
+    <string name="ProfileLinksTitleHint">Name (optional)</string>
+    <string name="ProfileLinksTitleInvalid">Use up to 32 characters without line breaks or control characters.</string>
+    <string name="ProfileLinksInvalid">Enter a valid http or https link.</string>
+    <string name="ProfileLinksDuplicate">This link is already added.</string>
+    <string name="ProfileActivityHeader">Activity</string>
+    <string name="ProfileMusicService">Music Service</string>
+    <string name="ProfileSteamConnect">Connect</string>
+    <string name="ProfileActivityLoadError">Could not load profile settings.</string>
+    <string name="ProfileActivitySettings">Activity &amp; Links</string>
+    <string name="ProfileLinksCount_one">%1$d link</string>
+    <string name="ProfileLinksCount_two">%1$d links</string>
+    <string name="ProfileLinksCount_few">%1$d links</string>
+    <string name="ProfileLinksCount_many">%1$d links</string>
+    <string name="ProfileLinksCount_other">%1$d links</string>
+    <string name="SteamPresence">Steam</string>
+    <string name="SteamIdentifierHint">SteamID64 or profile URL</string>
+    <string name="SteamPrivacyHint">Set **Game details** to Public in your Steam privacy settings so others can see what you play.</string>
+    <string name="SteamCheckOk">Steam profile **%1$s** is public and ready.</string>
+    <string name="SteamCheckPrivate">Profile **%1$s** is private. Set **Game details** to Public in Steam.</string>
+    <string name="SteamCheckNotFound">Steam profile not found.</string>
+    <string name="SteamCheckNoApiKey">Steam is temporarily unavailable. Try again later.</string>
+    <string name="SteamCheckError">Could not verify Steam profile. Try again later.</string>
+    <string name="SupporterSince">Supporter since %1$s</string>
     <string name="BoostyPeopleCount_one">%1$d person</string>
     <string name="BoostyPeopleCount_two">%1$d people</string>
     <string name="BoostyPeopleCount_few">%1$d people</string>
@@ -1102,11 +1283,36 @@
     <string name="PluginsSafeModeShortcut">Start with safe mode</string>
     <string name="PluginsSafeModeInfo">The Plugin Engine is disabled due to a crash. Disabling safe mode may lead to unpredictable consequences.</string>
     <string name="PluginsSafeModeInfo2">In Safe Mode, all plugins are inactive. This allows you to safely find and disable a problematic plugin.</string>
+    <string name="PluginDisabledAfterCrash">**%1$s** was disabled because it crashed the app.</string>
+    <string name="PluginsSafeModeEnableError">Plugins cannot be enabled in **Safe Mode**.</string>
     <string name="PluginsDevMode">Developer Mode</string>
     <string name="PluginsCompactView">Plugins Compact View</string>
     <string name="PluginsDocumentation">Documentation</string>
     <string name="PluginsTrusted">Trusted Plugins</string>
     <string name="PluginsDevServerLaunched">Developer Server is started.</string>
+    <string name="PluginsDebugConsole">Debug Terminal</string>
+    <string name="PluginsDebugConsoleInfo">Show a floating button that opens a terminal for inspecting the running app.</string>
+    <string name="PluginsDebugConsoleWarning">Commands in the terminal run with the app\'s full access to your account. Never run commands from people you don\'t trust.</string>
+    <string name="DebugConsoleTitle">Terminal</string>
+    <string name="DebugConsoleHint">Command or Python code</string>
+    <string name="DebugConsoleRunning">Running…</string>
+    <string name="DebugConsoleEmpty">Type a command or tap an example</string>
+    <string name="DebugConsoleCopyAll">Copy All</string>
+    <string name="DebugConsoleClear">Clear</string>
+    <string name="DebugConsoleHide">Hide Button</string>
+    <string name="DebugConsoleCopyOutput">Copy Output</string>
+    <string name="DebugConsoleCopyCommand">Copy Command</string>
+    <string name="DebugConsoleRepeat">Repeat</string>
+    <string name="DebugRemoteStart">Remote Session</string>
+    <string name="DebugRemoteStop">Stop Remote Session</string>
+    <string name="DebugRemoteCopyKey">Copy Pairing Key</string>
+    <string name="DebugRemoteKeyCopied">Pairing key copied.</string>
+    <string name="DebugRemoteInfo">For 30 minutes the app will run commands that arrive in the chat with your bot and reply there with the results, screenshots included. Use only a bot that you own.</string>
+    <string name="DebugRemoteBotHint">Bot username</string>
+    <string name="DebugRemoteTrustOwn">Accept unsigned commands sent from my account</string>
+    <string name="DebugRemoteNoBot">Bot not found.</string>
+    <string name="DebugRemoteOpened">Remote session is open until %1$s.</string>
+    <string name="DebugRemoteUntil">Remote session until %1$s</string>
     <string name="PluginsDevServerStopped">Developer Server is stopped.</string>
     <string name="PluginsPoweredBy" translatable="false">Powered by <![CDATA[<a href="https://chaquo.com/chaquopy/">Chaquopy</a>]]>.</string>
     <string name="PluginEngineNotEnabled">Enable the **Plugin Engine** to open settings of **%1$s**.</string>
@@ -1117,11 +1323,24 @@
     <string name="PluginAnalyzerUpdatePending">Applies on the next plugin check</string>
     <string name="PluginAnalyzerBundled">Bundled version</string>
     <string name="PluginComponentUpdateFailed">Update failed. Try again.</string>
+    <string name="PluginAnalyzerMissing">Analyzer not installed</string>
+    <string name="PluginAnalyzerMissingInfo">Tap to download</string>
+    <string name="PluginAnalyzerMissingConfirmInfo">The plugin\'s code wasn\'t checked. Continue only if you trust its source.</string>
+    <string name="PluginAnalyzerDownloading">Downloading analyzer…</string>
+    <string name="PluginAnalyzerDownloadFailed">Couldn\'t download. Tap to retry</string>
     <string name="PluginAnalyzerUpdateTitle">Analyzer Update</string>
-    <string name="PluginAnalyzerUpdateInfo">A new version of the plugin analyzer is available.</string>
+    <string name="PluginAnalyzerUpdateInfo">A new version of the analyzer is available. It will start working on the next plugin check.</string>
+    <string name="PluginAnalyzerFeatureCheck">Checks Before Installing</string>
+    <string name="PluginAnalyzerFeatureCheckInfo">Shows what a plugin can do and finds dangerous code</string>
+    <string name="PluginAnalyzerFeatureLocal">Runs on Your Device</string>
+    <string name="PluginAnalyzerFeatureLocalInfo">Plugin code is checked locally, in a separate process</string>
+    <string name="PluginAnalyzerFeatureSeparate">Separate Component</string>
+    <string name="PluginAnalyzerFeatureSeparateInfo">Closed source, downloaded from the exteraGram update channel</string>
     <string name="PluginAnalyzerUpdateReady">Update downloaded. It will apply on the next plugin check.</string>
     <string name="PluginAnalyzerUpdateFailed">Couldn\'t prepare the plugin analyzer update.</string>
     <string name="PluginsPySdkUpdate">PySDK Update</string>
+    <string name="PluginsPySdkUpdateInfo">A new version of the Python SDK is available. It will start working after the plugin engine restarts.</string>
+    <string name="PluginsPySdkWhatsNew">What\'s New</string>
     <string name="PluginsPySdkAutoUpdate">Update Automatically</string>
     <string name="PluginsPySdkEnableBetaVersion">Install Beta Versions</string>
     <string name="PluginsPySdkCheckUpdates">Check for Updates</string>
@@ -1196,6 +1415,7 @@
     <string name="AdBlockFiltersLoading">Loading Filters…</string>
 
     <!-- Other -->
+    <string name="LocalFile">Local file</string>
     <string name="SetAsBadge">Set as Badge</string>
     <string name="AutoLockInstant">Instant</string>
     <string name="TestBackend">Test Backend</string>
@@ -1259,10 +1479,9 @@
     <string name="RepeatWithoutAttribution">Repeat without attribution</string>
     <string name="InlineTranslationShowOriginal">Show original</string>
     <string name="Subtitles">Subtitles</string>
-    <string name="ChooseSubtitles">Choose Subtitles</string>
-    <string name="DisableSubtitles">Disable Subtitles</string>
+    <string name="SubtitlesChooseFile">Choose File</string>
+    <string name="SubtitlesTrack">Track %1$d</string>
     <string name="SubtitlesAdded">Subtitles enabled.</string>
-    <string name="SubtitlesRemoved">Subtitles disabled.</string>
     <string name="SubtitlesLoadError">Couldn\'t load subtitles.</string>
     <string name="SubtitlesUnsupportedFormat">Unsupported subtitle format.</string>
 
@@ -1285,12 +1504,14 @@
     <string name="FeedAllChannelsExcluded">All channels are excluded from the feed.</string>
     <string name="FeedMarkAllReadConfirm">Mark all posts in your feed channels as read? This will also mark them as read in the original channels.</string>
     <string name="FeedMarkAllReadDone">All posts marked as read</string>
+    <string name="TranslationBarHiddenForFeed">Translation bar is now hidden for the feed.</string>
     <string name="FeedIncludeArchived">Show Chats From Archive</string>
     <string name="FeedIncludeArchivedInfo">Also include channels from your archived chats in the feed.</string>
     <string name="FeedHideChannel">Hide from Feed</string>
     <string name="FeedChannelHidden">**%1$s** hidden from feed</string>
     <string name="FeedBottomTab">Show in Bottom Tabs</string>
     <string name="FeedBottomTabInfo">Show the feed as a bottom navigation tab in place of the Contacts tab.</string>
+    <string name="NewsMenu">News Menu</string>
     <string name="WidePostsInFeed">Wide Posts in Feed</string>
     <string name="FeedUnreadCounter">Unread Post Counter</string>
     <string name="FeedCategories">Categories</string>
@@ -1312,6 +1533,19 @@
     <string name="FeedCategoryAddChannels">Add Channels</string>
     <string name="FeedAllChannelsExcludedInfo">Hidden channels still appear in their categories.</string>
     <string name="HideFeedTab">Hide Feed Tab</string>
+    <string name="FeedTelegramNews">Telegram News</string>
+    <string name="FeedTelegramNewsInfo">Open Telegram\'s News instead of the feed in the bottom tab and the side menu.</string>
+    <string name="NewsSettingsFeedInfo">Bring back the feed of your channels instead of News, or set it up.</string>
+    <string name="FeedReadingStats">Reading Statistics</string>
+    <string name="FeedReadingStatsInfo">Tell Telegram which channel posts you view and for how long. News recommendations rely on it.</string>
+    <string name="FeedMyChannels">My Channels</string>
+    <string name="FeedRecommendations">Recommendations</string>
+    <string name="FeedRecommendationsEmpty">No recommendations yet.</string>
+    <string name="FeedInterests">Interests</string>
+    <string name="FeedInterestsInfo">Pick the topics you like, and recommendations will follow them.</string>
+    <string name="FeedCompactView">Compact View</string>
+    <string name="FeedExpandedView">Expanded View</string>
+    <string name="FeedRateRecommendation">Rate this recommendation</string>
     <string name="DisableMarkdown">Disable Markdown</string>
     <string name="EnableMarkdown">Enable Markdown</string>
 
@@ -1389,6 +1623,19 @@
     <string name="MaximumReactionsGroupValue_other">%d reactions per message</string>
     <string name="MaximumReactionsGroupInfo">Limit the number of different reactions that can be added to a message, including already sent ones.</string>
 
+    <!-- Delete My Messages -->
+    <string name="DeleteMyMessages">Delete My Messages</string>
+    <string name="DeleteMyMessagesInfo">All **your messages** in this chat will be deleted for everyone.</string>
+    <string name="DeleteMyMessagesTopicInfo">All **your messages** in this topic will be deleted for everyone.</string>
+    <string name="DeleteMyMessagesBeforeInfo">**Your messages sent before %1$s** will be deleted for everyone.</string>
+    <string name="DeleteMyMessagesEmpty">You have no messages here.</string>
+    <string name="DeleteMyMessagesDone">All your messages deleted.</string>
+    <string name="DeleteMyMessagesDeleted_one">**%1$d** message deleted.</string>
+    <string name="DeleteMyMessagesDeleted_two">**%1$d** messages deleted.</string>
+    <string name="DeleteMyMessagesDeleted_few">**%1$d** messages deleted.</string>
+    <string name="DeleteMyMessagesDeleted_many">**%1$d** messages deleted.</string>
+    <string name="DeleteMyMessagesDeleted_other">**%1$d** messages deleted.</string>
+
     <!-- Non-translatable -->
     <string name="PhotoEditorTypefaceImpact" translatable="false">Impact</string>
 
@@ -1446,6 +1693,8 @@
     <string name="MessageExportCopied">Image copied to clipboard.</string>
     <string name="MessageExportWatermark">Watermark</string>
     <string name="MessageExportSource">Show Source</string>
+    <string name="MessageExportShowExactDate">Show Exact Date</string>
+    <string name="MessageExportShowRelativeDate">Show as %1$s</string>
     <string name="MessageExportHideDate">Hide Date</string>
     <string name="MessageExportHideMessage">Hide Message</string>
     <string name="MessageExportDateHidden">Date hidden.</string>
@@ -1462,4 +1711,12 @@
     <string name="MessageExportStickerToSavedMessages">Sticker sent to **Saved Messages**.</string>
     <string name="MessageExportStickerToUser">Sticker sent to **%1$s**.</string>
     <string name="MessageExportStickerToChats">Sticker sent to **%1$s**.</string>
+    <string name="EmojiPickerMediaSize">Media size</string>
+    <string name="EmojiPickerSizeSmall">Small</string>
+    <string name="EmojiPickerSizeDefault">Default</string>
+    <string name="EmojiPickerSizeLarge">Large</string>
+    <string name="EmojiPickerPinchHint">You can also pinch with two fingers to resize.</string>
+
+    <string name="LiveTransferUpload">Uploading</string>
+    <string name="LiveTransferSpeed">%1$s/s</string>
 </resources>

@@ -35,6 +35,7 @@ import org.telegram.messenger.ApplicationLoader
 import org.telegram.messenger.FileLog
 import org.telegram.messenger.LocaleController
 import org.telegram.messenger.MessageObject
+import org.telegram.messenger.MessagesController
 import org.telegram.messenger.R
 import org.telegram.messenger.UserConfig
 import org.telegram.ui.ActionBar.AlertDialog
@@ -70,6 +71,17 @@ object IntentsController {
         "feed" to {
             AndroidUtilities.runOnUIThread {
                 FeedActivity.presentFeed(getSafeLastFragment())
+            }
+        },
+        "news" to {
+            AndroidUtilities.runOnUIThread {
+                val fragment = getSafeLastFragment()
+                val account = fragment?.currentAccount ?: UserConfig.selectedAccount
+                if (MessagesController.getInstance(account).newsFeedAvailable()) {
+                    FeedActivity.presentNews(fragment)
+                } else {
+                    FeedActivity.presentFeed(fragment)
+                }
             }
         },
         "support" to {

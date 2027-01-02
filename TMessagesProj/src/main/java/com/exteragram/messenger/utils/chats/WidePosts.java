@@ -28,6 +28,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ChatActivity;
 
 import java.util.ArrayList;
@@ -68,7 +69,7 @@ public final class WidePosts {
 
     public static void registerCommentsPostContext(
             MessageObject messageObject,
-            TLRPC.Chat sourceChannel,
+            TLGen_Chat sourceChannel,
             MessageObject originalMessage
     ) {
         if (messageObject == null
@@ -77,7 +78,7 @@ public final class WidePosts {
             return;
         }
         TLRPC.Message message = messageObject.messageOwner;
-        TLRPC.MessageFwdHeader fwdFrom = message.fwd_from;
+        TLGen_MessageFwdHeader fwdFrom = message.fwd_from;
         long senderChannelId = message.from_id != null ? message.from_id.channel_id : 0;
         long destinationChannelId = message.peer_id != null ? message.peer_id.channel_id : 0;
         long savedFromChannelId = fwdFrom != null && fwdFrom.saved_from_peer != null
@@ -140,7 +141,9 @@ public final class WidePosts {
     }
 
     public static boolean isEnabledFor(MessageObject messageObject) {
-        if (messageObject == null || !ExteraConfig.getWidePostsInFeed() && !ExteraConfig.getWidePostsInChannels()) {
+        if (messageObject == null
+                || messageObject.isCompactMode()
+                || !ExteraConfig.getWidePostsInFeed() && !ExteraConfig.getWidePostsInChannels()) {
             return false;
         }
         return isEnabledFor(
@@ -222,7 +225,7 @@ public final class WidePosts {
                 || messageObject.searchType == ChatActivity.SEARCH_FEED) {
             return false;
         }
-        TLRPC.Chat chat = getBroadcastChannel(messageObject);
+        TLGen_Chat chat = getBroadcastChannel(messageObject);
         return chat != null
                 && (chat.signature_profiles || messageObject.currentEvent != null)
                 && ChatObject.isChannelAndNotMegaGroup(chat);
@@ -232,7 +235,7 @@ public final class WidePosts {
         boolean embeddedProfileMessage = isEmbeddedProfileAvatarMessage(messageObject);
         long channelId = getCommentsChannelId(messageObject);
         CommentsPostContext context = getCommentsPostContext(messageObject);
-        TLRPC.Chat chat = messageObject != null && channelId != 0
+        TLGen_Chat chat = messageObject != null && channelId != 0
                 ? MessagesController.getInstance(messageObject.currentAccount).getChat(channelId)
                 : null;
         boolean result = embeddedProfileMessage
@@ -243,7 +246,7 @@ public final class WidePosts {
 
     public static long getEmbeddedProfileDialogId(MessageObject messageObject) {
         if (shouldEmbedFeedChannelProfileAvatar(messageObject)) {
-            TLRPC.Chat channel = FeedMessageUtils.resolveDisplayChannel(messageObject);
+            TLGen_Chat channel = FeedMessageUtils.resolveDisplayChannel(messageObject);
             return channel != null ? -channel.id : 0;
         }
         if (shouldEmbedCommentsChannelProfileAvatar(messageObject)) {
@@ -441,7 +444,7 @@ public final class WidePosts {
             return false;
         }
 
-        TLRPC.Chat chat = MessagesController.getInstance(messageObject.currentAccount).getChat(channelId);
+        TLGen_Chat chat = MessagesController.getInstance(messageObject.currentAccount).getChat(channelId);
         if (chat != null) {
             return ChatObject.isChannelAndNotMegaGroup(chat);
         }
@@ -481,7 +484,7 @@ public final class WidePosts {
         return COMMENTS_POST_CONTEXTS.get(messageObject);
     }
 
-    private static TLRPC.Chat getBroadcastChannel(MessageObject messageObject) {
+    private static TLGen_Chat getBroadcastChannel(MessageObject messageObject) {
         long channelId = getChannelId(messageObject);
         return channelId != 0
                 ? MessagesController.getInstance(messageObject.currentAccount).getChat(channelId)
@@ -617,12 +620,12 @@ public final class WidePosts {
 
     public static final class CommentsPostAuthorLoader {
         private final int currentAccount;
-        private final TLRPC.Chat channel;
+        private final TLGen_Chat channel;
         private final ArrayList<MessageObject> messages = new ArrayList<>();
         private ChatActivity chatActivity;
         private MessageObject originalMessage;
 
-        public CommentsPostAuthorLoader(int currentAccount, TLRPC.Chat channel) {
+        public CommentsPostAuthorLoader(int currentAccount, TLGen_Chat channel) {
             this.currentAccount = currentAccount;
             this.channel = channel;
         }
@@ -632,16 +635,16 @@ public final class WidePosts {
         }
 
         public int load(int messageId, BooleanSupplier cancelled) {
-            TLRPC.TL_channels_getMessages req = new TLRPC.TL_channels_getMessages();
+            TLMethod_channels_getMessages req = new TLMethod_channels_getMessages();
             req.channel = MessagesController.getInputChannel(channel);
-            req.id.add(messageId);
+            req.id.add(MessagesController.getInputMessage(messageId));
             return ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) ->
                     AndroidUtilities.runOnUIThread(() -> NotificationCenter.getInstance(currentAccount).doOnIdle(() -> {
                         if (cancelled != null && cancelled.getAsBoolean()) {
                             return;
                         }
-                        if (response instanceof TLRPC.messages_Messages) {
-                            TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
+                        if (response instanceof TLGen_messages_Messages) {
+                            TLGen_messages_Messages res = (TLGen_messages_Messages) response;
                             MessagesController.getInstance(currentAccount).putUsers(res.users, false);
                             MessagesController.getInstance(currentAccount).putChats(res.chats, false);
                             for (int a = 0, N = res.messages.size(); a < N; a++) {

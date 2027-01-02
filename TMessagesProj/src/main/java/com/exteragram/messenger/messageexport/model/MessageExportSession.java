@@ -45,6 +45,7 @@ public final class MessageExportSession {
     private final ReplyMasking replyMasking = new ReplyMasking();
     private final IdentityHashMap<MessageObject, Boolean> mediaCopies = new IdentityHashMap<>();
     private final HashSet<Long> hiddenAvatars = new HashSet<>();
+    private IdentityHashMap<MessageObject, MessageObject> exportSources;
     private Listener listener;
     private int providerGeneration;
 
@@ -52,6 +53,9 @@ public final class MessageExportSession {
         this.document = document;
         this.appearance = appearance;
         this.sharedResources = new ChatMessageSharedResources(context);
+        if (document.setForceBubbles(!appearance.isCompact())) {
+            document.rebuild();
+        }
     }
 
     public void setListener(Listener listener) {
@@ -65,10 +69,32 @@ public final class MessageExportSession {
     public void setAppearance(EmojiThemes preset, boolean dark) {
         beforeChange();
         appearance.set(preset, dark);
+        document.setForceBubbles(!appearance.isCompact());
         providerGeneration++;
         document.touch();
         document.rebuild();
         notifyChanged();
+    }
+
+    public ArrayList<MessageExportDocument.Block> createBubbleExportBlocks(int width) {
+        IdentityHashMap<MessageObject, MessageObject> sources = new IdentityHashMap<>();
+        ArrayList<MessageExportDocument.Block> blocks = document.createBubbleBlocks(sources, width);
+        exportSources = sources;
+        return blocks;
+    }
+
+    public void clearBubbleExportBlocks() {
+        exportSources = null;
+    }
+
+    private MessageObject resolveSource(MessageObject message) {
+        if (exportSources != null) {
+            MessageObject source = exportSources.get(message);
+            if (source != null) {
+                return source;
+            }
+        }
+        return message;
     }
 
     public void setExcluded(ArrayList<MessageObject> messages, boolean excluded) {
@@ -83,6 +109,13 @@ public final class MessageExportSession {
     public void setDateHidden(MessageObject dateObject, boolean hidden) {
         beforeChange();
         document.setDateHidden(dateObject, hidden);
+        document.rebuild();
+        notifyChanged();
+    }
+
+    public void setDateExact(MessageObject dateObject, boolean exact) {
+        beforeChange();
+        document.setDateExact(dateObject, exact);
         document.rebuild();
         notifyChanged();
     }
@@ -221,7 +254,7 @@ public final class MessageExportSession {
     }
 
     public boolean hasReply(MessageObject message) {
-        return replyMasking.hasReply(message);
+        return replyMasking.hasReply(resolveSource(message));
     }
 
     public void toggleReplyMediaHidden(MessageObject message) {
@@ -238,7 +271,7 @@ public final class MessageExportSession {
     }
 
     public boolean isReplyAuthorHidden(MessageObject message) {
-        return replyMasking.isAuthorHidden(message);
+        return replyMasking.isAuthorHidden(resolveSource(message));
     }
 
     public void toggleReplyHidden(MessageObject message) {
@@ -254,7 +287,7 @@ public final class MessageExportSession {
     }
 
     public void ensureHiddenSpans(MessageObject message) {
-        hiddenText.ensure(message);
+        hiddenText.ensure(message, resolveSource(message));
     }
 
     private void beforeChange() {

@@ -276,6 +276,9 @@ public class VideoPlayerSeekBar {
                 parentView.postInvalidateOnAnimation();
             }
         };
+        if (this.wavy != null) {
+            this.wavy.setTimestamps(timestamps);
+        }
     }
 
     public void setWavyPlaying(boolean playing) {
@@ -301,6 +304,9 @@ public class VideoPlayerSeekBar {
         }
         lastCaption = null;
         lastVideoDuration = -1;
+        if (wavy != null) {
+            wavy.setTimestamps(null);
+        }
     }
 
     public void updateTimestamps(MessageObject messageObject, long videoDuration) {
@@ -328,6 +334,9 @@ public class VideoPlayerSeekBar {
             if (timestampLabel != null) {
                 timestampLabel[0] = timestampLabel[1] = null;
             }
+            if (wavy != null) {
+                wavy.setTimestamps(null);
+            }
             return;
         }
         Spanned spanned = (Spanned) text;
@@ -341,6 +350,9 @@ public class VideoPlayerSeekBar {
             timestampsAppearing = 0;
             if (timestampLabel != null) {
                 timestampLabel[0] = timestampLabel[1] = null;
+            }
+            if (wavy != null) {
+                wavy.setTimestamps(null);
             }
             return;
         }
@@ -373,6 +385,9 @@ public class VideoPlayerSeekBar {
                 return 0;
             }
         });
+        if (wavy != null) {
+            wavy.setTimestamps(timestamps);
+        }
     }
 
     public void draw(Canvas canvas, View view) {
@@ -405,8 +420,9 @@ public class VideoPlayerSeekBar {
             loopBack = 0;
         }
 
-        if (wavy != null && (timestamps == null || timestamps.isEmpty())) {
+        if (wavy != null) {
             drawWavy(canvas, (pressed ? draggingThumbX : currentThumbX) / (width - thumbWidth));
+            drawTimestampLabel(canvas);
             return;
         }
 
@@ -522,6 +538,7 @@ public class VideoPlayerSeekBar {
         wavy.setColors(ColorUtils.blendARGB(progressColor, smallLineColor, t), ColorUtils.setAlphaComponent(trackColor, (int) (Color.alpha(trackColor) * (1f - t))), ColorUtils.setAlphaComponent(bufferColor, (int) (Color.alpha(bufferColor) * (1f - t))), 0, 0);
         wavy.setCollapse(t, smallLineHeight);
         wavy.setBufferedProgress(bufferedProgress);
+        wavy.setTimestampsAppearing(timestampsAppearing);
         wavy.setExternalDragging(pressed);
         wavy.setProgress(progress, !pressed);
         canvas.translate(dx, dy);
@@ -532,7 +549,7 @@ public class VideoPlayerSeekBar {
             rect.set(horizontalPadding + start - lineWidth / 2f, cy - lineWidth / 2f, horizontalPadding + right, cy + lineWidth / 2f);
             if (rect.width() > lineWidth) {
                 strokePaint.setAlpha((int) (t * 255 * 0.2f));
-                canvas.drawRoundRect(rect, lineWidth / 2f, lineWidth / 2f, strokePaint);
+                drawProgressBar(canvas, rect, strokePaint);
             }
         }
     }
@@ -711,7 +728,7 @@ public class VideoPlayerSeekBar {
 
         canvas.save();
         float bottom = AndroidUtilities.lerp((height + lineHeight) / 2f, height - AndroidUtilities.dp(3), transitionProgress);
-        canvas.translate(left + (right - rightPadded) * (transitionProgress), bottom + AndroidUtilities.dp(12));
+        canvas.translate(left + (right - rightPadded) * (transitionProgress), bottom + AndroidUtilities.dp(wavy != null ? 13 : 12));
         if (timestampLabel[1] != null) {
             canvas.save();
             if (timestampChangeDirection != 0) {

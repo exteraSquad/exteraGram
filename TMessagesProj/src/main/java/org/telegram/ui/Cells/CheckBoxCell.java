@@ -42,7 +42,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.AnimatedTextView;
@@ -119,7 +119,9 @@ public class CheckBoxCell extends FrameLayout {
             animatedTextView.getDrawable().setHacks(true, true, false);
             animatedTextView.setTag(getThemedColor(type == TYPE_CHECK_BOX_DEFAULT || type == TYPE_CHECK_BOX_URL ? Theme.key_dialogTextBlack : Theme.key_windowBackgroundWhiteBlackText));
             animatedTextView.setTextSize(dp(16));
-            animatedTextView.setTypeface(type == TYPE_CHECK_BOX_USER ? AndroidUtilities.bold() : AndroidUtilities.regular());
+            if (type == TYPE_CHECK_BOX_USER) {
+                animatedTextView.setTypeface(AndroidUtilities.bold());
+            }
             if (type == TYPE_CHECK_BOX_UNKNOWN) {
                 animatedTextView.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
                 addView(animatedTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL, 29, 0, 0, 0));
@@ -159,7 +161,9 @@ public class CheckBoxCell extends FrameLayout {
             linksTextView.setMaxLines(1);
             linksTextView.setSingleLine(true);
             linksTextView.setEllipsize(TextUtils.TruncateAt.END);
-            linksTextView.setTypeface(type == TYPE_CHECK_BOX_USER ? AndroidUtilities.bold() : AndroidUtilities.regular());
+            if (type == TYPE_CHECK_BOX_USER) {
+                linksTextView.setTypeface(AndroidUtilities.bold());
+            }
             if (type == TYPE_CHECK_BOX_UNKNOWN) {
                 linksTextView.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
                 addView(linksTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL, 29, 0, 0, 0));
@@ -182,7 +186,6 @@ public class CheckBoxCell extends FrameLayout {
         valueTextView = new TextView(context);
         valueTextView.setTag(type == TYPE_CHECK_BOX_DEFAULT || type == TYPE_CHECK_BOX_URL ? Theme.key_dialogTextBlue : Theme.key_windowBackgroundWhiteValueText);
         valueTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-        valueTextView.setTypeface(AndroidUtilities.regular());
         valueTextView.setLines(1);
         valueTextView.setMaxLines(1);
         valueTextView.setSingleLine(true);
@@ -451,12 +454,12 @@ public class CheckBoxCell extends FrameLayout {
         avatarDrawable.setInfo(userOrChat);
         avatarImageView.setForUserOrChat(userOrChat, avatarDrawable);
         CharSequence name;
-        if (userOrChat instanceof TLRPC.User) {
-            name = UserObject.getUserName((TLRPC.User) userOrChat);
+        if (userOrChat instanceof TLGen_User) {
+            name = UserObject.getUserName((TLGen_User) userOrChat);
         } else {
             name = ContactsController.formatName(userOrChat);
         }
-        if (userOrChat instanceof TLRPC.User && ((TLRPC.User) userOrChat).id == MessagesController.getInstance(UserConfig.selectedAccount).telegramAntispamUserId) {
+        if (userOrChat instanceof TLGen_User && ((TLGen_User) userOrChat).id == MessagesController.getInstance(UserConfig.selectedAccount).telegramAntispamUserId) {
             name = LocaleController.getString(R.string.ChannelAntiSpamUser);
         }
         if (textAnimated) {

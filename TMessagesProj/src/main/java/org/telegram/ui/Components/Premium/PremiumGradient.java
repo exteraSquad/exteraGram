@@ -53,6 +53,10 @@ public class PremiumGradient {
         return instance;
     }
 
+    public static void reset() {
+        instance = null;
+    }
+
     private PremiumGradient() {
         premiumStarDrawableMini = ContextCompat.getDrawable(ApplicationLoader.applicationContext, R.drawable.msg_premium_liststar).mutate();
         premiumStarMenuDrawable = createGradientDrawable(ContextCompat.getDrawable(ApplicationLoader.applicationContext, R.drawable.msg_settings_premium));
@@ -88,6 +92,7 @@ public class PremiumGradient {
     }
 
     public void checkIconColors() {
+        mainGradient.chekColors();
         if (Theme.getColor(Theme.key_chats_verifiedBackground) != lastStarColor) {
             lastStarColor = Theme.getColor(Theme.key_chats_verifiedBackground);
             premiumStarDrawableMini.setColorFilter(new PorterDuffColorFilter(lastStarColor, PorterDuff.Mode.MULTIPLY));

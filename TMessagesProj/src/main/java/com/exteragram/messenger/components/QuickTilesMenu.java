@@ -39,6 +39,7 @@ import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
+import android.view.ViewTreeObserver;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -59,6 +60,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.BackupImageView;
+import org.telegram.ui.Components.ChatActivityEnterView;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.quickforward.BlurVisibilityDrawable;
 
@@ -154,6 +156,24 @@ public abstract class QuickTilesMenu extends FrameLayout implements Choreographe
     private float rowTop;
     private boolean frameScheduled;
     private long lastFrameNanos;
+    private float lastAnchorFade = -1f;
+    private float lastAnchorX = Float.NaN;
+    private float lastAnchorTop = Float.NaN;
+    private float lastLayoutAnchorX = Float.NaN;
+    private float lastLayoutAnchorTop = Float.NaN;
+    private float lastLayoutFragmentScale = Float.NaN;
+    private boolean anchorListenersAttached;
+    private final ViewTreeObserver.OnPreDrawListener preDrawListener = this::onPreDraw;
+    private final View.OnAttachStateChangeListener anchorAttachListener = new View.OnAttachStateChangeListener() {
+        @Override
+        public void onViewAttachedToWindow(@NonNull View v) {
+        }
+
+        @Override
+        public void onViewDetachedFromWindow(@NonNull View v) {
+            finish(true);
+        }
+    };
 
     private static final class Tile {
         final BlurTile view;
@@ -268,6 +288,11 @@ public abstract class QuickTilesMenu extends FrameLayout implements Choreographe
         }
         shown = true;
         lastFrameNanos = 0;
+        if (!anchorListenersAttached) {
+            anchorListenersAttached = true;
+            container.getViewTreeObserver().addOnPreDrawListener(preDrawListener);
+            anchor.addOnAttachStateChangeListener(anchorAttachListener);
+        }
         hint = createHint();
         addView(hint, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP));
         container.addView(this, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
@@ -437,6 +462,14 @@ public abstract class QuickTilesMenu extends FrameLayout implements Choreographe
         }
         finished = true;
         dismissing = true;
+        if (anchorListenersAttached) {
+            anchorListenersAttached = false;
+            ViewTreeObserver observer = container.getViewTreeObserver();
+            if (observer.isAlive()) {
+                observer.removeOnPreDrawListener(preDrawListener);
+            }
+            anchor.removeOnAttachStateChangeListener(anchorAttachListener);
+        }
         anchor.setHapticFeedbackEnabled(anchorHaptics);
         Choreographer.getInstance().removeFrameCallback(this);
         frameScheduled = false;
@@ -507,10 +540,12 @@ public abstract class QuickTilesMenu extends FrameLayout implements Choreographe
                 selected = tiles.get(i);
             }
         }
+        scheduleFrame();
     }
 
     protected void onViewerPreClose() {
         viewerClosing = true;
+        scheduleFrame();
     }
 
     protected void onViewerClosed() {
@@ -520,6 +555,7 @@ public abstract class QuickTilesMenu extends FrameLayout implements Choreographe
         viewerOpen = false;
         viewerClosing = false;
         selected = null;
+        scheduleFrame();
     }
 
     protected void scheduleFrame() {
@@ -553,8 +589,10 @@ public abstract class QuickTilesMenu extends FrameLayout implements Choreographe
         layoutTiles();
         if (dismissing && settled) {
             finish(true);
-        } else {
+        } else if (!settled) {
             scheduleFrame();
+        } else {
+            lastFrameNanos = 0;
         }
     }
 
@@ -612,11 +650,16 @@ public abstract class QuickTilesMenu extends FrameLayout implements Choreographe
                 if (Math.abs(tile.space - spaceTarget) < Material3Tokens.MIN_VISIBLE_CHANGE && Math.abs(tile.spaceVelocity) < 0.05f) {
                     tile.space = spaceTarget;
                     tile.spaceVelocity = 0f;
+                } else {
+                    settled = false;
                 }
             }
             boolean focused = !dismissing && (tile == hovered || tile.content.isPressed());
-            tile.focus = animated ? tile.focus + ((focused ? 1f : 0f) - tile.focus) * focusEase : (focused ? 1f : 0f);
-            if (Math.abs(tile.focus - (focused ? 1f : 0f)) > Material3Tokens.MIN_VISIBLE_CHANGE) {
+            float focusTarget = focused ? 1f : 0f;
+            tile.focus = animated ? tile.focus + (focusTarget - tile.focus) * focusEase : focusTarget;
+            if (Math.abs(tile.focus - focusTarget) < Material3Tokens.MIN_VISIBLE_CHANGE) {
+                tile.focus = focusTarget;
+            } else {
                 settled = false;
             }
             if (!animated) {
@@ -653,6 +696,8 @@ public abstract class QuickTilesMenu extends FrameLayout implements Choreographe
         float anchorX = anchorPosition[0] - menuPosition[0] + anchor.getWidth() / 2f;
         float anchorTop = anchorPosition[1] - menuPosition[1];
         float anchorY = anchorTop + anchor.getHeight() / 2f;
+        lastLayoutAnchorX = anchorX;
+        lastLayoutAnchorTop = anchorTop;
         int direction = anchorX > getWidth() / 2f ? -1 : 1;
 
         float firstX = anchorX - tileSize / 2f;
@@ -677,6 +722,7 @@ public abstract class QuickTilesMenu extends FrameLayout implements Choreographe
 
         View fragmentView = chat.getFragmentView();
         float fragmentScale = fragmentView == null ? 1f : fragmentView.getScaleX();
+        lastLayoutFragmentScale = fragmentScale;
         if (fragmentView != null && fragmentScale != 1f) {
             getUnscaledPosition(fragmentView, tilePosition);
             setPivotX(tilePosition[0] - menuPosition[0] + fragmentView.getPivotX());
@@ -727,7 +773,10 @@ public abstract class QuickTilesMenu extends FrameLayout implements Choreographe
             layoutHint(rowLeft <= rowRight ? (rowLeft + rowRight) / 2f : anchorX, rowY);
         }
         updateDim(dimFade, rowY - dp(DIM_EXTENT), rowY + tileSize / 2f);
-        if (anchorFade > 0f) {
+        if (anchorFade != lastAnchorFade || (anchorFade > 0f && (anchorX != lastAnchorX || anchorTop != lastAnchorTop))) {
+            lastAnchorFade = anchorFade;
+            lastAnchorX = anchorX;
+            lastAnchorTop = anchorTop;
             invalidate();
         }
     }
@@ -798,17 +847,31 @@ public abstract class QuickTilesMenu extends FrameLayout implements Choreographe
             dimPaint.setAlpha((int) (255 * dimProgress));
             canvas.drawRect(0, dimTop, getWidth(), getHeight(), dimPaint);
         }
-        if (anchorFade > 0f || dimProgress > 0f && drawsAnchorScrim()) {
-            canvas.save();
-            canvas.translate(anchorPosition[0] - menuPosition[0], anchorPosition[1] - menuPosition[1]);
-            int backgroundColor = getAnchorBackgroundColor();
-            if (backgroundColor != 0) {
-                anchorBackgroundPaint.setColor(backgroundColor);
-                anchorBackgroundPaint.setAlpha((int) (Color.alpha(backgroundColor) * anchorFade));
-                drawAnchorBackground(canvas, anchor.getWidth(), anchor.getHeight(), anchorBackgroundPaint);
+        if (anchorFade > 0f) {
+            int width = anchor.getWidth();
+            int height = anchor.getHeight();
+            int alpha = Math.round(255 * anchorFade);
+            if (alpha > 0 && width > 0 && height > 0) {
+                canvas.save();
+                canvas.translate(anchorPosition[0] - menuPosition[0], anchorPosition[1] - menuPosition[1]);
+                int layer = alpha < 255 ? canvas.saveLayerAlpha(0, 0, width, height, alpha) : -1;
+                int backgroundColor = getAnchorBackgroundColor();
+                if (backgroundColor != 0) {
+                    anchorBackgroundPaint.setColor(backgroundColor);
+                    drawAnchorBackground(canvas, width, height, anchorBackgroundPaint);
+                }
+                ChatActivityEnterView enterView = chat.getChatActivityEnterView();
+                Paint anchorLayerPaint = enterView != null ? enterView.getIosIconLayerPaint(anchor) : null;
+                int iconLayer = anchorLayerPaint != null ? canvas.saveLayer(0, 0, width, height, anchorLayerPaint) : -1;
+                anchor.draw(canvas);
+                if (iconLayer >= 0) {
+                    canvas.restoreToCount(iconLayer);
+                }
+                if (layer >= 0) {
+                    canvas.restoreToCount(layer);
+                }
+                canvas.restore();
             }
-            anchor.draw(canvas);
-            canvas.restore();
         }
     }
 
@@ -900,12 +963,44 @@ public abstract class QuickTilesMenu extends FrameLayout implements Choreographe
         return null;
     }
 
+    private boolean onPreDraw() {
+        if (!shown || finished || frameScheduled || getWidth() == 0) {
+            return true;
+        }
+        if (!anchor.isAttachedToWindow() || (!viewerOpen && !anchor.isShown())) {
+            finish(true);
+            return true;
+        }
+        getUnscaledPosition(anchor, anchorPosition);
+        getUnscaledPosition(this, menuPosition);
+        float anchorX = anchorPosition[0] - menuPosition[0] + anchor.getWidth() / 2f;
+        float anchorTop = anchorPosition[1] - menuPosition[1];
+        View fragmentView = chat.getFragmentView();
+        float fragmentScale = fragmentView == null ? 1f : fragmentView.getScaleX();
+        if (anchorX != lastLayoutAnchorX || anchorTop != lastLayoutAnchorTop || fragmentScale != lastLayoutFragmentScale) {
+            layoutTiles();
+        }
+        return true;
+    }
+
+    @Override
+    protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        if (changed && shown && !finished) {
+            scheduleFrame();
+        }
+    }
+
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
         if (dismissing) {
             return false;
         }
-        return super.dispatchTouchEvent(ev);
+        boolean handled = super.dispatchTouchEvent(ev);
+        if (shown && !finished) {
+            scheduleFrame();
+        }
+        return handled;
     }
 
     @SuppressLint("ClickableViewAccessibility")

@@ -4,6 +4,8 @@ import com.google.gson.Gson
 import org.gradle.api.GradleException
 import java.io.File
 
+internal const val SPLASH_SUFFIX = "_splash"
+
 internal class IconsFile {
     var defaultMonochrome: String? = null
     var icons: List<IconJson> = emptyList()
@@ -94,7 +96,8 @@ internal object AppIconsSpec {
             ?: throw GradleException("${file.name} is empty")
         val defaultMonochrome = spec.defaultMonochrome
 
-        val icons = spec.icons.map { resolve(sourceDir, it, defaultMonochrome) }
+        val ownerDirs = sourceDir.listFiles()?.filter { it.isDirectory }?.sortedBy { it.name } ?: emptyList()
+        val icons = spec.icons.map { resolve(sourceDir, ownerDirs, it, defaultMonochrome) }
 
         icons.groupBy { it.id }.forEach { (id, list) ->
             if (list.size > 1) throw GradleException("duplicate icon id \"$id\"")
@@ -108,14 +111,16 @@ internal object AppIconsSpec {
         return icons
     }
 
-    private fun resolve(sourceDir: File, json: IconJson, defaultMonochrome: String?): Icon {
+    private fun resolve(sourceDir: File, ownerDirs: List<File>, json: IconJson, defaultMonochrome: String?): Icon {
         val id = json.id?.trim().orEmpty()
         if (!ID_NAME.matches(id)) {
             throw GradleException("icon id \"$id\" must match ${ID_NAME.pattern}")
         }
 
-        val owner = (json.author?.trim().takeUnless { it.isNullOrEmpty() } ?: "exteragram").lowercase()
-        val dir = File(File(sourceDir, owner), id)
+        val rawAuthor = json.author?.trim()?.removePrefix("@").takeUnless { it.isNullOrEmpty() }
+        val author = rawAuthor ?: "exteragram"
+        val owner = author.lowercase()
+        val dir = File(resolveOwnerDir(sourceDir, ownerDirs, author, owner), id)
 
         val resource = json.resource?.trim().takeUnless { it.isNullOrEmpty() } ?: "ic_launcher_$id"
         if (!RESOURCE_NAME.matches(resource)) {
@@ -161,7 +166,7 @@ internal object AppIconsSpec {
             descriptionRes = json.descriptionRes,
             color = color,
             authorName = json.authorName,
-            authorUsername = json.author?.trim()?.removePrefix("@").takeUnless { it.isNullOrEmpty() },
+            authorUsername = rawAuthor,
             availability = availability,
             round = json.round ?: false,
             legacy = json.legacy ?: true,
@@ -194,6 +199,12 @@ internal object AppIconsSpec {
         if (fallback != null) return Layer.Ref(fallback)
         return Layer.None
     }
+
+    private fun resolveOwnerDir(sourceDir: File, ownerDirs: List<File>, author: String, owner: String): File =
+        ownerDirs.firstOrNull { it.name == author }
+            ?: ownerDirs.firstOrNull { it.name == owner }
+            ?: ownerDirs.firstOrNull { it.name.equals(author, ignoreCase = true) }
+            ?: File(sourceDir, owner)
 
     private fun pascalCase(id: String): String = id.split('_')
         .filter { it.isNotEmpty() }

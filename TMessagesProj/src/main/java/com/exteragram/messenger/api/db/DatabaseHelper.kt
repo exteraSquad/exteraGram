@@ -39,9 +39,9 @@ object DatabaseHelper {
         }
     }
 
-    suspend fun deleteProfiles(ids: List<Long>): Boolean {
+    suspend fun applyProfileChanges(idsToDelete: List<Long>, profilesToInsert: List<ProfileDTO>): Boolean {
         return try {
-            ExteraDatabase.getInstance().profileDao().deleteProfiles(ids)
+            ExteraDatabase.getInstance().profileDao().applyChanges(idsToDelete, profilesToInsert)
             true
         } catch (e: CancellationException) {
             throw e

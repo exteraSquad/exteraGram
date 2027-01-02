@@ -1,5 +1,7 @@
 package org.telegram.ui.Components;
 
+import com.exteragram.messenger.utils.ui.MonetUtils;
+import org.telegram.ui.Components.Premium.PremiumFeatureBottomSheet;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;
@@ -34,6 +36,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -146,7 +149,7 @@ public class SearchDownloadsContainer extends FrameLayout implements Notificatio
                     boolean openInPhotoViewer = message.canPreviewDocument();
                     if (!openInPhotoViewer) {
                         boolean noforwards = message.messageOwner != null && message.messageOwner.noforwards;
-                        TLRPC.Chat chatTo = messageObject.messageOwner.peer_id.channel_id != 0 ? MessagesController.getInstance(UserConfig.selectedAccount).getChat(messageObject.messageOwner.peer_id.channel_id) : null;
+                        TLGen_Chat chatTo = messageObject.messageOwner.peer_id.channel_id != 0 ? MessagesController.getInstance(UserConfig.selectedAccount).getChat(messageObject.messageOwner.peer_id.channel_id) : null;
                         if (chatTo == null) {
                             chatTo = messageObject.messageOwner.peer_id.chat_id != 0 ? MessagesController.getInstance(UserConfig.selectedAccount).getChat(messageObject.messageOwner.peer_id.chat_id) : null;
                         }
@@ -575,7 +578,7 @@ public class SearchDownloadsContainer extends FrameLayout implements Notificatio
                     boolean showReorder = uiCallback.actionModeShowing() && position >= downloadingFilesStartRow && position < downloadingFilesEndRow;
                     if (type == 1) {
                         Cell view = (Cell) holder.itemView;
-                        ThemeBind.backgroundColor(view, Theme.key_windowBackgroundWhite);
+                        ThemeBind.backgroundColor(view, MonetUtils.dialogsBackgroundKey());
                         int oldId = view.sharedDocumentCell.getMessage() == null ? 0 : view.sharedDocumentCell.getMessage().getId();
                         view.sharedDocumentCell.setDocument(messageObject, true);
                         messageHashIdTmp.set(view.sharedDocumentCell.getMessage().getId(), view.sharedDocumentCell.getMessage().getDialogId());
@@ -767,11 +770,12 @@ public class SearchDownloadsContainer extends FrameLayout implements Notificatio
                 if (!(child instanceof Cell)) continue;
                 MessageObject messageObject = ((Cell) child).sharedDocumentCell.getMessage();
                 if (messageObject == null) continue;
-                if (FileLoader.getInstance(currentAccount).checkLoadCaughtPremiumFloodWait(messageObject.getFileName())) {
-                    showPremiumFloodWaitBulletin(false);
+                int caught;
+                if ((caught = FileLoader.getInstance(currentAccount).checkLoadCaughtPremiumFloodWait(messageObject.getFileName())) != FileLoader.PREMIUM_FLOOD_WAIT_NONE) {
+                    showPremiumFloodWaitBulletin(false, caught == FileLoader.PREMIUM_FLOOD_WAIT_FORCED);
                     return;
-                } else if (FileLoader.getInstance(currentAccount).checkLoadCaughtPremiumFloodWait(messageObject.getFileName())) {
-                    showPremiumFloodWaitBulletin(true);
+                } else if ((caught = FileLoader.getInstance(currentAccount).checkUploadCaughtPremiumFloodWait(messageObject.getFileName())) != FileLoader.PREMIUM_FLOOD_WAIT_NONE) {
+                    showPremiumFloodWaitBulletin(true, caught == FileLoader.PREMIUM_FLOOD_WAIT_FORCED);
                     return;
                 }
             } catch (Exception e) {
@@ -780,11 +784,11 @@ public class SearchDownloadsContainer extends FrameLayout implements Notificatio
         }
     }
 
-    public void showPremiumFloodWaitBulletin(final boolean isUpload) {
+    public void showPremiumFloodWaitBulletin(final boolean isUpload, final boolean force) {
         if (parentFragment == null || !recyclerListView.isAttachedToWindow()) return;
 
         final long now = System.currentTimeMillis();
-        if (now - ConnectionsManager.lastPremiumFloodWaitShown < 1000L * MessagesController.getInstance(currentAccount).uploadPremiumSpeedupNotifyPeriod) {
+        if (!force && now - ConnectionsManager.lastPremiumFloodWaitShown < 1000L * MessagesController.getInstance(currentAccount).config.uploadPremiumSpeedupNotifyPeriod.get()) {
             return;
         }
         ConnectionsManager.lastPremiumFloodWaitShown = now;
@@ -794,9 +798,9 @@ public class SearchDownloadsContainer extends FrameLayout implements Notificatio
 
         final float n;
         if (isUpload) {
-            n = MessagesController.getInstance(currentAccount).uploadPremiumSpeedupUpload;
+            n = (float) MessagesController.getInstance(currentAccount).config.uploadPremiumSpeedupUpload.get();
         } else {
-            n = MessagesController.getInstance(currentAccount).uploadPremiumSpeedupDownload;
+            n = (float) MessagesController.getInstance(currentAccount).config.uploadPremiumSpeedupDownload.get();
         }
         SpannableString boldN = new SpannableString(Double.toString(Math.round(n * 10) / 10.0).replaceAll("\\.0$", ""));
         boldN.setSpan(new TypefaceSpan(AndroidUtilities.bold()), 0, boldN.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -806,7 +810,7 @@ public class SearchDownloadsContainer extends FrameLayout implements Notificatio
                 R.raw.speed_limit,
                 LocaleController.getString(isUpload ? R.string.UploadSpeedLimited : R.string.DownloadSpeedLimited),
                 AndroidUtilities.replaceCharSequence("%d", AndroidUtilities.premiumText(LocaleController.getString(isUpload ? R.string.UploadSpeedLimitedMessage : R.string.DownloadSpeedLimitedMessage), () -> {
-                    parentFragment.presentFragment(new PremiumPreviewFragment(isUpload ? "upload_speed" : "download_speed"));
+                    parentFragment.showDialog(new PremiumFeatureBottomSheet(parentFragment, PremiumPreviewFragment.PREMIUM_FEATURE_DOWNLOAD_SPEED, false));
                 }), boldN)
         ).setDuration(8000).show(false);
     }

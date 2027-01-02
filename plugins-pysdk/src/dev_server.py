@@ -14,6 +14,7 @@ _sdk_version.Z.c()
 import enum
 import json
 import os
+import selectors
 import shutil
 import socket
 import struct
@@ -76,6 +77,8 @@ class DevServer:
     ADB_UIDS = (0, 2000)
     SOCKET_TIMEOUT = 600
     BUFFER_SIZE = 4096
+    ACCEPT_TIMEOUT = 0.5
+    STOP_JOIN_TIMEOUT = 2.0
 
     PYCHARM_DEBUGGER_DIR = os.path.join(
         FileLoader.getDirectory(FileLoader.MEDIA_DIR_FILES).getAbsolutePath(),
@@ -85,6 +88,8 @@ class DevServer:
 
     _server_thread: Optional[threading.Thread] = None
     _server_socket: Optional[socket.socket] = None
+    _wake_read: Optional[socket.socket] = None
+    _wake_write: Optional[socket.socket] = None
     _is_running = False
     _active_debugging = False
     _active_platform = None
@@ -99,10 +104,20 @@ class DevServer:
             log(f"Server already running on localabstract:{cls.SOCKET_NAME}")
             return cls._server_thread
 
-        cls._server_thread = threading.Thread(target=cls._server_thread_function)
+        server_socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        wake_read, wake_write = socket.socketpair()
+        wake_read.setblocking(False)
+        wake_write.setblocking(False)
+        cls._server_socket = server_socket
+        cls._wake_read = wake_read
+        cls._wake_write = wake_write
+        cls._is_running = True
+        cls._server_thread = threading.Thread(
+            target=cls._server_thread_function,
+            args=(server_socket, wake_read, wake_write),
+        )
         cls._server_thread.daemon = True
         cls._server_thread.start()
-        cls._is_running = True
         _set_dev_mode(True)
         log(f"Server started in background thread on localabstract:{cls.SOCKET_NAME}")
         return cls._server_thread
@@ -118,16 +133,40 @@ class DevServer:
         if cls._active_debugging and cls._active_platform:
             cls.stop_remote_debugging(cls._active_platform)
 
-        if cls._server_socket:
+        server_socket, cls._server_socket = cls._server_socket, None
+        wake_write, cls._wake_write = cls._wake_write, None
+        server_thread = cls._server_thread
+        cls._is_running = False
+        if wake_write:
             try:
-                cls._server_socket.close()
-                cls._server_socket = None
+                wake_write.send(b"\x01")
+            except OSError:
+                pass
+            try:
+                wake_write.close()
+            except OSError:
+                pass
+        if server_socket:
+            try:
+                server_socket.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            try:
+                server_socket.close()
                 log("Server socket closed")
             except Exception as e:
                 log(f"Error closing server socket: {e}\n{traceback.format_exc()}")
+        if server_thread and server_thread is not threading.current_thread():
+            server_thread.join(cls.STOP_JOIN_TIMEOUT)
 
-        cls._is_running = False
         _set_dev_mode(False)
+
+        debug_session = sys.modules.get("extera_utils.debug_session")
+        if debug_session is not None:
+            try:
+                debug_session.DebugSession.close()
+            except Exception as e:
+                log(f"Error closing debug session: {e}\n{traceback.format_exc()}")
 
         engine = PluginsController.getEngines().get("python")
         debugger_listener = engine.debuggerListener if engine else None
@@ -138,42 +177,67 @@ class DevServer:
         return True
 
     @classmethod
-    def _server_thread_function(cls):
-        cls._server_socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-
+    def _server_thread_function(
+        cls,
+        server_socket: socket.socket,
+        wake_read: socket.socket,
+        wake_write: socket.socket,
+    ):
         try:
-            cls._server_socket.bind(cls._address())
-            cls._server_socket.listen(1)
+            server_socket.bind(cls._address())
+            server_socket.listen(8)
+            server_socket.setblocking(False)
             log(f"Server listening on localabstract:{cls.SOCKET_NAME}")
 
-            while cls._is_running:
-                try:
-                    sock = cls._server_socket
-                    if sock is None:
+            with selectors.DefaultSelector() as selector:
+                selector.register(server_socket, selectors.EVENT_READ)
+                selector.register(wake_read, selectors.EVENT_READ)
+
+                while cls._is_running and cls._server_socket is server_socket:
+                    try:
+                        events = selector.select()
+                    except (OSError, ValueError) as e:
+                        if cls._is_running and cls._server_socket is server_socket:
+                            log(f"Accept error: {e}\n{traceback.format_exc()}")
                         break
-                    sock.settimeout(0.5)
-                    client_socket, _ = sock.accept()
-                    uid = cls._peer_uid(client_socket)
-                    if not cls._is_trusted_peer(uid):
-                        log(f"Rejected connection from uid {uid}")
-                        client_socket.close()
-                        continue
-                    log(f"Accepted connection from uid {uid}")
-                    cls._handle_client(client_socket)
-                except socket.timeout:
-                    continue
-                except Exception as e:
-                    if cls._is_running:
-                        log(f"Accept error: {e}\n{traceback.format_exc()}")
+
+                    ready = {key.fileobj for key, _ in events}
+                    if wake_read in ready or not cls._is_running or cls._server_socket is not server_socket:
+                        break
+
+                    if server_socket in ready:
+                        try:
+                            client_socket, _ = server_socket.accept()
+                        except BlockingIOError:
+                            continue
+                        except Exception as e:
+                            if cls._is_running and cls._server_socket is server_socket:
+                                log(f"Accept error: {e}\n{traceback.format_exc()}")
+                            continue
+                        client_socket.setblocking(True)
+                        uid = cls._peer_uid(client_socket)
+                        if not cls._is_trusted_peer(uid):
+                            log(f"Rejected connection from uid {uid}")
+                            client_socket.close()
+                            continue
+                        log(f"Accepted connection from uid {uid}")
+                        threading.Thread(target=cls._handle_client, args=(client_socket,), daemon=True).start()
 
         except Exception as e:
             log(f"Server error: {e}\n{traceback.format_exc()}")
         finally:
-            if cls._server_socket:
-                cls._server_socket.close()
+            for sock in (server_socket, wake_read, wake_write):
+                try:
+                    sock.close()
+                except OSError:
+                    pass
+            if cls._server_socket is server_socket:
                 cls._server_socket = None
-
-            cls._is_running = False
+                cls._is_running = False
+            if cls._wake_read is wake_read:
+                cls._wake_read = None
+            if cls._wake_write is wake_write:
+                cls._wake_write = None
             log("Server thread terminated")
 
     @classmethod
@@ -256,7 +320,9 @@ class DevServer:
         }
 
         handler = handlers.get(action)
-        if handler:
+        if cls._is_debug_action(action):
+            result = cls._handle_debug(action, command)
+        elif handler:
             result = handler(command) or {}
         else:
             log(f"Unknown action: {action}")
@@ -270,6 +336,18 @@ class DevServer:
             log(f"Sent response for request {request_id}")
         except Exception as e:
             log(f"Error sending response: {e}\n{traceback.format_exc()}")
+
+    @staticmethod
+    def _is_debug_action(action: Any) -> bool:
+        return isinstance(action, str) and action.startswith("debug_")
+
+    @classmethod
+    def _handle_debug(cls, action: str, command: Dict[str, Any]):
+        try:
+            from extera_utils import debug_session
+            return debug_session.handle(action, command)
+        except Exception:
+            return {"error": traceback.format_exc()}
 
     @classmethod
     def _handle_get_plugins(cls, command: Dict[str, Any]):
