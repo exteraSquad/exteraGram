@@ -31,6 +31,7 @@ classes_stub.java_subclass = lambda *args, **kwargs: (lambda cls: cls)
 classes_stub.joverride = lambda *args, **kwargs: (lambda fn: fn)
 
 import elyxcore._plugin_engine as engine_module  # noqa: E402
+from elyxcore._archive import extract_archive, plugin_path, validate_archive
 
 
 class FakeJavaFile:
@@ -135,6 +136,51 @@ class ElyxEngineFixesTest(unittest.TestCase):
 
         self.assertEqual(visits, 7)
         self.assertFalse((cur / "__pycache__").exists())
+
+    def test_plugin_paths_reject_root_escape_and_links(self):
+        (self.elyx_dir / 'link').symlink_to(self.root, target_is_directory=True)
+        for name in ('', '.', '..', '../other', '/other', 'a/../b', 'link/file', 'a\\b'):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                plugin_path(self.elyx_dir, name)
+        self.assertEqual(plugin_path(self.elyx_dir, 'sub/file'), self.elyx_dir / 'sub/file')
+
+    def test_archive_checked_before_first_write(self):
+        with zipfile.ZipFile(self.root / 'archive', 'w') as archive:
+            archive.writestr('main.py', 'pass')
+            archive.writestr('../outside', 'data')
+        with zipfile.ZipFile(self.root / 'archive') as archive, self.assertRaises(ValueError):
+            extract_archive(archive, self.elyx_dir)
+        self.assertEqual(list(self.elyx_dir.iterdir()), [])
+
+    def test_archive_limits_and_extraction(self):
+        with zipfile.ZipFile(self.root / 'archive', 'w') as archive:
+            archive.writestr('sub/main.py', 'pass')
+            archive.writestr('data', '1234')
+        with zipfile.ZipFile(self.root / 'archive') as archive:
+            with self.assertRaises(zipfile.BadZipFile):
+                validate_archive(archive, max_bytes=7)
+            with self.assertRaises(zipfile.BadZipFile):
+                validate_archive(archive, max_entries=1)
+            self.assertEqual(extract_archive(archive, self.elyx_dir), (8, 2))
+        self.assertEqual((self.elyx_dir / 'sub/main.py').read_text(), 'pass')
+
+    def test_archive_size_limit_is_inclusive(self):
+        entry = zipfile.ZipInfo('data.bin')
+        entry.compress_type = zipfile.ZIP_DEFLATED
+        entry.file_size = 256 * 1024 * 1024
+        entry.compress_size = entry.file_size // 2
+        archive = MagicMock()
+        archive.infolist.return_value = [entry]
+        self.assertEqual(validate_archive(archive), (entry.file_size, 1))
+        entry.file_size += 1
+        with self.assertRaises(zipfile.BadZipFile):
+            validate_archive(archive)
+
+    def test_compression_limit_applies_before_metadata_read(self):
+        with zipfile.ZipFile(self.root / 'archive', 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr('data', bytes(65536))
+        with zipfile.ZipFile(self.root / 'archive') as archive, self.assertRaises(zipfile.BadZipFile):
+            engine_module.ElyxPlugin.read_metainfo(archive)
 
     def test_notify_plugins_changed_calls_controller(self):
         with patch.object(engine_module, "PluginsController") as pc_cls:

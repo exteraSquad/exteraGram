@@ -24,7 +24,7 @@ from android_utils import log as logcat
 from android_utils import run_on_ui_thread
 from client_utils import get_last_fragment
 from hook_utils import get_private_field
-from java.io import File
+from elyxcore._archive import plugin_path
 
 
 def _get_plugin_types():
@@ -79,7 +79,6 @@ class ElyxDevServer:
 
     @staticmethod
     def _process_command(command: Dict[str, Any], client_socket: socket.socket) -> None:
-        logcat(f"[ElyxDevServer] Processing command: {command}")
         action = command.get("@")
         request_id = command.get("#")
 
@@ -131,41 +130,38 @@ class ElyxDevServer:
                 return on_complete(X) if not custom_on_complete else custom_on_complete.run(ElyxDevServer.cmpss(X))
 
             instance = ElyxPlugin.instances_by_id[plugin_id]
-            plugin_dir = instance.dir_path
+            plugin_dir = plugin_path(ElyxEngine.instance.plugins_dir_path, plugin_id)
+            if plugin_dir != Path(instance.dir_path):
+                raise ValueError("Invalid plugin directory")
 
             errors = []
             for change in command.get("changes", []):
                 event_type = change.get("#")
                 try:
+                    path = plugin_path(plugin_dir, change["path"])
                     if event_type == "deleted":
-                        path = Path(plugin_dir) / change["path"]
                         if not path.exists():
                             continue
 
                         if change["is_directory"]:
-                            shutil.rmtree(Path(plugin_dir) / change["path"])
+                            shutil.rmtree(path)
                         else:
-                            os.remove(Path(plugin_dir) / change["path"])
-                    elif event_type == "created":
-                        path = Path(plugin_dir) / change["path"]
-                        File(str(path.parent)).mkdirs()
-
-                        with open(path, "wb") as f:
-                            f.write(base64.b64decode(change["content"]))
+                            path.unlink()
                     elif event_type == "moved":
-                        path = Path(plugin_dir) / change["dest_path"]
-                        File(str(path)).mkdirs()
-
-                        shutil.move(
-                            Path(plugin_dir) / change["path"],
-                            path,
-                        )
-                    elif event_type == "modified":
-                        path = Path(plugin_dir) / change["path"]
-                        File(str(path)).mkdirs()
-
-                        with open(path, "wb") as f:
-                            f.write(base64.b64decode(change["content"]))
+                        destination = plugin_path(plugin_dir, change["dest_path"])
+                        destination.parent.mkdir(parents=True, exist_ok=True)
+                        path.rename(destination)
+                    elif event_type in ("created", "modified"):
+                        if change.get("is_directory"):
+                            path.mkdir(parents=True, exist_ok=True)
+                        else:
+                            content = base64.b64decode(change["content"])
+                            path.parent.mkdir(parents=True, exist_ok=True)
+                            if path.exists() and path.stat().st_nlink != 1:
+                                raise ValueError("Invalid plugin file")
+                            path.write_bytes(content)
+                    else:
+                        raise ValueError("Unknown change type")
                 except Exception as e:
                     errors.append(f"Failed to apply change <{event_type}>: {e}\n{traceback.format_exc()}")
 
@@ -186,7 +182,7 @@ class ElyxDevServer:
 
             new = ElyxPlugin(instance.dir_path)
             new.init()
-            ElyxEngine.instance.loadPlugin(plugin_id, plugin_dir, callback=callback)
+            ElyxEngine.instance.loadPlugin(plugin_id, str(plugin_dir), callback=callback)
         except:  # noqa
             X = {"error": f"Error applying changes:\n{traceback.format_exc()}"}
             if not custom_on_complete:
@@ -220,18 +216,20 @@ class ElyxDevServer:
     @staticmethod
     def _handle_elyx_compare_folder(command, on_complete, custom_on_complete=None):
         try:
-            _, ElyxPlugin = _get_plugin_types()
+            ElyxEngine, ElyxPlugin = _get_plugin_types()
             plugin_id = command.get("plugin_id")
             if plugin_id not in ElyxPlugin.instances_by_id:
                 X = {"error": f"Plugin with id {plugin_id} not found!"}
                 return on_complete(X) if not custom_on_complete else custom_on_complete.run(ElyxDevServer.cmpss(X))
 
             instance = ElyxPlugin.instances_by_id[plugin_id]
-            plugin_dir: str = instance.dir_path
+            plugin_dir = plugin_path(ElyxEngine.instance.plugins_dir_path, plugin_id)
+            if plugin_dir != Path(instance.dir_path):
+                raise ValueError("Invalid plugin directory")
 
             response = {}
             for relpath, file_hash in command.get("data", {}).items():
-                path = Path(plugin_dir).joinpath(relpath)
+                path = plugin_path(plugin_dir, relpath)
                 if not path.exists():
                     response["created"] = response.get("created", []) + [relpath]
                 else:
@@ -252,13 +250,7 @@ class ElyxDevServer:
                         if relpath_ not in command.get("data", {}):
                             response["deleted"] = response.get("deleted", []) + [relpath_]
 
-                    for _dir in dirs:
-                        if "__pycache__" in _dir:
-                            continue
-
-                        walk(os.path.join(root, _dir))
-
-            walk(plugin_dir)
+            walk(str(plugin_dir))
             if not custom_on_complete:
                 on_complete(response)
             else:

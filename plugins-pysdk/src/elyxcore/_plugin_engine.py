@@ -14,6 +14,7 @@ import importlib.abc
 import importlib.util
 import os
 import random
+import re
 import shutil
 import sys
 import traceback
@@ -72,6 +73,7 @@ Callback2 = gen(Utilities.Callback2, "run")
 Callback3 = gen(Utilities.Callback3, "run")
 CallbackReturn = gen(Utilities.CallbackReturn, "run", True)
 
+from elyxcore._archive import extract_archive, plugin_path, validate_archive
 from elyxcore._dev_server import ElyxDevServer
 from elyxcore._install import InstallAlert
 from elyxcore._plugin import ALLOWED_METAINFO, ArchiveEncryptionError, ElyxPlugin, InvalidPluginError, _clear_local_wheels, _drop_wheel_paths, _install_local_wheels, _resolve_description, _wheels_base_dir
@@ -227,7 +229,7 @@ class ElyxEngine(Base):
                         existing_engine.rollbackReplace(plugin_id, bool(was_enabled))
                 elif plugin_id:
                     self.cleanup_plugin(plugin_id, pc)
-                    pc.plugins.remove(plugin_id)
+                    pc.removeElyxPlugin(plugin_id)
                     self.plugins_instances.pop(plugin_id, None)
                     try:
                         PipController.INSTANCE.uninstallDependencies(plugin_id)
@@ -245,6 +247,10 @@ class ElyxEngine(Base):
                 elyx_plugins_dir = self.plugins_dir
 
                 metainfo = pl.get_metainfo()
+                validate_archive(archive)
+                if not re.fullmatch(r"[a-zA-Z0-9_]{2,32}", metainfo["id"]):
+                    raise ValueError("Invalid plugin id")
+                plugin_path(elyx_plugins_dir.getAbsolutePath(), metainfo["id"])
                 plugin_id = metainfo["id"]
 
                 logcat(f"[INFO] [ElyxPlugin] Loading plugin {plugin_id} from archive {pl.plzip.filename}")
@@ -265,7 +271,7 @@ class ElyxEngine(Base):
 
                 plugin_dir.mkdirs()
                 extracted = True
-                pl.plzip.extractall(plugin_dir.getAbsolutePath())
+                extract_archive(pl.plzip, plugin_dir.getAbsolutePath())
                 pl.plzip.close()
                 new = ElyxPlugin(plugin_dir.getAbsolutePath())
 
@@ -505,7 +511,7 @@ class ElyxEngine(Base):
                                 p.setVersion(metadata.get("version", "1.0.0"))
                                 p.setEnabled(False)
                                 p.setError(PyException("\n".join(traceback.format_exc().splitlines()[-5:])))
-                                PluginsController.getInstance().plugins.put(plugin_id, p)
+                                PluginsController.getInstance().registerElyxPlugin(p)
                             except:  # noqa
                                 p = Plugin(plugin_id, plugin_id)
                                 p.setEngine(self.ID)
@@ -513,7 +519,7 @@ class ElyxEngine(Base):
                                 p.setVersion("1.0")
                                 p.setEnabled(False)
                                 p.setError(PyException("\n".join(traceback.format_exc().splitlines()[-5:])))
-                                PluginsController.getInstance().plugins.put(plugin_id, p)
+                                PluginsController.getInstance().registerElyxPlugin(p)
 
                 self.notify_plugins_changed()
                 logcat(f"[INFO] [ElyxPlugin] Loaded {len(self.plugins_instances)} plugins")
@@ -579,7 +585,7 @@ class ElyxEngine(Base):
                 _clear_local_wheels(pluginId)
 
             plugin.get_validation_result().plugin.setEnabled(False)
-            pc.plugins.put(pluginId, plugin.get_validation_result().plugin)
+            pc.registerElyxPlugin(plugin.get_validation_result().plugin)
             if not was_enabled:
                 self.run_callback(callback, None)
                 return
@@ -619,7 +625,7 @@ class ElyxEngine(Base):
 
             plugin.get_validation_result().plugin.setEnabled(False)
             self.plugins_instances[pluginId] = plugin_instance
-            pc.plugins.put(pluginId, plugin.get_validation_result().plugin)
+            pc.registerElyxPlugin(plugin.get_validation_result().plugin)
 
             logcat(f"[INFO] [ElyxPlugin] Loaded plugin {pluginId} {plugin_instance} {was_enabled=}")
 
@@ -697,6 +703,8 @@ class ElyxEngine(Base):
                 with lifecycle.plugin_context(pluginId):
                     instance.on_plugin_load()
                 instance.initialized = True
+                if not ElyxPlugin.is_plugin_dir(self.plugin_dir(pluginId)):
+                    raise OSError(f"Plugin files disappeared during activation: {pluginId}")
                 instance.enabled = True
                 instance.error_message = None
                 plugin.setError(None)
@@ -724,7 +732,7 @@ class ElyxEngine(Base):
     @safe_func
     def deletePlugin(self, pluginId: str, callback):
         self.unloadPlugin(pluginId)
-        PluginsController.getInstance().plugins.remove(pluginId)
+        PluginsController.getInstance().removeElyxPlugin(pluginId)
 
         try:
             PipController.INSTANCE.uninstallDependencies(pluginId)

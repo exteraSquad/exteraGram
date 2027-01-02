@@ -88,6 +88,7 @@ class DevServer:
 
     _server_thread: Optional[threading.Thread] = None
     _server_socket: Optional[socket.socket] = None
+    _clients = set()
     _wake_read: Optional[socket.socket] = None
     _wake_write: Optional[socket.socket] = None
     _is_running = False
@@ -105,7 +106,14 @@ class DevServer:
             return cls._server_thread
 
         server_socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        wake_read, wake_write = socket.socketpair()
+        try:
+            server_socket.bind(cls._address())
+            server_socket.listen(8)
+            server_socket.setblocking(False)
+            wake_read, wake_write = socket.socketpair()
+        except OSError:
+            server_socket.close()
+            raise
         wake_read.setblocking(False)
         wake_write.setblocking(False)
         cls._server_socket = server_socket
@@ -129,14 +137,19 @@ class DevServer:
             return False
 
         log("Stopping development server...")
+        server_socket, cls._server_socket = cls._server_socket, None
+        cls._is_running = False
+        for client in cls._clients.copy():
+            try:
+                client.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
 
         if cls._active_debugging and cls._active_platform:
             cls.stop_remote_debugging(cls._active_platform)
 
-        server_socket, cls._server_socket = cls._server_socket, None
         wake_write, cls._wake_write = cls._wake_write, None
         server_thread = cls._server_thread
-        cls._is_running = False
         if wake_write:
             try:
                 wake_write.send(b"\x01")
@@ -184,9 +197,6 @@ class DevServer:
         wake_write: socket.socket,
     ):
         try:
-            server_socket.bind(cls._address())
-            server_socket.listen(8)
-            server_socket.setblocking(False)
             log(f"Server listening on localabstract:{cls.SOCKET_NAME}")
 
             with selectors.DefaultSelector() as selector:
@@ -221,7 +231,8 @@ class DevServer:
                             client_socket.close()
                             continue
                         log(f"Accepted connection from uid {uid}")
-                        threading.Thread(target=cls._handle_client, args=(client_socket,), daemon=True).start()
+                        cls._clients.add(client_socket)
+                        threading.Thread(target=cls._handle_client, args=(client_socket, server_socket), daemon=True).start()
 
         except Exception as e:
             log(f"Server error: {e}\n{traceback.format_exc()}")
@@ -258,30 +269,31 @@ class DevServer:
         return uid is not None and (uid in cls.ADB_UIDS or uid == os.getuid())
 
     @classmethod
-    def _handle_client(cls, client_socket: socket.socket):
+    def _handle_client(cls, client_socket: socket.socket, server_socket: socket.socket):
         buffer = b""
 
         try:
             client_socket.settimeout(cls.SOCKET_TIMEOUT)
 
-            while cls._is_running:
+            while cls._is_running and cls._server_socket is server_socket:
                 data = client_socket.recv(cls.BUFFER_SIZE)
                 if not data:
                     break
 
                 buffer += data
-                buffer = cls._process_buffer(buffer, client_socket)
+                buffer = cls._process_buffer(buffer, client_socket, server_socket)
 
         except socket.timeout:
             log("Connection timed out")
         except Exception as e:
             log(f"Error handling client: {e}\n{traceback.format_exc()}")
         finally:
+            cls._clients.discard(client_socket)
             client_socket.close()
             log("Client connection closed")
 
     @classmethod
-    def _process_buffer(cls, buffer: bytes, client_socket: socket.socket) -> bytes:
+    def _process_buffer(cls, buffer: bytes, client_socket: socket.socket, server_socket: socket.socket) -> bytes:
         buffer_str = buffer.decode("utf-8", errors="replace")
         pos = 0
 
@@ -294,6 +306,8 @@ class DevServer:
 
             try:
                 json_obj, end_pos = json.JSONDecoder().raw_decode(buffer_str[pos:])
+                if cls._server_socket is not server_socket:
+                    return b""
                 cls._process_command(json_obj, client_socket)
                 pos += end_pos
             except json.JSONDecodeError:
@@ -303,7 +317,6 @@ class DevServer:
 
     @classmethod
     def _process_command(cls, command: Dict[str, Any], client_socket: socket.socket):
-        log(f"Received command: {command}")
         action = command.get("@")
         request_id = command.get("#")
 

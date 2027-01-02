@@ -226,7 +226,7 @@ class PluginsWatchdog(private val controller: PluginsController) {
         }
         controller.clearPluginSettingsPreferences(pluginId, true)
         File(controller.pluginsDir, "$pluginId.py").delete()
-        controller.plugins.remove(pluginId)
+        controller.removePythonPlugin(pluginId)
         controller.notifyPluginsChanged()
         restartApp(activity)
     }

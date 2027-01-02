@@ -84,7 +84,31 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class PluginsController private constructor() : PluginsHooks {
 
-    val plugins = ConcurrentHashMap<String, Plugin>()
+    private val registry = ConcurrentHashMap<String, Plugin>()
+    val plugins: Map<String, Plugin> = Collections.unmodifiableMap(registry)
+
+    internal fun registerPythonPlugin(plugin: Plugin) {
+        registry[plugin.getId()] = plugin
+    }
+
+    internal fun removePythonPlugin(id: String) {
+        registry.remove(id)
+    }
+
+    fun registerElyxPlugin(plugin: Plugin) {
+        require(plugin.getEngine() == ELYX_ENGINE_ID)
+        val id = plugin.getId()
+        val current = registry[id]
+        require(current == null || current.getEngine() == ELYX_ENGINE_ID || !current.isEnabled())
+        registry[id] = plugin
+    }
+
+    fun removeElyxPlugin(id: String) {
+        val plugin = registry[id] ?: return
+        if (plugin.getEngine() == ELYX_ENGINE_ID && !plugin.isEnabled()) {
+            registry.remove(id, plugin)
+        }
+    }
 
     val settings = ConcurrentHashMap<String, List<SettingItem>>()
 
@@ -169,6 +193,14 @@ class PluginsController private constructor() : PluginsHooks {
     val watchdog = PluginsWatchdog(this)
 
     private val updateNotificationRunnable = Runnable {
+        val python = getEngines()[PluginsConstants.PYTHON] as? PythonPluginsEngine
+        if (python != null && !stopping && pluginsEngine && !pluginsSafeMode) {
+            runOnPluginsQueue {
+                if (!stopping && getEngines()[PluginsConstants.PYTHON] === python) {
+                    python.checkLoadedPlugins()
+                }
+            }
+        }
         saveSnapshot()
         NotificationCenter.getGlobalInstance()
             .postNotificationName(NotificationCenter.pluginsUpdated)
@@ -593,7 +625,7 @@ class PluginsController private constructor() : PluginsHooks {
                             .onFailure { FileLog.e("Failed to clean up plugin $pluginId", it) }
                     }
                     watchdog.stop()
-                    plugins.clear()
+                    registry.clear()
                     settings.clear()
                     interestedPluginsCache.clear()
                     initialized = false
@@ -728,7 +760,7 @@ class PluginsController private constructor() : PluginsHooks {
                     if (plugins.containsKey(id) || getEngines().containsKey(engine)) {
                         continue
                     }
-                    plugins[id] = Plugin(id, item.optString("name").ifEmpty { id }).apply {
+                    registry[id] = Plugin(id, item.optString("name").ifEmpty { id }).apply {
                         setEngine(engine)
                         item.optString("author").ifEmpty { null }?.let { setAuthor(it) }
                         item.optString("description").ifEmpty { null }?.let { setDescription(it) }

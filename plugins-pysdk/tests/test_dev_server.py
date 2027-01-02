@@ -115,6 +115,16 @@ class ServerTest(unittest.TestCase):
         reply = self.request({"@": "ping", "#": 7})
         self.assertEqual(json.loads(reply), {"#": 7, "pong": True})
 
+    def test_stop_disconnects_existing_client(self):
+        self.peer_uid = 2000
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+            client.settimeout(2)
+            client.connect(self.path)
+            client.sendall(b'{"@":"ping"}')
+            self.assertTrue(json.loads(client.recv(4096))["pong"])
+            DevServer.stop_server()
+            self.assertEqual(client.recv(4096), b"")
+
     def test_debug_actions_reach_the_debug_session(self):
         self.peer_uid = 2000
         reply = self.request({"@": "debug_eval", "#": 3, "code": "6 * 7", "thread": "server"})
