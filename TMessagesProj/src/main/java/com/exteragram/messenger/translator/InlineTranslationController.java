@@ -22,7 +22,8 @@ import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.SerializedData;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
+import org.telegram.ui.Cells.Messages.ChatItemType;
 import org.telegram.ui.Components.Bulletin;
 import org.telegram.ui.Components.TranslateAlert2;
 
@@ -215,7 +216,7 @@ public final class InlineTranslationController implements NotificationCenter.Not
         WeakReference<MessageObject> model;
         List<TLRPC.TL_textWithEntities> result;
         TranslateController.PollText poll;
-        TL_iv.RichMessage rich;
+        TLGen_RichMessage rich;
         int requestId;
         Runnable timeout;
     }
@@ -380,30 +381,30 @@ public final class InlineTranslationController implements NotificationCenter.Not
                 finish(key, entry, token, version, null, null);
                 return;
             }
-            TLRPC.TL_messages_translateRichMessage req = new TLRPC.TL_messages_translateRichMessage();
+            TLMethod_messages_translateRichMessage req = new TLMethod_messages_translateRichMessage();
             req.flags |= 1;
             req.peer = MessagesController.getInstance(account).getInputPeer(key.dialog);
             req.id.add(key.id);
             req.to_lang = TranslateController.normalizeLanguage(entry.toLanguage);
             entry.requestId = ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                TL_iv.RichMessage rich = response instanceof TLRPC.TL_messages_translatedRichMessage && !((TLRPC.TL_messages_translatedRichMessage) response).result.isEmpty()
-                    ? ((TLRPC.TL_messages_translatedRichMessage) response).result.get(0) : null;
+                TLGen_RichMessage rich = response instanceof TLGen_messages_TranslatedRichMessage && !((TLGen_messages_TranslatedRichMessage) response).result.isEmpty()
+                    ? ((TLGen_messages_TranslatedRichMessage) response).result.get(0) : null;
                 finish(key, entry, token, version, null, rich);
             }));
         } else if (provider instanceof HttpTranslator) {
             FormattedTranslation.translate(account, key.dialog, 1, entry.source.texts, entry.fromLanguage, entry.toLanguage, (HttpTranslator) provider, true,
                 (results, error) -> finish(key, entry, token, version, error == null ? results : null, null));
         } else {
-            TLRPC.TL_messages_translateText req = new TLRPC.TL_messages_translateText();
+            TLMethod_messages_translateText req = new TLMethod_messages_translateText();
             req.flags |= 2;
             req.text = entry.source.texts;
             req.to_lang = TranslateController.normalizeLanguage(entry.toLanguage);
             entry.requestId = ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() ->
-                finish(key, entry, token, version, response instanceof TLRPC.TL_messages_translateResult ? ((TLRPC.TL_messages_translateResult) response).result : null, null)));
+                finish(key, entry, token, version, response instanceof TLGen_messages_TranslatedText ? ((TLGen_messages_TranslatedText) response).result : null, null)));
         }
     }
 
-    private synchronized void finish(Key key, Entry entry, long token, String version, List<? extends TLRPC.TL_textWithEntities> result, TL_iv.RichMessage rich) {
+    private synchronized void finish(Key key, Entry entry, long token, String version, List<? extends TLRPC.TL_textWithEntities> result, TLGen_RichMessage rich) {
         if (!current(key, entry, token, version)) return;
         cancel(entry);
         boolean success = rich != null && rich.blocks != null && !rich.blocks.isEmpty();
@@ -451,7 +452,7 @@ public final class InlineTranslationController implements NotificationCenter.Not
 
     private boolean valid(MessageObject message) {
         return message != null && message.currentAccount == account && message.messageOwner != null && message.getId() > 0 &&
-            !message.deleted && message.contentType == 0;
+            !message.deleted && message.contentType == ChatItemType.MESSAGE;
     }
 
     private Entry entry(MessageObject message) {
@@ -561,7 +562,7 @@ public final class InlineTranslationController implements NotificationCenter.Not
 
     private boolean languageException(MessageObject message) {
         if (message.messageOwner.fwd_from != null) return true;
-        TLRPC.Chat chat = MessagesController.getInstance(account).getChat(-message.getDialogId());
+        TLGen_Chat chat = MessagesController.getInstance(account).getChat(-message.getDialogId());
         return chat != null && (chat.has_link || ChatObject.isPublic(chat));
     }
 

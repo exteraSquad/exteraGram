@@ -1329,7 +1329,7 @@ public class TranslateController extends BaseController implements NotificationC
         request.originalPayloadVersion = com.exteragram.messenger.translator.InlineTranslationController.originalPayloadVersion(message);
         request.language = TranslatorUtils.normalizeLanguageCode(language);
         request.provider = TranslatorUtils.getCurrentTranslator();
-        request.method = getMessagesController().translationsAutoEnabled;
+        request.method = getMessagesController().config.translationsAutoEnabled.get();
         request.aiSummary = TelegramAiReplacement.replacesSummaries(currentAccount);
         request.transcription = message.messageOwner.voiceTranscription != null && message.messageOwner.voiceTranscriptionOpen && message.messageOwner.voiceTranscriptionFinal;
         if (request.sourceVersion == null || request.originalPayloadVersion == null) return null;
@@ -1343,7 +1343,7 @@ public class TranslateController extends BaseController implements NotificationC
         if (current == null || current.generation != request.generation || request.account != currentAccount || request.lifecycle != autoTranslationLifecycle ||
             request.message.currentAccount != currentAccount || request.message.scheduled != request.scheduled || request.message.getId() != request.messageId ||
             request.message.getDialogId() != request.dialogId || request.provider != TranslatorUtils.getCurrentTranslator() ||
-            !TextUtils.equals(request.method, getMessagesController().translationsAutoEnabled) ||
+            !TextUtils.equals(request.method, getMessagesController().config.translationsAutoEnabled.get()) ||
             request.aiSummary != TelegramAiReplacement.replacesSummaries(currentAccount) ||
             !TextUtils.equals(request.sourceVersion, com.exteragram.messenger.translator.InlineTranslationController.sourceVersion(request.message)) ||
             !TextUtils.equals(request.originalPayloadVersion, com.exteragram.messenger.translator.InlineTranslationController.originalPayloadVersion(request.message))) return false;
@@ -1563,12 +1563,12 @@ public class TranslateController extends BaseController implements NotificationC
     private void pushToTranslate(
         MessageObject message,
         String language,
-        Utilities.Callback4<Boolean, Integer, TLRPC.TL_textWithEntities, String> onComplete
+        Utilities.Callback4<Boolean, Integer, TLRPC.TL_textWithEntities, String> onComplete,
+        long stateDialogId
     ) {
         if (message == null || message.messageOwner == null || message.getId() < 0 || onComplete == null) {
             return;
         }
-        final long stateDialogId = FeedTranslationHelper.getDialogIdForMessage(message);
 
         final boolean isTranscription = message.messageOwner.voiceTranscription != null && message.messageOwner.voiceTranscriptionFinal && message.messageOwner.voiceTranscriptionOpen;
         final long dialogId = message.getDialogId();
@@ -1915,13 +1915,13 @@ public class TranslateController extends BaseController implements NotificationC
     private void pushPollToTranslate(
         MessageObject message,
         String language,
-        Utilities.Callback3<Integer, PollText, String> onComplete
+        Utilities.Callback3<Integer, PollText, String> onComplete,
+        long stateDialogId
     ) {
         if (message == null || message.messageOwner == null || message.getId() < 0 || onComplete == null ||
             !(MessageObject.getMedia(message) instanceof TLRPC.TL_messageMediaPoll)) {
             return;
         }
-        final long stateDialogId = FeedTranslationHelper.getDialogIdForMessage(message);
 
         long dialogId = message.getDialogId();
 
@@ -2152,12 +2152,12 @@ public class TranslateController extends BaseController implements NotificationC
     private void pushRichMessageToTranslate(
         MessageObject message,
         String language,
-        Utilities.Callback3<Integer, TLGen_RichMessage, String> onComplete
+        Utilities.Callback3<Integer, TLGen_RichMessage, String> onComplete,
+        long stateDialogId
     ) {
         if (message == null || message.messageOwner == null || message.getId() < 0 || onComplete == null) {
             return;
         }
-        final long stateDialogId = FeedTranslationHelper.getDialogIdForMessage(message);
         if (message.messageOwner.rich_message == null) {
             return;
         }

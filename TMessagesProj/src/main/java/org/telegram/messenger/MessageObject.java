@@ -8080,6 +8080,7 @@ public class MessageObject {
     }
 
     private TLRPC.TL_textWithEntities captionTranslation;
+    private boolean captionTranslated;
     private boolean captionLinksHidden;
     private boolean captionSummarized;
     private String captionSourceText;

@@ -39146,7 +39146,7 @@ public class ChatActivity extends BaseFragment implements
                     || message.isEphemeral() || message.isExpiredStory() || message.type == MessageObject.TYPE_STORY_MENTION
                     || message.type == MessageObject.TYPE_PAID_MEDIA || message.hasExtendedMediaPreview()
                     || message.messageOwner.media instanceof TLRPC.TL_messageMediaWidget
-                    || message.messageOwner.action != null && !(message.messageOwner.action instanceof TLRPC.TL_messageActionEmpty)
+                    || message.messageOwner.action != null && !(message.messageOwner.action instanceof TLGen_MessageAction_messageActionEmpty)
                     || getMessagesController().isPeerNoForwards(message.getDialogId())) {
                 return false;
             }
