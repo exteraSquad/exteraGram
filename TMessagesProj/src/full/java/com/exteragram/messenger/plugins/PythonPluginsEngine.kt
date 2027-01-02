@@ -530,9 +530,7 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
 
     override fun checkDevServer() {
         DebugConsoleController.update()
-        if (pluginsSafeMode) return
-
-        if (pluginsDevMode) {
+        if (pluginsDevMode && !pluginsSafeMode) {
             runDevServer()
         } else {
             stopDevServer()
