@@ -39,6 +39,7 @@ from de.robv.android.xposed import XposedBridge
 from org.mvel2 import MVEL
 from packaging.version import Version
 
+from elyxcore._archive import MAX_ENTRIES, MAX_WHEEL_BYTES, extract_archive, validate_archive
 from elyxcore.assets import Assets, load_data_file
 from elyxcore.settings import SettingsController
 from elyxcore.utils import gen
@@ -137,6 +138,8 @@ class ElyxPlugin:
         if not dir_path and not plzip:
             raise ValueError("Either dir_path or plzip must be provided")
 
+        if plzip is not None:
+            validate_archive(plzip)
         id_ = str(Path(dir_path).absolute()) if dir_path else plzip.filename
         if id_ not in cls.instances:
             cls.instances[id_] = super().__new__(cls)
@@ -149,6 +152,7 @@ class ElyxPlugin:
 
     @classmethod
     def read_metainfo(cls, plzip: ZipFile) -> Tuple[Dict[str, Any], Dict[str, Dict[str, Any]]]:
+        validate_archive(plzip)
         plugin = object.__new__(cls)
         plugin.__refmap = None
         plugin.__metainfo = None
@@ -766,6 +770,7 @@ def _install_local_wheels(plugin: "ElyxPlugin", pluginId: str) -> None:
             else:
                 entry.unlink(missing_ok=True)
 
+    remaining_bytes, remaining_entries = MAX_WHEEL_BYTES, MAX_ENTRIES
     for whl, name in targets:
         target = lib_dir / name
         if target.is_dir():
@@ -779,12 +784,9 @@ def _install_local_wheels(plugin: "ElyxPlugin", pluginId: str) -> None:
 
         try:
             with ZipFile(str(whl), "r") as zf:
-                canon_tmp = str(tmp.resolve())
-                for entry in zf.infolist():
-                    entry_path = (tmp / entry.filename).resolve()
-                    if not str(entry_path).startswith(canon_tmp + os.sep):
-                        raise SecurityError(f"Path traversal in wheel: {entry.filename}")
-                    zf.extract(entry, str(tmp))
+                size, count = extract_archive(zf, tmp, remaining_bytes, remaining_entries)
+                remaining_bytes -= size
+                remaining_entries -= count
 
             tmp.rename(target)
             logcat(f"[INFO] [ElyxWheels] installed {whl.name} -> {target}")

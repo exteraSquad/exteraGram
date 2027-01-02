@@ -335,6 +335,8 @@ class InstallAlert:
         dp = AndroidUtilities.dp
         with suppress(Exception):
             info = plugin.plzip.getinfo(icon)
+            if info.file_size > 2 * 1024 * 1024:
+                return None
             return Drawable.createFromStream(
                 ByteArrayInputStream(
                     jarray(jbyte)(resize_image(bytes(plugin.plzip.read(info)), dp(200), dp(200)))

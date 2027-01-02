@@ -167,6 +167,8 @@ def hash_map(dict_):
 
 def resize_image(image: bytes, width: int, height: int) -> bytes:
     img = Image.open(io.BytesIO(image))
+    if img.width * img.height > 4 * 1024 * 1024:
+        raise ValueError("Plugin icon is too large")
     resized_image = img.resize((width, height), Image.Resampling.LANCZOS)
 
     output = io.BytesIO()

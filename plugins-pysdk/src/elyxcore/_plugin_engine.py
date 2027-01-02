@@ -14,6 +14,7 @@ import importlib.abc
 import importlib.util
 import os
 import random
+import re
 import shutil
 import sys
 import traceback
@@ -72,6 +73,7 @@ Callback2 = gen(Utilities.Callback2, "run")
 Callback3 = gen(Utilities.Callback3, "run")
 CallbackReturn = gen(Utilities.CallbackReturn, "run", True)
 
+from elyxcore._archive import extract_archive, plugin_path, validate_archive
 from elyxcore._dev_server import ElyxDevServer
 from elyxcore._install import InstallAlert
 from elyxcore._plugin import ALLOWED_METAINFO, ArchiveEncryptionError, ElyxPlugin, InvalidPluginError, _clear_local_wheels, _drop_wheel_paths, _install_local_wheels, _resolve_description, _wheels_base_dir
@@ -245,6 +247,10 @@ class ElyxEngine(Base):
                 elyx_plugins_dir = self.plugins_dir
 
                 metainfo = pl.get_metainfo()
+                validate_archive(archive)
+                if not re.fullmatch(r"[a-zA-Z0-9_]{2,32}", metainfo["id"]):
+                    raise ValueError("Invalid plugin id")
+                plugin_path(elyx_plugins_dir.getAbsolutePath(), metainfo["id"])
                 plugin_id = metainfo["id"]
 
                 logcat(f"[INFO] [ElyxPlugin] Loading plugin {plugin_id} from archive {pl.plzip.filename}")
@@ -265,7 +271,7 @@ class ElyxEngine(Base):
 
                 plugin_dir.mkdirs()
                 extracted = True
-                pl.plzip.extractall(plugin_dir.getAbsolutePath())
+                extract_archive(pl.plzip, plugin_dir.getAbsolutePath())
                 pl.plzip.close()
                 new = ElyxPlugin(plugin_dir.getAbsolutePath())
 
